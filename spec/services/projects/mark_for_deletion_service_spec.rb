@@ -29,7 +29,7 @@ RSpec.describe Projects::MarkForDeletionService, feature_category: :groups_and_p
 
       it 'marks project as archived and marked for deletion', :aggregate_failures do
         expect(Namespaces::ScheduleAggregationWorker).to receive(:perform_async)
-         .with(project.namespace_id).and_call_original
+          .with(project.namespace_id).and_call_original
         expect(result[:status]).to eq(:success)
         expect(Project.unscoped.all).to include(project)
         expect(project.archived).to be(false)

@@ -35,9 +35,9 @@ module Gitlab
 
       def build_work_items_dates_source(epics_batch)
         source_epics = Epics
-                     .where(id: epics_batch.pluck(:start_date_sourcing_epic_id, :due_date_sourcing_epic_id).flatten)
-                     .select(:id, :issue_id)
-                     .index_by(&:id)
+                       .where(id: epics_batch.pluck(:start_date_sourcing_epic_id, :due_date_sourcing_epic_id).flatten)
+                       .select(:id, :issue_id)
+                       .index_by(&:id)
 
         epics_batch.map do |epic|
           {

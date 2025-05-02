@@ -136,17 +136,17 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
       context 'when CODEOWNERS file contains sections at the middle of a line' do
         let(:file_content) do
           <<~CONTENT
-                [Required]
-          *_spec.rb @gl-test
+                  [Required]
+            *_spec.rb @gl-test
 
-          ^[Optional]
-          *_spec.rb @gl-test
+            ^[Optional]
+            *_spec.rb @gl-test
 
-          Something before [Partially optional]
-          *.md @gl-docs
+            Something before [Partially optional]
+            *.md @gl-docs
 
-          Additional content before ^[Another partially optional]
-          doc/* @gl-docs
+            Additional content before ^[Another partially optional]
+            doc/* @gl-docs
           CONTENT
         end
 
@@ -174,23 +174,23 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
       context 'when CODEOWNERS file contains approvals_required' do
         let(:file_content) do
           <<~CONTENT
-          [Required][2]
-          *_spec.rb @gl-test
+            [Required][2]
+            *_spec.rb @gl-test
 
-          [Another required]
-          *_spec.rb @gl-test
+            [Another required]
+            *_spec.rb @gl-test
 
-          [Required with default owners] @config-owner
-          *_spec.rb @gl-test
+            [Required with default owners] @config-owner
+            *_spec.rb @gl-test
 
-          ^[Optional][2] @gl-docs @config-owner
-          *_spec.rb
+            ^[Optional][2] @gl-docs @config-owner
+            *_spec.rb
 
-          [Required with non-numbers][q]
-          *_spec.rb @gl-test
+            [Required with non-numbers][q]
+            *_spec.rb @gl-test
 
-          ^[Optional with non-numbers][.] @not-matching
-          *_spec.rb @gl-test
+            ^[Optional with non-numbers][.] @not-matching
+            *_spec.rb @gl-test
           CONTENT
         end
 
@@ -269,16 +269,16 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
     context 'when CODEOWNERS file contains sections' do
       let(:file_content) do
         <<~CONTENT
-        *.rb @ruby-owner
+          *.rb @ruby-owner
 
-        [Documentation]
-        *.md @gl-docs
+          [Documentation]
+          *.md @gl-docs
 
-        [Test]
-        *_spec.rb @gl-test
+          [Test]
+          *_spec.rb @gl-test
 
-        [Documentation]
-        doc/* @gl-docs
+          [Documentation]
+          doc/* @gl-docs
         CONTENT
       end
 
@@ -299,19 +299,19 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
   describe '#optional_section?' do
     let(:file_content) do
       <<~CONTENT
-      *.rb @ruby-owner
+        *.rb @ruby-owner
 
-      [Required]
-      *_spec.rb @gl-test
+        [Required]
+        *_spec.rb @gl-test
 
-      ^[Optional]
-      *_spec.rb @gl-test
+        ^[Optional]
+        *_spec.rb @gl-test
 
-      [Partially optional]
-      *.md @gl-docs
+        [Partially optional]
+        *.md @gl-docs
 
-      ^[Partially optional]
-      doc/* @gl-docs
+        ^[Partially optional]
+        doc/* @gl-docs
       CONTENT
     end
 
@@ -328,7 +328,7 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
       context 'for a path without matches' do
         let(:file_content) do
           <<~CONTENT
-          # Simulating a CODOWNERS without entries
+            # Simulating a CODOWNERS without entries
           CONTENT
         end
 
@@ -550,17 +550,17 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
     context 'when codeowners file has syntax errors' do
       let(:file_content) do
         <<~CONTENT
-        *.rb
+          *.rb
 
-        []
-        *_spec.rb @gl-test
+          []
+          *_spec.rb @gl-test
 
-        ^[Optional][5]
-        *.txt @user
+          ^[Optional][5]
+          *.txt @user
 
-        [Invalid section
+          [Invalid section
 
-        [OK section header]
+          [OK section header]
         CONTENT
       end
 
@@ -581,11 +581,11 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
         context 'when entry owner is invalid' do
           let(:file_content) do
             <<~CONTENT
-            # Regular owner
-            *.rb @valid-user
+              # Regular owner
+              *.rb @valid-user
 
-            # Just invalid owners
-            *.js not_a_user_not_an_email
+              # Just invalid owners
+              *.js not_a_user_not_an_email
             CONTENT
           end
 
@@ -651,17 +651,17 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
       context 'when codeowners file has syntax errors' do
         let(:file_content) do
           <<~CONTENT
-          *.rb
+            *.rb
 
-          []
-          *_spec.rb @gl-test
+            []
+            *_spec.rb @gl-test
 
-          ^[Optional][5]
-          *.txt @user
+            ^[Optional][5]
+            *.txt @user
 
-          [Invalid section
+            [Invalid section
 
-          [OK section header]
+            [OK section header]
           CONTENT
         end
 
@@ -686,11 +686,11 @@ RSpec.describe Gitlab::CodeOwners::File, feature_category: :source_code_manageme
           context 'when entry owner is invalid' do
             let(:file_content) do
               <<~CONTENT
-              # Regular owner
-              *.rb @valid-user
+                # Regular owner
+                *.rb @valid-user
 
-              # Just invalid owners
-              *.js not_a_user_not_an_email
+                # Just invalid owners
+                *.js not_a_user_not_an_email
               CONTENT
             end
 

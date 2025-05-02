@@ -152,8 +152,8 @@ module ProjectAuthorizations
         # NOTE: AuthorizationsRemovedEvent triggers MergeRequests::RemoveUserApprovalRulesWorker, but the approval rules
         # should not be removed when the user's role is just being changed.
         added_user_ids_for_project = @authorizations_to_add
-          .select { |data| data[:project_id] == project_id }
-          .pluck(:user_id)
+                                     .select { |data| data[:project_id] == project_id }
+                                     .pluck(:user_id)
         removed_user_ids_for_project = @removed_user_ids - added_user_ids_for_project
 
         removed_user_ids_for_project.each_slice(EVENTS_BATCH_SIZE).map do |user_ids_batch|

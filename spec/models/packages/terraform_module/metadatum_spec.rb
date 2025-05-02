@@ -104,7 +104,7 @@ RSpec.describe Packages::TerraformModule::Metadatum, type: :model, feature_categ
           metadatum.connection.execute(<<~SQL)
             SELECT semver_patch_convert_to_bigint FROM packages_terraform_module_metadata WHERE package_id = #{metadatum.package_id}
           SQL
-          .first['semver_patch_convert_to_bigint']
+                   .first['semver_patch_convert_to_bigint']
         end
 
         it { is_expected.to eq(metadatum.semver_patch) }

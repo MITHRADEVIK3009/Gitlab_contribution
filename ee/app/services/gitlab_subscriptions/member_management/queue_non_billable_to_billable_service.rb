@@ -169,7 +169,7 @@ module GitlabSubscriptions
         all_user_ids = all_users.map(&:id)
 
         non_billable_to_billable_users = GitlabSubscriptions::MemberManagement::SelfManaged::NonBillableUsersFinder
-                               .new(current_user, all_user_ids).execute
+                                         .new(current_user, all_user_ids).execute
 
         # since all_users will contain users added by email as well, we need to just return
         # users added by users list

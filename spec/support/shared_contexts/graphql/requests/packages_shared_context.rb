@@ -21,25 +21,25 @@ RSpec.shared_context 'package details setup' do
 
   let(:query) do
     graphql_query_for(:package, { id: package_global_id }, <<~FIELDS)
-    #{all_graphql_fields_for('PackageDetailsType', max_depth: depth, excluded: excluded)}
-    metadata {
-      #{metadata}
-    }
-    packageFiles {
-      nodes {
-        #{package_files}
+      #{all_graphql_fields_for('PackageDetailsType', max_depth: depth, excluded: excluded)}
+      metadata {
+        #{metadata}
       }
-    }
-    dependencyLinks {
-      nodes {
-        #{dependency_links}
+      packageFiles {
+        nodes {
+          #{package_files}
+        }
       }
-    }
-    pipelines {
-      nodes {
-        #{pipelines}
+      dependencyLinks {
+        nodes {
+          #{dependency_links}
+        }
       }
-    }
+      pipelines {
+        nodes {
+          #{pipelines}
+        }
+      }
     FIELDS
   end
 end

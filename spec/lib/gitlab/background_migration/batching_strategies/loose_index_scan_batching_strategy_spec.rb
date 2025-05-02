@@ -40,7 +40,7 @@ RSpec.describe Gitlab::BackgroundMigration::BatchingStrategies::LooseIndexScanBa
   context 'when starting on the first batch' do
     it 'returns the bounds of the next batch' do
       batch_bounds = batching_strategy
-        .next_batch(:issues, :project_id, batch_min_value: project1.id, batch_size: 2, job_arguments: [])
+                     .next_batch(:issues, :project_id, batch_min_value: project1.id, batch_size: 2, job_arguments: [])
 
       expect(batch_bounds).to eq([project1.id, project2.id])
     end
@@ -49,7 +49,7 @@ RSpec.describe Gitlab::BackgroundMigration::BatchingStrategies::LooseIndexScanBa
   context 'when additional batches remain' do
     it 'returns the bounds of the next batch' do
       batch_bounds = batching_strategy
-        .next_batch(:issues, :project_id, batch_min_value: project2.id, batch_size: 3, job_arguments: [])
+                     .next_batch(:issues, :project_id, batch_min_value: project2.id, batch_size: 3, job_arguments: [])
 
       expect(batch_bounds).to eq([project2.id, project4.id])
     end
@@ -58,7 +58,7 @@ RSpec.describe Gitlab::BackgroundMigration::BatchingStrategies::LooseIndexScanBa
   context 'when on the final batch' do
     it 'returns the bounds of the next batch' do
       batch_bounds = batching_strategy
-        .next_batch(:issues, :project_id, batch_min_value: project4.id, batch_size: 3, job_arguments: [])
+                     .next_batch(:issues, :project_id, batch_min_value: project4.id, batch_size: 3, job_arguments: [])
 
       expect(batch_bounds).to eq([project4.id, project5.id])
     end
@@ -67,7 +67,7 @@ RSpec.describe Gitlab::BackgroundMigration::BatchingStrategies::LooseIndexScanBa
   context 'when no additional batches remain' do
     it 'returns nil' do
       batch_bounds = batching_strategy
-        .next_batch(:issues, :project_id, batch_min_value: project5.id + 1, batch_size: 1, job_arguments: [])
+                     .next_batch(:issues, :project_id, batch_min_value: project5.id + 1, batch_size: 1, job_arguments: [])
 
       expect(batch_bounds).to be_nil
     end

@@ -49,14 +49,14 @@ module API
               relation = "::Packages::Debian::#{project_or_group.class.name}ComponentFile".constantize
 
               relation = relation
-                .preload_distribution
-                .with_container(project_or_group)
-                .with_codename_or_suite(params[:distribution])
-                .with_component_name(params[:component])
-                .with_file_type(file_type)
-                .with_architecture_name(params[:architecture])
-                .with_compression_type(nil)
-                .order_created_asc
+                         .preload_distribution
+                         .with_container(project_or_group)
+                         .with_codename_or_suite(params[:distribution])
+                         .with_component_name(params[:component])
+                         .with_file_type(file_type)
+                         .with_architecture_name(params[:architecture])
+                         .with_compression_type(nil)
+                         .order_created_asc
 
               # Empty component files are not persisted in DB
               no_content! if params[:file_sha256] == ::Packages::Debian::EMPTY_FILE_SHA256

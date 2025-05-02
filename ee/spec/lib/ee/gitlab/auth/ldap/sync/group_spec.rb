@@ -44,8 +44,8 @@ RSpec.describe EE::Gitlab::Auth::Ldap::Sync::Group, feature_category: :system_ac
 
         expect(Gitlab::AppLogger)
           .to receive(:warn)
-                .with(/^Group '\w*' is not ready for LDAP sync. Skipping/)
-                .at_least(:once)
+          .with(/^Group '\w*' is not ready for LDAP sync. Skipping/)
+          .at_least(:once)
 
         execute
       end
@@ -729,7 +729,7 @@ RSpec.describe EE::Gitlab::Auth::Ldap::Sync::Group, feature_category: :system_ac
             group.finish_ldap_sync
 
             expect(Gitlab::AppLogger)
-                .to receive(:warn).with(/status must be 'started' before updating permissions/)
+              .to receive(:warn).with(/status must be 'started' before updating permissions/)
 
             sync_group.update_permissions
           end

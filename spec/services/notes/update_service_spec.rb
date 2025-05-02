@@ -97,7 +97,7 @@ RSpec.describe Notes::UpdateService, feature_category: :team_planning do
       it 'tracks internal events and increments usage metrics', :clean_gitlab_redis_shared_state do
         expect { update_note(note: 'new text') }
           .to trigger_internal_events(Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_COMMENT_EDITED)
-            .with(project: project, user: user, category: 'InternalEventTracking')
+          .with(project: project, user: user, category: 'InternalEventTracking')
           .and increment_usage_metrics(
             'redis_hll_counters.issues_edit.g_project_management_issue_comment_edited_monthly',
             'redis_hll_counters.issues_edit.g_project_management_issue_comment_edited_weekly'

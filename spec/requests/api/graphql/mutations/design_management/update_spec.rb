@@ -20,11 +20,11 @@ RSpec.describe "updating designs", feature_category: :design_management do
     }.compact
 
     graphql_mutation(:design_management_update, input, <<~FIELDS)
-    errors
-    design {
-      description
-      descriptionHtml
-    }
+      errors
+      design {
+        description
+        descriptionHtml
+      }
     FIELDS
   end
 

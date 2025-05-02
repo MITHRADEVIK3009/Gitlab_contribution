@@ -64,8 +64,8 @@ RSpec.describe EE::Gitlab::Auth::Ldap::Sync::ExternalUsers do
       it 'logs a debug message' do
         expect(Gitlab::AppLogger)
           .to receive(:warn)
-                .with("Error syncing external users for provider 'ldapmain'. LDAP connection Error")
-                .at_least(:once)
+          .with("Error syncing external users for provider 'ldapmain'. LDAP connection Error")
+          .at_least(:once)
 
         sync_external.update_permissions
       end

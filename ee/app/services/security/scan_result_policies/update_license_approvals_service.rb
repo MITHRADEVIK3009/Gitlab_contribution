@@ -17,11 +17,11 @@ module Security
         return if merge_request.merged?
 
         approval_rules = merge_request
-                           .approval_rules
-                           .report_approver
-                           .license_scanning
-                           .with_scan_result_policy_read
-                           .including_scan_result_policy_read
+                         .approval_rules
+                         .report_approver
+                         .license_scanning
+                         .with_scan_result_policy_read
+                         .including_scan_result_policy_read
         return if approval_rules.empty?
 
         if !preexisting_states && !scanner.results_available?

@@ -33,8 +33,8 @@ module Environments
 
     def namespace_environments
       projects = project_or_group
-        .all_projects
-        .filter_by_feature_visibility(:environments, current_user)
+                 .all_projects
+                 .filter_by_feature_visibility(:environments, current_user)
 
       Environment.for_project(projects)
     end

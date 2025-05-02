@@ -9,8 +9,8 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           sub_batch = sub_batch
-            .joins("JOIN issues ON (work_item_parent_links.work_item_id = issues.id)")
-            .where('work_item_parent_links.namespace_id != issues.namespace_id')
+                      .joins("JOIN issues ON (work_item_parent_links.work_item_id = issues.id)")
+                      .where('work_item_parent_links.namespace_id != issues.namespace_id')
 
           query = <<~SQL
             UPDATE work_item_parent_links

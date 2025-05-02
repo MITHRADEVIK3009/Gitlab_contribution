@@ -10,7 +10,7 @@ module Ai
 
       def execute
         scope =  Ai::DuoWorkflows::Workflow
-                   .with_stale_running(EXPIRATION_IN_MINUTES.minutes.ago)
+                 .with_stale_running(EXPIRATION_IN_MINUTES.minutes.ago)
         iterator = Gitlab::Pagination::Keyset::Iterator.new(scope: scope)
 
         iterator.each_batch(of: BATCH_LIMIT) do |workflows|

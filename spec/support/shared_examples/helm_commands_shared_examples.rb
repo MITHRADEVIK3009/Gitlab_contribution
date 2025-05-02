@@ -4,7 +4,7 @@ RSpec.shared_examples 'helm command generator' do
   describe '#generate_script' do
     let(:helm_setup) do
       <<~EOS
-         set -xeo pipefail
+        set -xeo pipefail
       EOS
     end
 

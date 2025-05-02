@@ -120,8 +120,8 @@ module EE
       def group_memberships_with_custom_role
         @memberships_with_custom_role ||=
           ::GroupMembersFinder
-            .new(group, current_user, params: filter_params.merge({ non_invite: true, with_custom_role: true }))
-            .execute(include_relations: requested_relations)
+          .new(group, current_user, params: filter_params.merge({ non_invite: true, with_custom_role: true }))
+          .execute(include_relations: requested_relations)
       end
 
       def authorize_update_group_member!
@@ -157,9 +157,9 @@ module EE
         # members of the group hierarchy that are banned from the top-level
         # group
         @banned_members ||= ::GroupMembersFinder
-          .new(group, current_user, params: params)
-          .execute(include_relations: %i[direct descendants])
-          .banned_from(group)
+                            .new(group, current_user, params: params)
+                            .execute(include_relations: %i[direct descendants])
+                            .banned_from(group)
       end
 
       def pending_promotion_members_count

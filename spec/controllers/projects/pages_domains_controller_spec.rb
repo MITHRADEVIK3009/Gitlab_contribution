@@ -94,13 +94,13 @@ RSpec.describe Projects::PagesDomainsController, feature_category: :pages do
       expect { post(:create, params: request_params.merge(pages_domain: pages_domain_params)) }
         .to change { PagesDomain.count }.by(1)
         .and publish_event(::Pages::Domains::PagesDomainCreatedEvent)
-          .with(
-            project_id: project.id,
-            namespace_id: project.namespace.id,
-            root_namespace_id: project.root_namespace.id,
-            domain_id: kind_of(Numeric),
-            domain: pages_domain_params[:domain]
-          )
+        .with(
+          project_id: project.id,
+          namespace_id: project.namespace.id,
+          root_namespace_id: project.root_namespace.id,
+          domain_id: kind_of(Numeric),
+          domain: pages_domain_params[:domain]
+        )
 
       created_domain = PagesDomain.reorder(:id).last
 
@@ -282,7 +282,7 @@ RSpec.describe Projects::PagesDomainsController, feature_category: :pages do
       expect do
         subject
       end.to change { pages_domain.reload.certificate }.to(nil)
-        .and change { pages_domain.reload.key }.to(nil)
+                                                       .and change { pages_domain.reload.key }.to(nil)
     end
 
     it 'sets certificate source to user_provided' do

@@ -66,36 +66,36 @@ module Gitlab
 
       def orphaned_namespace_routes_scoped_to_range(source_key_column, start_id, stop_id)
         Gitlab::BackgroundMigration::Route.joins("LEFT OUTER JOIN namespaces ON source_id = namespaces.id")
-          .where(source_key_column => start_id..stop_id)
-          .where(source_type: 'Namespace')
-          .where(namespace_id: nil)
-          .where(namespaces: { id: nil })
+                                          .where(source_key_column => start_id..stop_id)
+                                          .where(source_type: 'Namespace')
+                                          .where(namespace_id: nil)
+                                          .where(namespaces: { id: nil })
       end
 
       def orphaned_project_routes_scoped_to_range(source_key_column, start_id, stop_id)
         Gitlab::BackgroundMigration::Route.joins("LEFT OUTER JOIN projects ON source_id = projects.id")
-          .where(source_key_column => start_id..stop_id)
-          .where(source_type: 'Project')
-          .where(namespace_id: nil)
-          .where(projects: { id: nil })
+                                          .where(source_key_column => start_id..stop_id)
+                                          .where(source_type: 'Project')
+                                          .where(namespace_id: nil)
+                                          .where(projects: { id: nil })
       end
 
       def non_orphaned_namespace_routes_scoped_to_range(source_key_column, start_id, stop_id)
         Gitlab::BackgroundMigration::Route.joins("LEFT OUTER JOIN namespaces ON source_id = namespaces.id")
-          .where(source_key_column => start_id..stop_id)
-          .where(source_type: 'Namespace')
-          .where(namespace_id: nil)
-          .where.not(namespaces: { id: nil })
-          .select("routes.id, namespaces.id")
+                                          .where(source_key_column => start_id..stop_id)
+                                          .where(source_type: 'Namespace')
+                                          .where(namespace_id: nil)
+                                          .where.not(namespaces: { id: nil })
+                                          .select("routes.id, namespaces.id")
       end
 
       def non_orphaned_project_routes_scoped_to_range(source_key_column, start_id, stop_id)
         Gitlab::BackgroundMigration::Route.joins("LEFT OUTER JOIN projects ON source_id = projects.id")
-          .where(source_key_column => start_id..stop_id)
-          .where(source_type: 'Project')
-          .where(namespace_id: nil)
-          .where.not(projects: { id: nil })
-          .select("routes.id, projects.project_namespace_id")
+                                          .where(source_key_column => start_id..stop_id)
+                                          .where(source_type: 'Project')
+                                          .where(namespace_id: nil)
+                                          .where.not(projects: { id: nil })
+                                          .select("routes.id, projects.project_namespace_id")
       end
     end
 

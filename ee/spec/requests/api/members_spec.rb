@@ -321,7 +321,7 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
             context 'when on self managed' do
               it 'does not enqueue CleanupUserAddOnAssignmentWorker' do
                 expect(GitlabSubscriptions::AddOnPurchases::CleanupUserAddOnAssignmentWorker)
-                .not_to receive(:perform_async)
+                  .not_to receive(:perform_async)
 
                 delete api("/groups/#{group.id}/members/#{minimal_access_member.user_id}", owner)
               end

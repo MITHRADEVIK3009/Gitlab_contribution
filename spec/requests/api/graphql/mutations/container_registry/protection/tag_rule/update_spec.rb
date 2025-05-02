@@ -20,13 +20,13 @@ RSpec.describe 'Updating the container registry tag protection rule', :aggregate
   let(:mutation) do
     graphql_mutation(:update_container_protection_tag_rule, input,
       <<~QUERY
-      containerProtectionTagRule {
-        tagNamePattern
-        minimumAccessLevelForDelete
-        minimumAccessLevelForPush
-      }
-      clientMutationId
-      errors
+        containerProtectionTagRule {
+          tagNamePattern
+          minimumAccessLevelForDelete
+          minimumAccessLevelForPush
+        }
+        clientMutationId
+        errors
       QUERY
     )
   end

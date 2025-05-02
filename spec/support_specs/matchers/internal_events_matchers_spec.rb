@@ -139,7 +139,7 @@ RSpec.describe 'Internal Events matchers', :clean_gitlab_redis_shared_state, fea
           it 'raises error when using chain methods with negated matcher' do
             expect do
               expect(rendered_html).not_to trigger_internal_events(event_name)
-                                             .with(additional_properties: { label: label })
+                .with(additional_properties: { label: label })
             end.to raise_error(ArgumentError, /Chain methods.*are unavailable for negated.*matcher/)
           end
         end
@@ -204,14 +204,14 @@ RSpec.describe 'Internal Events matchers', :clean_gitlab_redis_shared_state, fea
           Gitlab::InternalEvents.track_event('web_ide_viewed', user: user_2, namespace: group_2)
           Gitlab::InternalEvents.track_event('g_edit_by_sfe', user: user_1, namespace: group_1)
         end.to trigger_internal_events('g_edit_by_sfe')
-            .with(user: user_1, namespace: group_1)
-            .at_least(:once)
+          .with(user: user_1, namespace: group_1)
+          .at_least(:once)
           .and trigger_internal_events('web_ide_viewed')
-            .with(user: user_2, namespace: group_2)
-            .exactly(2).times
+          .with(user: user_2, namespace: group_2)
+          .exactly(2).times
           .and trigger_internal_events('g_edit_by_sfe')
-            .with(user: user_2, namespace: group_2)
-            .once
+          .with(user: user_2, namespace: group_2)
+          .once
       end
 
       context 'with additional properties' do
@@ -227,8 +227,8 @@ RSpec.describe 'Internal Events matchers', :clean_gitlab_redis_shared_state, fea
           expect do
             Gitlab::InternalEvents.track_event('g_edit_by_sfe', **tracked_params)
           end.to trigger_internal_events('g_edit_by_sfe')
-              .with(expected_params)
-              .once
+            .with(expected_params)
+            .once
         end
 
         shared_examples 'raises error for unexpected event args' do
@@ -327,13 +327,13 @@ RSpec.describe 'Internal Events matchers', :clean_gitlab_redis_shared_state, fea
 
         it 'returns a meaningful failure message for :increment_usage_metrics' do
           expect { assertion }.to raise_expectation_error_with <<~TEXT
-             expected metric redis_hll_counters.ide_edit.g_edit_by_sfe_weekly to be incremented by 1
-               ->  value went from 0 to 0
+               expected metric redis_hll_counters.ide_edit.g_edit_by_sfe_weekly to be incremented by 1
+                 ->  value went from 0 to 0
 
-          ...and:
+            ...and:
 
-             expected metric redis_hll_counters.ide_edit.g_edit_by_sfe_monthly to be incremented by 1
-               ->  value went from 0 to 0
+               expected metric redis_hll_counters.ide_edit.g_edit_by_sfe_monthly to be incremented by 1
+                 ->  value went from 0 to 0
           TEXT
         end
       end
@@ -381,13 +381,13 @@ RSpec.describe 'Internal Events matchers', :clean_gitlab_redis_shared_state, fea
 
         it 'returns a meaningful failure message for :increment_usage_metrics' do
           expect { assertion }.to raise_expectation_error_with <<~TEXT
-             expected metric redis_hll_counters.ide_edit.g_edit_by_sfe_weekly not to be incremented
-               ->  value went from 0 to 1
+               expected metric redis_hll_counters.ide_edit.g_edit_by_sfe_weekly not to be incremented
+                 ->  value went from 0 to 1
 
-          ...and:
+            ...and:
 
-             expected metric redis_hll_counters.ide_edit.g_edit_by_sfe_monthly not to be incremented
-               ->  value went from 0 to 1
+               expected metric redis_hll_counters.ide_edit.g_edit_by_sfe_monthly not to be incremented
+                 ->  value went from 0 to 1
           TEXT
         end
       end
@@ -410,7 +410,7 @@ RSpec.describe 'Internal Events matchers', :clean_gitlab_redis_shared_state, fea
       end.to increment_usage_metrics(
         'redis_hll_counters.ide_edit.g_edit_by_sfe_weekly',
         'redis_hll_counters.ide_edit.g_edit_by_sfe_monthly').by(2)
-      .and increment_usage_metrics('counts.web_ide_views').from(0).to(2)
+        .and increment_usage_metrics('counts.web_ide_views').from(0).to(2)
     end
 
     it 'handles non-integer values [ALPHA] (not strictly supported)' do
@@ -456,9 +456,9 @@ RSpec.describe 'Internal Events matchers', :clean_gitlab_redis_shared_state, fea
         Gitlab::InternalEvents.track_event('g_edit_by_sfe', user: user_1, namespace: group_1)
         Gitlab::InternalEvents.track_event('web_ide_viewed', user: user_2, namespace: group_2)
       end.to trigger_internal_events('g_edit_by_sfe')
-          .with(user: user_1, namespace: group_1)
+        .with(user: user_1, namespace: group_1)
         .and trigger_internal_events('web_ide_viewed')
-          .with(user: user_2, namespace: group_2)
+        .with(user: user_2, namespace: group_2)
         .and increment_usage_metrics(
           'redis_hll_counters.ide_edit.g_edit_by_sfe_weekly',
           'redis_hll_counters.ide_edit.g_edit_by_sfe_monthly',
@@ -472,9 +472,9 @@ RSpec.describe 'Internal Events matchers', :clean_gitlab_redis_shared_state, fea
       end.to increment_usage_metrics(
         'redis_hll_counters.ide_edit.g_edit_by_sfe_weekly',
         'redis_hll_counters.ide_edit.g_edit_by_sfe_monthly')
-      .and trigger_internal_events('g_edit_by_sfe')
-      .and change { user_1.reload.updated_at }
-      .and not_change { User.count }
+        .and trigger_internal_events('g_edit_by_sfe')
+        .and change { user_1.reload.updated_at }
+        .and not_change { User.count }
     end
   end
 

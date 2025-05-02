@@ -90,7 +90,7 @@ RSpec.describe 'CiJobTokenScopeRemoveGroup', feature_category: :continuous_integ
         post_graphql_mutation(mutation, current_user: current_user)
 
         expect(mutation_response['errors'])
-        .to contain_exactly('Target group is not in the job token scope')
+          .to contain_exactly('Target group is not in the job token scope')
       end
     end
   end

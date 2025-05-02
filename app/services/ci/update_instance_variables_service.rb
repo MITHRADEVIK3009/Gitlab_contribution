@@ -27,8 +27,8 @@ module Ci
 
     def existing_records_by_id
       @existing_records_by_id ||= Ci::InstanceVariable
-        .all
-        .index_by { |var| var.id.to_s }
+                                  .all
+                                  .index_by { |var| var.id.to_s }
     end
 
     def instantiate_records

@@ -20,7 +20,7 @@ RSpec.describe ObjectStorage::CDN::GoogleCDN,
 
   before do
     WebMock.stub_request(:get, CloudSeed::GoogleCloud::FetchGoogleIpListService::GOOGLE_IP_RANGES_URL)
-      .to_return(status: 200, body: google_cloud_ips, headers: headers)
+           .to_return(status: 200, body: google_cloud_ips, headers: headers)
   end
 
   describe '#use_cdn?' do

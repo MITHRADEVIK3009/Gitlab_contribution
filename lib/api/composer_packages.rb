@@ -211,10 +211,10 @@ module API
           authorize_job_token_policies!(project)
 
           package = ::Packages::Composer::Package
-            .for_projects(project)
-            .with_name(params[:package_name])
-            .with_composer_target(params[:sha])
-            .first
+                    .for_projects(project)
+                    .with_name(params[:package_name])
+                    .with_composer_target(params[:sha])
+                    .first
           metadata = package&.composer_metadatum
 
           not_found! unless metadata

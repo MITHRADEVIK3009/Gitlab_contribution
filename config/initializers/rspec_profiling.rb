@@ -56,13 +56,13 @@ module RspecProfilingExt
     def example_finished(notification)
       # If available, use the spec location where (deeply nested) shared examples are used.
       file, line_number = notification
-        .example
-        .metadata
-        .fetch(:shared_group_inclusion_backtrace)
-        .reverse
-        .lazy
-        .map { |bt| bt.formatted_inclusion_location&.split(':') }
-        .first
+                          .example
+                          .metadata
+                          .fetch(:shared_group_inclusion_backtrace)
+                          .reverse
+                          .lazy
+                          .map { |bt| bt.formatted_inclusion_location&.split(':') }
+                          .first
 
       unless file && line_number
         file = @current_example.file

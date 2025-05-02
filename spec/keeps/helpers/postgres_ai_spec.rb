@@ -39,10 +39,10 @@ RSpec.describe Keeps::Helpers::PostgresAi, feature_category: :tooling do
     let(:job_class_name) { 'ExampleJob' }
     let(:query) do
       <<~SQL
-      SELECT id, created_at, updated_at, finished_at, started_at, status, job_class_name,
-      gitlab_schema, total_tuple_count
-      FROM batched_background_migrations
-      WHERE job_class_name = $1::text
+        SELECT id, created_at, updated_at, finished_at, started_at, status, job_class_name,
+        gitlab_schema, total_tuple_count
+        FROM batched_background_migrations
+        WHERE job_class_name = $1::text
       SQL
     end
 
@@ -60,10 +60,10 @@ RSpec.describe Keeps::Helpers::PostgresAi, feature_category: :tooling do
     let(:batched_background_migration_id) { 100 }
     let(:query) do
       <<~SQL
-      SELECT SUM("batched_background_migration_jobs"."batch_size")
-      FROM "batched_background_migration_jobs"
-      WHERE "batched_background_migration_jobs"."batched_background_migration_id" = 100
-      AND ("batched_background_migration_jobs"."status" IN (3))
+        SELECT SUM("batched_background_migration_jobs"."batch_size")
+        FROM "batched_background_migration_jobs"
+        WHERE "batched_background_migration_jobs"."batched_background_migration_id" = 100
+        AND ("batched_background_migration_jobs"."status" IN (3))
       SQL
     end
 

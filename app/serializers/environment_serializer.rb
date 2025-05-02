@@ -34,11 +34,11 @@ class EnvironmentSerializer < BaseSerializer
   # rubocop: disable CodeReuse/ActiveRecord
   def itemize(resource)
     items = resource.order('folder ASC')
-      .group('COALESCE(environment_type, id::text)', 'COALESCE(environment_type, name)')
-      .select(
-        'COALESCE(environment_type, id::text), COALESCE(environment_type, name) AS folder',
-        'COUNT(*) AS size', 'MAX(id) AS last_id'
-      )
+                    .group('COALESCE(environment_type, id::text)', 'COALESCE(environment_type, name)')
+                    .select(
+                      'COALESCE(environment_type, id::text), COALESCE(environment_type, name) AS folder',
+                      'COUNT(*) AS size', 'MAX(id) AS last_id'
+                    )
 
     # It makes a difference when you call `paginate` method, because
     # although `page` is effective at the end, it calls counting methods
@@ -57,13 +57,13 @@ class EnvironmentSerializer < BaseSerializer
     resource = resource.preload(environment_associations)
 
     Preloaders::Environments::DeploymentPreloader.new(resource)
-      .execute_with_union(:last_finished_deployment, deployment_associations)
+                                                 .execute_with_union(:last_finished_deployment, deployment_associations)
 
     Preloaders::Environments::DeploymentPreloader.new(resource)
-      .execute_with_union(:last_deployment, deployment_associations)
+                                                 .execute_with_union(:last_deployment, deployment_associations)
 
     Preloaders::Environments::DeploymentPreloader.new(resource)
-      .execute_with_union(:upcoming_deployment, deployment_associations)
+                                                 .execute_with_union(:upcoming_deployment, deployment_associations)
 
     resource.to_a.tap do |environments|
       environments.each do |environment|

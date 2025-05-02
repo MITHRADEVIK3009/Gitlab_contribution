@@ -127,8 +127,8 @@ RSpec.describe Gitlab::ImportExport::FastHashSerializer, :with_license, feature_
 
   it 'has pipeline builds' do
     builds_count = subject
-      .dig('ci_pipelines', 0, 'stages', 0, 'builds')
-      .count { |hash| hash['type'] == 'Ci::Build' }
+                   .dig('ci_pipelines', 0, 'stages', 0, 'builds')
+                   .count { |hash| hash['type'] == 'Ci::Build' }
 
     expect(builds_count).to eq(1)
   end

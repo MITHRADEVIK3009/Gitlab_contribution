@@ -6,8 +6,8 @@ module BulkImports
       class SubgroupsExtractor
         def extract(context)
           response = http_client(context.configuration)
-            .each_page(:get, "#{context.entity.base_resource_path}/subgroups")
-            .flat_map(&:itself)
+                     .each_page(:get, "#{context.entity.base_resource_path}/subgroups")
+                     .flat_map(&:itself)
 
           BulkImports::Pipeline::ExtractedData.new(data: response)
         end

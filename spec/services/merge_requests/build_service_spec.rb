@@ -113,12 +113,12 @@ RSpec.describe MergeRequests::BuildService, feature_category: :code_review_workf
     it 'calls the compare service with the correct arguments' do
       allow_any_instance_of(described_class).to receive(:projects_and_branches_valid?).and_return(true)
       expect(CompareService).to receive(:new)
-                                  .with(project, Gitlab::Git::BRANCH_REF_PREFIX + source_branch)
-                                  .and_call_original
+        .with(project, Gitlab::Git::BRANCH_REF_PREFIX + source_branch)
+        .and_call_original
 
       expect_any_instance_of(CompareService).to receive(:execute)
-                                                  .with(project, Gitlab::Git::BRANCH_REF_PREFIX + target_branch)
-                                                  .and_call_original
+        .with(project, Gitlab::Git::BRANCH_REF_PREFIX + target_branch)
+        .and_call_original
 
       merge_request
     end

@@ -38,10 +38,10 @@ module GitlabSubscriptions
     def find_next_subscription
       GitlabSubscription.transaction do
         subscription = subscriptions_requiring_refresh
-          .preload_for_refresh_seat
-          .order("last_seat_refresh_at ASC NULLS FIRST")
-          .lock('FOR UPDATE SKIP LOCKED')
-          .first
+                       .preload_for_refresh_seat
+                       .order("last_seat_refresh_at ASC NULLS FIRST")
+                       .lock('FOR UPDATE SKIP LOCKED')
+                       .first
 
         next unless subscription
 

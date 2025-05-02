@@ -21,7 +21,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
 
     it do
       is_expected.to belong_to(:work_item_parent_link).class_name('WorkItems::ParentLink')
-        .optional(true).inverse_of(:epic)
+                                                      .optional(true).inverse_of(:epic)
     end
 
     it { is_expected.to have_many(:epic_issues) }
@@ -145,7 +145,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
       describe '.join_board_position' do
         it 'returns epics with joined position for the board' do
           positions = described_class.join_board_position(board.id)
-            .select('boards_epic_board_positions.relative_position as pos').map(&:pos)
+                                     .select('boards_epic_board_positions.relative_position as pos').map(&:pos)
 
           # confidential_epic and public_epic should have both nil position for the board
           expect(positions).to match_array([20, 10, 20, nil, nil])

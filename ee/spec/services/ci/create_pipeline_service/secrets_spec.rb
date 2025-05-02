@@ -11,15 +11,15 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :secrets_management 
 
   let(:config) do
     <<~YAML
-    test_openbao_direct:
-      secrets:
-        TEST_SECRET:
-          gitlab_secrets_manager:
-            name: foo
-      script:
-      - echo "testing Openbao in CI"
-      - cat $TEST_SECRET
-      - echo "done."
+      test_openbao_direct:
+        secrets:
+          TEST_SECRET:
+            gitlab_secrets_manager:
+              name: foo
+        script:
+        - echo "testing Openbao in CI"
+        - cat $TEST_SECRET
+        - echo "done."
     YAML
   end
 

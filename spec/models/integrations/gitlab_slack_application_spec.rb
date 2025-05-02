@@ -66,7 +66,7 @@ RSpec.describe Integrations::GitlabSlackApplication, feature_category: :integrat
       response = { ok: success }.to_json
 
       stub_request(:post, slack_api_method_uri).with(post_body)
-        .to_return(body: response, headers: { 'Content-Type' => 'application/json; charset=utf-8' })
+                                               .to_return(body: response, headers: { 'Content-Type' => 'application/json; charset=utf-8' })
     end
 
     it 'notifies Slack' do

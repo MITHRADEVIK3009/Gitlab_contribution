@@ -135,8 +135,8 @@ module EE
             return unless user.created_at > 5.minutes.ago && !user.last_credential_check_at
 
             group_ids = ::LdapGroupLink.where(cn: ldap_user.group_cns, provider: provider)
-                          .distinct(:group_id)
-                          .pluck(:group_id)
+                                       .distinct(:group_id)
+                                       .pluck(:group_id)
 
             ::LdapGroupSyncWorker.perform_async(group_ids, provider) if group_ids.any?
           end

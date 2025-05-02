@@ -11,7 +11,7 @@ RSpec.describe Board do
 
     it do
       is_expected.to have_many(:lists).order(list_type: :asc, position: :asc).dependent(:delete_all)
-        .inverse_of(:board)
+                                      .inverse_of(:board)
     end
 
     it { is_expected.to have_many(:destroyable_lists).order(list_type: :asc, position: :asc).inverse_of(:board) }

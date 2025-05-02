@@ -280,7 +280,7 @@ RSpec.describe Organizations::GroupsController, feature_category: :cell do
 
             before do
               allow(::Groups::MarkForDeletionService).to receive_message_chain(:new, :execute)
-                                                           .and_return({ status: :error, message: error })
+                .and_return({ status: :error, message: error })
             end
 
             it 'does not mark the group for deletion' do

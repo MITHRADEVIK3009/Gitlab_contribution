@@ -143,28 +143,28 @@ RSpec.describe 'getting project members information', feature_category: :groups_
 
     let(:interaction_query) do
       <<~HEREDOC
-      edges {
-        node {
-          user {
-            id
+        edges {
+          node {
+            user {
+              id
+            }
+            mrA: #{query_graphql_field(:merge_request_interaction, { id: mr_a }, 'canMerge')}
           }
-          mrA: #{query_graphql_field(:merge_request_interaction, { id: mr_a }, 'canMerge')}
         }
-      }
       HEREDOC
     end
 
     let(:interaction_b_query) do
       <<~HEREDOC
-      edges {
-        node {
-          user {
-            id
+        edges {
+          node {
+            user {
+              id
+            }
+            mrA: #{query_graphql_field(:merge_request_interaction, { id: mr_a }, 'canMerge')}
+            mrB: #{query_graphql_field(:merge_request_interaction, { id: mr_b }, 'canMerge')}
           }
-          mrA: #{query_graphql_field(:merge_request_interaction, { id: mr_a }, 'canMerge')}
-          mrB: #{query_graphql_field(:merge_request_interaction, { id: mr_b }, 'canMerge')}
         }
-      }
       HEREDOC
     end
 
@@ -249,16 +249,16 @@ RSpec.describe 'getting project members information', feature_category: :groups_
 
   def members_query(group_path, args = {})
     members_node = <<~NODE
-    edges {
-      node {
-        user {
-          id
+      edges {
+        node {
+          user {
+            id
+          }
         }
       }
-    }
-    pageInfo {
-      endCursor
-    }
+      pageInfo {
+        endCursor
+      }
     NODE
 
     graphql_query_for('project',

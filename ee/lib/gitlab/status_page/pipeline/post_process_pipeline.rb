@@ -6,11 +6,11 @@ module Gitlab
       class PostProcessPipeline < ::Banzai::Pipeline::PostProcessPipeline
         def self.filters
           @filters ||= super
-            .dup
-            .insert_before(::Banzai::Filter::ReferenceRedactorFilter,
-              Gitlab::StatusPage::Filter::MentionAnonymizationFilter)
-            .concat(::Banzai::FilterArray[StatusPage::Filter::ImageFilter])
-            .freeze
+                       .dup
+                       .insert_before(::Banzai::Filter::ReferenceRedactorFilter,
+                         Gitlab::StatusPage::Filter::MentionAnonymizationFilter)
+                       .concat(::Banzai::FilterArray[StatusPage::Filter::ImageFilter])
+                       .freeze
         end
       end
     end

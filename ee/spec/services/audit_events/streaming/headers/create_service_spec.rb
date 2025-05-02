@@ -37,7 +37,7 @@ RSpec.describe AuditEvents::Streaming::Headers::CreateService, feature_category:
         }
 
         expect(::Gitlab::Audit::Auditor).to receive(:audit)
-                                              .with(hash_including(audit_context)).and_call_original
+          .with(hash_including(audit_context)).and_call_original
         expect { response }.to change { AuditEvent.count }.from(0).to(1)
       end
     end

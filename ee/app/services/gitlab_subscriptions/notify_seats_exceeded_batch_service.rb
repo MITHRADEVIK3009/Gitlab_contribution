@@ -36,8 +36,8 @@ module GitlabSubscriptions
           from = Time.current.beginning_of_day - 1.day
           to = Time.current.beginning_of_day
           scope = GitlabSubscription
-            .max_seats_used_changed_between(from: from, to: to)
-            .order(order) # rubocop:disable CodeReuse/ActiveRecord
+                  .max_seats_used_changed_between(from: from, to: to)
+                  .order(order) # rubocop:disable CodeReuse/ActiveRecord
 
           Gitlab::Pagination::Keyset::Iterator.new(scope: scope)
         end

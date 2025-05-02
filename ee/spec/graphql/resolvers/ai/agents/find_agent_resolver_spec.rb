@@ -16,8 +16,8 @@ RSpec.describe Resolvers::Ai::Agents::FindAgentResolver, feature_category: :mlop
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(user, :read_ai_agents, project)
-                          .and_return(read_ai_agents)
+        .with(user, :read_ai_agents, project)
+        .and_return(read_ai_agents)
     end
 
     subject(:resolve_agents) do
@@ -29,8 +29,8 @@ RSpec.describe Resolvers::Ai::Agents::FindAgentResolver, feature_category: :mlop
 
       it 'only passes name, sort_by and order to finder' do
         expect(::Ai::Agents::AgentFinder).to receive(:new)
-                                                 .with(project)
-                                                 .and_call_original
+          .with(project)
+          .and_call_original
 
         resolve_agents
       end

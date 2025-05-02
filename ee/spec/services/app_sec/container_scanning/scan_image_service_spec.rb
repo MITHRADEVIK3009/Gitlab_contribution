@@ -203,7 +203,7 @@ RSpec.describe AppSec::ContainerScanning::ScanImageService, feature_category: :s
 
       it 'creates the security policy bot' do
         expect(Security::Orchestration::CreateBotService).to receive(:new)
-                  .with(project, nil, skip_authorization: true).and_call_original
+          .with(project, nil, skip_authorization: true).and_call_original
         expect(Gitlab::ErrorTracking).not_to receive(:track_exception)
 
         execute

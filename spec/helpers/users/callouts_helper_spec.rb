@@ -18,7 +18,7 @@ RSpec.describe Users::CalloutsHelper, feature_category: :navigation do
     context 'when user can create a cluster' do
       before do
         allow(helper).to receive(:can?).with(anything, :create_cluster, anything)
-          .and_return(true)
+                                       .and_return(true)
       end
 
       context 'when user has not dismissed' do
@@ -55,7 +55,7 @@ RSpec.describe Users::CalloutsHelper, feature_category: :navigation do
     context 'when user can not create a cluster' do
       before do
         allow(helper).to receive(:can?).with(anything, :create_cluster, anything)
-          .and_return(false)
+                                       .and_return(false)
       end
 
       it { is_expected.to be false }

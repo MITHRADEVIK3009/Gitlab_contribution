@@ -290,7 +290,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
 
     all_expected_vars =
       (expected_internal_variables(random_string: random_string) + user_provided_variables)
-        .sort_by { |v| v[:key] }
+      .sort_by { |v| v[:key] }
 
     # NOTE: We convert the actual records into hashes and sort them as a hash rather than ordering in
     #       ActiveRecord, to account for platform- or db-specific sorting differences.

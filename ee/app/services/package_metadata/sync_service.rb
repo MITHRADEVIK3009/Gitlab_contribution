@@ -40,10 +40,10 @@ module PackageMetadata
 
     def ingest_file(file)
       DataObjectFabricator.new(data_file: file, sync_config: sync_config)
-        .each_slice(INGEST_SLICE_SIZE) do |data_objects|
-          ingest(data_objects)
-          throttle
-        end
+                          .each_slice(INGEST_SLICE_SIZE) do |data_objects|
+        ingest(data_objects)
+        throttle
+      end
     end
 
     def log_stop_signal
@@ -70,7 +70,7 @@ module PackageMetadata
         @checkpoint ||= PackageMetadata::NullCheckpoint.new
       else
         @checkpoint ||= PackageMetadata::Checkpoint
-          .with_path_components(sync_config.data_type, sync_config.version_format, sync_config.purl_type)
+                        .with_path_components(sync_config.data_type, sync_config.version_format, sync_config.purl_type)
       end
     end
 

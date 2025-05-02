@@ -18,10 +18,10 @@ module Gitlab
       class SelfManagedStrategy
         def execute
           puts <<~TXT.strip
-          ================================================================================
-          ## Running self-managed mode setup
-          ## If you want to run .com mode, set GITLAB_SIMULATE_SAAS=1
-          ================================================================================
+            ================================================================================
+            ## Running self-managed mode setup
+            ## If you want to run .com mode, set GITLAB_SIMULATE_SAAS=1
+            ================================================================================
           TXT
 
           require_self_managed!
@@ -50,9 +50,9 @@ module Gitlab
 
         def execute
           puts <<~TXT.strip
-          ================================================================================
-          ## Running .com mode setup for group '#{@namespace}'
-          ================================================================================
+            ================================================================================
+            ## Running .com mode setup for group '#{@namespace}'
+            ================================================================================
           TXT
 
           require_dot_com!
@@ -95,7 +95,7 @@ module Gitlab
           puts "Enabling application settings...."
 
           Gitlab::CurrentSettings.current_application_settings
-            .update!(check_namespace_plan: true, allow_local_requests_from_web_hooks_and_services: true)
+                                 .update!(check_namespace_plan: true, allow_local_requests_from_web_hooks_and_services: true)
         end
 
         def ensure_group

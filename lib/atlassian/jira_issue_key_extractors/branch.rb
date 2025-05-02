@@ -18,10 +18,10 @@ module Atlassian
       def issue_keys
         BatchLoader.for(branch_name).batch do |branch_names, loader|
           merge_requests = MergeRequest
-            .select(:description, :source_branch, :title)
-            .from_project(project)
-            .from_source_branches(branch_names)
-            .opened
+                           .select(:description, :source_branch, :title)
+                           .from_project(project)
+                           .from_source_branches(branch_names)
+                           .opened
 
           branch_names.each do |branch_name|
             related_merge_request = merge_requests.find { |mr| mr.source_branch == branch_name }

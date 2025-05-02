@@ -52,25 +52,25 @@ module Security
       return Security::Finding.none unless pipeline
 
       lateral_relation = Security::Finding
-        .left_joins_vulnerability_finding
-        .where('"security_findings"."scan_id" = "security_scans"."id"') # rubocop:disable CodeReuse/ActiveRecord
-        .where( # rubocop:disable CodeReuse/ActiveRecord
-          # prefer "vulnerability_occurrences" severities for security findings whose severity has been overridden
-          'COALESCE("vulnerability_occurrences"."severity", "security_findings"."severity") = "severities"."severity"'
-        )
-        .by_partition_number(security_findings_partition_number)
-        .deduplicated
-        .ordered(params[:sort])
-        .then { |relation| by_uuid(relation) }
-        .then { |relation| by_scanner_external_ids(relation) }
-        .then { |relation| by_state(relation) }
-        .then { |relation| by_include_dismissed(relation) }
-        .limit(limit + 1)
+                         .left_joins_vulnerability_finding
+                         .where('"security_findings"."scan_id" = "security_scans"."id"') # rubocop:disable CodeReuse/ActiveRecord
+                         .where( # rubocop:disable CodeReuse/ActiveRecord
+                           # prefer "vulnerability_occurrences" severities for security findings whose severity has been overridden
+                           'COALESCE("vulnerability_occurrences"."severity", "security_findings"."severity") = "severities"."severity"'
+                         )
+                         .by_partition_number(security_findings_partition_number)
+                         .deduplicated
+                         .ordered(params[:sort])
+                         .then { |relation| by_uuid(relation) }
+                         .then { |relation| by_scanner_external_ids(relation) }
+                         .then { |relation| by_state(relation) }
+                         .then { |relation| by_include_dismissed(relation) }
+                         .limit(limit + 1)
 
       from_sql = <<~SQL.squish
-          "security_scans",
-          unnest('{#{severities.join(',')}}'::smallint[]) AS "severities" ("severity"),
-          LATERAL (#{lateral_relation.to_sql}) AS "security_findings"
+        "security_scans",
+        unnest('{#{severities.join(',')}}'::smallint[]) AS "severities" ("severity"),
+        LATERAL (#{lateral_relation.to_sql}) AS "security_findings"
       SQL
 
       Security::Finding

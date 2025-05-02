@@ -30,7 +30,7 @@ module Gitlab
       return unless resource.is_a?(Group) || namespace.is_a?(Group)
 
       Groups::CustomEmojiFinder.new(resource, { include_ancestor_groups: true }).execute
-        .by_name(value.to_s).any?
+                               .by_name(value.to_s).any?
     end
   end
 end

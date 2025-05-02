@@ -27,9 +27,9 @@ module EE
           delay = 0
           each_sub_batch do |sub_batch|
             policies = SecurityPolicy
-              .id_in(sub_batch)
-              .select(:security_orchestration_policy_configuration_id)
-              .distinct
+                       .id_in(sub_batch)
+                       .select(:security_orchestration_policy_configuration_id)
+                       .distinct
 
             policies.each do |policy|
               ::Security::PersistSecurityPoliciesWorker

@@ -251,7 +251,7 @@ RSpec.describe Gitlab::Database::Partitioning::PartitionManager, feature_categor
 
     it 'logs an error if the partitions are not detachable' do
       allow(Gitlab::Database::PostgresForeignKey).to receive(:by_referenced_table_identifier).with("public._test_foo")
-        .and_return([double(name: "fk_1", constrained_table_identifier: "public.constrainted_table_1")])
+                                                                                             .and_return([double(name: "fk_1", constrained_table_identifier: "public.constrainted_table_1")])
 
       expect(Gitlab::AppLogger).to receive(:error).with(
         {
@@ -339,12 +339,12 @@ RSpec.describe Gitlab::Database::Partitioning::PartitionManager, feature_categor
     context 'when the model is the target of a foreign key' do
       before do
         connection.execute(<<~SQL)
-        create unique index idx_for_fk ON #{partitioned_table_name}(created_at);
+          create unique index idx_for_fk ON #{partitioned_table_name}(created_at);
 
-        create table _test_gitlab_main_referencing_table (
-          id bigserial primary key not null,
-          referencing_created_at timestamptz references #{partitioned_table_name}(created_at)
-        );
+          create table _test_gitlab_main_referencing_table (
+            id bigserial primary key not null,
+            referencing_created_at timestamptz references #{partitioned_table_name}(created_at)
+          );
         SQL
       end
 

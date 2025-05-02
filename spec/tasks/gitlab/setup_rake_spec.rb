@@ -68,7 +68,9 @@ RSpec.describe 'gitlab:setup namespace rake tasks', :silence_stdout do
         expect_database_not_to_be_setup
 
         expect { setup_task }.to output(/Failed to connect to Gitaly/).to_stdout
-          .and raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+                                                                      .and raise_error(SystemExit) { |error|
+                                                                             expect(error.status).to eq(1)
+                                                                           }
       end
     end
 
@@ -82,7 +84,9 @@ RSpec.describe 'gitlab:setup namespace rake tasks', :silence_stdout do
         expect_database_not_to_be_setup
 
         expect { setup_task }.to output(/Quitting/).to_stdout
-          .and raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+                                                   .and raise_error(SystemExit) { |error|
+                                                          expect(error.status).to eq(1)
+                                                        }
       end
     end
 

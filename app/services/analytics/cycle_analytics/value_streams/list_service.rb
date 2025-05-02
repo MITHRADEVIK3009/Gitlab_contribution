@@ -16,7 +16,7 @@ module Analytics
           return forbidden unless can?(current_user, :read_cycle_analytics, parent.project)
 
           value_stream = ::Analytics::CycleAnalytics::ValueStream
-            .build_default_value_stream(parent)
+                         .build_default_value_stream(parent)
 
           success([value_stream])
         end

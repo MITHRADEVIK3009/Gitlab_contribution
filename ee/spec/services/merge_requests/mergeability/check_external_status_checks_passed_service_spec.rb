@@ -34,9 +34,9 @@ RSpec.describe MergeRequests::Mergeability::CheckExternalStatusChecksPassedServi
     with_them do
       before do
         allow(subject).to receive(:only_allow_merge_if_all_status_checks_passed_enabled?)
-                            .and_return(only_allow_merge_if_all_status_checks_passed_enabled?)
+          .and_return(only_allow_merge_if_all_status_checks_passed_enabled?)
         allow(merge_request.project).to receive(:any_external_status_checks_not_passed?)
-                            .and_return(any_external_status_checks_not_passed?)
+          .and_return(any_external_status_checks_not_passed?)
       end
 
       it "returns correct status" do

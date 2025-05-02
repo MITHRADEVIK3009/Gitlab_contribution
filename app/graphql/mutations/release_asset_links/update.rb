@@ -47,8 +47,8 @@ module Mutations
         link = authorized_find!(id: id)
 
         result = ::Releases::Links::UpdateService
-          .new(link.release, current_user, link_attrs)
-          .execute(link)
+                 .new(link.release, current_user, link_attrs)
+                 .execute(link)
 
         if result.success?
           { link: result.payload[:link], errors: [] }

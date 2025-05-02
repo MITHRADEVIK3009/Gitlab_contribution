@@ -31,7 +31,7 @@ RSpec.shared_examples 'SQL set operator' do |operator_keyword|
 
     it "uses #{operator_keyword} ALL when removing duplicates is disabled" do
       set_operator = described_class
-        .new([relation_1, relation_2], remove_duplicates: false)
+                     .new([relation_1, relation_2], remove_duplicates: false)
 
       expect(set_operator.to_sql).to include("#{operator_keyword} ALL")
     end

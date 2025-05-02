@@ -89,7 +89,7 @@ module EE
         left_joins(gitlab_subscription: :hosted_plan)
           .where(gitlab_subscriptions: { trial: [nil, false] })
           .or(GitlabSubscription.where(trial_ends_on: ..Date.yesterday))
-           .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
+          .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
       scope :in_specific_plans, ->(plan_names) do
@@ -126,9 +126,9 @@ module EE
       scope :with_feature_available_in_plan, ->(feature) do
         plans = GitlabSubscriptions::Features.saas_plans_with_feature(feature)
         matcher = ::Plan.by_name(plans)
-          .with_subscriptions
-          .where("gitlab_subscriptions.namespace_id = namespaces.id")
-          .select('1')
+                        .with_subscriptions
+                        .where("gitlab_subscriptions.namespace_id = namespaces.id")
+                        .select('1')
         where("EXISTS (?)", matcher)
           .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
@@ -338,8 +338,8 @@ module EE
 
     def total_repository_size
       all_projects
-          .joins(:statistics)
-          .pick(total_repository_size_arel.sum) || 0
+        .joins(:statistics)
+        .pick(total_repository_size_arel.sum) || 0
     end
     strong_memoize_attr :total_repository_size
 
@@ -367,7 +367,7 @@ module EE
     # limit please use root_storage_size.limit
     def actual_size_limit
       return actual_repository_size_limit unless ::Namespaces::Storage::NamespaceLimit::Enforcement
-        .enforce_limit?(root_ancestor)
+                                                 .enforce_limit?(root_ancestor)
 
       # Both limits are returned in bytes, but the Namespace enforcement limits are stored in megabytes,
       # so we need to call `megabytes` here
@@ -594,7 +594,7 @@ module EE
       return [] if self_and_descendant_ids.blank?
 
       configurations = ::Security::OrchestrationPolicyConfiguration
-        .for_namespace_and_projects(self_and_descendant_ids, all_project_ids)
+                       .for_namespace_and_projects(self_and_descendant_ids, all_project_ids)
 
       validated_security_orchestration_policies(configurations, include_invalid: include_invalid)
     end

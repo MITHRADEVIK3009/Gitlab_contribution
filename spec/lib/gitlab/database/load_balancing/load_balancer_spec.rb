@@ -50,7 +50,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::LoadBalancer, :request_store, fe
   describe '#initialize' do
     it 'ignores the hosts when load balancing is disabled' do
       config = Gitlab::Database::LoadBalancing::Configuration
-        .new(ActiveRecord::Base, [db_host])
+               .new(ActiveRecord::Base, [db_host])
 
       allow(config).to receive(:load_balancing_enabled?).and_return(false)
 
@@ -222,7 +222,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::LoadBalancer, :request_store, fe
 
     it 'uses the primary when load balancing is disabled' do
       config = Gitlab::Database::LoadBalancing::Configuration
-        .new(ActiveRecord::Base)
+               .new(ActiveRecord::Base)
 
       allow(config).to receive(:load_balancing_enabled?).and_return(false)
 
@@ -285,7 +285,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::LoadBalancer, :request_store, fe
 
     it 'does not create conflicts with other load balancers when caching hosts' do
       ci_config = Gitlab::Database::LoadBalancing::Configuration
-        .new(Ci::ApplicationRecord, [db_host, db_host])
+                  .new(Ci::ApplicationRecord, [db_host, db_host])
 
       lb1 = described_class.new(config)
       lb2 = described_class.new(ci_config)

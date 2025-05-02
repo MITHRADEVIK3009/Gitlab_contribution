@@ -15,23 +15,23 @@ module RemoteDevelopment
 
           result =
             initial_result
-              .and_then(Input::ParamsValidator.method(:validate))
-              .map(Input::ParamsExtractor.method(:extract))
-              .map(Input::ParamsToInfosConverter.method(:convert))
-              .map(Input::AgentInfosObserver.method(:observe))
-              .map(Persistence::WorkspacesFromAgentInfosUpdater.method(:update))
-              .map(Persistence::OrphanedWorkspacesObserver.method(:observe))
-              .map(Persistence::WorkspacesLifecycleManager.method(:manage))
-              .map(Persistence::WorkspacesToBeReturnedFinder.method(:find))
-              .map(Output::ResponsePayloadBuilder.method(:build))
-              .map(Persistence::WorkspacesToBeReturnedUpdater.method(:update))
-              .map(Output::ResponsePayloadObserver.method(:observe))
-              .map(
-                # As the final step, return the response_payload content in a WorkspaceReconcileSuccessful message
-                ->(context) do
-                  WorkspaceReconcileSuccessful.new(context.fetch(:response_payload))
-                end
-              )
+            .and_then(Input::ParamsValidator.method(:validate))
+            .map(Input::ParamsExtractor.method(:extract))
+            .map(Input::ParamsToInfosConverter.method(:convert))
+            .map(Input::AgentInfosObserver.method(:observe))
+            .map(Persistence::WorkspacesFromAgentInfosUpdater.method(:update))
+            .map(Persistence::OrphanedWorkspacesObserver.method(:observe))
+            .map(Persistence::WorkspacesLifecycleManager.method(:manage))
+            .map(Persistence::WorkspacesToBeReturnedFinder.method(:find))
+            .map(Output::ResponsePayloadBuilder.method(:build))
+            .map(Persistence::WorkspacesToBeReturnedUpdater.method(:update))
+            .map(Output::ResponsePayloadObserver.method(:observe))
+            .map(
+              # As the final step, return the response_payload content in a WorkspaceReconcileSuccessful message
+              ->(context) do
+                WorkspaceReconcileSuccessful.new(context.fetch(:response_payload))
+              end
+            )
 
           case result
           in { err: WorkspaceReconcileParamsValidationFailed => message }

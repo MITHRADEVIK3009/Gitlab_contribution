@@ -14,14 +14,14 @@ RSpec.describe 'gitlab:clickhouse', click_house: :without_migrations, feature_ca
 
   it 'migrates and rolls back the database' do
     expect { run_rake_task('gitlab:clickhouse:migrate:main') }.to change { active_schema_migrations_count }.from(0)
-      .and output.to_stdout
+                                                                                                           .and output.to_stdout
 
     expect { run_rake_task('gitlab:clickhouse:rollback:main') }.to change { active_schema_migrations_count }.by(-1)
-      .and output.to_stdout
+                                                                                                            .and output.to_stdout
 
     stub_env('VERSION', 0)
     expect { run_rake_task('gitlab:clickhouse:rollback:main') }.to change { active_schema_migrations_count }.to(0)
-      .and output.to_stdout
+                                                                                                            .and output.to_stdout
   end
 
   context 'when clickhouse database is not configured' do
@@ -66,7 +66,7 @@ RSpec.describe 'gitlab:clickhouse', click_house: :without_migrations, feature_ca
 
       before do
         allow(ClickHouse::MigrationSupport::Migrator).to receive(:migrations_paths).with(:main)
-          .and_return(migrations_dir)
+                                                                                   .and_return(migrations_dir)
 
         stub_env('VERBOSE', verbose) if verbose
         stub_env('VERSION', target_version) if target_version
@@ -82,7 +82,7 @@ RSpec.describe 'gitlab:clickhouse', click_house: :without_migrations, feature_ca
 
         it 'creates a table' do
           expect { migration }.to change { active_schema_migrations_count }.from(0).to(1)
-            .and output.to_stdout
+                                                                           .and output.to_stdout
 
           expect(describe_table('some')).to match({
             id: a_hash_including(type: 'UInt64'),
@@ -184,7 +184,7 @@ RSpec.describe 'gitlab:clickhouse', click_house: :without_migrations, feature_ca
 
       before do
         allow(ClickHouse::MigrationSupport::Migrator).to receive(:migrations_paths).with(:main)
-          .and_return(migrations_dir)
+                                                                                   .and_return(migrations_dir)
 
         run_rake_task('gitlab:clickhouse:migrate:main')
 

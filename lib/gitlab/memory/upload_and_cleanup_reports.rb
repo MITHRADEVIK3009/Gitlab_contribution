@@ -48,8 +48,8 @@ module Gitlab
 
       def files_to_process
         Dir.entries(reports_path)
-          .map { |path| File.join(reports_path, path) }
-          .select { |path| File.file?(path) }
+           .map { |path| File.join(reports_path, path) }
+           .select { |path| File.file?(path) }
       end
 
       def log_started

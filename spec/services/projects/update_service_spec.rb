@@ -737,7 +737,7 @@ RSpec.describe Projects::UpdateService, feature_category: :groups_and_projects d
         it 'updates max_artifacts_size' do
           expect { update_project(project, admin_user, max_artifacts_size: 10) }
             .to change { project.max_artifacts_size }
-                  .to(10)
+            .to(10)
         end
       end
 
@@ -1061,7 +1061,7 @@ RSpec.describe Projects::UpdateService, feature_category: :groups_and_projects d
         it 'updates the pages primary domain setting' do
           expect { update_project(project, user, project_setting_attributes: { pages_primary_domain: "http://example.com" }) }
             .to change { project.project_setting.pages_primary_domain }
-                  .from(nil).to("http://example.com")
+            .from(nil).to("http://example.com")
         end
       end
 
@@ -1074,7 +1074,7 @@ RSpec.describe Projects::UpdateService, feature_category: :groups_and_projects d
 
           expect { update_project(project, user, project_setting_attributes: { pages_primary_domain: "" }) }
             .to change { project.project_setting.pages_primary_domain }
-                  .from("http://example.com").to(nil)
+            .from("http://example.com").to(nil)
         end
       end
 

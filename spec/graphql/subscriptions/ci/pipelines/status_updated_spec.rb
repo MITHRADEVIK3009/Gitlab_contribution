@@ -53,8 +53,8 @@ RSpec.describe Subscriptions::Ci::Pipelines::StatusUpdated, feature_category: :c
       context 'when user can not read the pipeline' do
         before do
           allow(Ability).to receive(:allowed?)
-                  .with(current_user, :read_pipeline, pipeline)
-                  .and_return(false)
+            .with(current_user, :read_pipeline, pipeline)
+            .and_return(false)
         end
 
         it 'unsubscribes the user' do

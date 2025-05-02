@@ -71,9 +71,9 @@ RSpec.describe Gitlab::TemplateParser::AST::Variable do
   describe '#evaluate' do
     it 'evaluates a variable' do
       node = Gitlab::TemplateParser::Parser
-        .new
-        .parse_and_transform('{{numbers.0}}')
-        .nodes[0]
+             .new
+             .parse_and_transform('{{numbers.0}}')
+             .nodes[0]
 
       expect(node.evaluate(state, data)).to eq('10')
     end
@@ -100,8 +100,8 @@ RSpec.describe Gitlab::TemplateParser::AST::Expressions do
   describe '#evaluate' do
     it 'evaluates all expressions' do
       node = Gitlab::TemplateParser::Parser
-        .new
-        .parse_and_transform('{{number}}foo')
+             .new
+             .parse_and_transform('{{number}}foo')
 
       expect(node.evaluate(state, { 'number' => 10 })).to eq('10foo')
     end
@@ -124,27 +124,27 @@ RSpec.describe Gitlab::TemplateParser::AST::If do
   describe '#evaluate' do
     it 'evaluates a truthy if expression without an else clause' do
       node = Gitlab::TemplateParser::Parser
-        .new
-        .parse_and_transform('{% if thing %}foo{% end %}')
-        .nodes[0]
+             .new
+             .parse_and_transform('{% if thing %}foo{% end %}')
+             .nodes[0]
 
       expect(node.evaluate(state, { 'thing' => true })).to eq('foo')
     end
 
     it 'evaluates a falsy if expression without an else clause' do
       node = Gitlab::TemplateParser::Parser
-        .new
-        .parse_and_transform('{% if thing %}foo{% end %}')
-        .nodes[0]
+             .new
+             .parse_and_transform('{% if thing %}foo{% end %}')
+             .nodes[0]
 
       expect(node.evaluate(state, { 'thing' => false })).to eq('')
     end
 
     it 'evaluates a falsy if expression with an else clause' do
       node = Gitlab::TemplateParser::Parser
-        .new
-        .parse_and_transform('{% if thing %}foo{% else %}bar{% end %}')
-        .nodes[0]
+             .new
+             .parse_and_transform('{% if thing %}foo{% else %}bar{% end %}')
+             .nodes[0]
 
       expect(node.evaluate(state, { 'thing' => false })).to eq('bar')
     end
@@ -184,9 +184,9 @@ RSpec.describe Gitlab::TemplateParser::AST::Each do
     it 'evaluates the expression' do
       data = { 'animals' => [{ 'name' => 'Cat' }, { 'name' => 'Dog' }] }
       node = Gitlab::TemplateParser::Parser
-        .new
-        .parse_and_transform('{% each animals %}{{name}}{% end %}')
-        .nodes[0]
+             .new
+             .parse_and_transform('{% each animals %}{{name}}{% end %}')
+             .nodes[0]
 
       expect(node.evaluate(state, data)).to eq('CatDog')
     end
@@ -194,9 +194,9 @@ RSpec.describe Gitlab::TemplateParser::AST::Each do
     it 'returns an empty string when the input is not a collection' do
       data = { 'animals' => 10 }
       node = Gitlab::TemplateParser::Parser
-        .new
-        .parse_and_transform('{% each animals %}{{name}}{% end %}')
-        .nodes[0]
+             .new
+             .parse_and_transform('{% each animals %}{{name}}{% end %}')
+             .nodes[0]
 
       expect(node.evaluate(state, data)).to eq('')
     end

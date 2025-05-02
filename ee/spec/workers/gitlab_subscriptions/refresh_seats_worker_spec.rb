@@ -64,10 +64,18 @@ RSpec.describe GitlabSubscriptions::RefreshSeatsWorker, :saas, feature_category:
                 perform_work
                 gitlab_subscription.reload
               end.to change { gitlab_subscription.max_seats_used }.from(0).to(5)
-                .and change { gitlab_subscription.seats_in_use }.from(0).to(4)
-                .and change { gitlab_subscription.seats_owed }.from(0).to(3)
-                .and change { gitlab_subscription.max_seats_used_changed_at }.from(nil).to(be_like_time(Time.current))
-                .and change { gitlab_subscription.last_seat_refresh_at }.to(be_like_time(Time.current))
+                                                                  .and change {
+                                                                         gitlab_subscription.seats_in_use
+                                                                       }.from(0).to(4)
+                                                                                .and change {
+                                                                                       gitlab_subscription.seats_owed
+                                                                                     }.from(0).to(3)
+                                                                                              .and change {
+                                                                                                     gitlab_subscription.max_seats_used_changed_at
+                                                                                                   }.from(nil).to(be_like_time(Time.current))
+                                                                                                              .and change {
+                                                                                                                     gitlab_subscription.last_seat_refresh_at
+                                                                                                                   }.to(be_like_time(Time.current))
             end
 
             it 'updates last_seat_refresh_at without callbacks' do

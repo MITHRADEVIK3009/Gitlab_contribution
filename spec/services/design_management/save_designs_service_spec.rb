@@ -107,7 +107,7 @@ RSpec.describe DesignManagement::SaveDesignsService, feature_category: :design_m
 
       it 'creates a commit, an event in the activity stream and updates the creation count', :aggregate_failures do
         expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_designs_added_action)
-                                                                           .with(author: user, project: project)
+          .with(author: user, project: project)
 
         expect { run_service }
           .to change { Event.count }.by(1)
@@ -122,9 +122,9 @@ RSpec.describe DesignManagement::SaveDesignsService, feature_category: :design_m
       it 'tracks internal events and increments usage metrics', :clean_gitlab_redis_shared_state do
         expect { run_service }
           .to trigger_internal_events(Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_DESIGNS_ADDED)
-            .with(user: user, project: project, category: 'InternalEventTracking')
+          .with(user: user, project: project, category: 'InternalEventTracking')
           .and trigger_internal_events('create_design_management_design')
-            .with(user: user, project: project)
+          .with(user: user, project: project)
           .and increment_usage_metrics(
             'redis_hll_counters.issues_edit.g_project_management_issue_designs_added_monthly',
             'redis_hll_counters.issues_edit.g_project_management_issue_designs_added_weekly',
@@ -228,9 +228,9 @@ RSpec.describe DesignManagement::SaveDesignsService, feature_category: :design_m
         it 'tracks internal events and increments usage metrics', :clean_gitlab_redis_shared_state do
           expect { run_service }
             .to trigger_internal_events(Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_DESIGNS_MODIFIED)
-              .with(user: user, project: project, category: 'InternalEventTracking')
+            .with(user: user, project: project, category: 'InternalEventTracking')
             .and trigger_internal_events('update_design_management_design')
-              .with(user: user, project: project)
+            .with(user: user, project: project)
             .and increment_usage_metrics(
               'redis_hll_counters.issues_edit.g_project_management_issue_designs_modified_monthly',
               'redis_hll_counters.issues_edit.g_project_management_issue_designs_modified_weekly',
@@ -369,9 +369,9 @@ RSpec.describe DesignManagement::SaveDesignsService, feature_category: :design_m
             .and change { Gitlab::GitalyClient.get_request_count }.by(5)
             .and change { commit_count }.by(1)
             .and trigger_internal_events(Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_DESIGNS_ADDED)
-              .twice.with(user: user, project: project, category: 'InternalEventTracking')
+            .twice.with(user: user, project: project, category: 'InternalEventTracking')
             .and trigger_internal_events('create_design_management_design')
-              .twice.with(user: user, project: project)
+            .twice.with(user: user, project: project)
             .and increment_usage_metrics(
               'redis_hll_counters.issues_edit.g_project_management_issue_designs_added_monthly',
               'redis_hll_counters.issues_edit.g_project_management_issue_designs_added_weekly',

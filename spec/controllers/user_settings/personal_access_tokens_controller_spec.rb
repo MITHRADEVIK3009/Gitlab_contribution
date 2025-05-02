@@ -112,7 +112,7 @@ RSpec.describe UserSettings::PersonalAccessTokensController, feature_category: :
         before do
           allow_next_instance_of(UserPreferences::UpdateService) do |instance|
             allow(instance).to receive(:execute)
-                                 .and_return(ServiceResponse.error(message: 'Could not update preference'))
+              .and_return(ServiceResponse.error(message: 'Could not update preference'))
           end
         end
 

@@ -73,30 +73,30 @@ RSpec.describe 'Querying a Milestone', feature_category: :team_planning do
 
             let(:milestone_fields) do
               <<~GQL
-              fragment milestoneFields on Milestone {
-                #{all_graphql_fields_for('Milestone', max_depth: 1)}
-                releases { nodes { #{all_graphql_fields_for('Release', max_depth: 1)} } }
-              }
+                fragment milestoneFields on Milestone {
+                  #{all_graphql_fields_for('Milestone', max_depth: 1)}
+                  releases { nodes { #{all_graphql_fields_for('Release', max_depth: 1)} } }
+                }
               GQL
             end
 
             let(:single_query) do
               <<~GQL
-              query ($id_a: MilestoneID!) {
-                a: milestone(id: $id_a) { ...milestoneFields }
-              }
+                query ($id_a: MilestoneID!) {
+                  a: milestone(id: $id_a) { ...milestoneFields }
+                }
 
-              #{milestone_fields}
+                #{milestone_fields}
               GQL
             end
 
             let(:multi_query) do
               <<~GQL
-              query ($id_a: MilestoneID!, $id_b: MilestoneID!) {
-                a: milestone(id: $id_a) { ...milestoneFields }
-                b: milestone(id: $id_b) { ...milestoneFields }
-              }
-              #{milestone_fields}
+                query ($id_a: MilestoneID!, $id_b: MilestoneID!) {
+                  a: milestone(id: $id_a) { ...milestoneFields }
+                  b: milestone(id: $id_b) { ...milestoneFields }
+                }
+                #{milestone_fields}
               GQL
             end
 

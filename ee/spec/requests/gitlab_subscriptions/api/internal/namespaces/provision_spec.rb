@@ -184,8 +184,8 @@ RSpec.describe GitlabSubscriptions::API::Internal::Namespaces::Provision, :aggre
 
             duo_core_add_on_id = GitlabSubscriptions::AddOn.duo_core.pick(:id)
             duo_core_add_on_purchase = namespace.subscription_add_on_purchases
-              .where(subscription_add_on_id: duo_core_add_on_id)
-              .first
+                                                .where(subscription_add_on_id: duo_core_add_on_id)
+                                                .first
 
             expect(namespace.subscription_add_on_purchases.uniq_add_on_names).to match_array(%w[duo_core])
             expect(duo_core_add_on_purchase).to have_attributes(

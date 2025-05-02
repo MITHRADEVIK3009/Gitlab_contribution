@@ -56,8 +56,8 @@ RSpec.describe API::ContainerRegistryEvent, feature_category: :container_registr
         it 'enqueues project statistics updates' do
           expect(ProjectCacheWorker)
             .to receive(:perform_async)
-                  .with(project.id, [], %w[container_registry_size])
-                  .twice.and_call_original
+            .with(project.id, [], %w[container_registry_size])
+            .twice.and_call_original
 
           expect { make_post_request(project_events) }
             .to change { ProjectCacheWorker.jobs.size }.from(0).to(1)
@@ -68,7 +68,7 @@ RSpec.describe API::ContainerRegistryEvent, feature_category: :container_registr
         before do
           allow(ContainerRegistry::Path)
             .to receive(:new)
-                  .and_raise(ContainerRegistry::Path::InvalidRegistryPathError.new('Invalid registry path'))
+            .and_raise(ContainerRegistry::Path::InvalidRegistryPathError.new('Invalid registry path'))
         end
 
         it 'returns bad request status with error message' do

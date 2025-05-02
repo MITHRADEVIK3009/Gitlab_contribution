@@ -88,7 +88,7 @@ RSpec.describe NewEpicWorker, feature_category: :portfolio_management do
 
           it 'creates a notification for watcher' do
             expect(Notify).to receive(:new_epic_email).with(user.id, epic.id, nil)
-              .and_return(double(deliver_later: true))
+                                                      .and_return(double(deliver_later: true))
 
             worker.perform(epic.id, user.id)
           end
@@ -99,7 +99,7 @@ RSpec.describe NewEpicWorker, feature_category: :portfolio_management do
 
           it 'creates a notification for the mentioned user' do
             expect(Notify).to receive(:new_epic_email).with(user.id, epic.id, NotificationReason::MENTIONED)
-              .and_return(double(deliver_later: true))
+                                                      .and_return(double(deliver_later: true))
 
             worker.perform(epic.id, user.id)
           end

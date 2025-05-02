@@ -34,7 +34,7 @@ module Ci
         else
           # We observe failed authorization attempts using a Prometheus counter
           ::Gitlab::Ci::Pipeline::Metrics.job_token_authorization_failures_counter
-          .increment(same_root_ancestor: same_root_ancestor?(accessed_project))
+                                         .increment(same_root_ancestor: same_root_ancestor?(accessed_project))
           false
         end
       end

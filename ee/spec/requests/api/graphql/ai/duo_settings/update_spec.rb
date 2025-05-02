@@ -123,7 +123,9 @@ RSpec.describe 'Updating an AI Feature setting', feature_category: :"self-hosted
           expect(result['errors']).to eq([])
 
           expect { duo_settings.reload }.to change { duo_settings.ai_gateway_url }.to("http://new-ai-gateway-url")
-            .and change { duo_settings.duo_nano_features_enabled }.to(true)
+                                                                                  .and change {
+                                                                                         duo_settings.duo_nano_features_enabled
+                                                                                       }.to(true)
         end
 
         context 'when ai_gateway_url arg is a blank string' do
@@ -175,7 +177,9 @@ RSpec.describe 'Updating an AI Feature setting', feature_category: :"self-hosted
             expect(result['errors']).to eq([])
 
             expect { duo_settings.reload }.to change { duo_settings.duo_nano_features_enabled }.to(true)
-              .and not_change { duo_settings.ai_gateway_url }
+                                                                                               .and not_change {
+                                                                                                      duo_settings.ai_gateway_url
+                                                                                                    }
           end
         end
 
@@ -198,7 +202,9 @@ RSpec.describe 'Updating an AI Feature setting', feature_category: :"self-hosted
             expect(result['errors']).to eq([])
 
             expect { duo_settings.reload }.to change { duo_settings.ai_gateway_url }.to('http://new-ai-gateway-url')
-              .and not_change { duo_settings.duo_nano_features_enabled }
+                                                                                    .and not_change {
+                                                                                           duo_settings.duo_nano_features_enabled
+                                                                                         }
           end
         end
       end

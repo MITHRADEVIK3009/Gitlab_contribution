@@ -3,17 +3,17 @@
 module HttpIOHelpers
   def stub_remote_url_206(url, file_path)
     WebMock.stub_request(:get, url)
-      .to_return { |request| remote_url_response(file_path, request, 206) }
+           .to_return { |request| remote_url_response(file_path, request, 206) }
   end
 
   def stub_remote_url_200(url, file_path)
     WebMock.stub_request(:get, url)
-      .to_return { |request| remote_url_response(file_path, request, 200) }
+           .to_return { |request| remote_url_response(file_path, request, 200) }
   end
 
   def stub_remote_url_500(url)
     WebMock.stub_request(:get, url)
-      .to_return(status: [500, "Internal Server Error"])
+           .to_return(status: [500, "Internal Server Error"])
   end
 
   def remote_url_response(file_path, request, response_status)

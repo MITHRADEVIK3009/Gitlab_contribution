@@ -74,8 +74,8 @@ module BulkImports
 
     def mapped_usernames
       @mapped_usernames ||= ::BulkImports::UsersMapper.new(context: context)
-                              .map_usernames.transform_keys { |key| "@#{key}" }
-                              .transform_values { |value| "@#{value}" }
+                                                      .map_usernames.transform_keys { |key| "@#{key}" }
+                                                      .transform_values { |value| "@#{value}" }
     end
 
     def username_regex(mapped_usernames)

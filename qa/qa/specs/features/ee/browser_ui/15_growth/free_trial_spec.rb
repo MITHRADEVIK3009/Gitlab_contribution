@@ -49,7 +49,7 @@ module QA
               expect do
                 billing.billing_plan_header
               end.to eventually_include("#{group_for_trial.path} is currently using the Ultimate SaaS Trial Plan")
-                       .within(max_duration: 120, max_attempts: 60, reload_page: page)
+                .within(max_duration: 120, max_attempts: 60, reload_page: page)
             end
           end
         end
@@ -75,7 +75,7 @@ module QA
               expect do
                 billing.billing_plan_header
               end.to eventually_include("#{group_for_trial.path} is currently using the Ultimate SaaS Trial Plan")
-                       .within(max_duration: 120, max_attempts: 60, reload_page: page)
+                .within(max_duration: 120, max_attempts: 60, reload_page: page)
             end
           end
         end

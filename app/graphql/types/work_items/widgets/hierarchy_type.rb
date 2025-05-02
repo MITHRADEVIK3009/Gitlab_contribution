@@ -47,9 +47,9 @@ module Types
         def has_children?
           BatchLoader::GraphQL.for(object.work_item.id).batch(default_value: false) do |ids, loader|
             links_for_parents = ::WorkItems::ParentLink.for_parents(ids)
-                                           .select(:work_item_parent_id)
-                                           .group(:work_item_parent_id)
-                                           .reorder(nil)
+                                                       .select(:work_item_parent_id)
+                                                       .group(:work_item_parent_id)
+                                                       .reorder(nil)
 
             links_for_parents.each { |link| loader.call(link.work_item_parent_id, true) }
           end

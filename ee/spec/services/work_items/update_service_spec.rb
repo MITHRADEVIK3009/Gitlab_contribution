@@ -215,8 +215,8 @@ RSpec.describe WorkItems::UpdateService, feature_category: :team_planning do
 
             it 'creates system notes' do
               expect(SystemNoteService).to receive(:change_color_note)
-               .with(work_item, current_user, existing_color.color.to_s)
-               .and_call_original
+                .with(work_item, current_user, existing_color.color.to_s)
+                .and_call_original
 
               expect { subject }.to change { Note.count }.by(1)
               expect(work_item.notes.last.note).to eq("changed color from `#{existing_color.color}` to `#{new_color}`")

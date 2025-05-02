@@ -81,7 +81,7 @@ RSpec.describe 'CiJobTokenScopeAddGroupOrProject', feature_category: :continuous
       post_graphql_mutation(mutation, current_user: current_user)
 
       expect(mutation_response['errors'])
-      .to contain_exactly(::Ci::JobTokenScope::EditScopeValidations::TARGET_DOES_NOT_EXIST)
+        .to contain_exactly(::Ci::JobTokenScope::EditScopeValidations::TARGET_DOES_NOT_EXIST)
     end
   end
 

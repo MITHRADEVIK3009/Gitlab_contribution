@@ -41,8 +41,8 @@ module API
 
         content = user_project.repository.blob_data_at(commit.sha, user_project.ci_config_path_or_default)
         result = Gitlab::Ci::Lint
-          .new(project: user_project, current_user: current_user, sha: commit.sha)
-          .validate(content, dry_run: params[:dry_run], ref: dry_run_ref)
+                 .new(project: user_project, current_user: current_user, sha: commit.sha)
+                 .validate(content, dry_run: params[:dry_run], ref: dry_run_ref)
 
         present result, with: Entities::Ci::Lint::Result, current_user: current_user, include_jobs: params[:include_jobs]
       end
@@ -66,8 +66,8 @@ module API
         authorize! :create_pipeline, user_project
 
         result = Gitlab::Ci::Lint
-          .new(project: user_project, current_user: current_user)
-          .validate(params[:content], dry_run: params[:dry_run], ref: params[:ref] || user_project.default_branch)
+                 .new(project: user_project, current_user: current_user)
+                 .validate(params[:content], dry_run: params[:dry_run], ref: params[:ref] || user_project.default_branch)
 
         status 200
         present result, with: Entities::Ci::Lint::Result, current_user: current_user, include_jobs: params[:include_jobs]

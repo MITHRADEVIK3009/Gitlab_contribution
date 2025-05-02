@@ -370,11 +370,11 @@ RSpec.describe Projects::TransferService, feature_category: :groups_and_projects
       it 'enqueues project compliance statuses removal for the framework' do
         expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
           .to receive(:perform_async)
-                .with(project.id, framework1.id, { "skip_framework_check" => true }).once.ordered
+          .with(project.id, framework1.id, { "skip_framework_check" => true }).once.ordered
 
         expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
           .to receive(:perform_async)
-                .with(project.id, framework2.id, { "skip_framework_check" => true }).once.ordered
+          .with(project.id, framework2.id, { "skip_framework_check" => true }).once.ordered
 
         subject.execute(group)
       end
@@ -384,11 +384,11 @@ RSpec.describe Projects::TransferService, feature_category: :groups_and_projects
       it 'enqueues project compliance statuses removal for the framework' do
         expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
           .to receive(:perform_async)
-                .with(project.id, framework1.id, { "skip_framework_check" => true }).once.ordered
+          .with(project.id, framework1.id, { "skip_framework_check" => true }).once.ordered
 
         expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
           .to receive(:perform_async)
-                .with(project.id, framework2.id, { "skip_framework_check" => true }).once.ordered
+          .with(project.id, framework2.id, { "skip_framework_check" => true }).once.ordered
 
         subject.execute(subgroup2)
       end
@@ -398,11 +398,11 @@ RSpec.describe Projects::TransferService, feature_category: :groups_and_projects
       it 'enqueues project compliance statuses removal for the framework' do
         expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
           .to receive(:perform_async)
-                .with(project.id, framework1.id, { "skip_framework_check" => true }).once.ordered
+          .with(project.id, framework1.id, { "skip_framework_check" => true }).once.ordered
 
         expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
           .to receive(:perform_async)
-                .with(project.id, framework2.id, { "skip_framework_check" => true }).once.ordered
+          .with(project.id, framework2.id, { "skip_framework_check" => true }).once.ordered
 
         subject.execute(other_group)
       end

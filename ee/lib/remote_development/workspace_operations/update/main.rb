@@ -14,7 +14,7 @@ module RemoteDevelopment
           initial_result = Gitlab::Fp::Result.ok(context)
           result =
             initial_result
-              .and_then(Updater.method(:update))
+            .and_then(Updater.method(:update))
 
           case result
           in { err: WorkspaceUpdateFailed => message }

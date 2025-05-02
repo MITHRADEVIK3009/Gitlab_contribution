@@ -25,7 +25,7 @@ RSpec.describe EpicIssue, feature_category: :portfolio_management do
 
     it do
       is_expected.to belong_to(:work_item_parent_link).class_name('WorkItems::ParentLink')
-        .optional(true).inverse_of(:epic_issue)
+                                                      .optional(true).inverse_of(:epic_issue)
     end
   end
 

@@ -6,8 +6,8 @@ class Admin::SpamLogsController < Admin::ApplicationController
   # rubocop: disable CodeReuse/ActiveRecord
   def index
     @spam_logs = SpamLog.preload(user: [:trusted_with_spam_attribute])
-      .order(id: :desc)
-      .page(pagination_params[:page]).without_count
+                        .order(id: :desc)
+                        .page(pagination_params[:page]).without_count
   end
   # rubocop: enable CodeReuse/ActiveRecord
 

@@ -24,7 +24,7 @@ module Ai
 
         Rails.cache.fetch(cache_key, expires_in: 1.hour) do
           GitlabSubscriptions::UserAddOnAssignment.by_user(self).for_active_gitlab_duo_pro_purchase
-            .pluck('subscription_add_on_purchases.namespace_id') # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- limited to a single user's purchases
+                                                  .pluck('subscription_add_on_purchases.namespace_id') # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- limited to a single user's purchases
         end
       end
 
@@ -33,8 +33,8 @@ module Ai
 
         Rails.cache.fetch(cache_key, expires_in: 1.hour) do
           GitlabSubscriptions::UserAddOnAssignment.by_user(self).for_active_gitlab_duo_purchase
-            .pluck('subscription_add_on_purchases.namespace_id') # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- limited to a single user's purchases
-            .uniq
+                                                  .pluck('subscription_add_on_purchases.namespace_id') # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- limited to a single user's purchases
+                                                  .uniq
         end
       end
 
@@ -61,11 +61,11 @@ module Ai
           expires_in: BILLABLE_DUO_PRO_ROOT_GROUP_IDS_CACHE_PERIOD
         ) do
           group_ids_from_project_authorizaton = Project.where(id: project_authorizations.non_guests.select(:project_id))
-            .pluck(:namespace_id)
+                                                       .pluck(:namespace_id)
           group_ids_from_memberships = GroupMember.with_user(self).active.non_guests.pluck(:source_id)
           group_ids_from_linked_groups = GroupGroupLink.non_guests
-          .where(shared_with_group_id: group_ids_from_memberships)
-            .pluck(:shared_group_id)
+                                                       .where(shared_with_group_id: group_ids_from_memberships)
+                                                       .pluck(:shared_group_id)
 
           Group.where(
             id: group_ids_from_project_authorizaton | group_ids_from_memberships | group_ids_from_linked_groups
@@ -171,7 +171,7 @@ module Ai
 
       def groups_with_duo_core_enabled
         Namespace.where(id: billable_gitlab_duo_pro_root_group_ids)
-          .namespace_settings_with_duo_core_features_enabled
+                 .namespace_settings_with_duo_core_features_enabled
       end
 
       def duo_core_add_on?

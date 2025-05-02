@@ -15,9 +15,9 @@ module Gitlab
         distinct_each_batch do |batch|
           runner_ids = batch.pluck(batch_column)
           runner_query = CiRunner
-            .where('ci_runner_machines.runner_id = ci_runners.id')
-            .where('ci_runner_machines.runner_type = ci_runners.runner_type')
-            .select(1)
+                         .where('ci_runner_machines.runner_id = ci_runners.id')
+                         .where('ci_runner_machines.runner_type = ci_runners.runner_type')
+                         .select(1)
 
           base_relation
             .where(batch_column => runner_ids)

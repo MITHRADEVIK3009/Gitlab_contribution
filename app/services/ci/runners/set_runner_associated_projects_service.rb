@@ -50,7 +50,7 @@ module Ci
       def associate_new_projects(new_project_ids, current_project_ids)
         missing_projects =
           Project.id_in(new_project_ids - current_project_ids)
-           .sort_by { |project| new_project_ids.index(project.id) }
+                 .sort_by { |project| new_project_ids.index(project.id) }
 
         error_responses = missing_projects.map do |project|
           Ci::Runners::AssignRunnerService.new(runner, project, current_user, quiet: true)
@@ -74,8 +74,8 @@ module Ci
         if project_ids_to_be_deleted.any?
           all_destroyed =
             Ci::RunnerProject
-              .destroy_by(project_id: project_ids_to_be_deleted)
-              .all?(&:destroyed?)
+            .destroy_by(project_id: project_ids_to_be_deleted)
+            .all?(&:destroyed?)
 
           unless all_destroyed
             return ServiceResponse.error(

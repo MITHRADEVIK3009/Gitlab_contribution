@@ -278,7 +278,7 @@ RSpec.describe Gitlab::GithubImport::ParallelScheduling, feature_category: :impo
       allow(importer).to receive(:representation_class).and_return(repr_class)
       allow(importer).to receive(:sidekiq_worker_class).and_return(worker_class)
       allow(repr_class).to receive(:from_api_response).with(object, {})
-        .and_return({ title: 'One' }, { title: 'Two' }, { title: 'Three' }, { title: 'Four' })
+                                                      .and_return({ title: 'One' }, { title: 'Two' }, { title: 'Three' }, { title: 'Four' })
     end
 
     it 'imports data in parallel with delays respecting parallel_import_batch definition and return job waiter' do

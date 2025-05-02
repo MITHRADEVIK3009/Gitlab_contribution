@@ -22,23 +22,23 @@ RSpec.describe RemoteDevelopment::OrganizationClusterAgentMapping, feature_categ
       it "belongs to user" do
         is_expected
           .to belong_to(:user)
-                .class_name('User')
-                .with_foreign_key(:creator_id)
-                .inverse_of(:created_organization_cluster_agent_mappings)
+          .class_name('User')
+          .with_foreign_key(:creator_id)
+          .inverse_of(:created_organization_cluster_agent_mappings)
       end
 
       it "belongs to organization" do
         is_expected
           .to belong_to(:organization)
-                .inverse_of(:organization_cluster_agent_mappings)
+          .inverse_of(:organization_cluster_agent_mappings)
       end
 
       it "belongs to agent" do
         is_expected
           .to belong_to(:agent)
-                .class_name('Clusters::Agent')
-                .with_foreign_key(:cluster_agent_id)
-                .inverse_of(:organization_cluster_agent_mapping)
+          .class_name('Clusters::Agent')
+          .with_foreign_key(:cluster_agent_id)
+          .inverse_of(:organization_cluster_agent_mapping)
       end
     end
 

@@ -53,15 +53,15 @@ RSpec.describe 'InternalEventsCli::Flows::MetricDefiner', :aggregate_failures, f
 
       # Filter down to "dev" options
       expected_output = <<~TEXT.chomp
-      ‣ dev:plan:project_management
-        dev:plan:product_planning
-        dev:plan:knowledge
-        dev:plan:optimize
-        dev:create:source_code
-        dev:create:code_review
-        dev:create:ide
-        dev:create:editor_extensions
-        dev:create:code_creation
+        ‣ dev:plan:project_management
+          dev:plan:product_planning
+          dev:plan:knowledge
+          dev:plan:optimize
+          dev:create:source_code
+          dev:create:code_review
+          dev:create:ide
+          dev:create:editor_extensions
+          dev:create:code_creation
       TEXT
 
       with_cli_thread do
@@ -85,11 +85,11 @@ RSpec.describe 'InternalEventsCli::Flows::MetricDefiner', :aggregate_failures, f
 
       # Filter down to "dev:create" options
       expected_output = <<~TEXT.chomp
-      ‣ dev:create:source_code
-        dev:create:code_review
-        dev:create:ide
-        dev:create:editor_extensions
-        dev:create:code_creation
+        ‣ dev:create:source_code
+          dev:create:code_review
+          dev:create:ide
+          dev:create:editor_extensions
+          dev:create:code_creation
       TEXT
 
       with_cli_thread do
@@ -135,10 +135,10 @@ RSpec.describe 'InternalEventsCli::Flows::MetricDefiner', :aggregate_failures, f
       select_event_from_list
 
       expected_output = <<~TEXT.chomp
-      ‣ Monthly/Weekly count of unique users who triggered internal_events_cli_used
-        Monthly/Weekly count of unique projects where internal_events_cli_used occurred
-        Monthly/Weekly count of unique namespaces where internal_events_cli_used occurred
-        Monthly/Weekly/Total count of internal_events_cli_used occurrences
+        ‣ Monthly/Weekly count of unique users who triggered internal_events_cli_used
+          Monthly/Weekly count of unique projects where internal_events_cli_used occurred
+          Monthly/Weekly count of unique namespaces where internal_events_cli_used occurred
+          Monthly/Weekly/Total count of internal_events_cli_used occurrences
       TEXT
 
       with_cli_thread do
@@ -158,11 +158,11 @@ RSpec.describe 'InternalEventsCli::Flows::MetricDefiner', :aggregate_failures, f
         select_event_from_list
 
         expected_output = <<~TEXT.chomp
-        ‣ Monthly count of unique users who triggered internal_events_cli_used
-          Monthly/Weekly count of unique projects where internal_events_cli_used occurred
-          Monthly/Weekly count of unique namespaces where internal_events_cli_used occurred
-          Monthly/Weekly/Total count of internal_events_cli_used occurrences
-        ✘ Weekly count of unique users who triggered internal_events_cli_used (already defined)
+          ‣ Monthly count of unique users who triggered internal_events_cli_used
+            Monthly/Weekly count of unique projects where internal_events_cli_used occurred
+            Monthly/Weekly count of unique namespaces where internal_events_cli_used occurred
+            Monthly/Weekly/Total count of internal_events_cli_used occurrences
+          ✘ Weekly count of unique users who triggered internal_events_cli_used (already defined)
         TEXT
 
         with_cli_thread do
@@ -183,10 +183,10 @@ RSpec.describe 'InternalEventsCli::Flows::MetricDefiner', :aggregate_failures, f
         select_event_from_list
 
         expected_output = <<~TEXT.chomp
-        ‣ Monthly/Weekly count of unique users who triggered internal_events_cli_used
-          Monthly/Weekly count of unique projects where internal_events_cli_used occurred
-          Monthly/Weekly count of unique namespaces where internal_events_cli_used occurred
-        ✘ Monthly/Weekly/Total count of internal_events_cli_used occurrences (already defined)
+          ‣ Monthly/Weekly count of unique users who triggered internal_events_cli_used
+            Monthly/Weekly count of unique projects where internal_events_cli_used occurred
+            Monthly/Weekly count of unique namespaces where internal_events_cli_used occurred
+          ✘ Monthly/Weekly/Total count of internal_events_cli_used occurrences (already defined)
         TEXT
 
         with_cli_thread do
@@ -238,10 +238,10 @@ RSpec.describe 'InternalEventsCli::Flows::MetricDefiner', :aggregate_failures, f
       ])
 
       expected_output = <<~TEXT.chomp
-      ‣ Monthly/Weekly count of unique users who triggered any of 2 events
-        Monthly/Weekly count of unique namespaces where any of 2 events occurred
-        Monthly/Weekly/Total count of any of 2 events occurrences
-      ✘ Monthly/Weekly count of unique projects where any of 2 events occurred (already defined)
+        ‣ Monthly/Weekly count of unique users who triggered any of 2 events
+          Monthly/Weekly count of unique namespaces where any of 2 events occurred
+          Monthly/Weekly/Total count of any of 2 events occurrences
+        ✘ Monthly/Weekly count of unique projects where any of 2 events occurred (already defined)
       TEXT
 
       with_cli_thread do
@@ -264,10 +264,10 @@ RSpec.describe 'InternalEventsCli::Flows::MetricDefiner', :aggregate_failures, f
       ])
 
       expected_output = <<~TEXT.chomp
-      ‣ Monthly/Weekly/Total count of internal_events_cli_opened occurrences
-      ✘ Monthly/Weekly count of unique users who triggered internal_events_cli_opened (user unavailable)
-      ✘ Monthly/Weekly count of unique projects where internal_events_cli_opened occurred (project unavailable)
-      ✘ Monthly/Weekly count of unique namespaces where internal_events_cli_opened occurred (namespace unavailable)
+        ‣ Monthly/Weekly/Total count of internal_events_cli_opened occurrences
+        ✘ Monthly/Weekly count of unique users who triggered internal_events_cli_opened (user unavailable)
+        ✘ Monthly/Weekly count of unique projects where internal_events_cli_opened occurred (project unavailable)
+        ✘ Monthly/Weekly count of unique namespaces where internal_events_cli_opened occurred (namespace unavailable)
       TEXT
 
       with_cli_thread do
@@ -328,20 +328,20 @@ RSpec.describe 'InternalEventsCli::Flows::MetricDefiner', :aggregate_failures, f
       ])
 
       expected_output = <<~TEXT.chomp
-      ‣ Monthly/Weekly count of unique users who triggered internal_events_cli_used
-        Monthly/Weekly count of unique projects where internal_events_cli_used occurred
-        Monthly/Weekly count of unique namespaces where internal_events_cli_used occurred
-        Monthly/Weekly count of unique users who triggered internal_events_cli_used where label/property/value is...
-        Monthly/Weekly count of unique projects where internal_events_cli_used occurred where label/property/value is...
-        Monthly/Weekly count of unique namespaces where internal_events_cli_used occurred where label/property/value is...
-        Monthly/Weekly/Total count of internal_events_cli_used occurrences
-        Monthly/Weekly/Total count of internal_events_cli_used occurrences where label/property/value is...
-        Monthly/Weekly count of unique values for 'label' from internal_events_cli_used occurrences
-        Monthly/Weekly count of unique values for 'property' from internal_events_cli_used occurrences
-        Monthly/Weekly count of unique values for 'value' from internal_events_cli_used occurrences
-        Monthly/Weekly count of unique values for 'label' from internal_events_cli_used occurrences where property/value is...
-        Monthly/Weekly count of unique values for 'property' from internal_events_cli_used occurrences where label/value is...
-        Monthly/Weekly count of unique values for 'value' from internal_events_cli_used occurrences where label/property is...
+        ‣ Monthly/Weekly count of unique users who triggered internal_events_cli_used
+          Monthly/Weekly count of unique projects where internal_events_cli_used occurred
+          Monthly/Weekly count of unique namespaces where internal_events_cli_used occurred
+          Monthly/Weekly count of unique users who triggered internal_events_cli_used where label/property/value is...
+          Monthly/Weekly count of unique projects where internal_events_cli_used occurred where label/property/value is...
+          Monthly/Weekly count of unique namespaces where internal_events_cli_used occurred where label/property/value is...
+          Monthly/Weekly/Total count of internal_events_cli_used occurrences
+          Monthly/Weekly/Total count of internal_events_cli_used occurrences where label/property/value is...
+          Monthly/Weekly count of unique values for 'label' from internal_events_cli_used occurrences
+          Monthly/Weekly count of unique values for 'property' from internal_events_cli_used occurrences
+          Monthly/Weekly count of unique values for 'value' from internal_events_cli_used occurrences
+          Monthly/Weekly count of unique values for 'label' from internal_events_cli_used occurrences where property/value is...
+          Monthly/Weekly count of unique values for 'property' from internal_events_cli_used occurrences where label/value is...
+          Monthly/Weekly count of unique values for 'value' from internal_events_cli_used occurrences where label/property is...
       TEXT
 
       with_cli_thread do
@@ -370,19 +370,19 @@ RSpec.describe 'InternalEventsCli::Flows::MetricDefiner', :aggregate_failures, f
         # Note the disabled "property" field is deduplicated with the filtered option
         # The event only has label/value defined, so we'll include those
         expected_output = <<~TEXT.chomp
-        ‣ Monthly/Weekly count of unique users who triggered any of 2 events
-          Monthly/Weekly count of unique projects where any of 2 events occurred
-          Monthly/Weekly count of unique namespaces where any of 2 events occurred
-          Monthly/Weekly count of unique users who triggered any of 2 events where label/value/property is...
-          Monthly/Weekly count of unique projects where any of 2 events occurred where label/value/property is...
-          Monthly/Weekly count of unique namespaces where any of 2 events occurred where label/value/property is...
-          Monthly/Weekly/Total count of any of 2 events occurrences
-          Monthly/Weekly/Total count of any of 2 events occurrences where label/value/property is...
-          Monthly/Weekly count of unique values for 'label' from any of 2 events occurrences
-          Monthly/Weekly count of unique values for 'value' from any of 2 events occurrences
-          Monthly/Weekly count of unique values for 'label' from any of 2 events occurrences where value/property is...
-          Monthly/Weekly count of unique values for 'value' from any of 2 events occurrences where label/property is...
-        ✘ Monthly/Weekly count of unique values for 'property' from any of 2 events occurrences (property unavailable)
+          ‣ Monthly/Weekly count of unique users who triggered any of 2 events
+            Monthly/Weekly count of unique projects where any of 2 events occurred
+            Monthly/Weekly count of unique namespaces where any of 2 events occurred
+            Monthly/Weekly count of unique users who triggered any of 2 events where label/value/property is...
+            Monthly/Weekly count of unique projects where any of 2 events occurred where label/value/property is...
+            Monthly/Weekly count of unique namespaces where any of 2 events occurred where label/value/property is...
+            Monthly/Weekly/Total count of any of 2 events occurrences
+            Monthly/Weekly/Total count of any of 2 events occurrences where label/value/property is...
+            Monthly/Weekly count of unique values for 'label' from any of 2 events occurrences
+            Monthly/Weekly count of unique values for 'value' from any of 2 events occurrences
+            Monthly/Weekly count of unique values for 'label' from any of 2 events occurrences where value/property is...
+            Monthly/Weekly count of unique values for 'value' from any of 2 events occurrences where label/property is...
+          ✘ Monthly/Weekly count of unique values for 'property' from any of 2 events occurrences (property unavailable)
         TEXT
 
         with_cli_thread do
@@ -467,7 +467,7 @@ RSpec.describe 'InternalEventsCli::Flows::MetricDefiner', :aggregate_failures, f
         ])
 
         expected_output = <<~TEXT.chomp
-        - Metric trend dashboard: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricTrend?Metrics%20Path=counts.count_total_internal_events_cli_closed_and_internal_events_cli_used
+          - Metric trend dashboard: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricTrend?Metrics%20Path=counts.count_total_internal_events_cli_closed_and_internal_events_cli_used
         TEXT
 
         with_cli_thread do

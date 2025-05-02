@@ -40,7 +40,7 @@ RSpec.describe JiraConnect::SyncMergeRequestWorker, feature_category: :integrati
     shared_examples 'does not send any branch data' do
       it 'calls JiraConnect::SyncService correctly with nil branches' do
         expect_next(JiraConnect::SyncService).to receive(:execute)
-        .with(merge_requests: [merge_request], branches: nil, update_sequence_id: update_sequence_id)
+          .with(merge_requests: [merge_request], branches: nil, update_sequence_id: update_sequence_id)
 
         perform
       end

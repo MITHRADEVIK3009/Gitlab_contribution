@@ -322,7 +322,7 @@ RSpec.describe Gitlab::SidekiqMiddleware, feature_category: :shared do
       it 'does not come before DuplicateJobs::Server' do
         expect(::Gitlab::SidekiqMiddleware::PauseControl::Server)
           .not_to come_before(::Gitlab::SidekiqMiddleware::DuplicateJobs::Server)
-                .in(middlewares)
+          .in(middlewares)
       end
     end
   end

@@ -174,8 +174,8 @@ module CiConfigurationValidationHelper
     return content unless ignore_ci_component
 
     fake_job = <<~YAML
-    .ignore:
-      script: echo ok
+      .ignore:
+        script: echo ok
     YAML
 
     file.end_with?('.yml') && %r{^\s*- component:.*CI_SERVER_}.match?(content) ? fake_job : content

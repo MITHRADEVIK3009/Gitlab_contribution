@@ -5,9 +5,9 @@ RSpec.describe KeysetHelper, type: :controller do
   controller(Admin::UsersController) do
     def index
       @users = User
-        .where(admin: false)
-        .order(id: :desc)
-        .keyset_paginate(cursor: params[:cursor], per_page: 2)
+               .where(admin: false)
+               .order(id: :desc)
+               .keyset_paginate(cursor: params[:cursor], per_page: 2)
 
       render inline: "<%= keyset_paginate @users %>", layout: false
     end

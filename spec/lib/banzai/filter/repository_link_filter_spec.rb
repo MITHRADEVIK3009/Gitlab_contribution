@@ -159,7 +159,7 @@ RSpec.describe Banzai::Filter::RepositoryLinkFilter, feature_category: :markdown
       doc = ""
       expect { doc = filter(link('doc/api/README.md')) }.not_to raise_error
       expect(doc.at_css('a')['href'])
-          .to eq "/#{project_path}/-/blob/#{ref}/doc/api/README.md"
+        .to eq "/#{project_path}/-/blob/#{ref}/doc/api/README.md"
     end
 
     it 'handles Gitaly timeout exceptions gracefully' do
@@ -173,7 +173,7 @@ RSpec.describe Banzai::Filter::RepositoryLinkFilter, feature_category: :markdown
       doc = ""
       expect { doc = filter(link('doc/api/README.md')) }.not_to raise_error
       expect(doc.at_css('a')['href'])
-          .to eq "/#{project_path}/-/blob/#{ref}/doc/api/README.md"
+        .to eq "/#{project_path}/-/blob/#{ref}/doc/api/README.md"
     end
 
     it 'rebuilds absolute URL for a file in the repo' do

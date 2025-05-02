@@ -51,7 +51,7 @@ RSpec.describe Projects::BlobController, feature_category: :source_code_manageme
 
         it 'redirects' do
           expect(subject)
-              .to redirect_to("/#{project.full_path}/-/tree/master")
+            .to redirect_to("/#{project.full_path}/-/tree/master")
         end
       end
 

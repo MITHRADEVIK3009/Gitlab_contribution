@@ -52,7 +52,7 @@ module Support
       # Print order information only with `--format documentation`.
       def self.add_formatter_to(config)
         documentation_formatter = config.formatters
-          .find { |formatter| formatter.is_a?(RSpec::Core::Formatters::DocumentationFormatter) }
+                                        .find { |formatter| formatter.is_a?(RSpec::Core::Formatters::DocumentationFormatter) }
         return unless documentation_formatter
 
         config.add_formatter self, documentation_formatter.output

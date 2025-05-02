@@ -212,21 +212,21 @@ RSpec.describe API::DuoCodeReview, feature_category: :code_review_workflow do
     context 'with more complex diff content' do
       let(:raw_diffs) do
         <<~DIFFS
-        diff --git a/file1.rb b/file1.rb
-        index 123..456 100644
-        --- a/file1.rb
-        +++ b/file1.rb
-        @@ -1,3 +1,3 @@
-        -old line
-        +new line
-        unchanged
-        diff --git a/file2.rb b/file2.rb
-        index 789..012 100644
-        --- a/file2.rb
-        +++ b/file2.rb
-        @@ -5,2 +5,2 @@
-        -another old line
-        +another new line
+          diff --git a/file1.rb b/file1.rb
+          index 123..456 100644
+          --- a/file1.rb
+          +++ b/file1.rb
+          @@ -1,3 +1,3 @@
+          -old line
+          +new line
+          unchanged
+          diff --git a/file2.rb b/file2.rb
+          index 789..012 100644
+          --- a/file2.rb
+          +++ b/file2.rb
+          @@ -5,2 +5,2 @@
+          -another old line
+          +another new line
         DIFFS
       end
 

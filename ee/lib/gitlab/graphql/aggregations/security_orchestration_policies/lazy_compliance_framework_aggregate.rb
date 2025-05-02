@@ -36,7 +36,7 @@ module Gitlab
 
           def load_queued_records
             policy_configurations_by_frameworks = @lazy_state[:pending_frameworks]
-              .index_with(&:security_orchestration_policy_configurations)
+                                                  .index_with(&:security_orchestration_policy_configurations)
 
             policy_configurations_by_frameworks.each do |framework, configurations|
               policies = security_policies(configurations)

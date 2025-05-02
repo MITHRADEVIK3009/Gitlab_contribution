@@ -165,7 +165,7 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
 
         it "calls the create pipeline service with inputs" do
           expect(Ci::CreatePipelineService).to receive(:new).with(project, user, ref: pipeline_schedule.ref)
-            .and_return(create_pipeline_service)
+                                                            .and_return(create_pipeline_service)
           expect(create_pipeline_service).to receive(:execute)
             .with(:schedule, ignore_skip_ci: true, save_on_errors: true, schedule: pipeline_schedule, inputs: inputs)
             .and_return(service_response)

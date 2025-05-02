@@ -121,7 +121,7 @@ RSpec.describe EnvironmentStatus do
         deploy.link_merge_requests(merge_request.target_project.merge_requests)
 
         statuses = described_class
-          .for_deployed_merge_request(merge_request, merge_request.author)
+                   .for_deployed_merge_request(merge_request, merge_request.author)
 
         expect(statuses.length).to eq(1)
         expect(statuses[0].environment).to eq(environment)
@@ -140,7 +140,7 @@ RSpec.describe EnvironmentStatus do
         deploy.link_merge_requests(merge_request.target_project.merge_requests)
 
         statuses = described_class
-          .for_deployed_merge_request(merge_request, create(:user))
+                   .for_deployed_merge_request(merge_request, create(:user))
 
         expect(statuses).to be_empty
       end
@@ -157,7 +157,7 @@ RSpec.describe EnvironmentStatus do
         deploy.link_merge_requests(merge_request.target_project.merge_requests)
 
         statuses = described_class
-          .for_deployed_merge_request(merge_request, merge_request.author)
+                   .for_deployed_merge_request(merge_request, merge_request.author)
 
         expect(statuses).to be_empty
       end

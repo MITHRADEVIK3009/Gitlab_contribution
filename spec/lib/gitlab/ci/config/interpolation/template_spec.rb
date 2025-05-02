@@ -7,15 +7,15 @@ RSpec.describe Gitlab::Ci::Config::Interpolation::Template, feature_category: :p
 
   let(:config) do
     <<~CFG
-    test:
-      spec:
-        env: $[[ inputs.env ]]
+      test:
+        spec:
+          env: $[[ inputs.env ]]
 
-    $[[ inputs.key ]]:
-      name: $[[ inputs.key ]]
-      parallel: $[[ inputs.parallel ]]
-      allow_failure: $[[ inputs.allow_failure ]]
-      script: 'echo "This job makes $[[ inputs.parallel ]] jobs for the $[[ inputs.env ]] env"'
+      $[[ inputs.key ]]:
+        name: $[[ inputs.key ]]
+        parallel: $[[ inputs.parallel ]]
+        allow_failure: $[[ inputs.allow_failure ]]
+        script: 'echo "This job makes $[[ inputs.parallel ]] jobs for the $[[ inputs.env ]] env"'
     CFG
   end
 
@@ -29,15 +29,15 @@ RSpec.describe Gitlab::Ci::Config::Interpolation::Template, feature_category: :p
 
   it 'interpolates the values properly' do
     expect(subject.interpolated).to eq YAML.safe_load <<~RESULT
-    test:
-      spec:
-        env: dev
+      test:
+        spec:
+          env: dev
 
-    abc:
-      name: abc
-      parallel: 6
-      allow_failure: true
-      script: 'echo "This job makes 6 jobs for the dev env"'
+      abc:
+        name: abc
+        parallel: 6
+        allow_failure: true
+        script: 'echo "This job makes 6 jobs for the dev env"'
     RESULT
   end
 
@@ -53,11 +53,11 @@ RSpec.describe Gitlab::Ci::Config::Interpolation::Template, feature_category: :p
   context 'when template consists of nested arrays with hashes and values' do
     let(:config) do
       <<~CFG
-      test:
-        - a-$[[ inputs.key ]]-b
-        - c-$[[ inputs.key ]]-d:
-            d-$[[ inputs.key ]]-e
-          val: 1
+        test:
+          - a-$[[ inputs.key ]]-b
+          - c-$[[ inputs.key ]]-d:
+              d-$[[ inputs.key ]]-e
+            val: 1
       CFG
     end
 

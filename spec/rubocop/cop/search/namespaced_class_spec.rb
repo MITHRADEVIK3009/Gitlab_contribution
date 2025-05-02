@@ -14,21 +14,21 @@ RSpec.describe RuboCop::Cop::Search::NamespacedClass, feature_category: :global_
         SOURCE
 
         expect_offense(<<~'SOURCE', keyword: keyword, msg: described_class::MSG)
-        class %{keyword}::MyClass < ApplicationRecord
-              ^{keyword}^^^^^^^^^ %{msg}
-          def some_method
-            true
+          class %{keyword}::MyClass < ApplicationRecord
+                ^{keyword}^^^^^^^^^ %{msg}
+            def some_method
+              true
+            end
           end
-        end
         SOURCE
 
         expect_offense(<<~'SOURCE', keyword: keyword, msg: described_class::MSG)
-        class MyClass < %{keyword}::Class
-              ^^^^^^^ %{msg}
-          def some_method
-            true
+          class MyClass < %{keyword}::Class
+                ^^^^^^^ %{msg}
+            def some_method
+              true
+            end
           end
-        end
         SOURCE
       end
 

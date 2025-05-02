@@ -28,7 +28,7 @@ module Projects
 
       def approval_service
         @approval_service ||= ::MergeRequests::ApprovalService
-          .new(project: project, current_user: current_user)
+                              .new(project: project, current_user: current_user)
       end
 
       def approval_requires_saml_auth?

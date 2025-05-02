@@ -36,7 +36,7 @@ module Llm
 
           options.symbolize_keys!
           options[:extra_resource] = ::Llm::ExtraResourceFinder
-            .new(prompt_message.user, options.delete(:referer_url)).execute
+                                     .new(prompt_message.user, options.delete(:referer_url)).execute
 
           completion = ::Gitlab::Llm::CompletionsFactory.completion!(prompt_message, options)
           log_perform(prompt_message, completion.class.name)

@@ -49,7 +49,7 @@ RSpec.describe GoogleCloud::Jwt, feature_category: :shared do
           true,
           { algorithm: 'RS256' }
         ).first
-        .symbolize_keys!
+           .symbolize_keys!
       end
     end
 

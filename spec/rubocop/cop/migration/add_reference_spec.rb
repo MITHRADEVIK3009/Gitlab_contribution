@@ -33,22 +33,22 @@ RSpec.describe RuboCop::Cop::Migration::AddReference do
 
       it 'registers an offense when using add_reference with index enabled' do
         expect_offense(<<~RUBY)
-        def up
-          add_reference(:projects, :users, index: true)
-          ^^^^^^^^^^^^^ #{offense}
-        end
+          def up
+            add_reference(:projects, :users, index: true)
+            ^^^^^^^^^^^^^ #{offense}
+          end
         RUBY
       end
 
       it 'registers an offense if only a different table was created' do
         expect_offense(<<~RUBY)
-        def up
-          create_table(:foo) do |t|
-            t.string :name
+          def up
+            create_table(:foo) do |t|
+              t.string :name
+            end
+            add_reference(:projects, :users, index: true)
+            ^^^^^^^^^^^^^ #{offense}
           end
-          add_reference(:projects, :users, index: true)
-          ^^^^^^^^^^^^^ #{offense}
-        end
         RUBY
       end
     end
@@ -64,39 +64,39 @@ RSpec.describe RuboCop::Cop::Migration::AddReference do
 
       it 'registers an offense when using add_reference without index' do
         expect_offense(<<~RUBY)
-        def up
-          #{create_table_statement}
-          add_reference(:projects, :users)
-          ^^^^^^^^^^^^^ #{offense}
-        end
+          def up
+            #{create_table_statement}
+            add_reference(:projects, :users)
+            ^^^^^^^^^^^^^ #{offense}
+          end
         RUBY
       end
 
       it 'registers an offense when using add_reference index disabled' do
         expect_offense(<<~RUBY)
-        def up
-          #{create_table_statement}
-          add_reference(:projects, :users, index: false)
-          ^^^^^^^^^^^^^ #{offense}
-        end
+          def up
+            #{create_table_statement}
+            add_reference(:projects, :users, index: false)
+            ^^^^^^^^^^^^^ #{offense}
+          end
         RUBY
       end
 
       it 'does not register an offense when using add_reference with index enabled' do
         expect_no_offenses(<<~RUBY)
-        def up
-          #{create_table_statement}
-          add_reference(:projects, :users, index: true)
-        end
+          def up
+            #{create_table_statement}
+            add_reference(:projects, :users, index: true)
+          end
         RUBY
       end
 
       it 'does not register an offense when the index is unique' do
         expect_no_offenses(<<~RUBY)
-        def up
-          #{create_table_statement}
-          add_reference(:projects, :users, index: { unique: true } )
-        end
+          def up
+            #{create_table_statement}
+            add_reference(:projects, :users, index: { unique: true } )
+          end
         RUBY
       end
     end

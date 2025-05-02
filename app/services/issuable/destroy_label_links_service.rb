@@ -12,13 +12,13 @@ module Issuable
     def execute
       inner_query =
         LabelLink
-          .select(:id)
-          .for_target(target_id, target_type)
-          .limit(BATCH_SIZE)
+        .select(:id)
+        .for_target(target_id, target_type)
+        .limit(BATCH_SIZE)
 
       delete_query = <<~SQL
-      DELETE FROM "#{LabelLink.table_name}"
-      WHERE id IN (#{inner_query.to_sql})
+        DELETE FROM "#{LabelLink.table_name}"
+        WHERE id IN (#{inner_query.to_sql})
       SQL
 
       loop do

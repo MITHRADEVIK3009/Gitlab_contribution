@@ -107,8 +107,8 @@ module Projects
 
       def members_mapper
         project_members = relation_reader
-                            .consume_relation('project', 'project_members', mark_as_consumed: false)
-                            .map(&:first)
+                          .consume_relation('project', 'project_members', mark_as_consumed: false)
+                          .map(&:first)
 
         Gitlab::ImportExport::MembersMapper.new(
           exported_members: project_members,

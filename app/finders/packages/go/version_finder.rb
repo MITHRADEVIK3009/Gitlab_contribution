@@ -13,9 +13,9 @@ module Packages
 
       def execute
         @mod.project.repository.tags
-          .filter { |tag| semver_tag? tag }
-          .map    { |tag| @mod.version_by(ref: tag) }
-          .filter(&:valid?)
+            .filter { |tag| semver_tag? tag }
+            .map    { |tag| @mod.version_by(ref: tag) }
+            .filter(&:valid?)
       end
 
       def find(target)

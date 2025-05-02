@@ -121,9 +121,9 @@ RSpec.describe Feature, :clean_gitlab_redis_feature_flag, stub_feature_flags: fa
 
         expect(Gitlab::ProcessMemoryCache.cache_backend)
           .to receive(:fetch)
-            .once
-            .with('flipper/v1/features', { expires_in: 1.minute })
-            .and_call_original
+          .once
+          .with('flipper/v1/features', { expires_in: 1.minute })
+          .and_call_original
 
         2.times do
           expect(described_class.persisted_names).to contain_exactly('foo')
@@ -177,7 +177,7 @@ RSpec.describe Feature, :clean_gitlab_redis_feature_flag, stub_feature_flags: fa
 
     it 'returns the Flipper features as an array' do
       expect_any_instance_of(Flipper::DSL).to receive(:features)
-                                                .and_return(features)
+        .and_return(features)
 
       expect(described_class.all).to eq(features.to_a)
     end
@@ -241,7 +241,7 @@ RSpec.describe Feature, :clean_gitlab_redis_feature_flag, stub_feature_flags: fa
       it 'detects self recursion' do
         expect(Gitlab::ErrorTracking)
           .to receive(:track_exception)
-                .with(have_attributes(message: 'self recursion'), { stack: [:enabled_feature_flag] })
+          .with(have_attributes(message: 'self recursion'), { stack: [:enabled_feature_flag] })
 
         described_class.enabled?(:enabled_feature_flag)
       end
@@ -260,7 +260,7 @@ RSpec.describe Feature, :clean_gitlab_redis_feature_flag, stub_feature_flags: fa
       it 'detects deep recursion' do
         expect(Gitlab::ErrorTracking)
           .to receive(:track_exception)
-                .with(have_attributes(message: 'deep recursion'), stack: have_attributes(size: be > 10))
+          .with(have_attributes(message: 'deep recursion'), stack: have_attributes(size: be > 10))
 
         described_class.enabled?(:enabled_feature_flag)
       end
@@ -302,15 +302,15 @@ RSpec.describe Feature, :clean_gitlab_redis_feature_flag, stub_feature_flags: fa
 
         expect(described_class.send(:l2_cache_backend))
           .to receive(:fetch)
-            .once
-            .with(flipper_key, { expires_in: 1.hour })
-            .and_call_original
+          .once
+          .with(flipper_key, { expires_in: 1.hour })
+          .and_call_original
 
         expect(described_class.send(:l1_cache_backend))
           .to receive(:fetch)
-            .once
-            .with(flipper_key, { expires_in: 1.minute })
-            .and_call_original
+          .once
+          .with(flipper_key, { expires_in: 1.minute })
+          .and_call_original
 
         2.times do
           expect(described_class.enabled?(:disabled_feature_flag)).to be_truthy

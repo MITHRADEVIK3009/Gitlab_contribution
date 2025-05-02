@@ -90,7 +90,7 @@ def get_changed_files(branch_name:)
 
   [MIGRATIONS_DIR, POST_DEPLOY_MIGRATIONS_DIR].each do |dir|
     set += `git diff --name-only --diff-filter=d $(git merge-base #{branch_name} HEAD)..HEAD #{dir}`
-      .split("\n").to_set
+           .split("\n").to_set
     set += `git diff --diff-filter=d --merge-base --name-only #{branch_name} #{dir}`.split("\n")
   end
 

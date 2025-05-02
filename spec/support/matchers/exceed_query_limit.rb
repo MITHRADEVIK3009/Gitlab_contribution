@@ -189,9 +189,9 @@ module ExceedQueryLimitHelpers
       sections = diff_counts.filter_map { |q, suffixes| diff_query_group_message(q, suffixes) }
 
       <<~MSG
-      Query Diff:
-      -----------
-      #{sections.join("\n\n")}
+        Query Diff:
+        -----------
+        #{sections.join("\n\n")}
       MSG
     else
       query_log(@recorder).join("\n\n")
@@ -256,17 +256,17 @@ RSpec::Matchers.define :issue_fewer_queries_than do
 
   def failure_message
     <<~MSG
-    Expected to issue fewer than #{expected_count} queries, but got #{actual_count}
+      Expected to issue fewer than #{expected_count} queries, but got #{actual_count}
 
-    #{log_message}
+      #{log_message}
     MSG
   end
 
   failure_message_when_negated do |actual|
     <<~MSG
-    Expected query count of #{actual_count} to be less than #{expected_count}
+      Expected query count of #{actual_count} to be less than #{expected_count}
 
-    #{log_message}
+      #{log_message}
     MSG
   end
 end
@@ -316,17 +316,17 @@ RSpec::Matchers.define :issue_same_number_of_queries_as do |expected|
 
   def failure_message
     <<~MSG
-    Expected #{expected_count_message} queries, but got #{actual_count}
+      Expected #{expected_count_message} queries, but got #{actual_count}
 
-    #{log_message}
+      #{log_message}
     MSG
   end
 
   failure_message_when_negated do |actual|
     <<~MSG
-    Expected #{actual_count} not to equal #{expected_count_message}
+      Expected #{actual_count} not to equal #{expected_count_message}
 
-    #{log_message}
+      #{log_message}
     MSG
   end
 

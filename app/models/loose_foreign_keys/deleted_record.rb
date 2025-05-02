@@ -16,11 +16,11 @@ class LooseForeignKeys::DeletedRecord < Gitlab::Database::SharedModel
   partitioned_by :partition, strategy: :sliding_list,
     next_partition_if: ->(active_partition) do
       oldest_record_in_partition = LooseForeignKeys::DeletedRecord
-        .select(:id, :created_at)
-        .for_partition(active_partition.value)
-        .order(:id)
-        .limit(1)
-        .take
+                                   .select(:id, :created_at)
+                                   .for_partition(active_partition.value)
+                                   .order(:id)
+                                   .limit(1)
+                                   .take
 
       oldest_record_in_partition.present? &&
         oldest_record_in_partition.created_at < PARTITION_DURATION.ago
@@ -84,8 +84,8 @@ class LooseForeignKeys::DeletedRecord < Gitlab::Database::SharedModel
     # Run a query for each partition to optimize the row lookup by primary key (partition, id)
     records.group_by(&:partition_number).each do |partition, records_within_partition|
       partitioned_scope = status_pending
-        .for_partition(partition)
-        .where(id: records_within_partition.pluck(:id))
+                          .for_partition(partition)
+                          .where(id: records_within_partition.pluck(:id))
 
       update_count += yield(partitioned_scope)
     end

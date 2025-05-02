@@ -25,12 +25,12 @@ module EE
 
             # `hosted_plan_id`: 34 is the free tier plan on .com
             scope = cte.apply_to(Namespace.all)
-              .joins(%(
+                       .joins(%(
                 LEFT OUTER JOIN gitlab_subscriptions
                 ON gitlab_subscriptions.namespace_id = namespaces.id
               ))
-              .where.not(shared_runners_minutes_limit: nil)
-              .where("gitlab_subscriptions.id IS NULL OR gitlab_subscriptions.hosted_plan_id = 34")
+                       .where.not(shared_runners_minutes_limit: nil)
+                       .where("gitlab_subscriptions.id IS NULL OR gitlab_subscriptions.hosted_plan_id = 34")
 
             Namespace.where(id: scope.select('namespaces.id')).update_all(shared_runners_minutes_limit: nil)
           end

@@ -26,9 +26,9 @@ module CacheableAttributes
 
     def build_from_defaults(attributes = {})
       final_attributes = defaults
-        .merge(attributes)
-        .stringify_keys
-        .slice(*column_names)
+                         .merge(attributes)
+                         .stringify_keys
+                         .slice(*column_names)
 
       new(final_attributes)
     end

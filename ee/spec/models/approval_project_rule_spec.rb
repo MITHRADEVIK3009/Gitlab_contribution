@@ -863,7 +863,7 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
         approval_project_rule.save!
 
         expect(Gitlab::UsageDataCounters::HLLRedisCounter).to have_received(:track_event)
-                                                                .with('approval_project_rule_created', values: approval_project_rule.id)
+          .with('approval_project_rule_created', values: approval_project_rule.id)
       end
     end
 

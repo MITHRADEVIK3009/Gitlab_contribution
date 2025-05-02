@@ -102,7 +102,7 @@ RSpec.describe 'Importing Jira Users', feature_category: :importers do
     context 'when all params and permissions are ok' do
       before do
         expect(JiraImport::UsersImporter).to receive(:new).with(current_user, project, 7)
-          .and_return(importer)
+                                                          .and_return(importer)
       end
 
       context 'when service returns a successful response' do

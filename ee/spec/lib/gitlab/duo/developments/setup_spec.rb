@@ -123,10 +123,10 @@ RSpec.describe Gitlab::Duo::Developments::Setup, :gitlab_duo, :silence_stdout, f
         expect { setup }.to change {
                               Gitlab::CurrentSettings.current_application_settings.check_namespace_plan
                             }.to(true)
-         .and change {
-                Gitlab::CurrentSettings.current_application_settings
-                                              .allow_local_requests_from_web_hooks_and_services
-              }.to(true)
+                             .and change {
+                                    Gitlab::CurrentSettings.current_application_settings
+                                                           .allow_local_requests_from_web_hooks_and_services
+                                  }.to(true)
       end
     end
   end

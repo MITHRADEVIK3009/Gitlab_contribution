@@ -10,9 +10,12 @@ module Resolvers
         return [] unless duo_chat_enabled?
 
         ::Ai::AdditionalContext::DUO_CHAT_CONTEXT_CATEGORIES.values
-          .select { |category| category_enabled?(category) }
-          .map { |category| "include_#{category}_context" }
-          .select { |service_name| current_user.allowed_to_use?(:chat, service_name: service_name.to_sym) }
+                                                            .select { |category| category_enabled?(category) }
+                                                            .map { |category| "include_#{category}_context" }
+                                                            .select do |service_name|
+          current_user.allowed_to_use?(
+            :chat, service_name: service_name.to_sym)
+        end
       end
 
       private

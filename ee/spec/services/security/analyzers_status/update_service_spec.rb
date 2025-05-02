@@ -110,7 +110,9 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
               status: :success)
 
             expect { execute }.to change { sast_status.reload.status }.from('not_configured').to('success')
-              .and change { ds_status.reload.status }.from('success').to('failed')
+                                                                      .and change {
+                                                                             ds_status.reload.status
+                                                                           }.from('success').to('failed')
           end
 
           it 'updates existing records not in the pipeline to not_configured' do
@@ -175,7 +177,9 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
             dast_status = create(:analyzer_project_status, project: project, analyzer_type: :dast, status: :failed)
 
             expect { execute }.to change { sast_status.reload.status }.from('success').to('not_configured')
-              .and change { dast_status.reload.status }.from('failed').to('not_configured')
+                                                                      .and change {
+                                                                             dast_status.reload.status
+                                                                           }.from('failed').to('not_configured')
           end
 
           include_examples 'calls namespace related services'

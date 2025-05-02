@@ -17,7 +17,7 @@ RSpec.describe 'gitlab:update_templates rake task', :silence_stdout, feature_cat
 
       allow(Gitlab::ProjectTemplate)
         .to receive(:archive_directory)
-          .and_return(Pathname.new(tmpdir))
+        .and_return(Pathname.new(tmpdir))
 
       # Gitlab::HTTP resolves the domain to an IP prior to WebMock taking effect, hence the wildcard
       stub_request(:get, %r{^https://.*/api/v4/projects/#{template.uri_encoded_project_path}/repository/commits\?page=1&per_page=1})
@@ -38,7 +38,7 @@ RSpec.describe 'gitlab:update_templates rake task', :silence_stdout, feature_cat
 
       expect { run_rake_task('gitlab:update_project_templates', [template.name]) }
         .to change { Dir.entries(tmpdir) }
-          .by(["#{template.name}.tar.gz"])
+        .by(["#{template.name}.tar.gz"])
     end
   end
 

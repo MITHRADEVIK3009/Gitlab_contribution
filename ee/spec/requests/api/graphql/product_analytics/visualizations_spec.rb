@@ -61,7 +61,7 @@ RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
                       .with(user, :read_enterprise_ai_analytics, anything)
-                      .and_return(true)
+          .and_return(true)
       end
 
       where(:node_idx, :panel_type, :panel_title) do

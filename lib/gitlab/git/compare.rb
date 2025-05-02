@@ -47,7 +47,7 @@ module Gitlab
         return Set.new unless @base && @head
 
         changed_paths = @repository
-          .find_changed_paths([Gitlab::Git::DiffTree.new(@base.id, @head.id)])
+                        .find_changed_paths([Gitlab::Git::DiffTree.new(@base.id, @head.id)])
 
         @repository.detect_generated_files(@base.id, @head.id, changed_paths)
       end

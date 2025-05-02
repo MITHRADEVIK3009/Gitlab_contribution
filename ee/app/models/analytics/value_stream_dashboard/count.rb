@@ -27,11 +27,11 @@ module Analytics
         namespace_query = "(#{descendant_namespace_ids_for(namespace, metric).to_sql}) AS ids(id)"
 
         lateral_query = for_period(metric, from, to)
-          .where('ids.id = value_stream_dashboard_counts.namespace_id')
-          .latest_first_order
-          .select(:count, :recorded_at)
-          .limit(1)
-          .to_sql
+                        .where('ids.id = value_stream_dashboard_counts.namespace_id')
+                        .latest_first_order
+                        .select(:count, :recorded_at)
+                        .limit(1)
+                        .to_sql
 
         from("#{namespace_query}, LATERAL (#{lateral_query}) AS counts")
           .limit(1)
@@ -42,8 +42,8 @@ module Analytics
         return Namespace.where(id: namespace.id) if namespace.is_a?(Namespaces::ProjectNamespace)
 
         metric_namespace_class = Analytics::ValueStreamDashboard::TopLevelGroupCounterService::COUNTS_TO_COLLECT
-          .fetch(metric)
-          .fetch(:namespace_class)
+                                 .fetch(metric)
+                                 .fetch(:namespace_class)
 
         if metric_namespace_class == Group
           group_ids(namespace, metric)

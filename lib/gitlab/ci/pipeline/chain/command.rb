@@ -106,7 +106,7 @@ module Gitlab
 
             if Feature.enabled?(:ci_pipeline_creation_step_duration_tracking, type: :ops)
               metrics.pipeline_creation_step_duration_histogram
-                .observe({ step: step_class.name }, duration.seconds)
+                     .observe({ step: step_class.name }, duration.seconds)
             end
           end
 
@@ -114,26 +114,26 @@ module Gitlab
             logger.observe(:pipeline_creation_duration_s, duration, once: true)
 
             metrics.pipeline_creation_duration_histogram
-              .observe({ gitlab: gitlab_org_project?.to_s }, duration.seconds)
+                   .observe({ gitlab: gitlab_org_project?.to_s }, duration.seconds)
           end
 
           def observe_pipeline_size(pipeline)
             logger.observe(:pipeline_size_count, pipeline.total_size, once: true)
 
             metrics.pipeline_size_histogram
-              .observe({ source: pipeline.source.to_s, plan: project.actual_plan_name }, pipeline.total_size)
+                   .observe({ source: pipeline.source.to_s, plan: project.actual_plan_name }, pipeline.total_size)
           end
 
           def observe_jobs_count_in_alive_pipelines
             jobs_count = project.all_pipelines.jobs_count_in_alive_pipelines
 
             metrics.active_jobs_histogram
-              .observe({ plan: project.actual_plan_name }, jobs_count)
+                   .observe({ plan: project.actual_plan_name }, jobs_count)
           end
 
           def increment_pipeline_failure_reason_counter(reason)
             metrics.pipeline_failure_reason_counter
-              .increment(reason: (reason || :unknown_failure).to_s)
+                   .increment(reason: (reason || :unknown_failure).to_s)
           end
 
           private

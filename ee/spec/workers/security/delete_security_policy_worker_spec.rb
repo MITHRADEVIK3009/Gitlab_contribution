@@ -39,7 +39,9 @@ RSpec.describe Security::DeleteSecurityPolicyWorker, feature_category: :security
 
       it 'deletes the security policy and associated records' do
         expect { perform }.to change { Security::ScanExecutionPolicyRule.count }.by(-1)
-          .and change { Security::Policy.count }.by(-1)
+                                                                                .and change {
+                                                                                       Security::Policy.count
+                                                                                     }.by(-1)
       end
     end
 
@@ -61,11 +63,19 @@ RSpec.describe Security::DeleteSecurityPolicyWorker, feature_category: :security
     context 'when the security policy exists' do
       it 'deletes the security policy and associated records' do
         expect { perform }.to change { ApprovalProjectRule.count }.by(-1)
-          .and change { ApprovalMergeRequestRule.count }.by(-1)
-          .and change { Security::ScanResultPolicyViolation.count }.by(-1)
-          .and change { SoftwareLicensePolicy.count }.by(-1)
-          .and change { Security::ApprovalPolicyRule.count }.by(-1)
-          .and change { Security::Policy.count }.by(-1)
+                                                                  .and change { ApprovalMergeRequestRule.count }.by(-1)
+                                                                                                                .and change {
+                                                                                                                       Security::ScanResultPolicyViolation.count
+                                                                                                                     }.by(-1)
+                                                                                                                      .and change {
+                                                                                                                             SoftwareLicensePolicy.count
+                                                                                                                           }.by(-1)
+                                                                                                                            .and change {
+                                                                                                                                   Security::ApprovalPolicyRule.count
+                                                                                                                                 }.by(-1)
+                                                                                                                                  .and change {
+                                                                                                                                         Security::Policy.count
+                                                                                                                                       }.by(-1)
       end
     end
 

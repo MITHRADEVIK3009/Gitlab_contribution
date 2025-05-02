@@ -33,7 +33,7 @@ RSpec.describe Projects::LfsPointers::LfsObjectDownloadListService, feature_cate
         allow_any_instance_of(Projects::LfsPointers::LfsDownloadLinkListService)
           .to receive(:each_link).with(oids)
           .and_yield(oid_download_links[0])
-          .and_yield(oid_download_links[1])
+                                 .and_yield(oid_download_links[1])
       end
 
       it 'retrieves all lfs pointers in the project repository' do

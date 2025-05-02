@@ -23,11 +23,11 @@ module Gitlab
         each_sub_batch do |sub_batch|
           runners_missing_owner_project =
             CiRunner.id_in(sub_batch.pluck(:id))
-              .where_not_exists( # With a missing project connection
-                runner_projects
-                  .where("#{CiRunnerProject.table_name}.project_id = #{CiRunner.table_name}.sharding_key_id")
-                  .limit(1)
-              )
+                    .where_not_exists( # With a missing project connection
+                      runner_projects
+                        .where("#{CiRunnerProject.table_name}.project_id = #{CiRunner.table_name}.sharding_key_id")
+                        .limit(1)
+                    )
           # But with a fallback project connection
           runners_with_fallback_owner = runners_missing_owner_project.where_exists(runner_projects.limit(1))
 

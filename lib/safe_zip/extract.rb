@@ -68,7 +68,7 @@ module SafeZip
     def extract_all_entries(zip_archive, params, entries)
       entries.count do |zip_entry|
         SafeZip::Entry.new(zip_archive, zip_entry, params)
-          .extract
+                      .extract
       end
     end
   end

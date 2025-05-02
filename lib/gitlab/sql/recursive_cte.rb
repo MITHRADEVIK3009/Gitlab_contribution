@@ -57,9 +57,9 @@ module Gitlab
       # query from it.
       def apply_to(relation)
         relation.except(:where)
-          .with
-          .recursive(to_arel)
-          .from(alias_to(relation.model.arel_table))
+                .with
+                .recursive(to_arel)
+                .from(alias_to(relation.model.arel_table))
       end
     end
   end

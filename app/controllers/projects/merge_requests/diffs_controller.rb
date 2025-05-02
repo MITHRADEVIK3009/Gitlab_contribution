@@ -95,7 +95,7 @@ class Projects::MergeRequests::DiffsController < Projects::MergeRequests::Applic
     )
 
     render json: DiffsMetadataSerializer.new(project: @merge_request.project, current_user: current_user)
-                   .represent(diffs, options)
+                                        .represent(diffs, options)
   end
 
   private
@@ -166,8 +166,8 @@ class Projects::MergeRequests::DiffsController < Projects::MergeRequests::Applic
 
     if @start_sha
       ::MergeRequests::MergeRequestDiffComparison
-          .new(@merge_request_diff)
-          .compare_with(@start_sha)
+        .new(@merge_request_diff)
+        .compare_with(@start_sha)
     else
       @merge_request_diff
     end

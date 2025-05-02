@@ -15,7 +15,7 @@ module Deployments
     def perform(environment_id)
       Environment.find_by_id(environment_id).try do |environment|
         Deployments::AutoRollbackService.new(environment.project, nil)
-          .execute(environment)
+                                        .execute(environment)
       end
     end
   end

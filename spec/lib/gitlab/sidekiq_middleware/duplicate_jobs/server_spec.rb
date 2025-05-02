@@ -44,7 +44,7 @@ RSpec.describe Gitlab::SidekiqMiddleware::DuplicateJobs::Server, :clean_gitlab_r
 
         expect(Gitlab::SidekiqMiddleware::DuplicateJobs::DuplicateJob)
           .to receive(:new).with(a_hash_including(bare_job), 'default')
-                .and_return(job_definition).twice # once in client middleware
+                           .and_return(job_definition).twice # once in client middleware
 
         expect(job_definition).to receive(:delete!).ordered.and_call_original
         expect(TestDeduplicationWorker).to receive(:work).ordered.and_call_original
@@ -63,7 +63,7 @@ RSpec.describe Gitlab::SidekiqMiddleware::DuplicateJobs::Server, :clean_gitlab_r
 
       expect(Gitlab::SidekiqMiddleware::DuplicateJobs::DuplicateJob)
         .to receive(:new).with(a_hash_including(bare_job), 'default')
-              .and_return(job_definition).twice # once in client middleware
+                         .and_return(job_definition).twice # once in client middleware
 
       expect(TestDeduplicationWorker).to receive(:work).ordered.and_call_original
       expect(job_definition).to receive(:delete!).ordered.and_call_original

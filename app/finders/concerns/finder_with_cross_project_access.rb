@@ -27,7 +27,7 @@ module FinderWithCrossProjectAccess
 
     def self.extract_model_from_arguments(args)
       args.detect { |argument| argument.is_a?(Hash) && argument[:model] }
-        &.fetch(:model)
+          &.fetch(:model)
     end
   end
 

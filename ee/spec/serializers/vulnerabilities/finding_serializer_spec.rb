@@ -44,7 +44,7 @@ RSpec.describe Vulnerabilities::FindingSerializer, feature_category: :vulnerabil
 
       let(:serializer) do
         described_class.new(current_user: user)
-          .with_pagination(request, response)
+                       .with_pagination(request, response)
       end
 
       it 'created a paginated serializer' do

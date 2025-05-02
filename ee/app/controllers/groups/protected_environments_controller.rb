@@ -9,7 +9,7 @@ module Groups
 
     def create
       protected_environment = ::ProtectedEnvironments::CreateService
-        .new(container: @group, current_user: current_user, params: protected_environment_params).execute
+                              .new(container: @group, current_user: current_user, params: protected_environment_params).execute
 
       if protected_environment.persisted?
         flash[:notice] = s_('ProtectedEnvironment|Your environment has been protected.')
@@ -22,8 +22,8 @@ module Groups
 
     def update
       result = ::ProtectedEnvironments::UpdateService
-        .new(container: @group, current_user: current_user, params: protected_environment_params)
-        .execute(@protected_environment)
+               .new(container: @group, current_user: current_user, params: protected_environment_params)
+               .execute(@protected_environment)
 
       if result
         render json: serialized_protected_environment, status: :ok
@@ -34,7 +34,7 @@ module Groups
 
     def destroy
       result = ::ProtectedEnvironments::DestroyService
-        .new(container: @group, current_user: current_user).execute(@protected_environment)
+               .new(container: @group, current_user: current_user).execute(@protected_environment)
 
       if result
         flash[:notice] = s_('ProtectedEnvironment|Your environment has been unprotected')

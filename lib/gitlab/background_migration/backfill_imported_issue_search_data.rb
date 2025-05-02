@@ -26,15 +26,15 @@ module Gitlab
       def update_search_data(relation)
         ApplicationRecord.connection.execute(
           <<~SQL
-          INSERT INTO issue_search_data
-          SELECT
-            project_id,
-            id,
-            NOW(),
-            NOW(),
-            setweight(to_tsvector('english', LEFT(title, 255)), 'A') || setweight(to_tsvector('english', LEFT(REGEXP_REPLACE(description, '[A-Za-z0-9+/@]{50,}', ' ', 'g'), 1048576)), 'B')
-          FROM (#{relation.limit(SUB_BATCH_SIZE).to_sql}) issues
-          ON CONFLICT DO NOTHING
+            INSERT INTO issue_search_data
+            SELECT
+              project_id,
+              id,
+              NOW(),
+              NOW(),
+              setweight(to_tsvector('english', LEFT(title, 255)), 'A') || setweight(to_tsvector('english', LEFT(REGEXP_REPLACE(description, '[A-Za-z0-9+/@]{50,}', ' ', 'g'), 1048576)), 'B')
+            FROM (#{relation.limit(SUB_BATCH_SIZE).to_sql}) issues
+            ON CONFLICT DO NOTHING
           SQL
         )
       end

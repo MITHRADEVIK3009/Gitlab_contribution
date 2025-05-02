@@ -17,14 +17,14 @@ RSpec.describe 'Updating an existing HTTP Integration', feature_category: :incid
     }
     graphql_mutation(:http_integration_update, variables) do
       <<~QL
-         clientMutationId
-         errors
-         integration {
-           id
-           name
-           active
-           url
-         }
+        clientMutationId
+        errors
+        integration {
+          id
+          name
+          active
+          url
+        }
       QL
     end
   end

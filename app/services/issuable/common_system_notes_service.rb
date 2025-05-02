@@ -109,7 +109,7 @@ module Issuable
 
     def create_milestone_change_event(old_milestone)
       ResourceEvents::ChangeMilestoneService.new(issuable, current_user, old_milestone: old_milestone)
-        .execute
+                                            .execute
     end
 
     def create_start_date_or_due_date_note(changed_dates)

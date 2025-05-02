@@ -243,11 +243,11 @@ RSpec.shared_examples_for 'a ci_finished_pipelines aggregation model' do |table_
       SQL
 
       result_sql = instance
-        .for_project(project)
-        .select(:status)
-        .within_dates(from_time, to_time)
-        .by_status(%i[failed success])
-        .group_by_status.to_sql
+                   .for_project(project)
+                   .select(:status)
+                   .within_dates(from_time, to_time)
+                   .by_status(%i[failed success])
+                   .group_by_status.to_sql
 
       expect(result_sql.strip).to eq(expected_sql.strip)
     end

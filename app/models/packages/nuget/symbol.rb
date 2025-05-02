@@ -36,10 +36,10 @@ module Packages
 
       def self.find_by_signature_and_file_and_checksum(signature, file_name, checksums)
         with_signature(signature)
-        .with_file_name(file_name)
-        .with_file_sha256(checksums)
-        .where.not(orphan.where_values_hash)
-        .take
+          .with_file_name(file_name)
+          .with_file_sha256(checksums)
+          .where.not(orphan.where_values_hash)
+          .take
       end
 
       private
@@ -57,9 +57,9 @@ module Packages
         return if errors.any?
 
         return unless ::Packages::Package
-                        .id_in(self.class.with_signature(signature).with_file_path(file_path).select(:package_id))
-                        .installable
-                        .exists?
+                      .id_in(self.class.with_signature(signature).with_file_path(file_path).select(:package_id))
+                      .installable
+                      .exists?
 
         errors.add(:signature, 'has already been taken')
       end

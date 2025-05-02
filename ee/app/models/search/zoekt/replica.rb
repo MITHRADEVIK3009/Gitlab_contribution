@@ -44,7 +44,7 @@ module Search
 
       def self.search_enabled?(namespace_id)
         joins(:zoekt_enabled_namespace).where(zoekt_enabled_namespace: { search: true })
-          .for_namespace(namespace_id).ready.exists?
+                                       .for_namespace(namespace_id).ready.exists?
       end
 
       def fetch_repositories_with_project_identifier(project_id)
@@ -55,8 +55,8 @@ module Search
 
       def project_can_not_assigned_to_same_replica_unless_index_is_reallocating
         return unless indices.joins(:zoekt_repositories).where.not(zoekt_repositories: { project_id: nil })
-          .where.not(state: :reallocating).group('zoekt_repositories.project_id')
-          .having('count(zoekt_indices.id) > 1').exists?
+                             .where.not(state: :reallocating).group('zoekt_repositories.project_id')
+                             .having('count(zoekt_indices.id) > 1').exists?
 
         errors.add(:base, 'A project can not be assigned to the same replica unless the index is being reallocated')
       end

@@ -185,17 +185,17 @@ class MergeRequestWidgetEntity < Grape::Entity
 
   def head_pipeline_downloadable_path_for_report_type(file_type)
     object.head_pipeline&.present(current_user: current_user)
-      &.downloadable_path_for_report_type(file_type)
+          &.downloadable_path_for_report_type(file_type)
   end
 
   def base_pipeline_downloadable_path_for_report_type(file_type)
     object.base_pipeline&.present(current_user: current_user)
-      &.downloadable_path_for_report_type(file_type)
+          &.downloadable_path_for_report_type(file_type)
   end
 
   def merge_base_pipeline_downloadable_path_for_report_type(file_type)
     object.merge_base_pipeline&.present(current_user: current_user)
-      &.downloadable_path_for_report_type(file_type)
+          &.downloadable_path_for_report_type(file_type)
   end
 end
 

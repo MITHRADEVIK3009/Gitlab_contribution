@@ -54,12 +54,12 @@ module DesignManagement
       version_ids = pairs.map(&:second).uniq
 
       designs = DesignManagement::Design
-        .where(id: design_ids)
-        .index_by(&:id)
+                .where(id: design_ids)
+                .index_by(&:id)
 
       versions = DesignManagement::Version
-        .where(id: version_ids)
-        .index_by(&:id)
+                 .where(id: version_ids)
+                 .index_by(&:id)
 
       pairs.map do |(design_id, version_id)|
         design = designs[design_id]

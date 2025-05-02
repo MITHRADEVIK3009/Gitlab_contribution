@@ -20,12 +20,12 @@ RSpec.describe 'gitlab:db:truncate_legacy_tables', :silence_stdout, :reestablish
     skip_if_shared_database(:ci)
 
     execute_on_each_database(<<~SQL)
-       CREATE TABLE #{test_gitlab_main_table} (id integer NOT NULL);
-       INSERT INTO #{test_gitlab_main_table} VALUES(generate_series(1, 50));
+      CREATE TABLE #{test_gitlab_main_table} (id integer NOT NULL);
+      INSERT INTO #{test_gitlab_main_table} VALUES(generate_series(1, 50));
     SQL
     execute_on_each_database(<<~SQL)
-       CREATE TABLE #{test_gitlab_ci_table} (id integer NOT NULL);
-       INSERT INTO #{test_gitlab_ci_table} VALUES(generate_series(1, 50));
+      CREATE TABLE #{test_gitlab_ci_table} (id integer NOT NULL);
+      INSERT INTO #{test_gitlab_ci_table} VALUES(generate_series(1, 50));
     SQL
 
     allow(Gitlab::Database::GitlabSchema).to receive(:tables_to_schema).and_return(

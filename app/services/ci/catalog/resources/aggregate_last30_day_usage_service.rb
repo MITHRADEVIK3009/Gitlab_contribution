@@ -19,10 +19,10 @@ module Ci
         def update_component_counts
           Ci::Catalog::Resources::Component.find_each(batch_size: 1000) do |component|
             usage_count = component
-              .last_usages
-              .select(:used_by_project_id)
-              .distinct
-              .count
+                          .last_usages
+                          .select(:used_by_project_id)
+                          .distinct
+                          .count
 
             component.update_columns(
               last_30_day_usage_count: usage_count
@@ -33,11 +33,11 @@ module Ci
         def update_resource_counts
           # Using a subquery to sum component counts for each resource
           resource_counts = Component
-            .group(:catalog_resource_id)
-            .select(
-              :catalog_resource_id,
-              'SUM(last_30_day_usage_count) as total_usage'
-            )
+                            .group(:catalog_resource_id)
+                            .select(
+                              :catalog_resource_id,
+                              'SUM(last_30_day_usage_count) as total_usage'
+                            )
 
           resource_counts.each do |result|
             Ci::Catalog::Resource.where(id: result.catalog_resource_id).update_all(

@@ -462,8 +462,8 @@ RSpec.describe Gitlab::Database::LoadBalancing::SidekiqServerMiddleware, :clean_
 
           allow(lb)
             .to receive(:select_up_to_date_host)
-                  .with('foo')
-                  .and_return(none_caught_up)
+            .with('foo')
+            .and_return(none_caught_up)
         end
 
         expect(middleware.send(:databases_in_sync?, locations))

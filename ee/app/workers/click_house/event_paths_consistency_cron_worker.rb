@@ -24,9 +24,9 @@ module ClickHouse
       end
 
       namespaces_by_id = Namespace
-        .select(:id, :traversal_ids)
-        .where(id: traversal_ids_by_id.keys)
-        .index_by(&:id)
+                         .select(:id, :traversal_ids)
+                         .where(id: traversal_ids_by_id.keys)
+                         .index_by(&:id)
 
       traversal_ids_by_id.each do |id, old_traversal_ids|
         old_path = to_path(old_traversal_ids)

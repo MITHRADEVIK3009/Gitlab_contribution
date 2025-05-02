@@ -177,8 +177,8 @@ module Namespaces
         SQL
 
         self.class
-          .from(Arel.sql(from_sql))
-          .order('ancestors.ord': hierarchy_order)
+            .from(Arel.sql(from_sql))
+            .order('ancestors.ord': hierarchy_order)
       end
 
       def self_and_ancestors(hierarchy_order: nil)
@@ -253,10 +253,10 @@ module Namespaces
         ].compact
 
         roots = Gitlab::ObjectHierarchy
-          .new(Namespace.where(id: parent_ids))
-          .base_and_ancestors
-          .reorder(nil)
-          .top_level
+                .new(Namespace.where(id: parent_ids))
+                .base_and_ancestors
+                .reorder(nil)
+                .top_level
 
         Namespace.lock('FOR NO KEY UPDATE').select(:id).where(id: roots).order(id: :asc).load
       end
@@ -283,9 +283,9 @@ module Namespaces
           # standard SELECT to avoid mismatched attribute errors when trying to
           # chain future ActiveRelation commands, and retain the ordering.
           skope = self.class
-            .from(skope, self.class.table_name)
-            .select(skope.arel_table[Arel.star])
-            .order(depth: hierarchy_order)
+                      .from(skope, self.class.table_name)
+                      .select(skope.arel_table[Arel.star])
+                      .order(depth: hierarchy_order)
         end
 
         skope

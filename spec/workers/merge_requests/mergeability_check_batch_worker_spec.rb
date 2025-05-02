@@ -46,10 +46,10 @@ RSpec.describe MergeRequests::MergeabilityCheckBatchWorker, feature_category: :c
         end
 
         expect(Sidekiq.logger).to receive(:error).once
-          .with(
-            merge_request_id: merge_request_1.id,
-            worker: described_class.to_s,
-            message: 'Failed to check mergeability of merge request: solar flares')
+                                                 .with(
+                                                   merge_request_id: merge_request_1.id,
+                                                   worker: described_class.to_s,
+                                                   message: 'Failed to check mergeability of merge request: solar flares')
 
         subject.perform([merge_request_1.id], user.id)
       end

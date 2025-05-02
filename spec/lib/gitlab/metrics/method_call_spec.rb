@@ -51,7 +51,7 @@ RSpec.describe Gitlab::Metrics::MethodCall do
       it 'does not observe the performance' do
         expect(transaction)
           .not_to receive(:observe)
-                .with(:gitlab_method_call_duration_seconds, be_a_kind_of(Numeric))
+          .with(:gitlab_method_call_duration_seconds, be_a_kind_of(Numeric))
 
         method_call.measure { 'foo' }
       end

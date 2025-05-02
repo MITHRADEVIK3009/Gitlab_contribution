@@ -35,8 +35,8 @@ RSpec.describe Releases::ManageEvidenceWorker, feature_category: :release_eviden
 
       it 'continues processing other releases', :sidekiq_inline do
         allow(Releases::EvidencePipelineFinder).to receive(:new)
-        .with(release_without_evidence.project, tag: release_without_evidence.tag)
-        .and_return(finder)
+          .with(release_without_evidence.project, tag: release_without_evidence.tag)
+          .and_return(finder)
         allow(finder).to receive(:execute).and_raise(ActiveRecord::StatementTimeout)
 
         expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
@@ -55,8 +55,8 @@ RSpec.describe Releases::ManageEvidenceWorker, feature_category: :release_eviden
 
       it 'tracks error and continues' do
         allow(Releases::EvidencePipelineFinder).to receive(:new)
-        .with(release.project, tag: release.tag)
-        .and_return(finder)
+          .with(release.project, tag: release.tag)
+          .and_return(finder)
         allow(finder).to receive(:execute).and_raise(StandardError)
 
         expect(Gitlab::ErrorTracking).to receive(:track_exception).with(

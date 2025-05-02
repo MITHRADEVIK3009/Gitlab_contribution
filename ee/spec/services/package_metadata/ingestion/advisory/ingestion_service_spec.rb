@@ -100,9 +100,9 @@ RSpec.describe PackageMetadata::Ingestion::Advisory::IngestionService, feature_c
           expect(PackageMetadata::Ingestion::Advisory::AdvisoryIngestionTask)
             .to receive(:execute).and_raise(StandardError)
           expect { execute }
-          .to raise_error(StandardError)
-          .and not_change(PackageMetadata::AffectedPackage, :count)
-          .and not_change(PackageMetadata::Advisory, :count)
+            .to raise_error(StandardError)
+            .and not_change(PackageMetadata::AffectedPackage, :count)
+            .and not_change(PackageMetadata::Advisory, :count)
         end
       end
     end

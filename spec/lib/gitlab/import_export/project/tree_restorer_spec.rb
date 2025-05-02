@@ -295,10 +295,10 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, :clean_gitlab_redis_
 
         it 'assigns the correct commit users to different diff commits' do
           commit1 = MergeRequestDiffCommit
-            .find_by(sha: '0b4bc9a49b562e85de7cc9e834518ea6828729b9')
+                    .find_by(sha: '0b4bc9a49b562e85de7cc9e834518ea6828729b9')
 
           commit2 = MergeRequestDiffCommit
-            .find_by(sha: 'a4e5dfebf42e34596526acb8611bc7ed80e4eb3f')
+                    .find_by(sha: 'a4e5dfebf42e34596526acb8611bc7ed80e4eb3f')
 
           expect(commit1.commit_author.name).to eq('Dmitriy Zaporozhets')
           expect(commit1.commit_author.email).to eq('dmitriy.zaporozhets@gmail.com')
@@ -578,7 +578,7 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, :clean_gitlab_redis_
             expect(@project.ci_pipelines.size).to eq(10)
 
             @project.ci_pipelines.order(:id).zip([2, 0, 2, 3, 2, 8, 0, 0, 0, 0])
-              .each do |(pipeline, expected_status_size)|
+                    .each do |(pipeline, expected_status_size)|
               expect(pipeline.statuses.size).to eq(expected_status_size)
             end
           end

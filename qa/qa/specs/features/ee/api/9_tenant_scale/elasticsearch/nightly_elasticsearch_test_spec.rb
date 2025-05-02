@@ -47,7 +47,7 @@ module QA
 
         time_elapsed = (Time.now - start_time) / 60
         threshold_exceeded_index = [p1_threshold, p2_threshold, p3_threshold, p4_threshold]
-                                     .index { |t| time_elapsed >= t }
+                                   .index { |t| time_elapsed >= t }
         if threshold_exceeded_index
           failed = threshold_exceeded_index == 0
           raise "Search #{failed ? 'failed' : 'succeeded'}. Time elapsed: #{time_elapsed} minutes. " \

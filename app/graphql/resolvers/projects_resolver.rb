@@ -59,8 +59,8 @@ module Resolvers
       validate_args!(args)
 
       projects = ProjectsFinder
-        .new(current_user: current_user, params: finder_params(args), project_ids_relation: parse_gids(args[:ids]))
-        .execute
+                 .new(current_user: current_user, params: finder_params(args), project_ids_relation: parse_gids(args[:ids]))
+                 .execute
 
       apply_lookahead(projects)
     end

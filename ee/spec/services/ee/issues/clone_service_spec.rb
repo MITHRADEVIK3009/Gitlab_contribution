@@ -26,7 +26,7 @@ RSpec.describe Issues::CloneService, feature_category: :team_planning do
         # but since the entire spec run takes place in a transaction, we never
         # actually get to the `after_commit` hook that queues these jobs.
         expect { subject }
-        .not_to raise_error # Sidekiq::Worker::EnqueueFromTransactionError
+          .not_to raise_error # Sidekiq::Worker::EnqueueFromTransactionError
       end
     end
 
@@ -91,7 +91,7 @@ RSpec.describe Issues::CloneService, feature_category: :team_planning do
         describe 'events tracking', :snowplow do
           it 'tracks usage data for changed epic action' do
             expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_changed_epic_action)
-                                                                               .with(author: user, project: new_project)
+              .with(author: user, project: new_project)
 
             subject
           end

@@ -33,7 +33,7 @@ RSpec.describe Gitlab::Llm::Completions::SummarizeAllOpenNotes, feature_category
       content = "some ai response text"
 
       expect(Gitlab::Llm::ResponseModifiers::ToolAnswer).to receive(:new).with({ content: content }.to_json)
-        .and_return(response_modifier)
+                                                                         .and_return(response_modifier)
 
       expect(::Gitlab::Llm::GraphqlSubscriptionResponseService).to receive(:new).with(*params).and_return(
         response_service

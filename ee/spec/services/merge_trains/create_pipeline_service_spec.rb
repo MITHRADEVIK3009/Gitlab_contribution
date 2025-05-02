@@ -82,13 +82,13 @@ RSpec.describe MergeTrains::CreatePipelineService, feature_category: :continuous
 
             expect { subject }
               .to change { merge_request.project.repository.ref_exists?(merge_request.train_ref_path) }
-                    .from(false).to(true)
+              .from(false).to(true)
           end
 
           it 'calls Ci::CreatePipelineService for creating pipeline on train ref' do
             expect_next_instance_of(Ci::CreatePipelineService, project, maintainer, hash_including(ref: merge_request.train_ref_path)) do |pipeline_service|
               expect(pipeline_service).to receive(:execute)
-                                            .with(:merge_request_event, hash_including(merge_request: merge_request)).and_call_original
+                .with(:merge_request_event, hash_including(merge_request: merge_request)).and_call_original
             end
 
             subject

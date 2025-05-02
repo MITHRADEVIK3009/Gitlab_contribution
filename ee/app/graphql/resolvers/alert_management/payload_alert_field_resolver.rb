@@ -15,8 +15,8 @@ module Resolvers
         params = { payload: payload_example }
 
         result = ::AlertManagement::ExtractAlertPayloadFieldsService
-          .new(container: project, current_user: current_user, params: params)
-          .execute
+                 .new(container: project, current_user: current_user, params: params)
+                 .execute
 
         raise GraphQL::ExecutionError, result.message if result.error?
 

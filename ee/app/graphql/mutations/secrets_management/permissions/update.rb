@@ -37,11 +37,11 @@ module Mutations
           end
 
           result = ::SecretsManagement::Permissions::UpdateService
-            .new(project, current_user)
-            .execute(principal_id: principal.id,
-              principal_type: principal.type,
-              permissions: permissions,
-              expired_at: expired_at)
+                   .new(project, current_user)
+                   .execute(principal_id: principal.id,
+                     principal_type: principal.type,
+                     permissions: permissions,
+                     expired_at: expired_at)
 
           if result.success?
             {

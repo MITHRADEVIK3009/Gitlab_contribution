@@ -23,8 +23,8 @@ RSpec.shared_examples 'MLflow|an endpoint that requires read_model_registry' do
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :read_model_registry, project)
-                          .and_return(false)
+        .with(current_user, :read_model_registry, project)
+        .and_return(false)
     end
 
     it "is Not Found" do
@@ -38,8 +38,8 @@ RSpec.shared_examples 'MLflow|an endpoint that requires write_model_registry' do
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :write_model_registry, project)
-                          .and_return(false)
+        .with(current_user, :write_model_registry, project)
+        .and_return(false)
     end
 
     it "is Not Found" do
@@ -67,8 +67,8 @@ RSpec.shared_examples 'MLflow|Requires api scope and write permission' do
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :write_model_experiments, project)
-                          .and_return(false)
+        .with(current_user, :write_model_experiments, project)
+        .and_return(false)
     end
 
     it "is Unauthorized" do
@@ -98,8 +98,8 @@ RSpec.shared_examples 'MLflow|shared error cases' do
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :read_model_experiments, project)
-                          .and_return(false)
+        .with(current_user, :read_model_experiments, project)
+        .and_return(false)
     end
 
     it "is Not Found" do

@@ -256,7 +256,7 @@ RSpec.describe Projects::Prometheus::Alerts::NotifyService, feature_category: :i
 
       before do
         allow(described_class).to receive(:processable?).with(payload)
-          .and_return(false)
+                                                        .and_return(false)
       end
 
       it_behaves_like 'alerts service responds with an error and takes no actions', :unprocessable_entity

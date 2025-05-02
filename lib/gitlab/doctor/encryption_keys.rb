@@ -77,16 +77,16 @@ module Gitlab
       def encryption_keys(model, attr)
         Hash[
           model
-            .connection
-            .execute(
-              <<~SQL
+          .connection
+          .execute(
+            <<~SQL
               SELECT #{attr}->'h'->'i' as key_id, COUNT(*) as usage_count
               FROM #{model.table_name}
               WHERE #{attr} IS NOT NULL
               GROUP BY key_id
-              SQL
-            )
-            .filter_map { |a| a['key_id'] && [a['key_id'] && Base64.decode64(a['key_id']), a['usage_count']] }
+            SQL
+          )
+          .filter_map { |a| a['key_id'] && [a['key_id'] && Base64.decode64(a['key_id']), a['usage_count']] }
         ]
       end
 

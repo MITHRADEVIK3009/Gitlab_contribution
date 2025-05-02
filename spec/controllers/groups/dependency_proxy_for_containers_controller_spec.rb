@@ -557,7 +557,7 @@ RSpec.describe Groups::DependencyProxyForContainersController, feature_category:
 
         it 'updates the existing manifest' do
           expect { subject }.to change { group.dependency_proxy_manifests.count }.by(0)
-            .and change { manifest.reload.digest }.from(old_digest).to(digest)
+                                                                                 .and change { manifest.reload.digest }.from(old_digest).to(digest)
         end
 
         it_behaves_like 'namespace statistics refresh'

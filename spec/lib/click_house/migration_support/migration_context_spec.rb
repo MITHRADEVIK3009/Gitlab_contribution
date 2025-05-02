@@ -185,7 +185,9 @@ RSpec.describe ClickHouse::MigrationSupport::MigrationContext,
 
       it 'removes migration ignoring missing down method' do
         expect { migration }.to change { active_schema_migrations_count }.from(1).to(0)
-          .and not_change { table_names & %w[some] }.from(%w[some])
+                                                                         .and not_change {
+                                                                                table_names & %w[some]
+                                                                              }.from(%w[some])
       end
     end
 

@@ -8,17 +8,17 @@ RSpec.describe Packages::Conan::Package, type: :model, feature_category: :packag
 
     it do
       is_expected.to have_many(:conan_recipe_revisions).inverse_of(:package)
-        .class_name('Packages::Conan::RecipeRevision')
+                                                       .class_name('Packages::Conan::RecipeRevision')
     end
 
     it do
       is_expected.to have_many(:conan_package_references).inverse_of(:package)
-        .class_name('Packages::Conan::PackageReference')
+                                                         .class_name('Packages::Conan::PackageReference')
     end
 
     it do
       is_expected.to have_many(:conan_package_revisions).inverse_of(:package)
-        .class_name('Packages::Conan::PackageRevision')
+                                                        .class_name('Packages::Conan::PackageRevision')
     end
   end
 

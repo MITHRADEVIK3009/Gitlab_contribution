@@ -12,8 +12,8 @@ RSpec.describe RuboCop::Cop::FilenameLength do
     filename = 'a' * 101
 
     expect_offense(<<~SOURCE, filename)
-    source code
-    ^ This file name is too long. It should be 100 or less
+      source code
+      ^ This file name is too long. It should be 100 or less
     SOURCE
   end
 
@@ -21,8 +21,8 @@ RSpec.describe RuboCop::Cop::FilenameLength do
     filename = 'a' * 256
 
     expect_offense(<<~SOURCE, filename)
-    source code
-    ^ This file name is too long. It should be 100 or less
+      source code
+      ^ This file name is too long. It should be 100 or less
     SOURCE
   end
 
@@ -30,8 +30,8 @@ RSpec.describe RuboCop::Cop::FilenameLength do
     filepath = File.join 'a', 'b' * 254
 
     expect_offense(<<~SOURCE, filepath)
-    source code
-    ^ This file name is too long. It should be 100 or less
+      source code
+      ^ This file name is too long. It should be 100 or less
     SOURCE
   end
 
@@ -39,8 +39,8 @@ RSpec.describe RuboCop::Cop::FilenameLength do
     filepath = File.join 'a', 'b' * 255
 
     expect_offense(<<~SOURCE, filepath)
-    source code
-    ^ This file path is too long. It should be 256 or less
+      source code
+      ^ This file path is too long. It should be 256 or less
     SOURCE
   end
 end

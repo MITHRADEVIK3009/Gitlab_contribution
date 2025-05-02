@@ -18,8 +18,8 @@ RSpec.describe Resolvers::Ml::FindExperimentsResolver, feature_category: :mlops 
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :read_model_experiments, project)
-                          .and_return(read_model_experiments)
+        .with(current_user, :read_model_experiments, project)
+        .and_return(read_model_experiments)
     end
 
     subject(:resolve_experiments) do
@@ -31,13 +31,13 @@ RSpec.describe Resolvers::Ml::FindExperimentsResolver, feature_category: :mlops 
 
       it 'only passes name, sort_by and order to finder' do
         expect(::Projects::Ml::ExperimentFinder).to receive(:new)
-                                                      .with(project, {
-                                                        name: 'experiment',
-                                                        order_by: 'created_at',
-                                                        sort: 'desc',
-                                                        with_candidate_count: true
-                                                      })
-                                                      .and_call_original
+          .with(project, {
+            name: 'experiment',
+            order_by: 'created_at',
+            sort: 'desc',
+            with_candidate_count: true
+          })
+          .and_call_original
 
         resolve_experiments
       end
@@ -47,13 +47,13 @@ RSpec.describe Resolvers::Ml::FindExperimentsResolver, feature_category: :mlops 
 
         it 'processes the request' do
           expect(::Projects::Ml::ExperimentFinder).to receive(:new)
-                                                        .with(project, {
-                                                          name: 'experiment',
-                                                          order_by: 'created_at',
-                                                          sort: 'desc',
-                                                          with_candidate_count: true
-                                                        })
-                                                        .and_call_original
+            .with(project, {
+              name: 'experiment',
+              order_by: 'created_at',
+              sort: 'desc',
+              with_candidate_count: true
+            })
+            .and_call_original
 
           resolve_experiments
         end

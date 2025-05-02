@@ -39,7 +39,7 @@ module Releases
         },
         finder_query: ->(order_by, id_expression) { Release.where(Release.arel_table[:id].eq(id_expression)) }
       )
-      .execute
+                                                                      .execute
     end
 
     def releases_scope

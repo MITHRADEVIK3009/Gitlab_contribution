@@ -14,11 +14,11 @@ module Projects
         end
 
         ::Projects::MoveProjectMembersService.new(@project, @current_user)
-          .execute(source_project, remove_remaining_elements: remove_remaining_elements)
+                                             .execute(source_project, remove_remaining_elements: remove_remaining_elements)
         ::Projects::MoveProjectGroupLinksService.new(@project, @current_user)
-          .execute(source_project, remove_remaining_elements: remove_remaining_elements)
+                                                .execute(source_project, remove_remaining_elements: remove_remaining_elements)
         ::Projects::MoveProjectAuthorizationsService.new(@project, @current_user)
-          .execute(source_project, remove_remaining_elements: remove_remaining_elements)
+                                                    .execute(source_project, remove_remaining_elements: remove_remaining_elements)
 
         @project.save(touch: false)
 

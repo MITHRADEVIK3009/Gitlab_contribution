@@ -55,8 +55,8 @@ module MergeRequests
 
     def committers
       @committers ||= merge_request
-        .committers(with_merge_commits: true, lazy: true, include_author_when_signed: true)
-        .map(&:username)
+                      .committers(with_merge_commits: true, lazy: true, include_author_when_signed: true)
+                      .map(&:username)
     end
 
     def author

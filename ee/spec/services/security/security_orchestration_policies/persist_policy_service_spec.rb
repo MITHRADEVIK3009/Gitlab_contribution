@@ -95,8 +95,12 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
         expect do
           persist
         end.to change { Security::ApprovalPolicyRule.type_scan_finding.count }.by(1)
-                 .and change { Security::ApprovalPolicyRule.type_license_finding.count }.by(1)
-                        .and change { Security::ApprovalPolicyRule.type_any_merge_request.count }.by(1)
+                                                                              .and change {
+                                                                                     Security::ApprovalPolicyRule.type_license_finding.count
+                                                                                   }.by(1)
+                                                                                    .and change {
+                                                                                           Security::ApprovalPolicyRule.type_any_merge_request.count
+                                                                                         }.by(1)
       end
 
       describe 'rule indexes' do
@@ -217,8 +221,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
           expect do
             persist
           end.to not_change { Security::ApprovalPolicyRule.type_scan_finding.pluck(:id) }
-                   .and not_change { Security::ApprovalPolicyRule.type_license_finding.pluck(:id) }
-                          .and not_change { Security::ApprovalPolicyRule.type_any_merge_request.pluck(:id) }.from([])
+            .and not_change { Security::ApprovalPolicyRule.type_license_finding.pluck(:id) }
+            .and not_change { Security::ApprovalPolicyRule.type_any_merge_request.pluck(:id) }.from([])
         end
       end
 
@@ -255,17 +259,17 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
           expect do
             persist
           end.to change { Security::Policy.count }.by(1)
-                   .and change { Security::ApprovalPolicyRule.pluck(:type) }
-                          .from(contain_exactly("scan_finding", "license_finding"))
-                          .to(contain_exactly("scan_finding", "license_finding", "any_merge_request"))
+                                                  .and change { Security::ApprovalPolicyRule.pluck(:type) }
+            .from(contain_exactly("scan_finding", "license_finding"))
+            .to(contain_exactly("scan_finding", "license_finding", "any_merge_request"))
         end
 
         it 'creates new policy rules' do
           expect do
             persist
           end.to not_change { Security::ApprovalPolicyRule.type_scan_finding.pluck(:id) }
-                   .and not_change { Security::ApprovalPolicyRule.type_license_finding.pluck(:id) }
-                          .and change { Security::ApprovalPolicyRule.type_any_merge_request.count }.by(1)
+            .and not_change { Security::ApprovalPolicyRule.type_license_finding.pluck(:id) }
+            .and change { Security::ApprovalPolicyRule.type_any_merge_request.count }.by(1)
         end
       end
 
@@ -312,7 +316,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
           expect do
             persist
           end.to change { Security::Policy.pluck(:policy_index) }.from(contain_exactly(0, 1)).to(contain_exactly(0, -2))
-                   .and not_change { Security::ApprovalPolicyRule.count }
+                                                                 .and not_change { Security::ApprovalPolicyRule.count }
         end
       end
 
@@ -337,15 +341,15 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
           expect do
             persist
           end.to not_change { Security::Policy.count }.from(2)
-                   .and not_change { Security::Policy.pluck(:id).to_set }
+                                                      .and not_change { Security::Policy.pluck(:id).to_set }
         end
 
         it 'does not recreate existing policy rules' do
           expect do
             persist
           end.to not_change { Security::ApprovalPolicyRule.type_scan_finding.pluck(:id) }
-                   .and not_change { Security::ApprovalPolicyRule.type_license_finding.pluck(:id) }
-                          .and not_change { Security::ApprovalPolicyRule.type_any_merge_request.pluck(:id) }.from([])
+            .and not_change { Security::ApprovalPolicyRule.type_license_finding.pluck(:id) }
+            .and not_change { Security::ApprovalPolicyRule.type_any_merge_request.pluck(:id) }.from([])
         end
 
         it 'updates policy indexes' do
@@ -419,7 +423,9 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
         expect do
           persist
         end.to change { Security::ScanExecutionPolicyRule.type_pipeline.count }.by(1)
-                 .and change { Security::ScanExecutionPolicyRule.type_schedule.count }.by(1)
+                                                                               .and change {
+                                                                                      Security::ScanExecutionPolicyRule.type_schedule.count
+                                                                                    }.by(1)
       end
 
       describe 'rule indexes' do

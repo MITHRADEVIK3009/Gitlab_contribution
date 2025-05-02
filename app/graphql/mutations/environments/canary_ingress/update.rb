@@ -30,8 +30,8 @@ module Mutations
           environment = authorized_find!(id: id)
 
           result = ::Environments::CanaryIngress::UpdateService
-            .new(environment.project, current_user, kwargs)
-            .execute_async(environment)
+                   .new(environment.project, current_user, kwargs)
+                   .execute_async(environment)
 
           { errors: Array.wrap(result[:message]) }
         end

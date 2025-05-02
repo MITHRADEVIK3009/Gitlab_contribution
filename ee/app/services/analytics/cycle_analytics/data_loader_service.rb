@@ -172,8 +172,8 @@ module Analytics
 
       def events
         @events ||= stages
-          .flat_map { |stage| [stage.start_event, stage.end_event] }
-          .uniq { |event| event.hash_code }
+                    .flat_map { |stage| [stage.start_event, stage.end_event] }
+                    .uniq { |event| event.hash_code }
       end
 
       def calculate_duration(start_event_timestamp, end_event_timestamp)

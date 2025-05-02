@@ -16,7 +16,7 @@ RSpec.describe Email do
 
     it do
       is_expected.to belong_to(:banned_user).class_name('::Users::BannedUser')
-        .with_foreign_key('user_id').inverse_of(:emails)
+                                            .with_foreign_key('user_id').inverse_of(:emails)
     end
   end
 

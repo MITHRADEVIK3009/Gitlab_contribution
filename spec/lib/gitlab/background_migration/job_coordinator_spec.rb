@@ -78,8 +78,8 @@ RSpec.describe Gitlab::BackgroundMigration::JobCoordinator do
 
       before do
         allow(Sidekiq::Queue).to receive(:new)
-                                   .with(coordinator.queue)
-                                   .and_return(queue + queue_incorrect_job_class)
+          .with(coordinator.queue)
+          .and_return(queue + queue_incorrect_job_class)
         allow(Sidekiq::ScheduledSet).to receive(:new).and_return(scheduled_set)
         allow(Sidekiq::RetrySet).to receive(:new).and_return(retry_set)
         allow(Sidekiq::DeadSet).to receive(:new).and_return(dead_set)

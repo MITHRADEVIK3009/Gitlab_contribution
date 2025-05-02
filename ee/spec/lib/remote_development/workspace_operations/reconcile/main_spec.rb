@@ -48,9 +48,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, feature_
         described_class.main(context_passed_along_steps)
       end
         .to invoke_rop_steps(rop_steps)
-              .from_main_class(described_class)
-              .with_context_passed_along_steps(context_passed_along_steps)
-              .and_return_expected_value(expected_response)
+        .from_main_class(described_class)
+        .with_context_passed_along_steps(context_passed_along_steps)
+        .and_return_expected_value(expected_response)
     end
   end
 
@@ -65,10 +65,10 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Main, feature_
           described_class.main(context_passed_along_steps)
         end
           .to invoke_rop_steps(rop_steps)
-                .from_main_class(described_class)
-                .with_context_passed_along_steps(context_passed_along_steps)
-                .with_err_result_for_step(err_result_for_step)
-                .and_return_expected_value(expected_response)
+          .from_main_class(described_class)
+          .with_context_passed_along_steps(context_passed_along_steps)
+          .with_err_result_for_step(err_result_for_step)
+          .and_return_expected_value(expected_response)
       end
     end
 

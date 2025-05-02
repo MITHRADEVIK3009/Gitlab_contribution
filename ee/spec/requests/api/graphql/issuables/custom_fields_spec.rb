@@ -35,29 +35,29 @@ RSpec.describe 'Listing custom fields', feature_category: :team_planning do
 
   let(:query) do
     <<~QUERY
-    query($active: Boolean, $fieldType: CustomFieldType, $search: String, $workItemTypeId: WorkItemsTypeID) {
-      namespace(fullPath: "#{namespace.full_path}") {
-        id
-        customFields(active: $active, fieldType: $fieldType, search: $search, workItemTypeId: $workItemTypeId) {
-          nodes {
-            id
-            name
-            fieldType
-            active
-            createdAt
-            updatedAt
-            selectOptions {
-              id
-              value
-            }
-            workItemTypes {
+      query($active: Boolean, $fieldType: CustomFieldType, $search: String, $workItemTypeId: WorkItemsTypeID) {
+        namespace(fullPath: "#{namespace.full_path}") {
+          id
+          customFields(active: $active, fieldType: $fieldType, search: $search, workItemTypeId: $workItemTypeId) {
+            nodes {
               id
               name
+              fieldType
+              active
+              createdAt
+              updatedAt
+              selectOptions {
+                id
+                value
+              }
+              workItemTypes {
+                id
+                name
+              }
             }
           }
         }
       }
-    }
     QUERY
   end
 
@@ -116,29 +116,29 @@ RSpec.describe 'Listing custom fields', feature_category: :team_planning do
   context 'when querying from group field' do
     let(:query) do
       <<~QUERY
-      query($active: Boolean, $fieldType: CustomFieldType, $search: String, $workItemTypeId: WorkItemsTypeID) {
-        group(fullPath: "#{namespace.full_path}") {
-          id
-          customFields(active: $active, fieldType: $fieldType, search: $search, workItemTypeId: $workItemTypeId) {
-            nodes {
-              id
-              name
-              fieldType
-              active
-              createdAt
-              updatedAt
-              selectOptions {
-                id
-                value
-              }
-              workItemTypes {
+        query($active: Boolean, $fieldType: CustomFieldType, $search: String, $workItemTypeId: WorkItemsTypeID) {
+          group(fullPath: "#{namespace.full_path}") {
+            id
+            customFields(active: $active, fieldType: $fieldType, search: $search, workItemTypeId: $workItemTypeId) {
+              nodes {
                 id
                 name
+                fieldType
+                active
+                createdAt
+                updatedAt
+                selectOptions {
+                  id
+                  value
+                }
+                workItemTypes {
+                  id
+                  name
+                }
               }
             }
           }
         }
-      }
       QUERY
     end
 

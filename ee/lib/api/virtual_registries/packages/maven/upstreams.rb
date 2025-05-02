@@ -83,7 +83,7 @@ module API
 
                     new_registry_upstream = registry.registry_upstreams.build(group:)
                     new_upstream = new_registry_upstream
-                      .build_upstream(declared_params(include_missing: false).merge(group:))
+                                   .build_upstream(declared_params(include_missing: false).merge(group:))
 
                     render_validation_error!(new_upstream) unless new_upstream.save
 

@@ -103,9 +103,9 @@ module Analytics
       def vulnerability_management_used_count
         snapshot_project_ids.each_slice(1000).sum do |project_ids|
           Vulnerability.not_detected
-            .created_in_time_range(from: range_start, to: range_end)
-            .where(project_id: project_ids)
-            .select(:project_id).distinct.count
+                       .created_in_time_range(from: range_start, to: range_end)
+                       .where(project_id: project_ids)
+                       .select(:project_id).distinct.count
         end
       end
       # rubocop: enable CodeReuse/ActiveRecord

@@ -9,18 +9,18 @@ RSpec.describe ProjectAccessTokenEntity do
 
   let(:expected_revoke_path) do
     Gitlab::Routing.url_helpers
-      .revoke_namespace_project_settings_access_token_path(
-        { id: token,
-          namespace_id: project.namespace.full_path,
-          project_id: project.path })
+                   .revoke_namespace_project_settings_access_token_path(
+                     { id: token,
+                       namespace_id: project.namespace.full_path,
+                       project_id: project.path })
   end
 
   let(:expected_rotate_path) do
     Gitlab::Routing.url_helpers
-      .rotate_namespace_project_settings_access_token_path(
-        { id: token,
-          namespace_id: project.namespace.full_path,
-          project_id: project.path })
+                   .rotate_namespace_project_settings_access_token_path(
+                     { id: token,
+                       namespace_id: project.namespace.full_path,
+                       project_id: project.path })
   end
 
   subject(:json) {  described_class.new(token, project: project).as_json }

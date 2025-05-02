@@ -33,8 +33,8 @@ RSpec.describe Resolvers::Ml::FindModelVersionsResolver, feature_category: :mlop
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                            .with(user, :read_model_registry, project)
-                            .and_return(false)
+          .with(user, :read_model_registry, project)
+          .and_return(false)
       end
 
       it { is_expected.to be_nil }

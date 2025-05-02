@@ -43,8 +43,8 @@ module Mutations
         compliance_frameworks = compliance_frameworks(compliance_framework_ids)
 
         service_response = ::ComplianceManagement::Frameworks::UpdateProjectService
-                             .new(project, current_user, compliance_frameworks)
-                             .execute
+                           .new(project, current_user, compliance_frameworks)
+                           .execute
 
         { project: project, errors: errors_on_object(project) + service_response.errors }
       end

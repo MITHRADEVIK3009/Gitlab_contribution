@@ -89,15 +89,15 @@ module CodeSuggestions
           params[:context]&.each do |context|
             if context[:type] == ::Ai::AdditionalContext::CODE_SUGGESTIONS_CONTEXT_TYPES[:file]
               related_files << <<~FILE_CONTENT
-              <file_content file_name="#{context[:name]}">
-              #{context[:content]}
-              </file_content>
+                <file_content file_name="#{context[:name]}">
+                #{context[:content]}
+                </file_content>
               FILE_CONTENT
             elsif context[:type] == ::Ai::AdditionalContext::CODE_SUGGESTIONS_CONTEXT_TYPES[:snippet]
               related_snippets << <<~SNIPPET_CONTENT
-              <snippet_content name="#{context[:name]}">
-              #{context[:content]}
-              </snippet_content>
+                <snippet_content name="#{context[:name]}">
+                #{context[:content]}
+                </snippet_content>
               SNIPPET_CONTENT
             end
           end

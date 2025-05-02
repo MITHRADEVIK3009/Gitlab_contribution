@@ -43,8 +43,8 @@ module Ci
 
       def find_histogram(name)
         self.class.available_histograms
-          .fetch(name) { raise ActiveRecord::RecordNotFound }
-          .call
+            .fetch(name) { raise ActiveRecord::RecordNotFound }
+            .call
       end
     end
   end

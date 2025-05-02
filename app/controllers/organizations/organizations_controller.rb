@@ -67,15 +67,15 @@ module Organizations
 
     def projects
       ProjectsFinder.new(params: { organization: organization }, current_user: current_user)
-        .execute
-        .limit(DEFAULT_RESOURCE_LIMIT)
-        .sorted_by_activity
+                    .execute
+                    .limit(DEFAULT_RESOURCE_LIMIT)
+                    .sorted_by_activity
     end
 
     def groups
       Organizations::GroupsFinder.new(current_user, params: { organization: organization })
-        .execute
-        .limit(DEFAULT_RESOURCE_LIMIT)
+                                 .execute
+                                 .limit(DEFAULT_RESOURCE_LIMIT)
     end
 
     def load_events

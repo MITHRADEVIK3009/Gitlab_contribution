@@ -766,27 +766,27 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
 
       let(:fields) do
         <<~QUERY
-        id
-        widgets {
-          type
-          ... on WorkItemWidgetErrorTracking {
-            identifier
-            status
-            stackTrace {
-              nodes {
-                filename
-                columnNumber
-                function
-                lineNumber
-                absolutePath
-                context {
-                  line
+          id
+          widgets {
+            type
+            ... on WorkItemWidgetErrorTracking {
+              identifier
+              status
+              stackTrace {
+                nodes {
+                  filename
+                  columnNumber
+                  function
                   lineNumber
+                  absolutePath
+                  context {
+                    line
+                    lineNumber
+                  }
                 }
               }
             }
           }
-        }
         QUERY
       end
 

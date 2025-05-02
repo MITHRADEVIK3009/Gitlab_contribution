@@ -26,7 +26,7 @@ class JwtController < ApplicationController
     return head :not_found unless service
 
     result = service.new(@authentication_result.project, auth_user, auth_params)
-      .execute(authentication_abilities: @authentication_result.authentication_abilities)
+                    .execute(authentication_abilities: @authentication_result.authentication_abilities)
 
     render json: result, status: result[:http_status]
   end

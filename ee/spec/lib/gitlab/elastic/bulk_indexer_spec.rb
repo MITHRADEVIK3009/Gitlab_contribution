@@ -218,8 +218,8 @@ RSpec.describe Gitlab::Elastic::BulkIndexer, :elastic, :clean_gitlab_redis_share
         # 2) The payload of the actual document to write index
         expect(es_client)
           .to receive(:bulk)
-            .with(body: [kind_of(String), kind_of(String)])
-            .and_return({})
+          .with(body: [kind_of(String), kind_of(String)])
+          .and_return({})
 
         expect(indexer.flush).to be_empty
       end
@@ -311,7 +311,7 @@ RSpec.describe Gitlab::Elastic::BulkIndexer, :elastic, :clean_gitlab_redis_share
         db_record = work_item_as_ref.database_record
         allow(db_record.__elasticsearch__)
           .to receive(:as_indexed_json)
-            .and_raise(::Elastic::Latest::DocumentShouldBeDeletedFromIndexError.new(db_record.class.name, db_record.id))
+          .and_raise(::Elastic::Latest::DocumentShouldBeDeletedFromIndexError.new(db_record.class.name, db_record.id))
 
         indexer.process(work_item_as_ref)
 

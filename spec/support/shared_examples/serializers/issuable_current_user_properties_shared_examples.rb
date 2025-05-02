@@ -4,7 +4,7 @@ RSpec.shared_examples 'issuable entity current_user properties' do
   describe 'can_create_confidential_note' do
     subject do
       described_class.new(resource, request: request)
-        .as_json[:current_user][:can_create_confidential_note]
+                     .as_json[:current_user][:can_create_confidential_note]
     end
 
     context 'when user can create confidential notes' do

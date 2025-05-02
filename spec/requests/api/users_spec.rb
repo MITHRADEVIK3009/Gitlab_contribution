@@ -82,8 +82,8 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
           expect do
             put api(path, admin, admin_mode: true), params: { note: new_note }
           end.to change { user.reload.note }
-                   .from('2018-11-05 | 2FA removed | user requested | www.gitlab.com')
-                   .to(new_note)
+            .from('2018-11-05 | 2FA removed | user requested | www.gitlab.com')
+            .to(new_note)
 
           expect(response).to have_gitlab_http_status(:success)
           expect(json_response['note']).to eq(new_note)
@@ -107,8 +107,8 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
           expect do
             patch api("/users/#{user_with_2fa.id}/disable_two_factor", admin, admin_mode: true)
           end.to change { user_with_2fa.reload.two_factor_enabled? }
-                  .from(true)
-                  .to(false)
+            .from(true)
+            .to(false)
           expect(response).to have_gitlab_http_status(:no_content)
         end
 
@@ -5064,7 +5064,7 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
       before do
         allow_next_instance_of(PersonalAccessToken) do |personal_access_token|
           allow(personal_access_token).to receive_message_chain(:errors, :full_messages)
-                                            .and_return([error_message])
+            .and_return([error_message])
 
           allow(personal_access_token).to receive(:save).and_return(false)
         end
@@ -5186,7 +5186,7 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
       before do
         allow_next_instance_of(PersonalAccessToken) do |personal_access_token|
           allow(personal_access_token).to receive_message_chain(:errors, :full_messages)
-                                            .and_return([error_message])
+            .and_return([error_message])
 
           allow(personal_access_token).to receive(:save).and_return(false)
         end

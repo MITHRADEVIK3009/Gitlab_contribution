@@ -62,7 +62,7 @@ RSpec.describe Gitlab::Instrumentation::ExclusiveLock, :request_store, feature_c
   describe '.add_hold_duration' do
     it 'increments the duration' do
       expect { described_class.add_hold_duration(5) }
-          .to change { described_class.hold_duration }.from(0).to(5)
+        .to change { described_class.hold_duration }.from(0).to(5)
     end
   end
 

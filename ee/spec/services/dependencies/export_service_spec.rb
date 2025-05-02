@@ -58,7 +58,7 @@ RSpec.describe Dependencies::ExportService, feature_category: :dependency_manage
 
           it 'propagates the error, resets the status of the export, and does not schedule deletion job' do
             expect { execute }.to raise_error('Foo')
-                             .and not_change { dependency_list_export.status }
+              .and not_change { dependency_list_export.status }
 
             expect(dependency_list_export).not_to have_received(:schedule_export_deletion)
           end

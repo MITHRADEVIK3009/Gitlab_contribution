@@ -68,8 +68,8 @@ RSpec.describe Gitlab::SidekiqCluster::CLI, :stub_settings_source, feature_categ
 
         it 'starts the Sidekiq workers' do
           expect(Gitlab::SidekiqCluster).to receive(:start)
-                                              .with([%w[foo bar]], default_options)
-                                              .and_return([])
+            .with([%w[foo bar]], default_options)
+            .and_return([])
 
           cli.run(%w[foo,bar])
         end
@@ -101,8 +101,8 @@ RSpec.describe Gitlab::SidekiqCluster::CLI, :stub_settings_source, feature_categ
 
           it 'starts the Sidekiq workers' do
             expect(Gitlab::SidekiqCluster).to receive(:start)
-                                                .with([['foo']], default_options)
-                                                .and_return([])
+              .with([['foo']], default_options)
+              .and_return([])
 
             cli.run(%w[foo])
           end
@@ -124,8 +124,8 @@ RSpec.describe Gitlab::SidekiqCluster::CLI, :stub_settings_source, feature_categ
           it 'starts Sidekiq workers for specified queues with the fixed concurrency' do
             expected_queues = [%w[foo bar baz], %w[solo]]
             expect(Gitlab::SidekiqCluster).to receive(:start)
-                                                .with(expected_queues, default_options.merge(concurrency: 2))
-                                                .and_return([])
+              .with(expected_queues, default_options.merge(concurrency: 2))
+              .and_return([])
 
             cli.run(%w[foo,bar,baz solo -c 2])
           end
@@ -183,8 +183,8 @@ RSpec.describe Gitlab::SidekiqCluster::CLI, :stub_settings_source, feature_categ
 
         it "starts Sidekiq workers with DEFAULT_QUEUES" do
           expect(Gitlab::SidekiqCluster).to receive(:start)
-                                              .with([described_class::DEFAULT_QUEUES], default_options)
-                                              .and_return([])
+            .with([described_class::DEFAULT_QUEUES], default_options)
+            .and_return([])
 
           cli.run(%w[foo])
         end
@@ -208,8 +208,8 @@ RSpec.describe Gitlab::SidekiqCluster::CLI, :stub_settings_source, feature_categ
 
         it "starts Sidekiq workers with DEFAULT_QUEUES" do
           expect(Gitlab::SidekiqCluster).to receive(:start)
-                                              .with([described_class::DEFAULT_QUEUES], default_options)
-                                              .and_return([])
+            .with([described_class::DEFAULT_QUEUES], default_options)
+            .and_return([])
 
           cli.run(%w[foo])
         end
@@ -217,8 +217,8 @@ RSpec.describe Gitlab::SidekiqCluster::CLI, :stub_settings_source, feature_categ
         context "with 4 wildcard * as argument" do
           it "starts 4 Sidekiq workers all with DEFAULT_QUEUES" do
             expect(Gitlab::SidekiqCluster).to receive(:start)
-                                                .with([described_class::DEFAULT_QUEUES] * 4, default_options)
-                                                .and_return([])
+              .with([described_class::DEFAULT_QUEUES] * 4, default_options)
+              .and_return([])
 
             cli.run(%w[* * * *])
           end

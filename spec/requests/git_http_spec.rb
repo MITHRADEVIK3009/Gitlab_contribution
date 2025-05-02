@@ -645,7 +645,7 @@ RSpec.describe 'Git HTTP requests', feature_category: :source_code_management do
                     resource_owner_id: user.id,
                     scopes: scopes,
                     organization_id: organization.id)
-                  .plaintext_token
+                                         .plaintext_token
                 end
 
                 let(:application) do
@@ -1324,7 +1324,7 @@ RSpec.describe 'Git HTTP requests', feature_category: :source_code_management do
                     resource_owner_id: user.id,
                     scopes: 'api',
                     organization_id: project.organization_id)
-                  .plaintext_token
+                                         .plaintext_token
                 end
 
                 let(:application) do

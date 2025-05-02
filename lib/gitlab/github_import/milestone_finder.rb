@@ -36,11 +36,11 @@ module Gitlab
       # rubocop: disable CodeReuse/ActiveRecord
       def build_cache
         mapping = @project
-          .milestones
-          .pluck(:id, :iid)
-          .each_with_object({}) do |(id, iid), hash|
-            hash[cache_key_for(iid)] = id
-          end
+                  .milestones
+                  .pluck(:id, :iid)
+                  .each_with_object({}) do |(id, iid), hash|
+          hash[cache_key_for(iid)] = id
+        end
 
         Gitlab::Cache::Import::Caching.write_multiple(mapping)
       end

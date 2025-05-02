@@ -107,7 +107,7 @@ module EncryptedUserPassword
     return false unless pbkdf2_password?
 
     current_salt_length = Devise::Pbkdf2Encryptable::Encryptors::Pbkdf2Sha512
-      .split_digest(encrypted_password)[:salt].length
+                          .split_digest(encrypted_password)[:salt].length
 
     PBKDF2_SALT_LENGTH == current_salt_length
   end

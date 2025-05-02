@@ -68,7 +68,7 @@ RSpec.describe Groups::ParticipantsService, feature_category: :groups_and_projec
 
       group_hierarchy_users = group.self_and_hierarchy.flat_map(&:group_members).map(&:user)
       expected_users = (group_hierarchy_users + subproject.users)
-        .map { |user| user_to_autocompletable(user) }
+                       .map { |user| user_to_autocompletable(user) }
 
       expect(expected_users.count).to eq(5)
       expect(result).to include(*expected_users)

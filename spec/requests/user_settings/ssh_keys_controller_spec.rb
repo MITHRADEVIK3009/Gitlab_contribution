@@ -23,7 +23,9 @@ RSpec.describe UserSettings::SshKeysController, feature_category: :source_code_m
       expect do
         delete revoke_user_settings_ssh_key_path(signature.key)
       end.to change { signature.reload.key }.from(signature.key).to(nil)
-        .and change { signature.verification_status }.from('verified').to('revoked_key')
+                                            .and change {
+                                                   signature.verification_status
+                                                 }.from('verified').to('revoked_key')
 
       expect(response).to have_gitlab_http_status(:found)
     end

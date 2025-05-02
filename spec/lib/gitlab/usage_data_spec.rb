@@ -578,15 +578,15 @@ RSpec.describe Gitlab::UsageData, :aggregate_failures, feature_category: :servic
       context 'when object_store is configured' do
         it 'returns filtered object store config' do
           allow(Settings).to receive(:[]).with(component)
-            .and_return(
-              { 'enabled' => true,
-                'object_store' =>
-                { 'enabled' => true,
-                  'remote_directory' => component,
-                  'direct_upload' => true,
-                  'connection' =>
-                { 'provider' => 'AWS', 'aws_access_key_id' => 'minio', 'aws_secret_access_key' => 'gdk-minio', 'region' => 'gdk', 'endpoint' => 'http://127.0.0.1:9000', 'path_style' => true },
-                  'proxy_download' => false } })
+                                         .and_return(
+                                           { 'enabled' => true,
+                                             'object_store' =>
+                                             { 'enabled' => true,
+                                               'remote_directory' => component,
+                                               'direct_upload' => true,
+                                               'connection' =>
+                                             { 'provider' => 'AWS', 'aws_access_key_id' => 'minio', 'aws_secret_access_key' => 'gdk-minio', 'region' => 'gdk', 'endpoint' => 'http://127.0.0.1:9000', 'path_style' => true },
+                                               'proxy_download' => false } })
 
           expect(subject).to eq(
             { enabled: true, object_store: { enabled: true, direct_upload: true, background_upload: false, provider: "AWS" } })

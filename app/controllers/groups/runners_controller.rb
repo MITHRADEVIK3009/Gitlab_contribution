@@ -47,8 +47,8 @@ class Groups::RunnersController < Groups::ApplicationController
     group_params = { group: @group, membership: :all_available }
 
     @runner ||= Ci::RunnersFinder.new(current_user: current_user, params: group_params).execute
-      .except(:limit, :offset)
-      .find(params[:id])
+                                 .except(:limit, :offset)
+                                 .find(params[:id])
   rescue Gitlab::Access::AccessDeniedError
     nil
   end

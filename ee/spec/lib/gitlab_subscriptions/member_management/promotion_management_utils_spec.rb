@@ -137,8 +137,8 @@ RSpec.describe GitlabSubscriptions::MemberManagement::PromotionManagementUtils, 
       before do
         pending_approvals = instance_double(ActiveRecord::Relation, exists?: false)
         allow(::GitlabSubscriptions::MemberManagement::MemberApproval).to receive(:pending_member_approvals_for_user)
-                                            .with(member.user_id)
-                                            .and_return(pending_approvals)
+          .with(member.user_id)
+          .and_return(pending_approvals)
       end
 
       it_behaves_like 'does not publish any event'
@@ -155,8 +155,8 @@ RSpec.describe GitlabSubscriptions::MemberManagement::PromotionManagementUtils, 
 
       it 'includes the correct member user ID in the event data' do
         expect(::Members::MembershipModifiedByAdminEvent).to receive(:new)
-                                                             .with(data: { member_user_id: member.user_id })
-                                                             .and_call_original
+          .with(data: { member_user_id: member.user_id })
+          .and_call_original
 
         trigger_event
       end

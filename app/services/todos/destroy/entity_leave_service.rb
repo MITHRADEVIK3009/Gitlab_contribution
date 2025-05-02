@@ -122,13 +122,13 @@ module Todos
         groups = entity.self_and_descendants.private_only
 
         groups.select(:id)
-          .id_not_in(GroupsFinder.new(user, all_available: false).execute.select(:id).reorder(nil))
+              .id_not_in(GroupsFinder.new(user, all_available: false).execute.select(:id).reorder(nil))
       end
       # rubocop: enable CodeReuse/ActiveRecord
 
       def non_authorized_planner_groups
         entity.self_and_descendants.select(:id)
-          .id_not_in(authorized_planner_groups)
+              .id_not_in(authorized_planner_groups)
       end
 
       def user_has_planner_access?

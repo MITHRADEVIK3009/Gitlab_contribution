@@ -43,12 +43,12 @@ RSpec.describe ClickHouse::EventAuthorsConsistencyCronWorker, feature_category: 
 
       before do
         insert_query = <<~SQL
-      INSERT INTO events (id, author_id) VALUES
-      (1, #{user1.id}),
-      (2, #{user2.id}),
-      (3, #{deleted_user_id1}),
-      (4, #{deleted_user_id1}),
-      (5, #{deleted_user_id2})
+          INSERT INTO events (id, author_id) VALUES
+          (1, #{user1.id}),
+          (2, #{user2.id}),
+          (3, #{deleted_user_id1}),
+          (4, #{deleted_user_id1}),
+          (5, #{deleted_user_id2})
         SQL
 
         connection.execute(insert_query)

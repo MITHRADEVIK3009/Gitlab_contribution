@@ -32,8 +32,8 @@ module QA
         # @return [Hash]
         def api_get
           resource = all(group: group)
-            .fetch(:nodes, [])
-            .find { |node| node[:destination_url] == destination_url }
+                     .fetch(:nodes, [])
+                     .find { |node| node[:destination_url] == destination_url }
           raise ResourceNotFoundError if resource.nil?
 
           resource[:id] = extract_graphql_id(resource) if resource.key?(:id)

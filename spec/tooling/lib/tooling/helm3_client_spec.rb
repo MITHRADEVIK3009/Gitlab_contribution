@@ -6,26 +6,26 @@ RSpec.describe Tooling::Helm3Client do
   let(:release_name) { 'my-release' }
   let(:raw_helm_list_page1) do
     <<~OUTPUT
-    [
-      {"name":"review-qa-60-reor-1mugd1","namespace":"review-qa-60-reor-1mugd1","revision":1,"updated":"2020-04-03 17:27:10.245952 +0800 +08","status":"failed","chart":"gitlab-1.1.3","app_version":"12.9.2"},
-      {"name":"review-7846-fix-s-261vd6","namespace":"review-7846-fix-s-261vd6","revision":2,"updated":"2020-04-02 17:27:12.245952 +0800 +08","status":"deployed","chart":"gitlab-1.1.3","app_version":"12.9.2"},
-      {"name":"review-7867-snowp-lzo3iy","namespace":"review-7867-snowp-lzo3iy","revision":1,"updated":"2020-04-02 15:27:12.245952 +0800 +08","status":"deployed","chart":"gitlab-1.1.3","app_version":"12.9.1"},
-      {"name":"review-6709-group-2pzeec","namespace":"review-6709-group-2pzeec","revision":2,"updated":"2020-04-01 21:27:12.245952 +0800 +08","status":"failed","chart":"gitlab-1.1.3","app_version":"12.9.1"}
-    ]
+      [
+        {"name":"review-qa-60-reor-1mugd1","namespace":"review-qa-60-reor-1mugd1","revision":1,"updated":"2020-04-03 17:27:10.245952 +0800 +08","status":"failed","chart":"gitlab-1.1.3","app_version":"12.9.2"},
+        {"name":"review-7846-fix-s-261vd6","namespace":"review-7846-fix-s-261vd6","revision":2,"updated":"2020-04-02 17:27:12.245952 +0800 +08","status":"deployed","chart":"gitlab-1.1.3","app_version":"12.9.2"},
+        {"name":"review-7867-snowp-lzo3iy","namespace":"review-7867-snowp-lzo3iy","revision":1,"updated":"2020-04-02 15:27:12.245952 +0800 +08","status":"deployed","chart":"gitlab-1.1.3","app_version":"12.9.1"},
+        {"name":"review-6709-group-2pzeec","namespace":"review-6709-group-2pzeec","revision":2,"updated":"2020-04-01 21:27:12.245952 +0800 +08","status":"failed","chart":"gitlab-1.1.3","app_version":"12.9.1"}
+      ]
     OUTPUT
   end
 
   let(:raw_helm_list_page2) do
     <<~OUTPUT
-    [
-      {"name":"review-6709-group-t40qbv","namespace":"review-6709-group-t40qbv","revision":2,"updated":"2020-04-01 11:27:12.245952 +0800 +08","status":"deployed","chart":"gitlab-1.1.3","app_version":"12.9.1"}
-    ]
+      [
+        {"name":"review-6709-group-t40qbv","namespace":"review-6709-group-t40qbv","revision":2,"updated":"2020-04-01 11:27:12.245952 +0800 +08","status":"deployed","chart":"gitlab-1.1.3","app_version":"12.9.1"}
+      ]
     OUTPUT
   end
 
   let(:raw_helm_list_empty) do
     <<~OUTPUT
-    []
+      []
     OUTPUT
   end
 
@@ -61,7 +61,8 @@ RSpec.describe Tooling::Helm3Client do
         .with(["helm", "list", "--max", "256", "--offset", "0", "--output", "json", "--deployed"])
         .and_return(Gitlab::Popen::Result.new([], raw_helm_list_page2, '', double(success?: true)))
       expect(Gitlab::Popen).to receive(:popen_with_detail).ordered
-        .and_return(Gitlab::Popen::Result.new([], raw_helm_list_empty, '', double(success?: true)))
+                                                          .and_return(Gitlab::Popen::Result.new([],
+                                                            raw_helm_list_empty, '', double(success?: true)))
 
       releases = subject.releases(args: ['--deployed']).to_a
 
@@ -79,14 +80,20 @@ RSpec.describe Tooling::Helm3Client do
 
     it 'automatically paginates releases' do
       expect(Gitlab::Popen).to receive(:popen_with_detail).ordered
-        .with(["helm", "list", "--max", "256", "--offset", "0", "--output", "json"])
-        .and_return(Gitlab::Popen::Result.new([], raw_helm_list_page1, '', double(success?: true)))
+                                                          .with(["helm", "list", "--max", "256", "--offset", "0",
+                                                            "--output", "json"])
+                                                          .and_return(Gitlab::Popen::Result.new([],
+                                                            raw_helm_list_page1, '', double(success?: true)))
       expect(Gitlab::Popen).to receive(:popen_with_detail).ordered
-        .with(["helm", "list", "--max", "256", "--offset", "256", "--output", "json"])
-        .and_return(Gitlab::Popen::Result.new([], raw_helm_list_page2, '', double(success?: true)))
+                                                          .with(["helm", "list", "--max", "256", "--offset", "256",
+                                                            "--output", "json"])
+                                                          .and_return(Gitlab::Popen::Result.new([],
+                                                            raw_helm_list_page2, '', double(success?: true)))
       expect(Gitlab::Popen).to receive(:popen_with_detail).ordered
-        .with(["helm", "list", "--max", "256", "--offset", "512", "--output", "json"])
-        .and_return(Gitlab::Popen::Result.new([], raw_helm_list_empty, '', double(success?: true)))
+                                                          .with(["helm", "list", "--max", "256", "--offset", "512",
+                                                            "--output", "json"])
+                                                          .and_return(Gitlab::Popen::Result.new([],
+                                                            raw_helm_list_empty, '', double(success?: true)))
       releases = subject.releases.to_a
 
       expect(releases.size).to eq(5)

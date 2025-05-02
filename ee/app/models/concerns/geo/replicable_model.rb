@@ -32,7 +32,7 @@ module Geo
 
         replicables =
           available_replicables
-            .merge(object_storage_scope(node))
+          .merge(object_storage_scope(node))
 
         if ::Gitlab::Geo.org_mover_extend_selective_sync_to_primary_checksumming?
           replicables.merge(selective_sync_scope(node, replicables: replicables))
@@ -74,7 +74,7 @@ module Geo
 
         replicables =
           available_replicables
-            .merge(object_storage_scope(node))
+          .merge(object_storage_scope(node))
 
         replicables
           .merge(selective_sync_scope(node, replicables: replicables))

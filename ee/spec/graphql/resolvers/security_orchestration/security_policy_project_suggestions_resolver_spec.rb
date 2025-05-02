@@ -110,8 +110,8 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyProjectSuggestion
         before do
           expect_next_instance_of(::Security::SecurityPolicyProjectsFinder) do |service|
             allow(service).to receive(:global_matching_projects) \
-                                .and_return(Project.none)
-                                .once
+              .and_return(Project.none)
+              .once
           end
         end
 

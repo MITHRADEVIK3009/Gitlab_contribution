@@ -1421,7 +1421,7 @@ RSpec.describe Gitlab::GitAccess, :aggregate_failures, feature_category: :system
       authentication_abilities: build_authentication_abilities_allowed_push,
       repository_path: "#{access_project.full_path}.git",
       redirected_path: redirected_path, auth_result_type: auth_result_type, gitaly_context: gitaly_context)
-    .check('git-receive-pack', changes)
+                .check('git-receive-pack', changes)
   end
 
   def push_changes(changes)

@@ -22,12 +22,12 @@ class UpdateExternalPullRequestsWorker # rubocop:disable Scalability/IdempotentW
     return unless branch
 
     external_pull_requests = project.external_pull_requests
-      .by_source_repository(project.import_source)
-      .by_source_branch(branch)
+                                    .by_source_repository(project.import_source)
+                                    .by_source_branch(branch)
 
     external_pull_requests.find_each do |pull_request|
       Ci::ExternalPullRequests::CreatePipelineService.new(project, user)
-        .execute(pull_request)
+                                                     .execute(pull_request)
     end
   end
 end

@@ -26,19 +26,19 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
     shared_examples 'content is valid' do
       let(:content) do
         <<~YAML
-        build:
-          stage: build
-          before_script:
-            - before_build
-          script: echo
-          environment: staging
-          when: manual
-        rspec:
-          stage: test
-          script: rspec
-          after_script:
-            - after_rspec
-          tags: [docker]
+          build:
+            stage: build
+            before_script:
+              - before_build
+            script: echo
+            environment: staging
+            when: manual
+          rspec:
+            stage: test
+            script: rspec
+            after_script:
+              - after_rspec
+            tags: [docker]
         YAML
       end
 
@@ -76,18 +76,18 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
     shared_examples 'sets config metadata' do
       let(:content) do
         <<~YAML
-        :include:
-          :local: another-gitlab-ci.yml
-        :test_job:
-          :stage: test
-          :script: echo
+          :include:
+            :local: another-gitlab-ci.yml
+          :test_job:
+            :stage: test
+            :script: echo
         YAML
       end
 
       let(:included_content) do
         <<~YAML
-        :another_job:
-          :script: echo
+          :another_job:
+            :script: echo
         YAML
       end
 
@@ -137,8 +137,8 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
       context 'when content has errors' do
         let(:content) do
           <<~YAML
-          build:
-            invalid: syntax
+            build:
+              invalid: syntax
           YAML
         end
 
@@ -151,10 +151,10 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
       context 'when content has warnings' do
         let(:content) do
           <<~YAML
-          rspec:
-            script: rspec
-            rules:
-              - when: always
+            rspec:
+              script: rspec
+              rules:
+                - when: always
           YAML
         end
 
@@ -168,14 +168,14 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
         # content will result in 2 warnings
         let(:content) do
           <<~YAML
-          rspec:
-            script: rspec
-            rules:
-              - when: always
-          rspec2:
-            script: rspec
-            rules:
-              - when: always
+            rspec:
+              script: rspec
+              rules:
+                - when: always
+            rspec2:
+              script: rspec
+              rules:
+                - when: always
           YAML
         end
 
@@ -192,13 +192,13 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
       context 'when content has errors and warnings' do
         let(:content) do
           <<~YAML
-          rspec:
-            script: rspec
-            rules:
-              - when: always
-          karma:
-            script: karma
-            unknown: key
+            rspec:
+              script: rspec
+              rules:
+                - when: always
+            karma:
+              script: karma
+              unknown: key
           YAML
         end
 
@@ -213,15 +213,15 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
     shared_context 'advanced validations' do
       let(:content) do
         <<~YAML
-        build:
-          stage: build
-          script: echo
-          rules:
-            - if: '$CI_MERGE_REQUEST_ID'
-        test:
-          stage: test
-          script: echo
-          needs: [build]
+          build:
+            stage: build
+            script: echo
+            rules:
+              - if: '$CI_MERGE_REQUEST_ID'
+          test:
+            stage: test
+            script: echo
+            needs: [build]
         YAML
       end
     end
@@ -373,12 +373,12 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
         context 'when the content contains protected variables' do
           let(:content) do
             <<~HEREDOC
-            include:
-              - 'https://test.example.com/${SECRET_TOKEN}.yml'
+              include:
+                - 'https://test.example.com/${SECRET_TOKEN}.yml'
 
-            rubocop:
-              script:
-                - bundle exec rubocop
+              rubocop:
+                script:
+                  - bundle exec rubocop
             HEREDOC
           end
 
@@ -504,16 +504,16 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
           let(:ref) { 'feature' }
           let(:content) do
             <<~YAML
-            build:
-              stage: build
-              script: echo 1
-              rules:
-                - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
-            test:
-              stage: test
-              script: echo 2
-              rules:
-                - if: "$CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH"
+              build:
+                stage: build
+                script: echo 1
+                rules:
+                  - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+              test:
+                stage: test
+                script: echo 2
+                rules:
+                  - if: "$CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH"
             YAML
           end
 
@@ -547,12 +547,12 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
     context 'when user does not have permissions to write the ref' do
       let(:content) do
         <<~HEREDOC
-        include:
-          - 'https://test.example.com/${SECRET_TOKEN}.yml'
+          include:
+            - 'https://test.example.com/${SECRET_TOKEN}.yml'
 
-        rubocop:
-          script:
-            - bundle exec rubocop
+          rubocop:
+            script:
+              - bundle exec rubocop
         HEREDOC
       end
 
@@ -619,8 +619,8 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
 
         let(:content) do
           <<~YAML
-          job:
-            script: echo
+            job:
+              script: echo
           YAML
         end
 
@@ -659,8 +659,8 @@ RSpec.describe Gitlab::Ci::Lint, feature_category: :pipeline_composition do
 
     let(:content) do
       <<~YAML
-      build:
-        script: echo
+        build:
+          script: echo
       YAML
     end
 

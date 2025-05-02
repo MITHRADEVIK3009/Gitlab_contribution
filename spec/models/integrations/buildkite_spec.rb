@@ -128,7 +128,7 @@ RSpec.describe Integrations::Buildkite, :use_clean_rails_memory_store_caching, f
         Gitlab::HTTP::HTTP_ERRORS.each do |http_error|
           it "sets commit status to :error with a #{http_error.name} error" do
             WebMock.stub_request(:get, buildkite_full_url)
-              .to_raise(http_error)
+                   .to_raise(http_error)
 
             expect(Gitlab::ErrorTracking)
               .to receive(:log_exception)

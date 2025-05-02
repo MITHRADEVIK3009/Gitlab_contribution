@@ -17,15 +17,15 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :continuous_integrat
   let!(:ref_sha) { compliance_project.commit('HEAD').sha }
   let(:compliance_config) do
     <<~EOY
-    ---
-    compliance_build:
-      stage: build
-      script:
-        - echo 'hello from compliance build'
-    compliance_test:
-      stage: test
-      script:
-        - echo 'hello from compliance test'
+      ---
+      compliance_build:
+        stage: build
+        script:
+          - echo 'hello from compliance build'
+      compliance_test:
+        stage: test
+        script:
+          - echo 'hello from compliance test'
     EOY
   end
 

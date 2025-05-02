@@ -59,7 +59,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Sticking, :redis do
     context 'when all replicas have caught up' do
       it 'returns true and unsticks' do
         expect(load_balancer).to receive(:select_up_to_date_host).with(last_write_location)
-          .and_return(::Gitlab::Database::LoadBalancing::LoadBalancer::ALL_CAUGHT_UP)
+                                                                 .and_return(::Gitlab::Database::LoadBalancing::LoadBalancer::ALL_CAUGHT_UP)
 
         expect(redis)
           .to receive(:del)
@@ -72,7 +72,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Sticking, :redis do
     context 'when only some of the replicas have caught up' do
       it 'returns true and does not unstick' do
         expect(load_balancer).to receive(:select_up_to_date_host).with(last_write_location)
-          .and_return(::Gitlab::Database::LoadBalancing::LoadBalancer::ANY_CAUGHT_UP)
+                                                                 .and_return(::Gitlab::Database::LoadBalancing::LoadBalancer::ANY_CAUGHT_UP)
 
         expect(redis).not_to receive(:del)
 
@@ -83,7 +83,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Sticking, :redis do
     context 'when none of the replicas have caught up' do
       before do
         allow(load_balancer).to receive(:select_up_to_date_host).with(last_write_location)
-          .and_return(::Gitlab::Database::LoadBalancing::LoadBalancer::NONE_CAUGHT_UP)
+                                                                .and_return(::Gitlab::Database::LoadBalancing::LoadBalancer::NONE_CAUGHT_UP)
       end
 
       it 'returns false, does not unstick and calls use_primary!' do

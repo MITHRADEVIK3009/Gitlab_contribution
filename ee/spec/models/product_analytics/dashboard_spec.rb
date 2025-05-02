@@ -86,10 +86,10 @@ RSpec.describe ProductAnalytics::Dashboard, feature_category: :product_analytics
 
     context 'when yaml is faulty' do
       let(:config_yaml) do
-        <<-YAML
----
-title: not good yaml
-description: with missing properties
+        <<~YAML
+          ---
+          title: not good yaml
+          description: with missing properties
         YAML
       end
 
@@ -236,10 +236,10 @@ description: with missing properties
         before do
           allow(Ability).to receive(:allowed?)
                         .with(user, :read_enterprise_ai_analytics, anything)
-                        .and_return(true)
+            .and_return(true)
           allow(Ability).to receive(:allowed?)
                         .with(user, :read_dora4_analytics, anything)
-                        .and_return(false)
+            .and_return(false)
         end
 
         it 'excludes the dashboard from the list' do

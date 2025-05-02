@@ -29,7 +29,7 @@ module Ci
 
       def builds_for_project_runner
         relation = new_builds
-          .where(project: runner_projects_relation)
+                   .where(project: runner_projects_relation)
 
         order(relation)
       end

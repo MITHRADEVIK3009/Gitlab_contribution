@@ -6,7 +6,7 @@ RSpec.describe Packages::TerraformModule::Package, type: :model, feature_categor
   describe 'relationships' do
     it do
       is_expected.to have_one(:terraform_module_metadatum).inverse_of(:package)
-        .class_name('Packages::TerraformModule::Metadatum')
+                                                          .class_name('Packages::TerraformModule::Metadatum')
     end
   end
 

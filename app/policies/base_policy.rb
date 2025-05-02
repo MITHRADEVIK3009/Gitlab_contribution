@@ -80,7 +80,7 @@ class BasePolicy < DeclarativePolicy::Base
   desc "Only admins can destroy projects"
   condition(:owner_cannot_destroy_project, scope: :global) do
     ::Gitlab::CurrentSettings.current_application_settings
-      .default_project_deletion_protection
+                             .default_project_deletion_protection
   end
 
   desc "The application is restricted from public visibility"

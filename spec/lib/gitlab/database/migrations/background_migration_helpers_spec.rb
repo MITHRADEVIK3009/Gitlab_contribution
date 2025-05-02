@@ -7,8 +7,8 @@ RSpec.describe Gitlab::Database::Migrations::BackgroundMigrationHelpers do
 
   let(:model) do
     base_class.new
-      .extend(described_class)
-      .extend(Gitlab::Database::Migrations::ReestablishedConnectionStack)
+              .extend(described_class)
+              .extend(Gitlab::Database::Migrations::ReestablishedConnectionStack)
   end
 
   shared_examples_for 'helpers that enqueue background migrations' do |worker_class, connection_class, tracking_database|

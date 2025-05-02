@@ -40,21 +40,21 @@ module Gitlab
           return '' if body.blank?
 
           body_with_suggestions = body
-            .scan(CODE_SUGGESTION_REGEX)
-            .map do |header, multiline_from, multiline_to, inline_from, inline_to, footer|
-              next "#{header}#{footer}" if (multiline_from || inline_from) == (multiline_to || inline_to)
+                                  .scan(CODE_SUGGESTION_REGEX)
+                                  .map do |header, multiline_from, multiline_to, inline_from, inline_to, footer|
+            next "#{header}#{footer}" if (multiline_from || inline_from) == (multiline_to || inline_to)
 
-              # NOTE: We're just interested in counting the existing lines as LLM doesn't
-              #   seem to be able to reliably set this by itself.
-              #   Also, since we have two optional matching pairs so either `multiline_from` and `multiline_to` or
-              #   `inline_from` and `inline_to` would exist.
-              line_offset_below = (multiline_from || inline_from).lines.count - 1
+            # NOTE: We're just interested in counting the existing lines as LLM doesn't
+            #   seem to be able to reliably set this by itself.
+            #   Also, since we have two optional matching pairs so either `multiline_from` and `multiline_to` or
+            #   `inline_from` and `inline_to` would exist.
+            line_offset_below = (multiline_from || inline_from).lines.count - 1
 
-              # NOTE: Inline code suggestion needs to be wrapped in new lines to format it correctly.
-              comment = inline_to.nil? ? "\n#{multiline_to}" : "\n#{inline_to}\n"
+            # NOTE: Inline code suggestion needs to be wrapped in new lines to format it correctly.
+            comment = inline_to.nil? ? "\n#{multiline_to}" : "\n#{inline_to}\n"
 
-              "#{header}```suggestion:-0+#{line_offset_below}#{comment}```#{footer}"
-            end
+            "#{header}```suggestion:-0+#{line_offset_below}#{comment}```#{footer}"
+          end
 
           # NOTE: Return original body if the body doesn't have any expected suggestion format.
           return body unless body_with_suggestions.present?

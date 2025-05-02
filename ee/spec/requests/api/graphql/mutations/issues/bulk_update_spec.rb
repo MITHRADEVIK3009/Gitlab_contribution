@@ -37,8 +37,14 @@ RSpec.describe 'Bulk update issues', feature_category: :team_planning do
         post_graphql_mutation(mutation, current_user: current_user)
         updatable_issues.each(&:reload)
       end.to change { updatable_issues.map(&:sprint_id) }.from([nil] * 2).to([iteration.id] * 2)
-        .and(change { updatable_issues.map { |i| i.epic&.id } }.from([nil] * 2).to([epic.id] * 2))
-        .and(change { updatable_issues.map(&:health_status) }.from([nil] * 2).to([health_status] * 2))
+                                                         .and(change {
+                                                                updatable_issues.map do |i|
+                                                                  i.epic&.id
+                                                                end
+                                                              }.from([nil] * 2).to([epic.id] * 2))
+                                                         .and(change {
+                                                                updatable_issues.map(&:health_status)
+                                                              }.from([nil] * 2).to([health_status] * 2))
 
       expect(mutation_response).to include(
         'updatedIssueCount' => updatable_issues.count
@@ -59,8 +65,14 @@ RSpec.describe 'Bulk update issues', feature_category: :team_planning do
           post_graphql_mutation(mutation, current_user: current_user)
           updatable_issues.each(&:reload)
         end.to change { updatable_issues.map(&:sprint_id) }.from([iteration.id] * 2).to([nil] * 2)
-          .and(change { updatable_issues.map { |i| i.epic&.id } }.from([epic.id] * 2).to([nil] * 2))
-          .and(change { updatable_issues.map(&:health_status) }.from([health_status] * 2).to([nil] * 2))
+                                                           .and(change {
+                                                                  updatable_issues.map do |i|
+                                                                    i.epic&.id
+                                                                  end
+                                                                }.from([epic.id] * 2).to([nil] * 2))
+                                                           .and(change {
+                                                                  updatable_issues.map(&:health_status)
+                                                                }.from([health_status] * 2).to([nil] * 2))
 
         expect(mutation_response).to include(
           'updatedIssueCount' => updatable_issues.count
@@ -81,8 +93,14 @@ RSpec.describe 'Bulk update issues', feature_category: :team_planning do
             post_graphql_mutation(mutation, current_user: current_user)
             updatable_issues.each(&:reload)
           end.to change { updatable_issues.map(&:sprint_id) }.from([nil] * 2).to([iteration.id] * 2)
-            .and(change { updatable_issues.map { |i| i.epic&.id } }.from([nil] * 2).to([epic.id] * 2))
-            .and(change { updatable_issues.map(&:health_status) }.from([nil] * 2).to([health_status] * 2))
+                                                             .and(change {
+                                                                    updatable_issues.map do |i|
+                                                                      i.epic&.id
+                                                                    end
+                                                                  }.from([nil] * 2).to([epic.id] * 2))
+                                                             .and(change {
+                                                                    updatable_issues.map(&:health_status)
+                                                                  }.from([nil] * 2).to([health_status] * 2))
 
           expect(mutation_response).to include(
             'updatedIssueCount' => updatable_issues.count

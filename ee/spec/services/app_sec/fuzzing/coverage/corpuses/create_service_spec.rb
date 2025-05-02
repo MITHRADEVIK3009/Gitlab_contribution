@@ -80,7 +80,7 @@ RSpec.describe AppSec::Fuzzing::Coverage::Corpuses::CreateService do
           allow_next_instance_of(AppSec::Fuzzing::Coverage::Corpus) do |service|
             allow(service).to receive(:save).and_return(false)
             allow(service).to receive_message_chain(:errors, :full_messages)
-            .and_return(['error message'])
+              .and_return(['error message'])
           end
 
           expect(service_result.status).to eq(:error)

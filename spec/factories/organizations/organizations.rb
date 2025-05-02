@@ -18,8 +18,8 @@ FactoryBot.define do
       initialize_with do
         # Ensure we only use one default organization
         default_org = Organizations::Organization
-          .where(id: Organizations::Organization::DEFAULT_ORGANIZATION_ID)
-          .first_or_initialize
+                      .where(id: Organizations::Organization::DEFAULT_ORGANIZATION_ID)
+                      .first_or_initialize
         default_org.attributes = attributes.except(:id)
         default_org
       end

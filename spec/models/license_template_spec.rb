@@ -26,21 +26,21 @@ RSpec.describe LicenseTemplate do
   describe '#resolve!' do
     let(:content) do
       <<~TEXT
-      Pretend License
+        Pretend License
 
-      [project]
+        [project]
 
-      Copyright (c) [year] [fullname]
+        Copyright (c) [year] [fullname]
       TEXT
     end
 
     let(:expected) do
       <<~TEXT
-      Pretend License
+        Pretend License
 
-      Foo Project
+        Foo Project
 
-      Copyright (c) 1985 Nick Thomas
+        Copyright (c) 1985 Nick Thomas
       TEXT
     end
 

@@ -12,9 +12,9 @@ module Issuables
       return issuables unless current_user&.can?(:read_crm_organization, parent&.crm_group)
 
       condition = CustomerRelations::IssueContact
-        .joins(:contact)
-        .where(contact: { organization_id: params[:crm_organization_id] })
-        .where(Arel.sql("issue_id = issues.id"))
+                  .joins(:contact)
+                  .where(contact: { organization_id: params[:crm_organization_id] })
+                  .where(Arel.sql("issue_id = issues.id"))
       issuables.where(condition.arel.exists)
     end
     # rubocop: enable CodeReuse/ActiveRecord

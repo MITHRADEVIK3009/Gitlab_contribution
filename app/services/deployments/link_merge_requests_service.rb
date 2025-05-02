@@ -49,9 +49,9 @@ module Deployments
 
     def link_merge_requests_for_range(from, to)
       commits = project
-        .repository
-        .commits_between(from, to)
-        .map(&:id)
+                .repository
+                .commits_between(from, to)
+                .map(&:id)
 
       # For some projects the list of commits to deploy may be very large. To
       # ensure we do not end up running SQL queries with thousands of WHERE IN

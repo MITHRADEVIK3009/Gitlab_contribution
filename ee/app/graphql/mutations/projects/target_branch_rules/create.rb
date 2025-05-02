@@ -28,8 +28,8 @@ module Mutations
           project = authorized_find!(id: project_id)
 
           result = ::TargetBranchRules::CreateService
-            .new(project, current_user, { name: name, target_branch: target_branch })
-            .execute
+                   .new(project, current_user, { name: name, target_branch: target_branch })
+                   .execute
 
           if result[:status] == :success
             {

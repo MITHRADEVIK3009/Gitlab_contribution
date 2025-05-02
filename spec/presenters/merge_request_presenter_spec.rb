@@ -174,7 +174,7 @@ RSpec.describe MergeRequestPresenter do
     describe '#mentioned_issues_links' do
       subject do
         described_class.new(resource, current_user: user)
-          .mentioned_issues_links
+                       .mentioned_issues_links
       end
 
       it 'presents related issues links' do
@@ -194,7 +194,7 @@ RSpec.describe MergeRequestPresenter do
     describe '#assign_to_closing_issues_path' do
       subject do
         described_class.new(resource, current_user: user)
-          .assign_to_closing_issues_path
+                       .assign_to_closing_issues_path
       end
 
       it { is_expected.to match("#{project.full_path}/-/merge_requests/#{resource.iid}/assign_related_issues") }
@@ -203,7 +203,7 @@ RSpec.describe MergeRequestPresenter do
     describe '#assign_to_closing_issues_count' do
       subject do
         described_class.new(resource, current_user: user)
-          .assign_to_closing_issues_count
+                       .assign_to_closing_issues_count
       end
 
       before do
@@ -246,7 +246,7 @@ RSpec.describe MergeRequestPresenter do
   describe '#cancel_auto_merge_path' do
     subject do
       described_class.new(resource, current_user: user)
-        .cancel_auto_merge_path
+                     .cancel_auto_merge_path
     end
 
     context 'when can cancel mwps' do
@@ -300,7 +300,7 @@ RSpec.describe MergeRequestPresenter do
   describe '#create_issue_to_resolve_discussions_path' do
     subject do
       described_class.new(resource, current_user: user)
-        .create_issue_to_resolve_discussions_path
+                     .create_issue_to_resolve_discussions_path
     end
 
     context 'when can create issue and issues enabled' do
@@ -360,7 +360,7 @@ RSpec.describe MergeRequestPresenter do
   describe '#target_branch_commits_path' do
     subject do
       described_class.new(resource, current_user: user)
-        .target_branch_commits_path
+                     .target_branch_commits_path
     end
 
     context 'when target branch exists' do
@@ -384,7 +384,7 @@ RSpec.describe MergeRequestPresenter do
   describe '#source_branch_commits_path' do
     subject do
       described_class.new(resource, current_user: user)
-        .source_branch_commits_path
+                     .source_branch_commits_path
     end
 
     context 'when source branch exists' do
@@ -408,7 +408,7 @@ RSpec.describe MergeRequestPresenter do
   describe '#target_branch_tree_path' do
     subject do
       described_class.new(resource, current_user: user)
-        .target_branch_tree_path
+                     .target_branch_tree_path
     end
 
     context 'when target branch exists' do
@@ -612,8 +612,8 @@ RSpec.describe MergeRequestPresenter do
 
       allow_any_instance_of(Gitlab::UserAccess::RequestCacheExtension)
         .to receive(:can_push_to_branch?)
-              .with(resource.source_branch)
-              .and_return(can_push_to_branch)
+        .with(resource.source_branch)
+        .and_return(can_push_to_branch)
     end
 
     subject do
@@ -693,7 +693,7 @@ RSpec.describe MergeRequestPresenter do
   describe '#jenkins_integration_active' do
     subject do
       described_class.new(resource, current_user: user)
-        .jenkins_integration_active
+                     .jenkins_integration_active
     end
 
     context 'when Jenkins integration is active' do

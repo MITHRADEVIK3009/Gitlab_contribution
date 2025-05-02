@@ -29,7 +29,7 @@ RSpec.describe Packages::CleanupPackageFileWorker, type: :worker, feature_catego
         expect(worker).to receive(:log_extra_metadata_on_done).twice
 
         expect { subject }.to change { Packages::PackageFile.count }.by(-1)
-                                .and not_change { Packages::Package.count }
+                                                                    .and not_change { Packages::Package.count }
         expect { package_file2.reload }.to raise_error(ActiveRecord::RecordNotFound)
       end
 
@@ -43,7 +43,7 @@ RSpec.describe Packages::CleanupPackageFileWorker, type: :worker, feature_catego
 
         it 'deletes one of the duplicates' do
           expect { subject }.to change { Packages::PackageFile.count }.by(-1)
-                                  .and not_change { Packages::Package.count }
+                                                                      .and not_change { Packages::Package.count }
           expect { package_file2.reload }.to raise_error(ActiveRecord::RecordNotFound)
         end
       end
@@ -92,7 +92,7 @@ RSpec.describe Packages::CleanupPackageFileWorker, type: :worker, feature_catego
         expect(worker).to receive(:log_extra_metadata_on_done).twice
 
         expect { subject }.to change { Packages::PackageFile.count }.by(-1)
-          .and change { Packages::Package.count }.by(-1)
+                                                                    .and change { Packages::Package.count }.by(-1)
       end
     end
 
@@ -104,7 +104,7 @@ RSpec.describe Packages::CleanupPackageFileWorker, type: :worker, feature_catego
         expect(worker).to receive(:log_extra_metadata_on_done).twice
 
         expect { subject }.to change { Packages::PackageFile.count }.by(-1)
-          .and change { Packages::Package.count }.by(0)
+                                                                    .and change { Packages::Package.count }.by(0)
       end
     end
   end

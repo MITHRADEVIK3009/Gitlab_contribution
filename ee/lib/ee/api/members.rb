@@ -21,8 +21,8 @@ module EE
             member = find_member(params)
 
             result = ::Members::UpdateService
-              .new(current_user, { override: true, source: group })
-              .execute(member, permission: :override)
+                     .new(current_user, { override: true, source: group })
+                     .execute(member, permission: :override)
 
             updated_member = result[:members].first
 
@@ -44,8 +44,8 @@ module EE
             member = find_member(params)
 
             result = ::Members::UpdateService
-              .new(current_user, { override: false, source: group })
-              .execute(member, permission: :override)
+                     .new(current_user, { override: false, source: group })
+                     .execute(member, permission: :override)
 
             updated_member = result[:members].first
 

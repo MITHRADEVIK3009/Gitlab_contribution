@@ -46,13 +46,13 @@ module Projects
         source_sha = source_project.commit.sha
 
         Gitlab::Git::CrossRepo.new(repository, source_project.repository)
-          .execute(source_sha) do |cross_repo_source_sha|
-            counts = repository.diverging_commit_count(head_sha, cross_repo_source_sha)
-            ahead, behind = counts
-            next if behind == 0
+                              .execute(source_sha) do |cross_repo_source_sha|
+          counts = repository.diverging_commit_count(head_sha, cross_repo_source_sha)
+          ahead, behind = counts
+          next if behind == 0
 
-            execute_with_fetched_source(cross_repo_source_sha, ahead)
-          end
+          execute_with_fetched_source(cross_repo_source_sha, ahead)
+        end
       rescue Gitlab::Git::CommandError => e
         details.update!({ sha: head_sha, source_sha: source_sha, counts: counts, has_conflicts: true })
 
@@ -100,9 +100,9 @@ module Projects
         oldrev = head_sha
         new_lfs_oids =
           Gitlab::Git::LfsChanges
-            .new(repository, newrev)
-            .new_pointers(not_in: [oldrev])
-            .map(&:lfs_oid)
+          .new(repository, newrev)
+          .new_pointers(not_in: [oldrev])
+          .map(&:lfs_oid)
 
         Projects::LfsPointers::LfsLinkService.new(project).execute(new_lfs_oids, &block)
       rescue Projects::LfsPointers::LfsLinkService::TooManyOidsError => e

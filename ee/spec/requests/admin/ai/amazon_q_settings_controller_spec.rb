@@ -55,7 +55,7 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
 
       allow(::CloudConnector::AvailableServices).to receive(:find_by_name).and_call_original
       allow(::CloudConnector::AvailableServices).to receive(:find_by_name).with(:amazon_q_integration)
-        .and_return(service)
+                                                                          .and_return(service)
     end
 
     it 'renders the frontend entrypoint with view model' do

@@ -333,7 +333,7 @@ RSpec.describe ::Search::Zoekt::InfoService, :silence_stdout, feature_category: 
 
           # We should never call enabled? on the undefined flag
           allow(Feature).to receive(:enabled?).with('zoekt_undefined_flag', nil)
-            .and_raise('This should not be called')
+                                              .and_raise('This should not be called')
         end
 
         it 'displays flags without definitions as "no definition"' do

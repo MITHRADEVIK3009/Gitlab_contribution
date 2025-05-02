@@ -23,11 +23,11 @@ RSpec.describe 'viewing issues with design references', feature_category: :desig
 
   let(:description) do
     <<~MD
-    The designs I mentioned:
+      The designs I mentioned:
 
-    * #{url_for_designs(design_issue)}
-    * #{url_for_design(design_a)}
-    * #{url_for_design(design_b)}
+      * #{url_for_designs(design_issue)}
+      * #{url_for_design(design_a)}
+      * #{url_for_design(design_b)}
     MD
   end
 

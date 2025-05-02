@@ -16,7 +16,7 @@ RSpec.describe Ai::AiResource::Wrapper, feature_category: :duo_chat do
         before do
           allow(::Gitlab::Llm::Chain::Utils::ChatAuthorizer)
             .to receive(:resource).with(resource: resource, user: user)
-              .and_return(authorizer_double)
+                                  .and_return(authorizer_double)
         end
 
         context 'when user is authorized' do

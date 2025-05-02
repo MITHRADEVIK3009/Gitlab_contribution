@@ -12,7 +12,7 @@ module Ml
 
       def execute
         model_version = Ml::ModelVersion
-                          .by_project_id_name_and_version(@project.id, @name, @version)
+                        .by_project_id_name_and_version(@project.id, @name, @version)
 
         return ServiceResponse.error(message: 'Model not found') unless model_version.present?
 

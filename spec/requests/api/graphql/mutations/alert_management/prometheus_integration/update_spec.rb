@@ -17,13 +17,13 @@ RSpec.describe 'Updating an existing Prometheus Integration', feature_category: 
     }
     graphql_mutation(:prometheus_integration_update, variables) do
       <<~QL
-         clientMutationId
-         errors
-         integration {
-           id
-           active
-           apiUrl
-         }
+        clientMutationId
+        errors
+        integration {
+          id
+          active
+          apiUrl
+        }
       QL
     end
   end

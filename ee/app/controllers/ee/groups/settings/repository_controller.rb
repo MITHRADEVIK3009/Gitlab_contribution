@@ -35,8 +35,8 @@ module EE
 
           protected_from_deletion =
             ::Security::SecurityOrchestrationPolicies::GroupProtectedBranchesDeletionCheckService
-              .new(group: group)
-              .execute
+            .new(group: group)
+            .execute
 
           return unless protected_from_deletion
 

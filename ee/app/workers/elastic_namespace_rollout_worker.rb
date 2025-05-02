@@ -22,8 +22,8 @@ class ElasticNamespaceRolloutWorker # rubocop:disable Scalability/IdempotentWork
     expected_count = total_with_plan * (percentage / 100.0)
 
     current_count = ElasticsearchIndexedNamespace
-      .namespace_in(GitlabSubscription.with_hosted_plan(plan).select(:namespace_id))
-      .count
+                    .namespace_in(GitlabSubscription.with_hosted_plan(plan).select(:namespace_id))
+                    .count
 
     case mode
     when ROLLOUT

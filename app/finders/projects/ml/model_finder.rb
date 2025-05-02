@@ -25,10 +25,10 @@ module Projects
 
       def relation
         @models = ::Ml::Model
-            .by_project(project)
-            .including_latest_version
-            .including_project
-            .with_version_count
+                  .by_project(project)
+                  .including_latest_version
+                  .including_project
+                  .with_version_count
 
         @models = by_name
         ordered

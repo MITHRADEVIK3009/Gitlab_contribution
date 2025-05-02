@@ -95,7 +95,7 @@ RSpec.describe Tooling::Mappings::ViewToSystemSpecsMappings, feature_category: :
           it 'writes that feature spec to the output file' do
             expect { subject }.to change { File.read(predictive_tests_pathname) }
                               .from(predictive_tests_initial_content)
-                              .to("#{predictive_tests_initial_content} #{expected_feature_spec}")
+              .to("#{predictive_tests_initial_content} #{expected_feature_spec}")
           end
         end
 
@@ -118,7 +118,7 @@ RSpec.describe Tooling::Mappings::ViewToSystemSpecsMappings, feature_category: :
           it 'writes all of the feature specs for the parent folder to the output file' do
             expect { subject }.to change { File.read(predictive_tests_pathname) }
                               .from(predictive_tests_initial_content)
-                              .to("#{predictive_tests_initial_content} #{expected_feature_specs.join(' ')}")
+              .to("#{predictive_tests_initial_content} #{expected_feature_specs.join(' ')}")
           end
         end
       end

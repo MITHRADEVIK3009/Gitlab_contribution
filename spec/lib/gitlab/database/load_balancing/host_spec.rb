@@ -46,7 +46,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
 
         allow(host)
           .to receive(:pool)
-                .and_return(pool)
+          .and_return(pool)
 
         expect(host)
           .not_to receive(:sleep)
@@ -63,7 +63,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
 
         allow(host)
           .to receive(:pool)
-                .and_return(pool)
+          .and_return(pool)
 
         expect(host.pool)
           .to receive(disconnect_method)
@@ -386,8 +386,8 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
 
       it 'returns true no matter how high the lag time is' do
         expect(host)
-         .to receive(:replication_lag_time)
-         .and_return(3600)
+          .to receive(:replication_lag_time)
+          .and_return(3600)
 
         expect(host.replication_lag_below_threshold?).to eq(true)
       end
@@ -462,9 +462,9 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
         allow(host.connection).to receive(:select_all).and_call_original
         expect(host.connection).to receive(:select_all).with(described_class::REPLICATION_LAG_QUERY) do
           host.connection.select_all(<<~SQL)
-              select
-                EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp()))::float as lag,
-                pg_sleep(1)
+            select
+              EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp()))::float as lag,
+              pg_sleep(1)
           SQL
         end
 
@@ -595,10 +595,10 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
 
       before do
         expect(host.connection).to receive(:select_all)
-                            .with(described_class::CAN_TRACK_LOGICAL_LSN_QUERY)
-                            .and_return([{ 'has_table_privilege' => 't' }])
+          .with(described_class::CAN_TRACK_LOGICAL_LSN_QUERY)
+          .and_return([{ 'has_table_privilege' => 't' }])
         expect(host.connection).to receive(:select_all).with(/pg_wal_lsn_diff/)
-                                              .and_return(diff_result)
+                                                       .and_return(diff_result)
       end
 
       context 'when a host has caught up' do
@@ -631,7 +631,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
         wrapped_error = wrapped_exception(ActionView::Template::Error, StandardError)
         allow(host)
           .to receive(:connection)
-                .and_raise(wrapped_error)
+          .and_raise(wrapped_error)
 
         expect(host.caught_up?('foo')).to eq(false)
       end
@@ -644,7 +644,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
     it 'returns the write ahead location of the replica', :aggregate_failures do
       expect(host)
         .to receive(:query_and_release)
-              .and_return({ 'location' => '0/D525E3A8' })
+        .and_return({ 'location' => '0/D525E3A8' })
 
       expect(host.database_replica_location).to be_an_instance_of(String)
     end
@@ -652,7 +652,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
     it 'returns nil when the database query returned no rows' do
       expect(host)
         .to receive(:query_and_release)
-              .and_return({})
+        .and_return({})
 
       expect(host.database_replica_location).to be_nil
     end
@@ -661,7 +661,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
       wrapped_error = wrapped_exception(ActionView::Template::Error, StandardError)
       allow(host.pool)
         .to receive(:checkout)
-              .and_raise(wrapped_error)
+        .and_raise(wrapped_error)
 
       expect(host.database_replica_location).to be_nil
     end
@@ -686,7 +686,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::Host, feature_category: :databas
     it 'returns an empty Hash in the event of an error' do
       expect(host.connection)
         .to receive(:select_all)
-              .and_raise(RuntimeError, 'kittens')
+        .and_raise(RuntimeError, 'kittens')
 
       expect(host.query_and_release('SELECT 10 AS number')).to eq({})
     end

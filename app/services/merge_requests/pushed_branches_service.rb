@@ -10,10 +10,10 @@ module MergeRequests
       return [] if branch_names.blank?
 
       source_branches = project.source_of_merge_requests.open_and_closed
-        .from_source_branches(branch_names).pluck(:source_branch)
+                               .from_source_branches(branch_names).pluck(:source_branch)
 
       target_branches = project.merge_requests.opened
-        .by_target_branch(branch_names).distinct.pluck(:target_branch)
+                               .by_target_branch(branch_names).distinct.pluck(:target_branch)
 
       source_branches.concat(target_branches).to_set
     end

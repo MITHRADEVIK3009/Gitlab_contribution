@@ -516,7 +516,7 @@ RSpec.describe Gitlab::MergeRequests::MessageGenerator, feature_category: :code_
       context "and merge request has url" do
         it "returns mr url" do
           expect(result_message).to eq <<~MSG.rstrip
-          Merge Request URL is '#{Gitlab::UrlBuilder.build(merge_request)}'
+            Merge Request URL is '#{Gitlab::UrlBuilder.build(merge_request)}'
           MSG
         end
       end
@@ -530,7 +530,7 @@ RSpec.describe Gitlab::MergeRequests::MessageGenerator, feature_category: :code_
       context "and current_user is passed" do
         it "returns user name and email" do
           expect(result_message).to eq <<~MSG.rstrip
-          Merge Request merged by '#{current_user.name} <#{current_user.email}>'
+            Merge Request merged by '#{current_user.name} <#{current_user.email}>'
           MSG
         end
       end
@@ -577,8 +577,8 @@ RSpec.describe Gitlab::MergeRequests::MessageGenerator, feature_category: :code_
 
           MSG
           expected_message += (5..100).to_a.reverse
-                                .map { |n| "* Unrelated signed commit #{n} to exceed page size of endpoint\n\n" }
-                                .join.rstrip
+                                      .map { |n| "* Unrelated signed commit #{n} to exceed page size of endpoint\n\n" }
+                                      .join.rstrip
           expect(result_message).to eq expected_message
         end
       end
@@ -636,7 +636,7 @@ RSpec.describe Gitlab::MergeRequests::MessageGenerator, feature_category: :code_
 
         it "returns user name and email" do
           expect(result_message).to eq <<~MSG.rstrip
-          Merge Request merged by '#{user1.name} <#{user1.email}>'
+            Merge Request merged by '#{user1.name} <#{user1.email}>'
           MSG
         end
       end
@@ -648,7 +648,7 @@ RSpec.describe Gitlab::MergeRequests::MessageGenerator, feature_category: :code_
 
         it "returns user name and email" do
           expect(result_message).to eq <<~MSG.rstrip
-          Merge Request merged by '#{user2.name} <#{user2.email}>'
+            Merge Request merged by '#{user2.name} <#{user2.email}>'
           MSG
         end
       end

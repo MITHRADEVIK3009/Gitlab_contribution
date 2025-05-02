@@ -28,10 +28,10 @@ module Packages
         # the scope and adds `self` to the query incorrectly
         # See https://github.com/rails/rails/pull/35186
         return unless self.class.default_scoped
-                                   .not_pending_destruction
-                                   .with_name(name)
-                                   .where.not(project_id: project_id)
-                                   .exists?
+                          .not_pending_destruction
+                          .with_name(name)
+                          .where.not(project_id: project_id)
+                          .exists?
 
         errors.add(:name, 'is already taken by another project')
       end

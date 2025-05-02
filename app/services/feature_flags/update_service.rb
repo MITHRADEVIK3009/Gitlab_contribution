@@ -113,8 +113,8 @@ module FeatureFlags
 
     def user_list_ids(params)
       params.fetch(:strategies_attributes, [])
-        .select { |s| s[:user_list_id].present? }
-        .map { |s| s[:user_list_id] }
+            .select { |s| s[:user_list_id].present? }
+            .map { |s| s[:user_list_id] }
     end
 
     def valid_user_list_ids?(feature_flag, user_list_ids)

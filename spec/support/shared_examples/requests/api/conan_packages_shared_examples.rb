@@ -691,7 +691,7 @@ RSpec.shared_examples 'delete package endpoint' do
     it 'triggers an internal event' do
       expect { subject }
         .to trigger_internal_events('delete_package_from_registry')
-          .with(user: user, project: project, property: 'user', label: 'conan', category: 'InternalEventTracking')
+        .with(user: user, project: project, property: 'user', label: 'conan', category: 'InternalEventTracking')
     end
 
     it 'deletes a package' do

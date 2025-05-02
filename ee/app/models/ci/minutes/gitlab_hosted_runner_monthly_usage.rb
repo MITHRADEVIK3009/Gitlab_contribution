@@ -35,9 +35,9 @@ module Ci
           'SUM(compute_minutes_used) AS compute_minutes',
           'SUM(runner_duration_seconds) AS duration_seconds',
           'NULL as root_namespace_id')
-        .where(billing_month: billing_month_range(billing_month, year))
-        .group(:billing_month)
-        .order(billing_month: :desc)
+                .where(billing_month: billing_month_range(billing_month, year))
+                .group(:billing_month)
+                .order(billing_month: :desc)
 
         query = query.where(runner_id: runner_id) if runner_id.present?
         query
@@ -45,14 +45,14 @@ module Ci
 
       scope :per_root_namespace, ->(billing_month, year, runner_id = nil) do
         query = where(billing_month: billing_month_range(billing_month, year))
-          .group(:billing_month, :root_namespace_id)
-          .select("TO_CHAR(billing_month, 'FMMonth YYYY') AS billing_month_formatted",
-            'billing_month AS billing_month',
-            'TO_CHAR(DATE_TRUNC(\'month\', billing_month), \'YYYY-MM-DD\') AS billing_month_iso8601',
-            'root_namespace_id',
-            'SUM(compute_minutes_used) AS compute_minutes',
-            'SUM(runner_duration_seconds) AS duration_seconds')
-          .order(billing_month: :desc, root_namespace_id: :asc)
+                .group(:billing_month, :root_namespace_id)
+                .select("TO_CHAR(billing_month, 'FMMonth YYYY') AS billing_month_formatted",
+                  'billing_month AS billing_month',
+                  'TO_CHAR(DATE_TRUNC(\'month\', billing_month), \'YYYY-MM-DD\') AS billing_month_iso8601',
+                  'root_namespace_id',
+                  'SUM(compute_minutes_used) AS compute_minutes',
+                  'SUM(runner_duration_seconds) AS duration_seconds')
+                .order(billing_month: :desc, root_namespace_id: :asc)
 
         query = query.where(runner_id: runner_id) if runner_id.present?
         query

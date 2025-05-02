@@ -48,7 +48,7 @@ RSpec.describe Dependencies::ExportWorker, type: :worker, feature_category: :dep
 
     it 'updates status to failed' do
       expect { sidekiq_retries_exhausted }.to change { dependency_list_export.reload.human_status_name }
-      .from('created').to('failed')
+        .from('created').to('failed')
     end
   end
 end

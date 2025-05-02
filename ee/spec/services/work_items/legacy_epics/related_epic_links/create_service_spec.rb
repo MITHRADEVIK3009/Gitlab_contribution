@@ -145,7 +145,9 @@ RSpec.describe WorkItems::LegacyEpics::RelatedEpicLinks::CreateService, feature_
 
       it 'creates a link for the epics and the synced work item' do
         expect { execute }.to change { Epic::RelatedEpicLink.count }.by(1)
-          .and change { WorkItems::RelatedWorkItemLink.count }.by(1)
+                                                                    .and change {
+                                                                           WorkItems::RelatedWorkItemLink.count
+                                                                         }.by(1)
 
         expect(WorkItems::RelatedWorkItemLink.find_by!(target: issuable2.work_item))
           .to have_attributes(source: issuable.work_item, link_type: IssuableLink::TYPE_RELATES_TO)
@@ -187,10 +189,12 @@ RSpec.describe WorkItems::LegacyEpics::RelatedEpicLinks::CreateService, feature_
 
         it 'creates a link for the epics and the synced work item', :sidekiq_inline do
           expect { execute }.to change { Epic::RelatedEpicLink.count }.by(2)
-            .and change { WorkItems::RelatedWorkItemLink.count }.by(2)
-            .and change {
-                   Note.count
-                 }.by(3) # 1 note on the source (gets combined for multiple targets) + 1 notes for each target.
+                                                                      .and change {
+                                                                             WorkItems::RelatedWorkItemLink.count
+                                                                           }.by(2)
+                                                                            .and change {
+                                                                                   Note.count
+                                                                                 }.by(3) # 1 note on the source (gets combined for multiple targets) + 1 notes for each target.
         end
       end
     end

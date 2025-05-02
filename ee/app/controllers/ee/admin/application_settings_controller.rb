@@ -122,7 +122,7 @@ module EE
 
           @projects_not_indexed_count = ::Search::ElasticProjectsNotIndexedFinder.execute.count
           @projects_not_indexed = ::Search::ElasticProjectsNotIndexedFinder
-            .execute.limit(UNINDEXED_PROJECT_DISPLAY_LIMIT)
+                                  .execute.limit(UNINDEXED_PROJECT_DISPLAY_LIMIT)
         end
       end
 

@@ -5,9 +5,9 @@ module Analytics
     class << self
       def aggregate_for(**params)
         data = ::Dora::DailyMetrics
-          .for_environments(::Environment.for_project(params[:projects]).for_tier(params[:environment_tiers]))
-          .in_range_of(params[:start_date], params[:end_date])
-          .aggregate_for!(params[:metrics], params[:interval])
+               .for_environments(::Environment.for_project(params[:projects]).for_tier(params[:environment_tiers]))
+               .in_range_of(params[:start_date], params[:end_date])
+               .aggregate_for!(params[:metrics], params[:interval])
 
         post_process_deployment_frequency!(data, params)
       end

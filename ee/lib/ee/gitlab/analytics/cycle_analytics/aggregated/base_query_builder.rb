@@ -173,9 +173,9 @@ module EE::Gitlab::Analytics::CycleAnalytics::Aggregated::BaseQueryBuilder
 
   def project_ids
     @project_ids ||= Project
-      .id_in(params[:project_ids])
-      .in_namespace(stage.parent.self_and_descendant_ids)
-      .select(:id)
+                     .id_in(params[:project_ids])
+                     .in_namespace(stage.parent.self_and_descendant_ids)
+                     .select(:id)
   end
 
   def projects_filter_present?

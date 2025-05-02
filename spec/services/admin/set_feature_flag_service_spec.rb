@@ -13,7 +13,7 @@ RSpec.describe Admin::SetFeatureFlagService, feature_category: :feature_flags do
   # Find any `development` feature flag name
   let(:known_feature_flag) do
     Feature::Definition.definitions
-      .values.find { |defn| defn.development? && !defn.default_enabled }
+                       .values.find { |defn| defn.development? && !defn.default_enabled }
   end
 
   describe 'sequences of executions' do
@@ -25,7 +25,7 @@ RSpec.describe Admin::SetFeatureFlagService, feature_category: :feature_flags do
       before do
         described_class
           .new(feature_flag_name: feature_name, params: { key: 'percentage_of_actors', value: '50.0' })
-           .execute
+          .execute
 
         described_class
           .new(feature_flag_name: feature_name, params: { key: 'percentage_of_actors', value: '0.0' })
@@ -46,8 +46,8 @@ RSpec.describe Admin::SetFeatureFlagService, feature_category: :feature_flags do
 
       it 'reports an error' do
         result = described_class
-            .new(feature_flag_name: feature_name, params: { key: 'percentage_of_actors', value: '50.0' })
-            .execute
+                 .new(feature_flag_name: feature_name, params: { key: 'percentage_of_actors', value: '50.0' })
+                 .execute
 
         expect(flag.state).to eq(:on)
         expect(result).to be_error
@@ -62,8 +62,8 @@ RSpec.describe Admin::SetFeatureFlagService, feature_category: :feature_flags do
 
         it 'sets the percentage of actors' do
           result = described_class
-              .new(feature_flag_name: feature_name, params: { key: 'percentage_of_actors', value: '50.0' })
-              .execute
+                   .new(feature_flag_name: feature_name, params: { key: 'percentage_of_actors', value: '50.0' })
+                   .execute
 
           expect(flag.state).to eq(:conditional)
           expect(result).not_to be_error
@@ -179,7 +179,7 @@ RSpec.describe Admin::SetFeatureFlagService, feature_category: :feature_flags do
       context 'when the flag is default_enabled' do
         let(:known_feature_flag) do
           Feature::Definition.definitions
-            .values.find { |defn| defn.development? && defn.default_enabled }
+                             .values.find { |defn| defn.development? && defn.default_enabled }
         end
 
         it 'leaves the flag enabled' do
@@ -218,7 +218,7 @@ RSpec.describe Admin::SetFeatureFlagService, feature_category: :feature_flags do
         context 'when the flag is default_enabled' do
           let(:known_feature_flag) do
             Feature::Definition.definitions
-              .values.find { |defn| defn.development? && defn.default_enabled }
+                               .values.find { |defn| defn.development? && defn.default_enabled }
           end
 
           it 'leaves the feature enabled' do

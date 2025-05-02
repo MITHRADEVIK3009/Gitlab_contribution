@@ -17,7 +17,7 @@ module BulkImports
           return unless existing_record
 
           Issuable::DestroyService.new(container: portable, current_user: context.current_user)
-            .execute(existing_record)
+                                  .execute(existing_record)
         end
 
         def on_finish

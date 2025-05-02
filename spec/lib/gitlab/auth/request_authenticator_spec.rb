@@ -141,7 +141,7 @@ RSpec.describe Gitlab::Auth::RequestAuthenticator, feature_category: :system_acc
 
     it 'returns dependency_proxy user first' do
       allow_any_instance_of(described_class).to receive(:find_user_from_dependency_proxy_token)
-                                                  .and_return(dependency_proxy_user)
+        .and_return(dependency_proxy_user)
 
       allow_any_instance_of(described_class).to receive(:find_user_from_web_access_token).and_return(access_token_user)
 
@@ -150,8 +150,8 @@ RSpec.describe Gitlab::Auth::RequestAuthenticator, feature_category: :system_acc
 
     it 'returns access_token user if no dependency_proxy user found' do
       allow_any_instance_of(described_class).to receive(:find_user_from_web_access_token)
-                                                  .with(anything, scopes: [:api, :read_api])
-                                                  .and_return(access_token_user)
+        .with(anything, scopes: [:api, :read_api])
+        .and_return(access_token_user)
 
       allow_any_instance_of(described_class).to receive(:find_user_from_feed_token).and_return(feed_token_user)
 

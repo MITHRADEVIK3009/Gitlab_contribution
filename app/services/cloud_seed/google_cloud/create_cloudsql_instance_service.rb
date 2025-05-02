@@ -66,9 +66,9 @@ module CloudSeed
 
       def region
         region = ::Ci::VariablesFinder
-                   .new(project, { key: Projects::GoogleCloud::GcpRegionsController::GCP_REGION_CI_VAR_KEY,
+                 .new(project, { key: Projects::GoogleCloud::GcpRegionsController::GCP_REGION_CI_VAR_KEY,
                                    environment_scope: environment_name })
-                   .execute.first
+                 .execute.first
         region&.value || DEFAULT_REGION
       end
 

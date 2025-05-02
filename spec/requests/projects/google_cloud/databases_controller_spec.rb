@@ -96,7 +96,7 @@ RSpec.describe Projects::GoogleCloud::DatabasesController, :snowplow, feature_ca
         before do
           allow_next_instance_of(::CloudSeed::GoogleCloud::EnableCloudsqlService) do |service|
             allow(service).to receive(:execute)
-                                 .and_return({ status: :error, message: 'error' })
+              .and_return({ status: :error, message: 'error' })
           end
         end
 
@@ -125,7 +125,7 @@ RSpec.describe Projects::GoogleCloud::DatabasesController, :snowplow, feature_ca
         before do
           allow_next_instance_of(::CloudSeed::GoogleCloud::EnableCloudsqlService) do |service|
             allow(service).to receive(:execute)
-                                .and_return({ status: :success, message: 'success' })
+              .and_return({ status: :success, message: 'success' })
           end
         end
 
@@ -133,7 +133,7 @@ RSpec.describe Projects::GoogleCloud::DatabasesController, :snowplow, feature_ca
           before do
             allow_next_instance_of(::CloudSeed::GoogleCloud::CreateCloudsqlInstanceService) do |service|
               allow(service).to receive(:execute)
-                                   .and_return({ status: :error, message: 'error' })
+                .and_return({ status: :error, message: 'error' })
             end
           end
 
@@ -162,7 +162,7 @@ RSpec.describe Projects::GoogleCloud::DatabasesController, :snowplow, feature_ca
           before do
             allow_next_instance_of(::CloudSeed::GoogleCloud::CreateCloudsqlInstanceService) do |service|
               allow(service).to receive(:execute)
-                                  .and_return({ status: :success, message: 'success' })
+                .and_return({ status: :success, message: 'success' })
             end
           end
 

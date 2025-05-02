@@ -182,7 +182,7 @@ RSpec.describe Users::DestroyService, feature_category: :user_management do
           end
 
           expect { operation }.to change { project.reload.mirror_user }.from(user).to(nil)
-            .and change { project.reload.mirror }.from(true).to(false)
+                                                                       .and change { project.reload.mirror }.from(true).to(false)
         end
       end
 

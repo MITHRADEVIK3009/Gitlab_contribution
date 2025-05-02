@@ -155,7 +155,7 @@ RSpec.describe TemplateFinder do
 
     subject(:result) do
       described_class.new(type, project, params).template_names.values.flatten
-        .map { |el| template_name_struct.new(el) }
+                     .map { |el| template_name_struct.new(el) }
     end
 
     where(:type, :vendored_name) do

@@ -49,14 +49,14 @@ end
 if $PROGRAM_NAME == __FILE__
   if ARGV.length != 2
     puts <<~TEXT
-    Usage:
-      When a group is renamed, this script replaces the value for "product_group" in all matching event & metric definitions.
+      Usage:
+        When a group is renamed, this script replaces the value for "product_group" in all matching event & metric definitions.
 
-    Format:
-      #{$PROGRAM_NAME} OLD_NAME NEW_NAME
+      Format:
+        #{$PROGRAM_NAME} OLD_NAME NEW_NAME
 
-    Example:
-      #{$PROGRAM_NAME} pipeline_authoring renamed_pipeline_authoring
+      Example:
+        #{$PROGRAM_NAME} pipeline_authoring renamed_pipeline_authoring
     TEXT
     exit
   end
@@ -65,8 +65,8 @@ if $PROGRAM_NAME == __FILE__
   new_name = ARGV[1]
 
   changed_files = ProductGroupRenamer
-    .new(PRODUCT_GROUPS_SCHEMA_PATH, ALL_METRIC_AND_EVENT_DEFINITIONS_GLOB)
-    .rename_product_group(old_name, new_name)
+                  .new(PRODUCT_GROUPS_SCHEMA_PATH, ALL_METRIC_AND_EVENT_DEFINITIONS_GLOB)
+                  .rename_product_group(old_name, new_name)
 
   puts "Updated '#{old_name}' to '#{new_name}' in #{changed_files.length} files"
   puts

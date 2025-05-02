@@ -167,7 +167,7 @@ RSpec.describe EpicIssues::DestroyService, feature_category: :portfolio_manageme
 
           it 'removes the epic and work item link and keep epic in sync' do
             expect { subject }.to change { EpicIssue.count }.by(-1)
-              .and(change { WorkItems::ParentLink.count }.by(-1))
+                                                            .and(change { WorkItems::ParentLink.count }.by(-1))
 
             expect(epic.reload.updated_at).to eq(epic.work_item.updated_at)
           end
@@ -234,7 +234,7 @@ RSpec.describe EpicIssues::DestroyService, feature_category: :portfolio_manageme
               expect { destroy_link }
                 .to change { EpicIssue.count }.by(-1)
                 .and(not_change { WorkItems::ParentLink.count })
-                .and(not_change { Note.count })
+                                              .and(not_change { Note.count })
             end
 
             it 'does not call Epics::UpdateDatesService' do

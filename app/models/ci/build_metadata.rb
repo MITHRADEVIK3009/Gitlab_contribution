@@ -39,7 +39,7 @@ module Ci
 
     scope :scoped_build, -> do
       where(arel_table[:build_id].eq(Ci::Build.arel_table[:id]))
-      .where(arel_table[:partition_id].eq(Ci::Build.arel_table[:partition_id]))
+        .where(arel_table[:partition_id].eq(Ci::Build.arel_table[:partition_id]))
     end
 
     scope :with_interruptible, -> { where(interruptible: true) }

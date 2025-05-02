@@ -82,7 +82,7 @@ module API
         end
         put do
           response = ::MergeRequestApprovalSettings::UpdateService
-                       .new(container: user_project, current_user: current_user, params: setting_params).execute
+                     .new(container: user_project, current_user: current_user, params: setting_params).execute
 
           if response.success?
             group = user_project.group.present? ? user_project.root_ancestor : nil
@@ -131,7 +131,7 @@ module API
         end
         put do
           response = ::MergeRequestApprovalSettings::UpdateService
-            .new(container: user_group, current_user: current_user, params: setting_params).execute
+                     .new(container: user_group, current_user: current_user, params: setting_params).execute
 
           if response.success?
             setting = ComplianceManagement::MergeRequestApprovalSettings::Resolver.new(user_group).execute

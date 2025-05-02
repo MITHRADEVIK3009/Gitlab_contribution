@@ -45,8 +45,8 @@ module Mutations
       # rubocop: disable CodeReuse/ActiveRecord
       def find_dast_site_profile(project, dast_site_profile_id)
         DastSiteProfilesFinder.new(project_id: project.id, id: dast_site_profile_id.model_id)
-          .execute
-          .first!
+                              .execute
+                              .first!
       end
       # rubocop: enable CodeReuse/ActiveRecord
 

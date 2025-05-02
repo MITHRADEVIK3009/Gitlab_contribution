@@ -47,8 +47,8 @@ module Security
 
     def grouped_report_artifacts
       pipeline.job_artifacts
-        .security_reports(file_types: security_report_file_types)
-        .group_by(&:file_type)
+              .security_reports(file_types: security_report_file_types)
+              .group_by(&:file_type)
     end
     strong_memoize_attr :grouped_report_artifacts
 

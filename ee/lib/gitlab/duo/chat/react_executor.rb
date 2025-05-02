@@ -298,7 +298,7 @@ module Gitlab
 
         def conversation
           Gitlab::Llm::Chain::Utils::ChatConversation.new(context.current_user, thread)
-            .truncated_conversation_list
+                                                     .truncated_conversation_list
         end
 
         def current_resource_params

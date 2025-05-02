@@ -34,17 +34,17 @@ module MergeRequests
         ])
 
         scope = MergeRequests::MergeSchedule
-          .where(merge_after: ..Time.zone.now)
-          .order(order)
-          .select(:merge_after, :merge_request_id)
+                .where(merge_after: ..Time.zone.now)
+                .order(order)
+                .select(:merge_after, :merge_request_id)
 
         iterator = Gitlab::Pagination::Keyset::Iterator.new(scope: scope)
 
         iteration = 0
         iterator.each_batch(of: BATCH_SIZE) do |records|
           loaded_records = MergeRequest
-            .with_auto_merge_enabled
-            .where(id: records.to_a.pluck(:merge_request_id))
+                           .with_auto_merge_enabled
+                           .where(id: records.to_a.pluck(:merge_request_id))
 
           enqueue_auto_merge_process_worker(loaded_records, iteration)
           iteration += 1

@@ -17,8 +17,8 @@ module Projects
 
         # rubocop: disable CodeReuse/ActiveRecord
         Member.from(generate_from_statement(user_ids_and_access_levels_from_all_memberships))
-          .select([:user_id, 'MAX(access_level) AS access_level'])
-          .group(:user_id)
+              .select([:user_id, 'MAX(access_level) AS access_level'])
+              .group(:user_id)
         # rubocop: enable CodeReuse/ActiveRecord
       end
 

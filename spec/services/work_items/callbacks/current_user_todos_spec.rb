@@ -30,7 +30,7 @@ RSpec.describe WorkItems::Callbacks::CurrentUserTodos, feature_category: :notifi
   describe '#before_update_in_transaction' do
     subject(:service) do
       described_class.new(issuable: work_item, current_user: current_user, params: params)
-        .before_update
+                     .before_update
     end
 
     context 'when adding a todo' do

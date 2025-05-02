@@ -9,11 +9,11 @@ RSpec.describe MergeRequestSerializer, feature_category: :code_review_workflow d
 
   let(:json_entity) do
     described_class.new(current_user: user)
-      .represent(merge_request,
-        serializer: serializer,
-        notes_limit: 2,
-        resource: Ai::AiResource::MergeRequest.new(user, merge_request))
-      .with_indifferent_access
+                   .represent(merge_request,
+                     serializer: serializer,
+                     notes_limit: 2,
+                     resource: Ai::AiResource::MergeRequest.new(user, merge_request))
+                   .with_indifferent_access
   end
 
   context 'when serializing merge request for ai' do

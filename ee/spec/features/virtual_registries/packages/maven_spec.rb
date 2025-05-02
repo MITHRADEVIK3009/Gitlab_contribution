@@ -67,7 +67,7 @@ RSpec.describe 'Virtual Registries Packages Maven', :api, :js, feature_category:
 
       it 'returns the file contents and create the cache entry' do
         expect { request }.to change { upstream2.cache_entries.count }.by(1)
-          .and not_change { upstream.cache_entries.count }
+                                                                      .and not_change { upstream.cache_entries.count }
         expect(request.body).to eq('File contents 2')
         expect_headers(request)
       end

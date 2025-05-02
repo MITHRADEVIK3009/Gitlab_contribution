@@ -62,8 +62,8 @@ RSpec.describe Gitlab::Database::AlterCellSequencesRange, feature_category: :dat
         expect(incorrect_max).to be_empty
 
         expect(logger).to have_received(:info)
-                            .with('Altered all existing sequences range.')
-                            .exactly(:once)
+          .with('Altered all existing sequences range.')
+          .exactly(:once)
       end
 
       context 'for newly created sequences' do

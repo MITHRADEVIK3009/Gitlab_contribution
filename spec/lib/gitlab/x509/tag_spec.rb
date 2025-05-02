@@ -15,7 +15,9 @@ RSpec.describe Gitlab::X509::Tag, feature_category: :source_code_management do
       allow(tag).to receive(:user_email).and_return(user.email)
       allow(tag).to receive(:date).and_return(X509Helpers::User1.signed_tag_time)
       allow(Gitlab::Git::Tag).to receive(:extract_signature_lazily).with(project.repository, tag_id)
-        .and_return([X509Helpers::User1.signed_tag_signature, X509Helpers::User1.signed_tag_base_data])
+                                                                   .and_return([
+                                                                     X509Helpers::User1.signed_tag_signature, X509Helpers::User1.signed_tag_base_data
+])
     end
 
     describe 'signed tag' do

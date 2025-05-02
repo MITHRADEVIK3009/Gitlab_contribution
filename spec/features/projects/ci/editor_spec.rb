@@ -18,16 +18,16 @@ RSpec.describe 'Pipeline Editor', :js, feature_category: :pipeline_composition d
 
   let(:valid_content) do
     <<~YAML
-    ---
-    stages:
-      - Build
-      - Test
-    job_a:
-      script: echo hello
-      stage: Build
-    job_b:
-      script: echo hello from job b
-      stage: Test
+      ---
+      stages:
+        - Build
+        - Test
+      job_a:
+        script: echo hello
+        stage: Build
+      job_b:
+        script: echo hello from job b
+        stage: Test
     YAML
   end
 

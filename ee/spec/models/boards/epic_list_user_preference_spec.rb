@@ -18,7 +18,7 @@ RSpec.describe Boards::EpicListUserPreference do
 
     it do
       is_expected.to validate_uniqueness_of(:user_id).scoped_to(:epic_list_id)
-                       .with_message("should have only one epic list preference per user")
+                                                     .with_message("should have only one epic list preference per user")
     end
   end
 end

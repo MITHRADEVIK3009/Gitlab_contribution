@@ -74,14 +74,14 @@ RSpec.describe 'Update of an existing issue', feature_category: :team_planning d
       let(:mutation) do
         graphql_mutation(:update_issue, input_params) do
           <<~QL
-              issue {
-                 labels {
-                   nodes {
-                     id
-                   }
+            issue {
+               labels {
+                 nodes {
+                   id
                  }
-              }
-              errors
+               }
+            }
+            errors
           QL
         end
       end

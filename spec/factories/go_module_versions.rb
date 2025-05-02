@@ -27,10 +27,10 @@ FactoryBot.define do
 
         # Find 'latest' semver tag (does not actually use semver precedence rules)
         mod.project.repository.tags
-          .filter { |t| Packages::SemVer.match?(t.name, prefixed: true) }
-          .map    { |t| Packages::SemVer.parse(t.name, prefixed: true) }
-          .max_by(&:to_s)
-          .to_s
+           .filter { |t| Packages::SemVer.match?(t.name, prefixed: true) }
+           .map    { |t| Packages::SemVer.parse(t.name, prefixed: true) }
+           .max_by(&:to_s)
+           .to_s
       end
       type { :ref }
       semver { name }

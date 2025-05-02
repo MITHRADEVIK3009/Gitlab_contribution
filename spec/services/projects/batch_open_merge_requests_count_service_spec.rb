@@ -26,7 +26,7 @@ RSpec.describe Projects::BatchOpenMergeRequestsCountService, feature_category: :
 
   def get_cache_key(subject, project)
     subject.count_service
-      .new(project)
-      .cache_key
+           .new(project)
+           .cache_key
   end
 end

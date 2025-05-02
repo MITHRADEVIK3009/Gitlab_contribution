@@ -48,7 +48,7 @@ RSpec.describe CloudConnector::SyncServiceTokenWorker, type: :worker, feature_ca
 
         it 'logs the error' do
           expect(worker).to receive(:log_extra_metadata_on_done)
-                              .with(:error_message, service_response[:message]).twice
+            .with(:error_message, service_response[:message]).twice
 
           sync_service_token
         end
@@ -86,7 +86,7 @@ RSpec.describe CloudConnector::SyncServiceTokenWorker, type: :worker, feature_ca
         it 'does not execute the SyncCloudConnectorAccessService' do
           expect(::CloudConnector::SyncCloudConnectorAccessService).not_to receive(:new)
           expect(worker).to receive(:log_extra_metadata_on_done)
-                              .with(:result, 'skipping token refresh').twice
+            .with(:result, 'skipping token refresh').twice
 
           sync_service_token
         end

@@ -46,7 +46,7 @@ module Search
 
       def fetch_projects_through_replicas
         projects.without_order.joins(zoekt_repositories: { zoekt_index: { replica: :zoekt_enabled_namespace } })
-          .merge(EnabledNamespace.search_enabled).merge(Replica.ready)
+                .merge(EnabledNamespace.search_enabled).merge(Replica.ready)
       end
       # rubocop:enable CodeReuse/ActiveRecord, Database/AvoidUsingPluckWithoutLimit
     end

@@ -10,12 +10,12 @@ module Gitlab
 
       def check
         unsupported_databases = Gitlab::Database
-          .database_base_models
-          .each_with_object({}) do |(database_name, base_model), databases|
-            database = Gitlab::Database::Reflection.new(base_model)
+                                .database_base_models
+                                .each_with_object({}) do |(database_name, base_model), databases|
+          database = Gitlab::Database::Reflection.new(base_model)
 
-            databases[database_name] = database unless database.postgresql_minimum_supported_version?
-          end
+          databases[database_name] = database unless database.postgresql_minimum_supported_version?
+        end
 
         unsupported_databases.map do |database_name, database|
           {

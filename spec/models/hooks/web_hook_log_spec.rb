@@ -296,7 +296,7 @@ RSpec.describe WebHookLog, feature_category: :webhooks do
 
     it 'registers web_hook_logs_daily for daily partitioning' do
       web_hook_logs_daily_entries = tables_registered_for_sync
-                                      .select { |model| model.table_name == 'web_hook_logs_daily' }
+                                    .select { |model| model.table_name == 'web_hook_logs_daily' }
       expect(web_hook_logs_daily_entries.count).to eq(1)
       web_hook_logs_daily_entry = web_hook_logs_daily_entries.first
       expect(web_hook_logs_daily_entry.partitioning_strategy)

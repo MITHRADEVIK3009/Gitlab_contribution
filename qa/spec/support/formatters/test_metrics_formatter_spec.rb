@@ -115,9 +115,9 @@ describe QA::Support::Formatters::TestMetricsFormatter do
     allow(::Gitlab::QA::Runtime::Env).to receive(:retry_failed_specs?).and_return(retry_failed_specs)
     allow(InfluxDB2::Client).to receive(:new).with(url, token, **influx_client_args) { influx_client }
     allow(Fog::Storage::Google).to receive(:new)
-                                     .with(google_project: metrics_gcs_project_id,
-                                       google_json_key_string: metrics_gcs_creds)
-                                     .and_return(gcs_client)
+      .with(google_project: metrics_gcs_project_id,
+        google_json_key_string: metrics_gcs_creds)
+      .and_return(gcs_client)
     allow(QA::Tools::TestResourceDataProcessor).to receive(:resources) { fabrication_resources }
     allow(QA::Support::CodeRuntimeTracker).to receive(:method_call_data) { method_call_data }
     allow_any_instance_of(RSpec::Core::Example::ExecutionResult).to receive(:run_time).and_return(0) # rubocop:disable RSpec/AnyInstanceOf -- simplifies mocking runtime

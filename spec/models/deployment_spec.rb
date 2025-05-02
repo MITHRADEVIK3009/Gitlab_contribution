@@ -121,7 +121,7 @@ RSpec.describe Deployment, feature_category: :continuous_delivery do
         freeze_time do
           expect(Deployments::HooksWorker)
             .to receive(:perform_async)
-                  .with(hash_including({ 'deployment_id' => deployment.id, 'status' => 'running',
+            .with(hash_including({ 'deployment_id' => deployment.id, 'status' => 'running',
                                          'status_changed_at' => Time.current.to_s }))
 
           deployment.run!
@@ -154,7 +154,7 @@ RSpec.describe Deployment, feature_category: :continuous_delivery do
         freeze_time do
           expect(Deployments::HooksWorker)
             .to receive(:perform_async)
-                  .with(hash_including({ 'deployment_id' => deployment.id, 'status' => 'success',
+            .with(hash_including({ 'deployment_id' => deployment.id, 'status' => 'success',
                                          'status_changed_at' => Time.current.to_s }))
 
           deployment.succeed!
@@ -187,7 +187,7 @@ RSpec.describe Deployment, feature_category: :continuous_delivery do
         freeze_time do
           expect(Deployments::HooksWorker)
             .to receive(:perform_async)
-                  .with(hash_including({ 'deployment_id' => deployment.id, 'status' => 'failed',
+            .with(hash_including({ 'deployment_id' => deployment.id, 'status' => 'failed',
                                          'status_changed_at' => Time.current.to_s }))
 
           deployment.drop!
@@ -220,7 +220,7 @@ RSpec.describe Deployment, feature_category: :continuous_delivery do
         freeze_time do
           expect(Deployments::HooksWorker)
             .to receive(:perform_async)
-                  .with(hash_including({ 'deployment_id' => deployment.id, 'status' => 'canceled',
+            .with(hash_including({ 'deployment_id' => deployment.id, 'status' => 'canceled',
                                          'status_changed_at' => Time.current.to_s }))
           deployment.cancel!
         end
@@ -1236,8 +1236,8 @@ RSpec.describe Deployment, feature_category: :continuous_delivery do
     context 'when an invalid status transition is detected' do
       it 'tracks an exception' do
         expect(Gitlab::ErrorTracking)
-        .to receive(:track_exception)
-        .with(instance_of(described_class::StatusUpdateError), deployment_id: deploy.id)
+          .to receive(:track_exception)
+          .with(instance_of(described_class::StatusUpdateError), deployment_id: deploy.id)
 
         expect(deploy.update_status('running')).to eq(false)
       end
@@ -1246,8 +1246,8 @@ RSpec.describe Deployment, feature_category: :continuous_delivery do
         deploy.update_status('success')
 
         expect(Gitlab::ErrorTracking)
-        .to receive(:track_exception)
-        .with(instance_of(described_class::StatusUpdateError), deployment_id: deploy.id)
+          .to receive(:track_exception)
+          .with(instance_of(described_class::StatusUpdateError), deployment_id: deploy.id)
 
         expect(deploy.update_status('created')).to eq(false)
       end

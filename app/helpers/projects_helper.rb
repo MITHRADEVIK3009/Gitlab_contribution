@@ -172,7 +172,7 @@ module ProjectsHelper
 
     merge_request =
       MergeRequest.opened
-        .from_project(project).of_projects(source_project.id).from_source_branches(ref).first
+                  .from_project(project).of_projects(source_project.id).from_source_branches(ref).first
 
     {
       project_path: project.full_path,
@@ -405,7 +405,7 @@ module ProjectsHelper
 
   def external_classification_label_help_message
     default_label = ::Gitlab::CurrentSettings.current_application_settings
-                      .external_authorization_service_default_label
+                                             .external_authorization_service_default_label
 
     s_(
       "ExternalAuthorizationService|When no classification label is set the "\

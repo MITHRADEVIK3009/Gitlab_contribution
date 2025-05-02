@@ -38,15 +38,15 @@ RSpec.shared_examples 'issuable link creation with blocking link_type' do
       else
         # First block and blocked_by notes
         expect(SystemNoteService).to receive(:block_issuable)
-                                       .with(noteable2, noteable, user)
+          .with(noteable2, noteable, user)
         expect(SystemNoteService).to receive(:blocked_by_issuable)
-                                       .with(noteable, noteable2, user)
+          .with(noteable, noteable2, user)
 
         # Second block and blocked_by notes
         expect(SystemNoteService).to receive(:block_issuable)
-                                       .with(noteable3, noteable, user)
+          .with(noteable3, noteable, user)
         expect(SystemNoteService).to receive(:blocked_by_issuable)
-                                       .with(noteable, noteable3, user)
+          .with(noteable, noteable3, user)
       end
 
       subject
@@ -81,15 +81,15 @@ RSpec.shared_examples 'issuable link creation with blocking link_type' do
       else
         # First block and blocked_by notes
         expect(SystemNoteService).to receive(:block_issuable)
-                                       .with(noteable, noteable2, user)
+          .with(noteable, noteable2, user)
         expect(SystemNoteService).to receive(:blocked_by_issuable)
-                                       .with(noteable2, noteable, user)
+          .with(noteable2, noteable, user)
 
         # Second block and blocked_by notes
         expect(SystemNoteService).to receive(:block_issuable)
-                                       .with(noteable, noteable3, user)
+          .with(noteable, noteable3, user)
         expect(SystemNoteService).to receive(:blocked_by_issuable)
-                                       .with(noteable3, noteable, user)
+          .with(noteable3, noteable, user)
       end
 
       subject

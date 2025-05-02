@@ -107,14 +107,14 @@ RSpec.describe Mutations::Epics::Update, feature_category: :portfolio_management
         let(:mutation) do
           graphql_mutation(:update_epic, params) do
             <<~QL
-                epic {
-                   labels {
-                     nodes {
-                       id
-                     }
+              epic {
+                 labels {
+                   nodes {
+                     id
                    }
-                }
-                errors
+                 }
+              }
+              errors
             QL
           end
         end

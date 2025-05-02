@@ -88,12 +88,12 @@ module Packages
 
       def package
         package = temp_package.project
-                                .packages
-                                .rubygems
-                                .with_name(gemspec.name)
-                                .with_version(gemspec.version.to_s)
-                                .not_pending_destruction
-                                .last
+                              .packages
+                              .rubygems
+                              .with_name(gemspec.name)
+                              .with_version(gemspec.version.to_s)
+                              .not_pending_destruction
+                              .last
         package || temp_package
       end
       strong_memoize_attr :package

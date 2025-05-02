@@ -154,7 +154,7 @@ RSpec.describe MergeRequests::MergeService, feature_category: :source_code_manag
           allow(project).to receive(:prevent_merge_without_jira_issue?).and_return(prevent_merge)
           allow(Atlassian::JiraIssueKeyExtractor).to receive(:has_keys?)
             .with(merge_request.title, merge_request.description, custom_regex: merge_request.project.jira_integration.reference_pattern)
-                                                       .and_return(issue_specified)
+            .and_return(issue_specified)
         end
 
         it 'sets the correct merged state and raises an error when applicable', :aggregate_failures do

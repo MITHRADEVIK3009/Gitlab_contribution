@@ -90,8 +90,8 @@ module ContainerRegistry
 
         protection_rule_exsits_subquery =
           select(1)
-            .where("#{rules_cte_project_id} = project_id")
-            .where("#{rules_cte_repository_path} ILIKE #{::Gitlab::SQL::Glob.to_like('repository_path_pattern')}")
+          .where("#{rules_cte_project_id} = project_id")
+          .where("#{rules_cte_repository_path} ILIKE #{::Gitlab::SQL::Glob.to_like('repository_path_pattern')}")
 
         query = select(
           rules_cte_project_id,

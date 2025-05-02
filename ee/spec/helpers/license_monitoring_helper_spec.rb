@@ -105,7 +105,7 @@ RSpec.describe LicenseMonitoringHelper, feature_category: :plan_provisioning do
           allow(License).to receive(:current).and_return(nil)
         else
           allow(license).to receive(:active_user_count_threshold_reached?)
-                              .and_return(license_active_user_count_threshold_reached)
+            .and_return(license_active_user_count_threshold_reached)
           allow(License).to receive(:current).and_return(license)
         end
 

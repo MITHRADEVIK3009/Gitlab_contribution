@@ -14,8 +14,8 @@ module Ci
 
       ::Ci::Bridge.find_by_id(bridge_id).try do |bridge|
         result = ::Ci::CreateDownstreamPipelineService
-          .new(bridge.project, bridge.user)
-          .execute(bridge)
+                 .new(bridge.project, bridge.user)
+                 .execute(bridge)
 
         if result.success?
           log_extra_metadata_on_done(:new_pipeline_id, result.payload.id)

@@ -77,7 +77,7 @@ RSpec.describe Groups::NestedCreateService, feature_category: :groups_and_projec
 
           expect(Groups::CreateService).to receive(:new)
             .with(user, create_service_params)
-           .and_call_original
+            .and_call_original
 
           service.execute
 

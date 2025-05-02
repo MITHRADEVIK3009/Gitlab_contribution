@@ -54,8 +54,8 @@ RSpec.describe BulkImports::ImportsFinder, feature_category: :importers do
     context 'when configuration is included' do
       it 'preloads configuration association' do
         imports = described_class
-          .new(user: user, params: { include_configuration: true })
-          .execute
+                  .new(user: user, params: { include_configuration: true })
+                  .execute
 
         expect(imports.first.association_cached?(:configuration)).to be(true)
       end

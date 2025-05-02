@@ -137,7 +137,7 @@ RSpec.describe Gitlab::SidekiqMiddleware::DuplicateJobs::DuplicateJob,
         it "does not change the existing key's TTL" do
           expect { duplicate_job.check! }
             .not_to change { redis_ttl(cookie_key) }
-                  .from(-1)
+            .from(-1)
         end
 
         it 'sets the existing jid' do
@@ -219,8 +219,8 @@ RSpec.describe Gitlab::SidekiqMiddleware::DuplicateJobs::DuplicateJob,
             it "removes the #{key_name} from redis" do
               expect { duplicate_job.delete! }
                 .to change { with_redis { |r| r.get(key) } }
-                      .from(from_value)
-                      .to(nil)
+                .from(from_value)
+                .to(nil)
             end
           end
 

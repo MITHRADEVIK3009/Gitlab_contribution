@@ -57,7 +57,7 @@ module MergeRequests
 
     def code_owner_entries
       @code_owner_entries ||= Gitlab::CodeOwners
-                                .entries_for_merge_request(merge_request, merge_request_diff: previous_diff)
+                              .entries_for_merge_request(merge_request, merge_request_diff: previous_diff)
     end
 
     def already_merged

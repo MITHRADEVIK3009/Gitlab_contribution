@@ -166,7 +166,7 @@ RSpec.describe Projects::ProjectChangesAuditor, feature_category: :groups_and_pr
 
           expect { auditor_instance.execute }.to change(AuditEvent, :count).by(2)
           expect(AuditEvent.last(2).map { |e| e.details[:change] })
-          .to eq %w[packages_enabled package_registry_access_level]
+            .to eq %w[packages_enabled package_registry_access_level]
         end
       end
 
@@ -412,7 +412,7 @@ RSpec.describe Projects::ProjectChangesAuditor, feature_category: :groups_and_pr
             project.update!(merge_requests_ff_only_enabled: ff, merge_requests_rebase_enabled: rebase)
 
             expect(AuditEvents::AuditEventStreamingWorker).to receive(:perform_async)
-                .with("project_merge_method_updated", anything, anything)
+              .with("project_merge_method_updated", anything, anything)
             auditor_instance.execute
           end
         end

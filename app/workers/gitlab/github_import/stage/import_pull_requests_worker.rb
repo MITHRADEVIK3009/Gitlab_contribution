@@ -23,8 +23,8 @@ module Gitlab
           allocate_merge_requests_internal_id!(project, client)
 
           waiter = Importer::PullRequestsImporter
-            .new(project, client)
-            .execute
+                   .new(project, client)
+                   .execute
 
           AdvanceStageWorker.perform_async(
             project.id,

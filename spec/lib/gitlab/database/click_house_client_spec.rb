@@ -77,12 +77,12 @@ RSpec.describe 'ClickHouse::Client', :click_house, feature_category: :database d
 
       it 'inserts and modifies data' do
         insert_query = <<~SQL
-        INSERT INTO events
-        (id, path, author_id, target_id, target_type, action, created_at, updated_at)
-        VALUES
-        (#{format_row(event1)}),
-        (#{format_row(event2)}),
-        (#{format_row(event3)})
+          INSERT INTO events
+          (id, path, author_id, target_id, target_type, action, created_at, updated_at)
+          VALUES
+          (#{format_row(event1)}),
+          (#{format_row(event2)}),
+          (#{format_row(event3)})
         SQL
 
         ClickHouse::Client.execute(insert_query, :main)

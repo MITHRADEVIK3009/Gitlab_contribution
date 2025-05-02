@@ -77,8 +77,8 @@ module Projects
 
     def cleanup_merge_request_diffs(old_commit_shas)
       merge_request_diffs = MergeRequestDiff
-        .by_project_id(project.id)
-        .by_commit_sha(old_commit_shas)
+                            .by_project_id(project.id)
+                            .by_commit_sha(old_commit_shas)
 
       # It's important to run the ActiveRecord callbacks here
       merge_request_diffs.destroy_all # rubocop:disable Cop/DestroyAll
@@ -93,8 +93,8 @@ module Projects
       # Pluck the IDs instead of running the query twice to ensure we clear the
       # cache for exactly the note diffs we remove
       ids = NoteDiffFile
-        .referencing_sha(old_commit_shas, project_id: project.id)
-        .pluck_primary_key
+            .referencing_sha(old_commit_shas, project_id: project.id)
+            .pluck_primary_key
 
       NoteDiffFile.id_in(ids).delete_all
 

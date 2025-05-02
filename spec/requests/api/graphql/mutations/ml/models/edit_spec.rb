@@ -26,8 +26,8 @@ RSpec.describe 'Editing of a machine learning model', feature_category: :mlops d
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :write_model_registry, project)
-                          .and_return(false)
+        .with(current_user, :write_model_registry, project)
+        .and_return(false)
     end
 
     it_behaves_like 'a mutation that returns a top-level access error'

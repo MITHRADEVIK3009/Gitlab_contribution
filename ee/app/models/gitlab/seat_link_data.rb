@@ -75,16 +75,16 @@ module Gitlab
 
     def add_on_metrics
       add_on_purchases = GitlabSubscriptions::AddOnPurchase
-        .active
-        .by_namespace(nil)
-        .eager_load(:add_on)
-        .left_joins(:assigned_users)
-        .select(
-          :quantity,
-          :subscription_add_on_id,
-          'COUNT(subscription_user_add_on_assignments.id) AS assigned_users_count'
-        )
-        .group(:id, 'subscription_add_ons.id')
+                         .active
+                         .by_namespace(nil)
+                         .eager_load(:add_on)
+                         .left_joins(:assigned_users)
+                         .select(
+                           :quantity,
+                           :subscription_add_on_id,
+                           'COUNT(subscription_user_add_on_assignments.id) AS assigned_users_count'
+                         )
+                         .group(:id, 'subscription_add_ons.id')
 
       add_on_purchases.map do |purchase|
         {

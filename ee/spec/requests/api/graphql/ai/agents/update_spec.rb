@@ -25,8 +25,8 @@ RSpec.describe 'Update an AI agent', feature_category: :mlops do
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :write_ai_agents, project)
-                          .and_return(false)
+        .with(current_user, :write_ai_agents, project)
+        .and_return(false)
     end
 
     it_behaves_like 'a mutation that returns a top-level access error'

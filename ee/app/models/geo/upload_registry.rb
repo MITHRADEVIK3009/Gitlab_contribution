@@ -18,7 +18,7 @@ class Geo::UploadRegistry < Geo::BaseRegistry
   def self.find_registry_differences(range)
     source =
       self::MODEL_CLASS.replicables_for_current_secondary(range)
-          .pluck(self::MODEL_CLASS.arel_table[:id])
+                       .pluck(self::MODEL_CLASS.arel_table[:id])
 
     tracked =
       self.model_id_in(range)

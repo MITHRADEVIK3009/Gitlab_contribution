@@ -17,13 +17,13 @@ RSpec.describe 'Updating the packages protection rule', :aggregate_failures, fea
   let(:mutation) do
     graphql_mutation(:update_packages_protection_rule, input,
       <<~QUERY
-      packageProtectionRule {
-        packageNamePattern
-        minimumAccessLevelForDelete
-        minimumAccessLevelForPush
-      }
-      clientMutationId
-      errors
+        packageProtectionRule {
+          packageNamePattern
+          minimumAccessLevelForDelete
+          minimumAccessLevelForPush
+        }
+        clientMutationId
+        errors
       QUERY
     )
   end

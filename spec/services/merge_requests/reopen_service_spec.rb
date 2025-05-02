@@ -37,7 +37,7 @@ RSpec.describe MergeRequests::ReopenService, feature_category: :code_review_work
 
       it 'executes hooks with reopen action' do
         expect(service).to have_received(:execute_hooks)
-                               .with(merge_request, 'reopen')
+          .with(merge_request, 'reopen')
       end
 
       it 'does not call GroupMentionWorker' do

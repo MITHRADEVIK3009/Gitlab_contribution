@@ -81,33 +81,33 @@ module Keeps
     # rubocop:disable Gitlab/DocumentationLinks/HardcodedUrl -- Not running inside rails application
     def build_description(feature_flag, latest_feature_flag_status)
       <<~MARKDOWN
-      This feature flag was introduced in #{feature_flag.milestone}, which is more than #{latest_feature_flag_status == :enabled ? CUTOFF_MILESTONE_FOR_ENABLED_FLAG : CUTOFF_MILESTONE_FOR_DISABLED_FLAG} milestones ago.
+        This feature flag was introduced in #{feature_flag.milestone}, which is more than #{latest_feature_flag_status == :enabled ? CUTOFF_MILESTONE_FOR_ENABLED_FLAG : CUTOFF_MILESTONE_FOR_DISABLED_FLAG} milestones ago.
 
-      As part of our process we want to ensure [feature flags don't stay too long in the codebase](https://docs.gitlab.com/ee/development/feature_flags/#types-of-feature-flags).
+        As part of our process we want to ensure [feature flags don't stay too long in the codebase](https://docs.gitlab.com/ee/development/feature_flags/#types-of-feature-flags).
 
-      Rollout issue: #{feature_flag_rollout_issue_url(feature_flag)}
+        Rollout issue: #{feature_flag_rollout_issue_url(feature_flag)}
 
-      <details><summary>Remaining mentions of the feature flag (click to expand)</summary>
+        <details><summary>Remaining mentions of the feature flag (click to expand)</summary>
 
-      ```
-      #{feature_flag_grep(feature_flag.name)}
-      ```
+        ```
+        #{feature_flag_grep(feature_flag.name)}
+        ```
 
-      </details>
+        </details>
 
-       **Currently the feature flag is `#{latest_feature_flag_status}` on production**
+         **Currently the feature flag is `#{latest_feature_flag_status}` on production**
 
-      It is possible that this MR will still need some changes to remove references to the feature flag in the code.
-      At the moment the `gitlab-housekeeper` is not always capable of removing all references so you must check the diff and pipeline failures to confirm if there are any issues.
-      It is the responsibility of ~"#{feature_flag.group}" to push those changes to this branch.
-      If they are already removing this feature flag in another merge request then they can just close this merge request.
+        It is possible that this MR will still need some changes to remove references to the feature flag in the code.
+        At the moment the `gitlab-housekeeper` is not always capable of removing all references so you must check the diff and pipeline failures to confirm if there are any issues.
+        It is the responsibility of ~"#{feature_flag.group}" to push those changes to this branch.
+        If they are already removing this feature flag in another merge request then they can just close this merge request.
 
-      ## TODO for the reviewers before merging this MR
-      - [ ] See the status of the rollout by checking #{feature_flag_rollout_issue_url(feature_flag)}, #{format(FEATURE_FLAG_LOG_ISSUES_URL, feature_flag_name: feature_flag.name)}
-      - [ ] Verify the feature flag status via chatops by running `/chatops run feature get #{feature_flag.name}`.
-      - [ ] [Search for references to `#{feature_flag.name.split('_').map(&:capitalize).join}` in frontend part of code](https://gitlab.com/search?project_id=278964&scope=blobs&search=#{feature_flag.name.split('_').map(&:capitalize).join}&regex=false)
-      - [ ] [Search for references to `#{feature_flag.name}` in code](https://gitlab.com/search?project_id=278964&scope=blobs&search=#{feature_flag.name}&regex=false)
-      - [ ] Check if we need to remove any Gem or other related code by looking at the changes in #{feature_flag.introduced_by_url}
+        ## TODO for the reviewers before merging this MR
+        - [ ] See the status of the rollout by checking #{feature_flag_rollout_issue_url(feature_flag)}, #{format(FEATURE_FLAG_LOG_ISSUES_URL, feature_flag_name: feature_flag.name)}
+        - [ ] Verify the feature flag status via chatops by running `/chatops run feature get #{feature_flag.name}`.
+        - [ ] [Search for references to `#{feature_flag.name.split('_').map(&:capitalize).join}` in frontend part of code](https://gitlab.com/search?project_id=278964&scope=blobs&search=#{feature_flag.name.split('_').map(&:capitalize).join}&regex=false)
+        - [ ] [Search for references to `#{feature_flag.name}` in code](https://gitlab.com/search?project_id=278964&scope=blobs&search=#{feature_flag.name}&regex=false)
+        - [ ] Check if we need to remove any Gem or other related code by looking at the changes in #{feature_flag.introduced_by_url}
       MARKDOWN
     end
     # rubocop:enable Gitlab/DocumentationLinks/HardcodedUrl

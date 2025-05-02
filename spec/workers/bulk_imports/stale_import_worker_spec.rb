@@ -77,7 +77,7 @@ RSpec.describe BulkImports::StaleImportWorker, feature_category: :importers do
 
       it 'does not update the status of the import' do
         expect { subject }.to not_change { stale_created_bulk_import.reload.status_name }
-                         .and not_change { stale_started_bulk_import.reload.status_name }
+          .and not_change { stale_started_bulk_import.reload.status_name }
       end
     end
 
@@ -89,7 +89,7 @@ RSpec.describe BulkImports::StaleImportWorker, feature_category: :importers do
 
       it 'does not update the status of the entity' do
         expect { subject }.to not_change { stale_created_bulk_import_entity.reload.status_name }
-                         .and not_change { stale_started_bulk_import_entity.reload.status_name }
+          .and not_change { stale_started_bulk_import_entity.reload.status_name }
       end
     end
   end

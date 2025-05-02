@@ -7,7 +7,7 @@ module API
     feature_flags_tags = %w[feature_flags]
 
     FEATURE_FLAG_ENDPOINT_REQUIREMENTS = API::NAMESPACE_OR_PROJECT_REQUIREMENTS
-        .merge(name: API::NO_SLASH_URL_PART_REGEX)
+                                         .merge(name: API::NO_SLASH_URL_PART_REGEX)
 
     feature_category :feature_flags
     urgency :low
@@ -40,8 +40,8 @@ module API
         end
         get do
           feature_flags = ::FeatureFlagsFinder
-            .new(user_project, current_user, declared_params(include_missing: false))
-            .execute
+                          .new(user_project, current_user, declared_params(include_missing: false))
+                          .execute
 
           present_entity(paginate(feature_flags))
         end
@@ -82,8 +82,8 @@ module API
           end
 
           result = ::FeatureFlags::CreateService
-            .new(user_project, current_user, attrs)
-            .execute
+                   .new(user_project, current_user, attrs)
+                   .execute
 
           if result[:status] == :success
             present_entity(result[:feature_flag])
@@ -154,8 +154,8 @@ module API
           end
 
           result = ::FeatureFlags::UpdateService
-            .new(user_project, current_user, attrs)
-            .execute(feature_flag)
+                   .new(user_project, current_user, attrs)
+                   .execute(feature_flag)
 
           if result[:status] == :success
             present_entity(result[:feature_flag])
@@ -178,8 +178,8 @@ module API
           authorize_destroy_feature_flag!
 
           result = ::FeatureFlags::DestroyService
-            .new(user_project, current_user, declared_params(include_missing: false))
-            .execute(feature_flag)
+                   .new(user_project, current_user, declared_params(include_missing: false))
+                   .execute(feature_flag)
 
           if result[:status] == :success
             present_entity(result[:feature_flag])

@@ -40,7 +40,7 @@ RSpec.describe Banzai::Pipeline::PostProcessPipeline, feature_category: :markdow
 
     it 'searches for attributes only once' do
       expect(doc).to receive(:xpath).exactly(non_related_xpath_calls + 1).times
-        .and_call_original
+                                    .and_call_original
 
       subject
     end

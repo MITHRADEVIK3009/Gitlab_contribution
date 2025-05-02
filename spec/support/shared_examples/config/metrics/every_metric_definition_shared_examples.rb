@@ -98,8 +98,8 @@ RSpec.shared_examples 'every metric definition' do
     end
 
     msg = <<~MSG
-    The only supported file extensions are: #{allowed_formats.join(', ')}.
-    The following files has the wrong extension: #{files_with_wrong_extensions}"
+      The only supported file extensions are: #{allowed_formats.join(', ')}.
+      The following files has the wrong extension: #{files_with_wrong_extensions}"
     MSG
 
     expect(files_with_wrong_extensions).to be_empty, msg

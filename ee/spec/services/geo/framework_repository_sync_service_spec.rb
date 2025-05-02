@@ -106,13 +106,13 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
       allow(repository).to receive(:fetch_as_mirror).and_return(true)
       allow(repository).to receive(:clone_as_mirror).and_return(true)
       allow(repository).to receive(:find_remote_root_ref)
-                             .with(url_to_repo, anything)
-                             .and_return('master')
+        .with(url_to_repo, anything)
+        .and_return('master')
 
       git_garbage_collect_worker_klass = double(perform_async: :the_jid) # rubocop:disable RSpec/VerifiedDoubles
 
       allow_any_instance_of(replicator_class.model).to receive(:git_garbage_collect_worker_klass)
-                                                         .and_return(git_garbage_collect_worker_klass)
+        .and_return(git_garbage_collect_worker_klass)
     end
 
     context 'lease handling' do
@@ -228,24 +228,24 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
     context 'with existing repository' do
       it 'fetches git repository with JWT credentials' do
         expect(repository).to receive(:fetch_as_mirror)
-                                .with(url_to_repo, forced: true, http_authorization_header: anything)
-                                .once
+          .with(url_to_repo, forced: true, http_authorization_header: anything)
+          .once
 
         subject.execute
       end
 
       it 'rescues when Gitlab::Shell::Error is raised' do
         allow(repository).to receive(:fetch_as_mirror)
-                               .with(url_to_repo, forced: true, http_authorization_header: anything)
-                               .and_raise(Gitlab::Shell::Error)
+          .with(url_to_repo, forced: true, http_authorization_header: anything)
+          .and_raise(Gitlab::Shell::Error)
 
         expect { subject.execute }.not_to raise_error
       end
 
       it 'marks sync as successful if repository at given URL is not found' do
         allow(repository).to receive(:fetch_as_mirror)
-                               .with(url_to_repo, forced: true, http_authorization_header: anything)
-                               .and_raise(Gitlab::Git::Repository::NoRepository.new('repository at given URL not found'))
+          .with(url_to_repo, forced: true, http_authorization_header: anything)
+          .and_raise(Gitlab::Git::Repository::NoRepository.new('repository at given URL not found'))
 
         subject.execute
 
@@ -256,8 +256,8 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
 
       it 'marks sync as successful if repository is not found' do
         allow(repository).to receive(:fetch_as_mirror)
-                               .with(url_to_repo, forced: true, http_authorization_header: anything)
-                               .and_raise(Gitlab::Git::Repository::NoRepository.new('A repository for this project does not exist yet'))
+          .with(url_to_repo, forced: true, http_authorization_header: anything)
+          .and_raise(Gitlab::Git::Repository::NoRepository.new('A repository for this project does not exist yet'))
 
         subject.execute
 
@@ -272,8 +272,8 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
         expect(registry.synced?).to be true
 
         allow(repository).to receive(:fetch_as_mirror)
-                               .with(url_to_repo, forced: true, http_authorization_header: anything)
-                               .and_raise(Gitlab::Shell::Error)
+          .with(url_to_repo, forced: true, http_authorization_header: anything)
+          .and_raise(Gitlab::Shell::Error)
 
         subject.execute
 
@@ -286,8 +286,8 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
         expect(registry.synced?).to be true
 
         allow(repository).to receive(:fetch_as_mirror)
-                               .with(url_to_repo, forced: true, http_authorization_header: anything)
-                               .and_raise(Gitlab::Git::BaseError)
+          .with(url_to_repo, forced: true, http_authorization_header: anything)
+          .and_raise(Gitlab::Git::BaseError)
 
         subject.execute
 
@@ -309,8 +309,8 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
           context 'when there were errors' do
             before do
               allow(repository).to receive(:fetch_as_mirror)
-                                     .with(url_to_repo, forced: true, http_authorization_header: anything)
-                                     .and_raise(Gitlab::Shell::Error)
+                .with(url_to_repo, forced: true, http_authorization_header: anything)
+                .and_raise(Gitlab::Shell::Error)
             end
 
             include_examples 'does not run any task specifically'
@@ -327,8 +327,8 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
           context 'when there were errors' do
             before do
               allow(repository).to receive(:fetch_as_mirror)
-                         .with(url_to_repo, forced: true, http_authorization_header: anything)
-                         .and_raise(Gitlab::Shell::Error)
+                .with(url_to_repo, forced: true, http_authorization_header: anything)
+                .and_raise(Gitlab::Shell::Error)
             end
 
             include_examples 'does not run housekeeping'
@@ -344,16 +344,16 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
 
       it 'clones repository with JWT credentials' do
         expect(repository).to receive(:clone_as_mirror)
-                                .with(url_to_repo, http_authorization_header: anything)
-                                .once
+          .with(url_to_repo, http_authorization_header: anything)
+          .once
 
         subject.execute
       end
 
       it 'marks sync as successful if repository at given URL is not found' do
         allow(repository).to receive(:clone_as_mirror)
-                                .with(url_to_repo, http_authorization_header: anything)
-                                .and_raise(Gitlab::Git::Repository::NoRepository.new('repository at given URL not found'))
+          .with(url_to_repo, http_authorization_header: anything)
+          .and_raise(Gitlab::Git::Repository::NoRepository.new('repository at given URL not found'))
 
         subject.execute
 
@@ -364,8 +364,8 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
 
       it 'marks sync as successful if repository is not found' do
         allow(repository).to receive(:clone_as_mirror)
-                                .with(url_to_repo, http_authorization_header: anything)
-                                .and_raise(Gitlab::Git::Repository::NoRepository.new('A repository for this project does not exist yet'))
+          .with(url_to_repo, http_authorization_header: anything)
+          .and_raise(Gitlab::Git::Repository::NoRepository.new('A repository for this project does not exist yet'))
 
         subject.execute
 
@@ -376,8 +376,8 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
 
       it 'marks sync as failed when Gitlab::Shell::Error is raised' do
         allow(repository).to receive(:clone_as_mirror)
-                                .with(url_to_repo, http_authorization_header: anything)
-                                .and_raise(Gitlab::Shell::Error)
+          .with(url_to_repo, http_authorization_header: anything)
+          .and_raise(Gitlab::Shell::Error)
 
         subject.execute
 
@@ -386,8 +386,8 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
 
       it 'marks sync as failed when Gitlab::Git::BaseError is raised' do
         allow(repository).to receive(:clone_as_mirror)
-                                .with(url_to_repo, http_authorization_header: anything)
-                                .and_raise(Gitlab::Git::BaseError)
+          .with(url_to_repo, http_authorization_header: anything)
+          .and_raise(Gitlab::Git::BaseError)
 
         subject.execute
 
@@ -405,8 +405,8 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
         context 'when there were errors' do
           before do
             allow(repository).to receive(:clone_as_mirror)
-                     .with(url_to_repo, http_authorization_header: anything)
-                     .and_raise(Gitlab::Shell::Error)
+              .with(url_to_repo, http_authorization_header: anything)
+              .and_raise(Gitlab::Shell::Error)
           end
 
           include_examples 'does not run housekeeping'
@@ -442,8 +442,8 @@ RSpec.describe Geo::FrameworkRepositorySyncService, :geo, feature_category: :geo
           context 'when HEAD change' do
             before do
               allow(repository).to receive(:find_remote_root_ref)
-                                     .with(url_to_repo, anything)
-                                     .and_return('feature')
+                .with(url_to_repo, anything)
+                .and_return('feature')
             end
 
             it 'updates the default branch' do

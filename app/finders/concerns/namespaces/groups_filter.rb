@@ -50,7 +50,7 @@ module Namespaces
 
     def apply_filters(groups)
       by_search(groups)
-      .then { |filtered_groups| by_min_access_level(filtered_groups) }
+        .then { |filtered_groups| by_min_access_level(filtered_groups) }
     end
   end
 end

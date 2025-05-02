@@ -53,7 +53,7 @@ RSpec.describe Epics::TransferService, feature_category: :portfolio_management d
           it 'publishes work item event for the new epics' do
             expect { service.execute }
               .to publish_event(WorkItems::WorkItemCreatedEvent)
-                    .with({ id: an_instance_of(Integer), namespace_id: new_group.id })
+              .with({ id: an_instance_of(Integer), namespace_id: new_group.id })
           end
         end
 

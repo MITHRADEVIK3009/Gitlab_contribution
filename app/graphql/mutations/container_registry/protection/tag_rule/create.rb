@@ -54,8 +54,8 @@ module Mutations
 
             response =
               ::ContainerRegistry::Protection::CreateTagRuleService
-                .new(project: project, current_user: current_user, params: kwargs)
-                .execute
+              .new(project: project, current_user: current_user, params: kwargs)
+              .execute
 
             { container_protection_tag_rule: response[:container_protection_tag_rule],
               errors: response.errors }

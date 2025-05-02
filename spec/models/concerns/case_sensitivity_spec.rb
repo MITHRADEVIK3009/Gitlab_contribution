@@ -43,7 +43,7 @@ RSpec.describe CaseSensitivity do
     it 'builds a query using LOWER' do
       query = model.iwhere(path: %w[MODEL-1 model-2], name: 'model 1').to_sql
       expected_query = <<~QRY.strip
-      SELECT \"namespaces\".* FROM \"namespaces\" WHERE (LOWER(\"namespaces\".\"path\") IN (LOWER('MODEL-1'), LOWER('model-2'))) AND (LOWER(\"namespaces\".\"name\") = LOWER('model 1'))
+        SELECT \"namespaces\".* FROM \"namespaces\" WHERE (LOWER(\"namespaces\".\"path\") IN (LOWER('MODEL-1'), LOWER('model-2'))) AND (LOWER(\"namespaces\".\"name\") = LOWER('model 1'))
       QRY
 
       expect(query).to eq(expected_query)

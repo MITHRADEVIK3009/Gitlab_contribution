@@ -26,8 +26,8 @@ module RemoteDevelopment
 
         project_namespaces_by_id =
           Namespaces::ProjectNamespace
-            .id_in(projects_by_id.values.map(&:project_namespace_id))
-            .index_by(&:id)
+          .id_in(projects_by_id.values.map(&:project_namespace_id))
+          .index_by(&:id)
 
         cluster_agent_ids.each_with_object({}) do |cluster_agent_id, hash|
           next unless agents_by_id.has_key?(cluster_agent_id)

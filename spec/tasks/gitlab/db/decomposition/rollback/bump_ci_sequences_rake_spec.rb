@@ -32,14 +32,14 @@ RSpec.describe 'gitlab:db:decomposition:rollback:bump_ci_sequences', :silence_st
       expect do
         run_rake_task('gitlab:db:decomposition:rollback:bump_ci_sequences')
       end.to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
-      .and output(expected_error_message).to_stdout
+        .and output(expected_error_message).to_stdout
     end
 
     it 'will print an error message and exit when passing a non positive integer value' do
       expect do
         run_rake_task('gitlab:db:decomposition:rollback:bump_ci_sequences', '-5')
       end.to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
-      .and output(expected_error_message).to_stdout
+        .and output(expected_error_message).to_stdout
     end
   end
 
@@ -50,9 +50,9 @@ RSpec.describe 'gitlab:db:decomposition:rollback:bump_ci_sequences', :silence_st
       end.to change {
         last_value_of_sequence(ApplicationRecord.connection, ci_sequence_name)
       }.by(16) # the +1 is because the sequence has is_called = true
-      .and change {
-        last_value_of_sequence(ApplicationRecord.connection, ci_cell_local_sequence_name)
-      }.by(16) # the +1 is because the sequence has is_called = true
+       .and change {
+              last_value_of_sequence(ApplicationRecord.connection, ci_cell_local_sequence_name)
+            }.by(16) # the +1 is because the sequence has is_called = true
     end
 
     it 'will still increase the value of sequences that have is_called = False' do
@@ -80,12 +80,12 @@ RSpec.describe 'gitlab:db:decomposition:rollback:bump_ci_sequences', :silence_st
       end.to change {
         last_value_of_sequence(ApplicationRecord.connection, main_sequence_name)
       }.by(0)
-      .and change {
-        last_value_of_sequence(ApplicationRecord.connection, ci_sequence_name)
-      }.by(11) # the +1 is because the sequence has is_called = true
-      .and change {
-        last_value_of_sequence(ApplicationRecord.connection, ci_cell_local_sequence_name)
-      }.by(11) # the +1 is because the sequence has is_called = true
+       .and change {
+              last_value_of_sequence(ApplicationRecord.connection, ci_sequence_name)
+            }.by(11) # the +1 is because the sequence has is_called = true
+             .and change {
+                    last_value_of_sequence(ApplicationRecord.connection, ci_cell_local_sequence_name)
+                  }.by(11) # the +1 is because the sequence has is_called = true
     end
   end
 
@@ -100,9 +100,9 @@ RSpec.describe 'gitlab:db:decomposition:rollback:bump_ci_sequences', :silence_st
       end.to change {
         last_value_of_sequence(Ci::ApplicationRecord.connection, ci_sequence_name)
       }.by(0)
-      .and change {
-        last_value_of_sequence(Ci::ApplicationRecord.connection, ci_cell_local_sequence_name)
-      }.by(0)
+       .and change {
+              last_value_of_sequence(Ci::ApplicationRecord.connection, ci_cell_local_sequence_name)
+            }.by(0)
     end
   end
 end

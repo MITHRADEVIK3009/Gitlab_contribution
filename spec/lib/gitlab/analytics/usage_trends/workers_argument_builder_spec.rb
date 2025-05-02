@@ -65,7 +65,7 @@ RSpec.describe Gitlab::Analytics::UsageTrends::WorkersArgumentBuilder do
 
       subject do
         described_class.new(measurement_identifiers: [users_measurement_identifier], recorded_at: recorded_at)
-          .execute
+                       .execute
       end
 
       it 'uses custom min/max for ids' do

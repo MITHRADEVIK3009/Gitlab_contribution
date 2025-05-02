@@ -82,9 +82,9 @@ RSpec.describe Gitlab::Database::MigrationHelpers::Swapping, feature_category: :
           .to change {
             find_foreign_key_by(foreign_key1).options[:column]
           }.from('integer_column').to('bigint_column')
-          .and change {
-            find_foreign_key_by(foreign_key2).options[:column]
-          }.from('bigint_column').to('integer_column')
+                                  .and change {
+                                         find_foreign_key_by(foreign_key2).options[:column]
+                                       }.from('bigint_column').to('integer_column')
       end
     end
 

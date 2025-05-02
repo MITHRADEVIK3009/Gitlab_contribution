@@ -8,7 +8,7 @@ RSpec.describe Ci::DailyBuildGroupReportResult, feature_category: :continuous_in
   describe 'associations' do
     it do
       is_expected.to belong_to(:last_pipeline).class_name('Ci::Pipeline')
-        .with_foreign_key(:last_pipeline_id).inverse_of(:daily_build_group_report_results)
+                                              .with_foreign_key(:last_pipeline_id).inverse_of(:daily_build_group_report_results)
     end
 
     it { is_expected.to belong_to(:project) }

@@ -35,11 +35,11 @@ RSpec.describe 'API-Discovery.gitlab-ci.yml', feature_category: :dynamic_applica
     let(:ci_pipeline_job) do
       <<~YAML
 
-      api_discovery:
-        extends: .api_discovery_java_spring_boot
-        image: openjdk:11-jre-slim
-        variables:
-          API_DISCOVERY_JAVA_CLASSPATH: build/libs/spring-boot-app-0.0.0.jar
+        api_discovery:
+          extends: .api_discovery_java_spring_boot
+          image: openjdk:11-jre-slim
+          variables:
+            API_DISCOVERY_JAVA_CLASSPATH: build/libs/spring-boot-app-0.0.0.jar
       YAML
     end
 

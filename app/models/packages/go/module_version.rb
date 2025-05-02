@@ -74,8 +74,8 @@ module Packages
 
       def excluded
         ls_tree
-            .filter { |f| f.end_with?('/go.mod') && f != @mod.path + '/go.mod' }
-            .map    { |f| f[0..-7] }
+          .filter { |f| f.end_with?('/go.mod') && f != @mod.path + '/go.mod' }
+          .map    { |f| f[0..-7] }
       end
       strong_memoize_attr :excluded
 

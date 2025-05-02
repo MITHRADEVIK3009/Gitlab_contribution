@@ -13,8 +13,8 @@ module Vulnerabilities
       }
 
       result = ::Issues::CreateService
-        .new(container: @project, current_user: @current_user, params: issue_params, perform_spam_check: false)
-        .execute
+               .new(container: @project, current_user: @current_user, params: issue_params, perform_spam_check: false)
+               .execute
 
       if result.success?
         ServiceResponse.success(payload: { issue: result[:issue] })

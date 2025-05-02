@@ -14,17 +14,17 @@ RSpec.describe 'getting test reports of a requirement', feature_category: :requi
   let(:test_reports_data) { graphql_data['project']['requirements']['edges'][0]['node']['testReports']['edges'] }
   let(:fields) do
     <<~QUERY
-    edges {
-      node {
-        testReports {
-          edges {
-            node {
-              #{all_graphql_fields_for('test_reports'.classify)}
+      edges {
+        node {
+          testReports {
+            edges {
+              node {
+                #{all_graphql_fields_for('test_reports'.classify)}
+              }
             }
           }
         }
       }
-    }
     QUERY
   end
 

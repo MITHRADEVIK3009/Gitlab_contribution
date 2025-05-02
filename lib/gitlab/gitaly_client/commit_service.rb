@@ -587,7 +587,7 @@ module Gitlab
 
       def list_commits_by_ref_name(refs)
         request = Gitaly::ListCommitsByRefNameRequest
-          .new(repository: @gitaly_repo, ref_names: refs.map { |ref| encode_binary(ref) })
+                  .new(repository: @gitaly_repo, ref_names: refs.map { |ref| encode_binary(ref) })
 
         response = gitaly_client_call(@repository.storage, :commit_service, :list_commits_by_ref_name, request, timeout: GitalyClient.medium_timeout)
 
@@ -602,7 +602,7 @@ module Gitlab
 
       def get_patch_id(old_revision, new_revision)
         request = Gitaly::GetPatchIDRequest
-          .new(repository: @gitaly_repo, old_revision: old_revision, new_revision: new_revision)
+                  .new(repository: @gitaly_repo, old_revision: old_revision, new_revision: new_revision)
 
         response = gitaly_client_call(@repository.storage, :diff_service, :get_patch_id, request, timeout: GitalyClient.medium_timeout)
 

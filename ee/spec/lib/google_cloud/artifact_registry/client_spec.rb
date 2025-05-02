@@ -53,7 +53,7 @@ RSpec.describe GoogleCloud::ArtifactRegistry::Client, feature_category: :contain
 
       # required so that google auth gem will not trigger any API request
       allow(wlif_integration).to receive(:identity_provider_resource_name)
-          .and_return('//identity.provider.resource.name.test')
+        .and_return('//identity.provider.resource.name.test')
     end
   end
 

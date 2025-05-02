@@ -769,7 +769,7 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
       it 'does not publish a MembershipModifiedByAdminEvent' do
         expect(Gitlab::EventStore)
           .not_to receive(:publish)
-                    .with(an_instance_of(::Members::MembershipModifiedByAdminEvent))
+          .with(an_instance_of(::Members::MembershipModifiedByAdminEvent))
 
         execute_service
       end
@@ -838,9 +838,9 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
           allow(Gitlab::EventStore).to receive(:publish).and_call_original
           expect(Gitlab::EventStore)
             .to receive(:publish)
-                  .with(an_instance_of(::Members::MembershipModifiedByAdminEvent))
-                  .and_call_original
-                  .exactly(call_count).times
+            .with(an_instance_of(::Members::MembershipModifiedByAdminEvent))
+            .and_call_original
+            .exactly(call_count).times
 
           execute_service
         end

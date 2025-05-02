@@ -11,15 +11,15 @@ class Dashboard::SnippetsController < Dashboard::ApplicationController
 
   def index
     @snippet_counts = Snippets::CountService
-      .new(current_user, author: current_user)
-      .execute
+                      .new(current_user, author: current_user)
+                      .execute
 
     @snippets = SnippetsFinder.new(current_user, author: current_user, scope: params[:scope], sort: sort_param)
-      .execute
-      .page(pagination_params[:page])
-      .inc_author
-      .inc_projects_namespace_route
-      .inc_statistics
+                              .execute
+                              .page(pagination_params[:page])
+                              .inc_author
+                              .inc_projects_namespace_route
+                              .inc_statistics
 
     return if redirect_out_of_range(@snippets)
 

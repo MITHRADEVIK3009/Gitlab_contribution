@@ -29,9 +29,11 @@ RSpec.describe Gitlab::BackgroundMigration::PopulateTopicsSlugColumn, feature_ca
 
     it 'populates topics slug column' do
       expect { perform_migration }.to change { topic1.reload.slug }.from(nil)
-        .and change { topic2.reload.slug }.from(nil)
-          .and not_change { topic3.reload.slug } # already has slug
-            .and change { topic4.reload.slug }.from(nil)
+                                                                   .and change { topic2.reload.slug }.from(nil)
+                                                                                                     .and not_change {
+                                                                                                            topic3.reload.slug
+                                                                                                          } # already has slug
+        .and change { topic4.reload.slug }.from(nil)
     end
   end
 end

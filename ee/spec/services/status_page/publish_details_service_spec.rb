@@ -20,7 +20,7 @@ RSpec.describe StatusPage::PublishDetailsService, feature_category: :incident_ma
   describe '#execute' do
     before do
       allow(serializer).to receive(:represent_details).with(issue, user_notes)
-        .and_return(content)
+                                                      .and_return(content)
     end
 
     include_examples 'publish incidents'

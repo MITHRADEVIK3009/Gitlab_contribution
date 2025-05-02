@@ -161,8 +161,8 @@ class Milestone < ApplicationRecord
 
   def participants
     User.joins(assigned_issues: :milestone)
-      .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422155')
-      .where(milestones: { id: id }).distinct
+        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422155')
+        .where(milestones: { id: id }).distinct
   end
 
   def self.sort_by_attribute(method)
@@ -202,10 +202,10 @@ class Milestone < ApplicationRecord
 
   def self.states_count(projects, groups = nil)
     counts = Milestone
-               .for_projects_and_groups(projects, groups)
-               .reorder(nil)
-               .group(:state)
-               .count
+             .for_projects_and_groups(projects, groups)
+             .reorder(nil)
+             .group(:state)
+             .count
 
     {
       opened: counts['active'] || 0,

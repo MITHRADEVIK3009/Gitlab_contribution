@@ -152,7 +152,7 @@ RSpec.describe Gitlab::Checks::FileSizeLimitCheck, feature_category: :source_cod
               expect(check).to receive(:find).and_call_original
             end
             expect(file_size_check.logger).to receive(:log_timed).with('Checking for blobs over the file size limit')
-              .and_call_original
+                                                                 .and_call_original
             expect(Gitlab::AppJsonLogger).to receive(:info).with('Checking for blobs over the file size limit')
 
             file_size_check.validate!

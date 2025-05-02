@@ -137,10 +137,10 @@ RSpec.describe 'gitlab:password rake tasks', :silence_stdout do
           expect { run_rake }
             .to output(
               <<~MSG
-            Active users with unmigrated salts:
-            user1
-            user2
-            Active users with unmigrated salts: 2 out of 4 total users
+                Active users with unmigrated salts:
+                user1
+                user2
+                Active users with unmigrated salts: 2 out of 4 total users
               MSG
             ).to_stdout
         end

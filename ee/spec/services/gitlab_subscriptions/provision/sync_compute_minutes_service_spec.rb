@@ -32,8 +32,12 @@ RSpec.describe GitlabSubscriptions::Provision::SyncComputeMinutesService, featur
 
       it 'updates the extra_shared_runners_minutes_limit value and resets the notification attributes' do
         expect { result }.to change { namespace.reload.extra_shared_runners_minutes_limit }.from(400).to(100)
-          .and change { namespace.last_ci_minutes_notification_at }.to(nil)
-          .and change { namespace.last_ci_minutes_usage_notification_level }.to(nil)
+                                                                                           .and change {
+                                                                                                  namespace.last_ci_minutes_notification_at
+                                                                                                }.to(nil)
+                                                                                                 .and change {
+                                                                                                        namespace.last_ci_minutes_usage_notification_level
+                                                                                                      }.to(nil)
       end
 
       it 'ticks instance runners' do
@@ -119,9 +123,15 @@ RSpec.describe GitlabSubscriptions::Provision::SyncComputeMinutesService, featur
 
       it 'updates the compute minutes attributes' do
         expect { result }.to change { namespace.reload.extra_shared_runners_minutes_limit }.to(90)
-          .and change { namespace.shared_runners_minutes_limit }.to(20)
-          .and change { namespace.last_ci_minutes_notification_at }.to(nil)
-          .and change { namespace.last_ci_minutes_usage_notification_level }.to(nil)
+                                                                                           .and change {
+                                                                                                  namespace.shared_runners_minutes_limit
+                                                                                                }.to(20)
+                                                                                                 .and change {
+                                                                                                        namespace.last_ci_minutes_notification_at
+                                                                                                      }.to(nil)
+                                                                                                       .and change {
+                                                                                                              namespace.last_ci_minutes_usage_notification_level
+                                                                                                            }.to(nil)
       end
     end
   end

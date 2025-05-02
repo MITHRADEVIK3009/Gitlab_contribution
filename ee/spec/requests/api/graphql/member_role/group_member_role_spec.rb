@@ -7,20 +7,20 @@ RSpec.describe 'Query.group_member_role', feature_category: :permissions do
 
   def member_roles_query(group, ids = [])
     <<~QUERY
-    query {
-      group(fullPath: "#{group.full_path}") {
-        id
-        name
-        memberRoles(ids: #{ids}) {
-          nodes {
-            id
-            name
-            membersCount
-            editPath
+      query {
+        group(fullPath: "#{group.full_path}") {
+          id
+          name
+          memberRoles(ids: #{ids}) {
+            nodes {
+              id
+              name
+              membersCount
+              editPath
+            }
           }
         }
       }
-    }
     QUERY
   end
 

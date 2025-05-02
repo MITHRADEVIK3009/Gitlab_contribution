@@ -69,7 +69,7 @@ RSpec.describe ErrorTracking::IssueDetailsService, feature_category: :observabil
 
           before do
             allow(error_repository).to receive(:find_error).with(issue_id)
-              .and_raise(Gitlab::ErrorTracking::ErrorRepository::DatabaseError.new('Error not found'))
+                                                           .and_raise(Gitlab::ErrorTracking::ErrorRepository::DatabaseError.new('Error not found'))
           end
 
           it 'returns the error in detailed format' do

@@ -22,8 +22,8 @@ module EE
           db_config_object = Geo::TrackingBase.connection_db_config
 
           config = db_config_object
-            .configuration_hash
-            .merge(pool: ::Gitlab::Database.default_pool_size)
+                   .configuration_hash
+                   .merge(pool: ::Gitlab::Database.default_pool_size)
 
           ActiveRecord::DatabaseConfigurations::HashConfig.new(
             db_config_object.env_name,

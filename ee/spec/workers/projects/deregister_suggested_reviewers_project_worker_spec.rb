@@ -86,10 +86,10 @@ RSpec.describe Projects::DeregisterSuggestedReviewersProjectWorker, feature_cate
 
                 expect(subject)
                   .to receive(:log_hash_metadata_on_done)
-                        .with(
-                          project_id: response.payload[:project_id],
-                          deregistered_at: response.payload[:deregistered_at]
-                        )
+                  .with(
+                    project_id: response.payload[:project_id],
+                    deregistered_at: response.payload[:deregistered_at]
+                  )
 
                 subject.perform(project.id, user.id)
               end
@@ -123,8 +123,8 @@ RSpec.describe Projects::DeregisterSuggestedReviewersProjectWorker, feature_cate
 
                   expect(Gitlab::ErrorTracking)
                     .to receive(:track_and_raise_exception)
-                          .with(an_instance_of(StandardError), { project_id: project.id })
-                          .and_call_original
+                    .with(an_instance_of(StandardError), { project_id: project.id })
+                    .and_call_original
 
                   expect { subject.perform(project.id, user.id) }
                     .to raise_error(StandardError, 'Failed to deregister project')

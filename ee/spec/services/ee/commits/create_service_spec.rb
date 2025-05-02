@@ -103,7 +103,7 @@ RSpec.describe Commits::CreateService, feature_category: :source_code_management
 
       it 'raises an error' do
         expect(Gitlab::ErrorTracking).to receive(:log_exception)
-                                           .with(instance_of(Commits::CreateService::ValidationError)).and_call_original
+          .with(instance_of(Commits::CreateService::ValidationError)).and_call_original
 
         result = service.execute
 

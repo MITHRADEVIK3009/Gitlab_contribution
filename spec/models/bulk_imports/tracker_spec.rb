@@ -6,7 +6,7 @@ RSpec.describe BulkImports::Tracker, type: :model, feature_category: :importers 
   describe 'associations' do
     it do
       is_expected.to belong_to(:entity).required.class_name('BulkImports::Entity')
-        .with_foreign_key(:bulk_import_entity_id).inverse_of(:trackers)
+                                       .with_foreign_key(:bulk_import_entity_id).inverse_of(:trackers)
     end
   end
 

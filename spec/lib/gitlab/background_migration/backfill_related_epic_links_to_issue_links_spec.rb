@@ -79,7 +79,7 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillRelatedEpicLinksToIssueLinks
     expect do
       migration.perform
     end.to change { issue_links.count }.from(2).to(4)
-      .and not_change { synced_issue_link_1.reload }
+                                       .and not_change { synced_issue_link_1.reload }
       .and change { synced_issue_link_2.reload.link_type }.from(1).to(0)
       .and change { synced_issue_link_2.reload.created_at }.to(related_epic_link_4.reload.created_at)
       .and change { synced_issue_link_2.reload.updated_at }.to(related_epic_link_4.reload.updated_at)

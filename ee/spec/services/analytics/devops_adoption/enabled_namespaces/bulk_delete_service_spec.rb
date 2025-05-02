@@ -38,21 +38,21 @@ RSpec.describe Analytics::DevopsAdoption::EnabledNamespaces::BulkDeleteService d
 
   it 'authorizes for manage_devops_adoption' do
     expect(::Ability).to receive(:allowed?)
-                           .with(current_user, :manage_devops_adoption_namespaces, group)
-                           .at_least(1)
-                           .and_return(true)
+      .with(current_user, :manage_devops_adoption_namespaces, group)
+      .at_least(1)
+      .and_return(true)
     expect(::Ability).to receive(:allowed?)
-                           .with(current_user, :manage_devops_adoption_namespaces, enabled_namespace.display_namespace)
-                           .at_least(1)
-                           .and_return(true)
+      .with(current_user, :manage_devops_adoption_namespaces, enabled_namespace.display_namespace)
+      .at_least(1)
+      .and_return(true)
     expect(::Ability).to receive(:allowed?)
-                           .with(current_user, :manage_devops_adoption_namespaces, enabled_namespace2.namespace)
-                           .at_least(1)
-                           .and_return(true)
+      .with(current_user, :manage_devops_adoption_namespaces, enabled_namespace2.namespace)
+      .at_least(1)
+      .and_return(true)
     expect(::Ability).to receive(:allowed?)
-                           .with(current_user, :manage_devops_adoption_namespaces, enabled_namespace2.display_namespace)
-                           .at_least(1)
-                           .and_return(true)
+      .with(current_user, :manage_devops_adoption_namespaces, enabled_namespace2.display_namespace)
+      .at_least(1)
+      .and_return(true)
 
     response
   end

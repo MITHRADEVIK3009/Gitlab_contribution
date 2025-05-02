@@ -33,10 +33,10 @@ module Security
         analyzer_variables = analyzer_variables_for(config, key)
         analyzer_variables['SAST_EXCLUDED_ANALYZERS'] = if key == :value
                                                           config[:analyzers]
-                                                          &.reject { |a| a[:enabled] }
-                                                          &.collect { |a| a[:name] }
-                                                          &.sort
-                                                          &.join(', ')
+                                                            &.reject { |a| a[:enabled] }
+                                                            &.collect { |a| a[:name] }
+                                                            &.sort
+                                                            &.join(', ')
                                                         else
                                                           ''
                                                         end

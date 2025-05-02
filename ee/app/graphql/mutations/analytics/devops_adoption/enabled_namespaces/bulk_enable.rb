@@ -29,7 +29,7 @@ module Mutations
 
             with_authorization_handler do
               service = ::Analytics::DevopsAdoption::EnabledNamespaces::BulkFindOrCreateService
-                .new(current_user: current_user, params: { namespaces: namespaces, display_namespace: display_namespace })
+                        .new(current_user: current_user, params: { namespaces: namespaces, display_namespace: display_namespace })
 
               enabled_namespaces = service.execute.payload.fetch(:enabled_namespaces)
 

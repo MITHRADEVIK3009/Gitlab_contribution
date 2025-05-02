@@ -7,12 +7,12 @@ RSpec.describe GitlabSchema.types['CiGroupVariable'], feature_category: :ci_vari
 
   specify do
     expect(described_class)
-    .to have_graphql_fields(
-      :environment_scope,
-      :masked,
-      :protected,
-      :description,
-      :hidden).at_least
+      .to have_graphql_fields(
+        :environment_scope,
+        :masked,
+        :protected,
+        :description,
+        :hidden).at_least
 
     expect(described_class.graphql_name).to eq('CiGroupVariable')
   end

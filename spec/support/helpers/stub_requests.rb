@@ -24,8 +24,8 @@ module StubRequests
 
     # See Gitlab::HTTP_V2::UrlBlocker
     allow(Addrinfo).to receive(:getaddrinfo)
-                         .with(url.hostname, url.port, nil, :STREAM)
-                         .and_return([addr])
+      .with(url.hostname, url.port, nil, :STREAM)
+      .and_return([addr])
   end
 
   def stub_all_dns(url, ip_address:)

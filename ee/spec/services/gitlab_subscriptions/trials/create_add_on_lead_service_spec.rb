@@ -32,14 +32,14 @@ RSpec.describe GitlabSubscriptions::Trials::CreateAddOnLeadService, feature_cate
 
     it 'successfully creates a lead' do
       allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_addon_trial).with(lead_params)
-                                                                           .and_return({ success: true })
+                                                                                 .and_return({ success: true })
 
       expect(execute).to be_success
     end
 
     it 'errors while creating lead' do
       allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_addon_trial)
-                                                     .and_return({ success: false, data: { errors: '_fail_' } })
+        .and_return({ success: false, data: { errors: '_fail_' } })
 
       expect(execute).to be_error.and have_attributes(message: '_fail_')
     end

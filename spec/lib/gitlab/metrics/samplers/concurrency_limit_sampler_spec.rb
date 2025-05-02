@@ -16,17 +16,17 @@ RSpec.describe Gitlab::Metrics::Samplers::ConcurrencyLimitSampler, :clean_gitlab
   describe '#sample' do
     before do
       allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap)
-          .to receive(:workers).and_return(workers_with_limits)
+        .to receive(:workers).and_return(workers_with_limits)
     end
 
     it 'fetches data for each worker and sets counter' do
       expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap)
-          .to receive(:workers).and_return(workers_with_limits)
+        .to receive(:workers).and_return(workers_with_limits)
 
       expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
         .to receive(:queue_size).exactly(workers_with_limits.size).times.and_return(1)
       expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-          .to receive(:concurrent_worker_count).exactly(workers_with_limits.size).times.and_return(1)
+        .to receive(:concurrent_worker_count).exactly(workers_with_limits.size).times.and_return(1)
 
       queue_size_gauge_double = instance_double(Prometheus::Client::Counter)
       expect(Gitlab::Metrics).to receive(:counter)
@@ -51,12 +51,12 @@ RSpec.describe Gitlab::Metrics::Samplers::ConcurrencyLimitSampler, :clean_gitlab
 
     it 'fetches data for each worker and skips setting counter on empty data' do
       expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap)
-          .to receive(:workers).and_return(workers_with_limits)
+        .to receive(:workers).and_return(workers_with_limits)
 
       expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
         .to receive(:queue_size).exactly(workers_with_limits.size).times.and_return(0)
       expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-          .to receive(:concurrent_worker_count).exactly(workers_with_limits.size).times.and_return(0)
+        .to receive(:concurrent_worker_count).exactly(workers_with_limits.size).times.and_return(0)
 
       expect(Gitlab::Metrics).not_to receive(:counter)
 

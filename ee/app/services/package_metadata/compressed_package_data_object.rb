@@ -28,7 +28,7 @@ module PackageMetadata
 
     def name
       ::Sbom::PackageUrl::Normalizer.new(type: purl_type, text: @name)
-        .normalize_name
+                                    .normalize_name
     end
 
     def spdx_identifiers

@@ -14,25 +14,25 @@ module Tooling
         return if lines_with_matches.empty?
 
         markdown(<<~MARKDOWN)
-            ## Searchable setting sections
+          ## Searchable setting sections
 
-            Looks like you have edited the template of some settings section. Please check that all changed sections are still searchable:
+          Looks like you have edited the template of some settings section. Please check that all changed sections are still searchable:
 
-            - If you created a new section, make sure to add it to either `lib/search/project_settings.rb` or `lib/search/group_settings.rb`, or in their counterparts in `ee/` if this section is only available behind a licensed feature.
-            - If you removed a section, make sure to also remove it from the files above.
-            - If you changed a section's id, please update it also in the files above.
-            - If you just moved code around within the same page, there is nothing to do.
-            - If you are unsure what to do, please reach out to ~"group::personal productivity".
+          - If you created a new section, make sure to add it to either `lib/search/project_settings.rb` or `lib/search/group_settings.rb`, or in their counterparts in `ee/` if this section is only available behind a licensed feature.
+          - If you removed a section, make sure to also remove it from the files above.
+          - If you changed a section's id, please update it also in the files above.
+          - If you just moved code around within the same page, there is nothing to do.
+          - If you are unsure what to do, please reach out to ~"group::personal productivity".
 
         MARKDOWN
 
         lines_with_matches.each do |file, lines|
           markdown(<<~MARKDOWN)
-              #### `#{file}`
+            #### `#{file}`
 
-              ```shell
-              #{lines.join("\n")}
-              ```
+            ```shell
+            #{lines.join("\n")}
+            ```
 
           MARKDOWN
         end

@@ -26,20 +26,20 @@ module RuboCop
         MESSAGE = "Don't mock the ENV, use `stub_env` instead."
 
         def_node_matcher :env_mocking?, <<~PATTERN
-        (send
-          (send nil? :allow
-            (const {nil? cbase} :ENV)
-          )
-          :to
           (send
-            (send
-              (send nil? :receive (sym {:[] :fetch}))
-              :with $_
+            (send nil? :allow
+              (const {nil? cbase} :ENV)
             )
-            :and_return $_
+            :to
+            (send
+              (send
+                (send nil? :receive (sym {:[] :fetch}))
+                :with $_
+              )
+              :and_return $_
+            )
+            ...
           )
-          ...
-        )
         PATTERN
 
         def on_send(node)

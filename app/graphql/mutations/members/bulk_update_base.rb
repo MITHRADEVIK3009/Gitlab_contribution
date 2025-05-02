@@ -22,15 +22,15 @@ module Mutations
 
       MAX_MEMBERS_UPDATE_LIMIT = 50
       MAX_MEMBERS_UPDATE_ERROR = "Count of members to be updated should be less than #{MAX_MEMBERS_UPDATE_LIMIT}."
-                                   .freeze
+                                 .freeze
       INVALID_MEMBERS_ERROR = 'Only access level of direct members can be updated.'
 
       def resolve(**args)
         source = authorized_find!(source_id: args[source_id_param_name])
 
         result = ::Members::UpdateService
-                   .new(current_user, args.except(:user_ids, source_id_param_name).merge({ source: source }))
-                   .execute(@updatable_members)
+                 .new(current_user, args.except(:user_ids, source_id_param_name).merge({ source: source }))
+                 .execute(@updatable_members)
 
         present_result(result)
       rescue Gitlab::Access::AccessDeniedError

@@ -729,11 +729,11 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
         stub_current_geo_node(primary)
         stub_primary_site
         allow(Gitlab::Geo).to receive(:verification_enabled_replicator_classes)
-                                .and_return([Geo::JobArtifactReplicator])
+          .and_return([Geo::JobArtifactReplicator])
         allow(Geo::JobArtifactReplicator).to receive(:primary_total_count)
-                                               .and_raise(ActiveRecord::QueryCanceled.new("ERROR: canceling statement due to statement timeout"))
+          .and_raise(ActiveRecord::QueryCanceled.new("ERROR: canceling statement due to statement timeout"))
         allow(Geo::JobArtifactReplicator).to receive(:checksummed_count)
-                                               .and_return(42)
+          .and_return(42)
         allow(Gitlab::ErrorTracking).to receive(:track_exception)
       end
 
@@ -749,7 +749,7 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
         subject # this triggers load_data_from_current_node
 
         expect(Gitlab::ErrorTracking).to have_received(:track_exception)
-                                           .with(instance_of(ActiveRecord::QueryCanceled), extra: { metric: 'job_artifacts_count' }).once
+          .with(instance_of(ActiveRecord::QueryCanceled), extra: { metric: 'job_artifacts_count' }).once
       end
     end
 
@@ -758,11 +758,11 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
         stub_current_geo_node(secondary)
         stub_secondary_site
         allow(Gitlab::Geo).to receive(:replication_enabled_replicator_classes)
-                                .and_return([Geo::JobArtifactReplicator])
+          .and_return([Geo::JobArtifactReplicator])
         allow(Geo::JobArtifactReplicator).to receive(:registry_count)
-                                               .and_raise(ActiveRecord::QueryCanceled.new("ERROR: canceling statement due to statement timeout"))
+          .and_raise(ActiveRecord::QueryCanceled.new("ERROR: canceling statement due to statement timeout"))
         allow(Geo::JobArtifactReplicator).to receive(:synced_count)
-                                               .and_return(42)
+          .and_return(42)
         allow(Gitlab::ErrorTracking).to receive(:track_exception)
       end
 
@@ -778,7 +778,7 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
         subject # this triggers load_data_from_current_node
 
         expect(Gitlab::ErrorTracking).to have_received(:track_exception)
-                                           .with(instance_of(ActiveRecord::QueryCanceled), extra: { metric: 'job_artifacts_count' }).once
+          .with(instance_of(ActiveRecord::QueryCanceled), extra: { metric: 'job_artifacts_count' }).once
       end
     end
 
@@ -790,7 +790,7 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
         stub_current_geo_node(primary)
         stub_primary_site
         allow(Gitlab::Geo).to receive(:verification_enabled_replicator_classes)
-                                .and_return([Geo::JobArtifactReplicator])
+          .and_return([Geo::JobArtifactReplicator])
         allow(Gitlab::ErrorTracking).to receive(:track_and_raise_exception).and_call_original
       end
 
@@ -820,14 +820,14 @@ RSpec.describe GeoNodeStatus, :geo, feature_category: :geo_replication do
           .to raise_error(Geo::Errors::StatusTimeoutError)
 
         expect(Gitlab::ErrorTracking).to have_received(:track_and_raise_exception)
-                                           .with(
-                                             instance_of(Geo::Errors::StatusTimeoutError),
-                                             extra: hash_including(
-                                               time_elapsed: kind_of(Float),
-                                               timeout: timeout,
-                                               assumed_query_timeout: 10.minutes
-                                             )
-                                           )
+          .with(
+            instance_of(Geo::Errors::StatusTimeoutError),
+            extra: hash_including(
+              time_elapsed: kind_of(Float),
+              timeout: timeout,
+              assumed_query_timeout: 10.minutes
+            )
+          )
       end
     end
   end

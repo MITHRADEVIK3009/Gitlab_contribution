@@ -11,16 +11,16 @@ RSpec.describe 'Database::MultipleDatabasesHelpers' do
 
   it 'preloads database version for ApplicationRecord' do
     counts = ActiveRecord::QueryRecorder
-    .new { ApplicationRecord.connection.execute(query) }
-    .count
+             .new { ApplicationRecord.connection.execute(query) }
+             .count
 
     expect(counts).to eq(1)
   end
 
   it 'preloads database version for Ci::ApplicationRecord' do
     counts = ActiveRecord::QueryRecorder
-    .new { Ci::ApplicationRecord.connection.execute(query) }
-    .count
+             .new { Ci::ApplicationRecord.connection.execute(query) }
+             .count
 
     expect(counts).to eq(1)
   end

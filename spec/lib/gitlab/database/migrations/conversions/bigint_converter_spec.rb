@@ -580,7 +580,7 @@ RSpec.describe Gitlab::Database::Migrations::Conversions::BigintConverter, featu
 
             expect { execution }
               .to change { all_column_names }
-                .to(not_include(*removed_bigint_columns))
+              .to(not_include(*removed_bigint_columns))
 
             expect_function_not_to_exist(removed_trigger_name)
             expect_trigger_not_to_exist(table_name, removed_trigger_name)
@@ -609,9 +609,9 @@ RSpec.describe Gitlab::Database::Migrations::Conversions::BigintConverter, featu
 
               expect { execution }
                 .to change { all_column_names }
-                  .to(not_include(*removed_bigint_columns))
+                .to(not_include(*removed_bigint_columns))
                 .and change { latest_table_integer_ids }
-                  .to(not_include(table_name.to_s => %w[id ids]))
+                .to(not_include(table_name.to_s => %w[id ids]))
 
               expect_function_not_to_exist(removed_trigger_name)
               expect_trigger_not_to_exist(table_name, removed_trigger_name)
@@ -679,7 +679,7 @@ RSpec.describe Gitlab::Database::Migrations::Conversions::BigintConverter, featu
 
             expect { execution }
               .to change { all_column_names }
-                .to(not_include(*removed_bigint_columns))
+              .to(not_include(*removed_bigint_columns))
 
             expect_function_not_to_exist(removed_trigger_name)
             expect_trigger_not_to_exist(table_name, removed_trigger_name)
@@ -708,7 +708,7 @@ RSpec.describe Gitlab::Database::Migrations::Conversions::BigintConverter, featu
 
               expect { execution }
                 .to change { all_column_names }
-                  .to(not_include(*removed_bigint_columns))
+                .to(not_include(*removed_bigint_columns))
 
               expect_function_not_to_exist(removed_trigger_name)
               expect_trigger_not_to_exist(table_name, removed_trigger_name)
@@ -891,7 +891,7 @@ RSpec.describe Gitlab::Database::Migrations::Conversions::BigintConverter, featu
           it 'finalizes batched background migration' do
             expect { execution }
               .to change { Gitlab::Database::BackgroundMigration::BatchedMigration.first.human_status_name }
-                .to('finalized')
+              .to('finalized')
           end
         end
       end

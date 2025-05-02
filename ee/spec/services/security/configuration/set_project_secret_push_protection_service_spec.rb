@@ -79,7 +79,7 @@ RSpec.describe Security::Configuration::SetProjectSecretPushProtectionService, f
       it 'creates security_setting and sets the value appropriately' do
         expect { execute_service(subject: project_without_security_setting) }
           .to change { project_without_security_setting.reload.security_setting }
-                .from(nil).to(be_a(ProjectSecuritySetting))
+          .from(nil).to(be_a(ProjectSecuritySetting))
 
         expect(project_without_security_setting.reload.security_setting.secret_push_protection_enabled)
           .to be(true)

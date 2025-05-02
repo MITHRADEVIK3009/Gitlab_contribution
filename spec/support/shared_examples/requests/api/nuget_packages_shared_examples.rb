@@ -205,8 +205,8 @@ RSpec.shared_examples 'process nuget upload' do |user_type, status, add_member =
       it 'creates package files on the fly', unless: symbol_package do
         expect(::Packages::Nuget::ExtractionWorker).not_to receive(:perform_async)
         expect { subject }
-            .to change { target.packages.count }.by(1)
-            .and change { Packages::PackageFile.count }.by(1)
+          .to change { target.packages.count }.by(1)
+                                              .and change { Packages::PackageFile.count }.by(1)
         expect(response).to have_gitlab_http_status(status)
 
         package_file = target.packages.last.package_files.reload.last
@@ -222,8 +222,8 @@ RSpec.shared_examples 'process nuget upload' do |user_type, status, add_member =
       it 'calls the extraction worker' do
         expect(::Packages::Nuget::ExtractionWorker).to receive(:perform_async).once
         expect { subject }
-            .to change { target.packages.count }.by(1)
-            .and change { Packages::PackageFile.count }.by(1)
+          .to change { target.packages.count }.by(1)
+                                              .and change { Packages::PackageFile.count }.by(1)
         expect(response).to have_gitlab_http_status(status)
 
         package_file = target.packages.last.package_files.reload.last
@@ -973,7 +973,7 @@ RSpec.shared_examples 'process nuget delete request' do |user_type, status, auth
 
       expect { subject }
         .to trigger_internal_events('delete_package_from_registry')
-          .with(**args)
+        .with(**args)
     end
 
     it 'marks package for deletion' do

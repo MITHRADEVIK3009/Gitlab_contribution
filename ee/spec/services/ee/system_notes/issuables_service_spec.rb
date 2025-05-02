@@ -47,7 +47,7 @@ RSpec.describe ::SystemNotes::IssuablesService, feature_category: :team_planning
     describe 'events tracking', :snowplow do
       it 'tracks the issue event in usage ping' do
         expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_health_status_changed_action)
-                                                                           .with(author: author, project: project)
+          .with(author: author, project: project)
 
         subject
       end

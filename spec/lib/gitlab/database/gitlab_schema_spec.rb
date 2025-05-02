@@ -13,8 +13,8 @@ RSpec.describe Gitlab::Database::GitlabSchema, feature_category: :database do
   describe 'lock_gitlab_schemas for main and related databases' do
     it 'all gitlab_schema is locked in other database_connections', :aggregate_failures do
       database_connections = Gitlab::Database.all_database_connections
-        .select { |_, db| db.name == :main || db.fallback_database == :main }
-        .values
+                                             .select { |_, db| db.name == :main || db.fallback_database == :main }
+                                             .values
 
       database_connections.permutation(2) do |db, other_db|
         gitlab_schemas = db.gitlab_schemas - [:gitlab_shared, :gitlab_internal]
@@ -70,7 +70,7 @@ RSpec.describe Gitlab::Database::GitlabSchema, feature_category: :database do
         end
 
         db_infos.to_h { |db_info| [db_info.name, db_info.connection_class] }
-          .compact.each do |db_config_name, connection_class|
+                .compact.each do |db_config_name, connection_class|
           context "validates '#{db_config_name}' using '#{connection_class}'" do
             let(:data_sources) { connection_class.connection.data_sources }
 

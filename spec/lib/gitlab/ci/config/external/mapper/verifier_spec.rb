@@ -47,8 +47,8 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper::Verifier, feature_category:
   before do
     stub_full_request(remote_url).to_return(
       body: <<~YAML
-      remote_test:
-        script: echo Hello World
+        remote_test:
+          script: echo Hello World
       YAML
     )
   end

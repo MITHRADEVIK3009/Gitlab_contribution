@@ -168,9 +168,9 @@ RSpec.describe Security::TokenRevocationService, '#execute', feature_category: :
           property: described_class::COMM_FAILURE
         }
       ).twice
-      .and increment_usage_metrics(
-        'counts.count_total_leaked_tokens_unable_to_be_automatically_revoked_due_to_srs_communication_failure'
-      ).by(3)
+        .and increment_usage_metrics(
+          'counts.count_total_leaked_tokens_unable_to_be_automatically_revoked_due_to_srs_communication_failure'
+        ).by(3)
     end
 
     it 'does not create internal tracking events' do

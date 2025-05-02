@@ -30,9 +30,9 @@ class Groups::IterationsController < Groups::ApplicationController
 
   def set_iteration!
     @iteration ||= IterationsFinder
-      .new(current_user, id: params[:id], parent: group, include_ancestors: true)
-      .execute
-      .first
+                   .new(current_user, id: params[:id], parent: group, include_ancestors: true)
+                   .execute
+                   .first
 
     render_404 if @iteration.nil?
   end

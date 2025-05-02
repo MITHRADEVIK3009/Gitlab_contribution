@@ -21,9 +21,9 @@ module Security
         try_obtain_lease do
           measure(HISTOGRAM) do
             scope = Security::PipelineExecutionProjectSchedule
-                      .runnable_schedules
-                      .including_security_policy_and_project
-                      .ordered_by_next_run_at
+                    .runnable_schedules
+                    .including_security_policy_and_project
+                    .ordered_by_next_run_at
 
             iterator = Gitlab::Pagination::Keyset::Iterator.new(scope: scope)
 

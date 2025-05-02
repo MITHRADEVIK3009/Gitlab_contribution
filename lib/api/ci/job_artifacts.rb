@@ -82,7 +82,7 @@ module API
           authorize_read_job_artifacts!(build)
 
           path = Gitlab::Ci::Build::Artifacts::Path
-            .new(params[:artifact_path])
+                 .new(params[:artifact_path])
 
           bad_request! unless path.valid?
 
@@ -141,7 +141,7 @@ module API
           not_found! unless build.available_artifacts?
 
           path = Gitlab::Ci::Build::Artifacts::Path
-            .new(params[:artifact_path])
+                 .new(params[:artifact_path])
 
           bad_request! unless path.valid?
 

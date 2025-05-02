@@ -102,11 +102,11 @@ RSpec.describe Gitlab::Database::DeduplicateCiTags, :aggregate_failures, feature
           .to change { table_count('tags') }.by(-2)
           .and not_change { tagging_relationship_for(tagging_ids.second) }
           .and change { tagging_relationship_for(duplicate_dast_profile_tagging_ids.first) }
-            .from(dast_profile1_id => duplicate_tag_ids.second)
-            .to(dast_profile1_id => tag_ids.second)
+          .from(dast_profile1_id => duplicate_tag_ids.second)
+          .to(dast_profile1_id => tag_ids.second)
           .and change { tagging_relationship_for(duplicate_dast_profile_tagging_ids.second) }
-            .from(dast_profile2_id => duplicate_tag_ids.first)
-            .to(dast_profile2_id => tag_ids.first)
+          .from(dast_profile2_id => duplicate_tag_ids.first)
+          .to(dast_profile2_id => tag_ids.first)
 
         expect(logger).to have_received(:info).with('Deduplicating 2 tags for ci database')
         expect(logger).to have_received(:info).with('Done')

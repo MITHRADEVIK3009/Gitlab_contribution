@@ -106,11 +106,11 @@ module Atlassian
         # since the last successful deployment was made to the environment.
         def issue_keys_from_commits_since_last_deploy
           last_deployed_commit = environment
-            .successful_deployments
-            .id_not_in(deployment.id)
-            .ordered
-            .find_by_ref(deployment.ref)
-            &.commit
+                                 .successful_deployments
+                                 .id_not_in(deployment.id)
+                                 .ordered
+                                 .find_by_ref(deployment.ref)
+                                 &.commit
 
           commits = project.repository.commits(
             deployment.ref,

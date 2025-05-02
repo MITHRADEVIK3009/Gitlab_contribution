@@ -26,8 +26,8 @@ module Mutations
         settings = namespace.namespace_settings
 
         service_response = ::Ci::NamespaceSettings::UpdateService
-          .new(settings, args)
-          .execute
+                           .new(settings, args)
+                           .execute
 
         {
           ci_cd_settings: settings,

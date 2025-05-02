@@ -61,11 +61,11 @@ module PrometheusHelpers
 
   def stub_prometheus_request(url, body: {}, status: 200, headers: {})
     WebMock.stub_request(:get, url)
-      .to_return({
-        status: status,
-        headers: { 'Content-Type' => 'application/json' }.merge(headers),
-        body: body.to_json
-      })
+           .to_return({
+             status: status,
+             headers: { 'Content-Type' => 'application/json' }.merge(headers),
+             body: body.to_json
+           })
   end
 
   def stub_prometheus_query_error(url, error_message = 'error', body: {}, headers: {})
@@ -76,11 +76,11 @@ module PrometheusHelpers
     }.merge(body)
 
     WebMock.stub_request(:get, url)
-      .to_return({
-        status: 400,
-        headers: { 'Content-Type' => 'application/json' }.merge(headers),
-        body: response.to_json
-      })
+           .to_return({
+             status: 400,
+             headers: { 'Content-Type' => 'application/json' }.merge(headers),
+             body: response.to_json
+           })
   end
 
   def stub_prometheus_request_with_exception(url, exception_type)

@@ -56,7 +56,7 @@ module Gitlab
             return false unless environment.cluster_agent.resource_management_enabled?
 
             authorization = ::Clusters::Agents::Authorizations::CiAccess::Finder
-                              .new(build.project, agent: environment.cluster_agent).execute.first
+                            .new(build.project, agent: environment.cluster_agent).execute.first
 
             authorization.present? && authorization.config.dig('resource_management', 'enabled') == true
           end

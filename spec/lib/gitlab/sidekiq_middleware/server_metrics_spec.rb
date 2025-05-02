@@ -21,7 +21,7 @@ RSpec.describe Gitlab::SidekiqMiddleware::ServerMetrics, feature_category: :shar
         it 'initializes sidekiq_jobs_completion_seconds for the workers in the current Sidekiq process' do
           allow(Gitlab::SidekiqConfig)
             .to receive(:current_worker_queue_mappings)
-                  .and_return('MergeWorker' => 'merge', 'Ci::BuildFinishedWorker' => 'default')
+            .and_return('MergeWorker' => 'merge', 'Ci::BuildFinishedWorker' => 'default')
 
           expect(completion_seconds_metric)
             .to receive(:get).with({ queue: 'merge',
@@ -97,7 +97,7 @@ RSpec.describe Gitlab::SidekiqMiddleware::ServerMetrics, feature_category: :shar
             allow(Gitlab::Database).to receive(:database_base_models).and_return({ 'main' => nil, 'ci' => nil })
             allow(Gitlab::SidekiqConfig)
               .to receive(:current_worker_queue_mappings)
-                    .and_return('MergeWorker' => 'merge', 'Ci::BuildFinishedWorker' => 'default')
+              .and_return('MergeWorker' => 'merge', 'Ci::BuildFinishedWorker' => 'default')
             allow(completion_seconds_metric).to receive(:get)
           end
 
@@ -166,29 +166,29 @@ RSpec.describe Gitlab::SidekiqMiddleware::ServerMetrics, feature_category: :shar
           expect(elasticsearch_requests_total).to receive(:increment).with(labels_with_job_status, elasticsearch_calls)
           expect(sidekiq_mem_total_bytes).to receive(:set).with(labels_with_job_status, mem_total_bytes)
           expect(Gitlab::Metrics::SidekiqSlis).to receive(:record_execution_apdex)
-                                                    .with(labels.slice(:worker,
-                                                      :feature_category,
-                                                      :urgency,
-                                                      :external_dependencies,
-                                                      :queue,
-                                                      :destination_shard_redis), monotonic_time_duration)
+            .with(labels.slice(:worker,
+              :feature_category,
+              :urgency,
+              :external_dependencies,
+              :queue,
+              :destination_shard_redis), monotonic_time_duration)
           expect(Gitlab::Metrics::SidekiqSlis).to receive(:record_execution_error)
-                                                    .with(labels.slice(:worker,
-                                                      :feature_category,
-                                                      :urgency,
-                                                      :external_dependencies,
-                                                      :queue,
-                                                      :destination_shard_redis), false)
+            .with(labels.slice(:worker,
+              :feature_category,
+              :urgency,
+              :external_dependencies,
+              :queue,
+              :destination_shard_redis), false)
 
           if queue_duration_for_job
             expect(Gitlab::Metrics::SidekiqSlis).to receive(:record_queueing_apdex)
-                                                      .with(labels.slice(:worker,
-                                                        :feature_category,
-                                                        :urgency,
-                                                        :external_dependencies,
-                                                        :queue,
-                                                        :destination_shard_redis),
-                                                        queue_duration_for_job)
+              .with(labels.slice(:worker,
+                :feature_category,
+                :urgency,
+                :external_dependencies,
+                :queue,
+                :destination_shard_redis),
+                queue_duration_for_job)
           end
 
           subject.call(worker, job, :test) { nil }
@@ -199,7 +199,7 @@ RSpec.describe Gitlab::SidekiqMiddleware::ServerMetrics, feature_category: :shar
 
           allow(Gitlab::SidekiqConfig)
             .to receive(:current_worker_queue_mappings)
-                  .and_return('MergeWorker' => 'merge', 'Ci::BuildFinishedWorker' => 'default')
+            .and_return('MergeWorker' => 'merge', 'Ci::BuildFinishedWorker' => 'default')
 
           allow(completion_seconds_metric).to receive(:get) do |labels|
             expect { label_validator.validate(labels) }.not_to raise_error
@@ -250,21 +250,21 @@ RSpec.describe Gitlab::SidekiqMiddleware::ServerMetrics, feature_category: :shar
 
           it 'contributes to DatabaseTransactionSlis' do
             expect(Gitlab::Metrics::DatabaseTransactionSlis).to receive(:record_txn_apdex)
-                                                    .with(labels.slice(:worker,
-                                                      :feature_category,
-                                                      :urgency,
-                                                      :external_dependencies,
-                                                      :queue,
-                                                      :destination_shard_redis
-                                                    ).merge({ db_config_name: 'main' }), db_duration)
+              .with(labels.slice(:worker,
+                :feature_category,
+                :urgency,
+                :external_dependencies,
+                :queue,
+                :destination_shard_redis
+              ).merge({ db_config_name: 'main' }), db_duration)
             expect(Gitlab::Metrics::DatabaseTransactionSlis).to receive(:record_txn_apdex)
-                                                    .with(labels.slice(:worker,
-                                                      :feature_category,
-                                                      :urgency,
-                                                      :external_dependencies,
-                                                      :queue,
-                                                      :destination_shard_redis
-                                                    ).merge({ db_config_name: 'ci' }), db_duration * 2)
+              .with(labels.slice(:worker,
+                :feature_category,
+                :urgency,
+                :external_dependencies,
+                :queue,
+                :destination_shard_redis
+              ).merge({ db_config_name: 'ci' }), db_duration * 2)
 
             subject.call(worker, job, :test) { nil }
           end
@@ -293,12 +293,12 @@ RSpec.describe Gitlab::SidekiqMiddleware::ServerMetrics, feature_category: :shar
             expect(failed_total_metric).to receive(:increment)
             expect(Gitlab::Metrics::SidekiqSlis).not_to receive(:record_execution_apdex)
             expect(Gitlab::Metrics::SidekiqSlis).to receive(:record_execution_error)
-                                                      .with(labels.slice(:worker,
-                                                        :feature_category,
-                                                        :urgency,
-                                                        :external_dependencies,
-                                                        :queue,
-                                                        :destination_shard_redis), true)
+              .with(labels.slice(:worker,
+                :feature_category,
+                :urgency,
+                :external_dependencies,
+                :queue,
+                :destination_shard_redis), true)
 
             expect { subject.call(worker, job, :test) { raise StandardError, "Failed" } }.to raise_error(StandardError, "Failed")
           end

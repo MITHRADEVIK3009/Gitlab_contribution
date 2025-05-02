@@ -41,10 +41,10 @@ module EE
 
         loop do
           delete_count = project
-            .issues
-            .with_issue_type(:test_case)
-            .limit(BATCH_SIZE)
-            .delete_all
+                         .issues
+                         .with_issue_type(:test_case)
+                         .limit(BATCH_SIZE)
+                         .delete_all
 
           break if delete_count == 0
         end

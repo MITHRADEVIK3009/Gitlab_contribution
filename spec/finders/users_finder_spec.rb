@@ -58,16 +58,16 @@ RSpec.describe UsersFinder do
 
         it 'allows searching with 2 characters when use_minimum_char_limit is false' do
           users = described_class
-                    .new(user, { search: normal_user.username[..1], use_minimum_char_limit: false })
-                    .execute
+                  .new(user, { search: normal_user.username[..1], use_minimum_char_limit: false })
+                  .execute
 
           expect(users).to include(normal_user)
         end
 
         it 'does not allow searching with 2 characters when use_minimum_char_limit is not set' do
           users = described_class
-                    .new(user, search: normal_user.username[..1])
-                    .execute
+                  .new(user, search: normal_user.username[..1])
+                  .execute
 
           expect(users).to be_empty
         end
@@ -177,8 +177,8 @@ RSpec.describe UsersFinder do
           project.add_developer(project_user)
 
           users = described_class
-                    .new(user, group_member_source_ids: [group.id], project_member_source_ids: [project.id])
-                    .execute
+                  .new(user, group_member_source_ids: [group.id], project_member_source_ids: [project.id])
+                  .execute
 
           expect(users).to contain_exactly(group_user, project_user, project.owner)
         end

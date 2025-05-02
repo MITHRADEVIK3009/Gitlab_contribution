@@ -27,8 +27,8 @@ module Analytics
     # rubocop: disable CodeReuse/ActiveRecord
     def first_comment_at
       merge_request.related_notes.by_humans
-        .where.not(author_id: merge_request.author_id)
-        .fresh.first&.created_at
+                   .where.not(author_id: merge_request.author_id)
+                   .fresh.first&.created_at
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -41,9 +41,9 @@ module Analytics
     # rubocop: disable CodeReuse/ActiveRecord
     def first_reassigned_at
       merge_request.merge_request_assignees
-        .where.not(assignee: merge_request.author)
-        .order(id: :asc)
-        .pick(:created_at)
+                   .where.not(assignee: merge_request.author)
+                   .order(id: :asc)
+                   .pick(:created_at)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 

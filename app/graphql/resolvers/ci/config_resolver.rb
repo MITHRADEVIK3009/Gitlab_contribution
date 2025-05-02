@@ -42,9 +42,9 @@ module Resolvers
         project = authorized_find!(project_path: project_path)
 
         result = ::Gitlab::Ci::Lint
-          .new(project: project, current_user: context[:current_user], sha: sha,
-            verify_project_sha: !skip_verify_project_sha)
-          .validate(content, dry_run: dry_run)
+                 .new(project: project, current_user: context[:current_user], sha: sha,
+                   verify_project_sha: !skip_verify_project_sha)
+                 .validate(content, dry_run: dry_run)
 
         response(result)
       rescue GRPC::InvalidArgument => e

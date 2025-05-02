@@ -65,10 +65,10 @@ module Gitlab
     def self.all_database_connections
       @all_database_connections ||=
         all_database_connection_files
-          .map { |file| DatabaseConnectionInfo.load_file(file) }
-          .sort_by(&:order)
-          .index_by(&:name)
-          .with_indifferent_access.freeze
+        .map { |file| DatabaseConnectionInfo.load_file(file) }
+        .sort_by(&:order)
+        .index_by(&:name)
+        .with_indifferent_access.freeze
     end
 
     def self.all_database_names
@@ -78,9 +78,9 @@ module Gitlab
     def self.all_gitlab_schemas
       @all_gitlab_schemas ||=
         all_gitlab_schema_files
-          .map { |file| GitlabSchemaInfo.load_file(file) }
-          .index_by(&:name)
-          .with_indifferent_access.freeze
+        .map { |file| GitlabSchemaInfo.load_file(file) }
+        .index_by(&:name)
+        .with_indifferent_access.freeze
     end
 
     def self.database_base_models
@@ -91,8 +91,8 @@ module Gitlab
       # inherit from ApplicationRecord.
       @database_base_models ||=
         all_database_connections
-          .transform_values(&:connection_class)
-          .compact.with_indifferent_access.freeze
+        .transform_values(&:connection_class)
+        .compact.with_indifferent_access.freeze
     end
 
     # This returns a list of databases that contains all the gitlab_shared schema
@@ -100,9 +100,9 @@ module Gitlab
     def self.database_base_models_with_gitlab_shared
       @database_base_models_with_gitlab_shared ||=
         all_database_connections
-          .select { |_, db| db.has_gitlab_shared? }
-          .transform_values(&:connection_class)
-          .compact.with_indifferent_access.freeze
+        .select { |_, db| db.has_gitlab_shared? }
+        .transform_values(&:connection_class)
+        .compact.with_indifferent_access.freeze
     end
 
     # This returns a list of databases whose connection supports database load
@@ -111,9 +111,9 @@ module Gitlab
     def self.database_base_models_using_load_balancing
       @database_base_models_using_load_balancing ||=
         all_database_connections
-          .select { |_, db| db.uses_load_balancing? }
-          .transform_values(&:connection_class)
-          .compact.with_indifferent_access.freeze
+        .select { |_, db| db.uses_load_balancing? }
+        .transform_values(&:connection_class)
+        .compact.with_indifferent_access.freeze
     end
 
     # Returns the application record that created the given connection.
@@ -121,7 +121,7 @@ module Gitlab
     def self.application_record_for_connection(connection)
       @gitlab_base_models ||=
         database_base_models
-          .transform_values { |v| v == ActiveRecord::Base ? ApplicationRecord : v }
+        .transform_values { |v| v == ActiveRecord::Base ? ApplicationRecord : v }
 
       @gitlab_base_models[db_config_name(connection)]
     end
@@ -167,8 +167,8 @@ module Gitlab
     # Database configured. Returns true even if the database is shared
     def self.has_config?(database_name)
       ActiveRecord::Base.configurations
-        .configs_for(env_name: Rails.env, name: database_name.to_s, include_hidden: true)
-        .present?
+                        .configs_for(env_name: Rails.env, name: database_name.to_s, include_hidden: true)
+                        .present?
     end
 
     # Database configured. Returns false if the database is shared
@@ -257,7 +257,7 @@ module Gitlab
 
     def self.db_config_names(with_schema:)
       db_config_names = ::ActiveRecord::Base.configurations
-        .configs_for(env_name: Rails.env).map(&:name)
+                                            .configs_for(env_name: Rails.env).map(&:name)
       return db_config_names unless with_schema
 
       schema_models = schemas_to_base_models.fetch(with_schema)

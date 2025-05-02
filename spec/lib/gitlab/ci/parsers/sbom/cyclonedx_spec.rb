@@ -100,26 +100,26 @@ RSpec.describe Gitlab::Ci::Parsers::Sbom::Cyclonedx, feature_category: :dependen
 
     it 'adds each component, ignoring unused attributes' do
       expect(report).to receive(:add_component)
-                          .with(
-                            an_object_having_attributes(
-                              name: "activesupport",
-                              version: "5.1.4",
-                              component_type: "library",
-                              purl: an_object_having_attributes(type: "gem")
-                            )
-                          )
+        .with(
+          an_object_having_attributes(
+            name: "activesupport",
+            version: "5.1.4",
+            component_type: "library",
+            purl: an_object_having_attributes(type: "gem")
+          )
+        )
       expect(report).to receive(:add_component)
-                          .with(
-                            an_object_having_attributes(
-                              name: "byebug",
-                              version: "10.0.0",
-                              component_type: "library",
-                              purl: an_object_having_attributes(type: "gem")
-                            )
-                          )
+        .with(
+          an_object_having_attributes(
+            name: "byebug",
+            version: "10.0.0",
+            component_type: "library",
+            purl: an_object_having_attributes(type: "gem")
+          )
+        )
       expect(report).to receive(:add_component)
-                          .with(an_object_having_attributes(name: "minimal-component", version: nil,
-                            component_type: "library"))
+        .with(an_object_having_attributes(name: "minimal-component", version: nil,
+          component_type: "library"))
 
       parse!
     end
@@ -219,7 +219,7 @@ RSpec.describe Gitlab::Ci::Parsers::Sbom::Cyclonedx, feature_category: :dependen
           url: license_url)
 
         expect(report).to receive(:add_component)
-                            .with(an_object_having_attributes(licenses: [expected_license]))
+          .with(an_object_having_attributes(licenses: [expected_license]))
 
         parse!
       end

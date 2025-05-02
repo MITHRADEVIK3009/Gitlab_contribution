@@ -22,13 +22,13 @@ module Gitlab
             CiRunnerProject.where("#{CiRunnerProject.table_name}.runner_id = #{CiRunnerMachine.table_name}.runner_id")
           runner_managers_missing_owner_project =
             base_relation
-              .where(runner_id: sub_batch.pluck(:runner_id))
-              .where('NOT EXISTS (?)', # With a missing project connection
-                runner_projects
-                  .where("#{CiRunnerProject.table_name}.project_id = #{CiRunnerMachine.table_name}.sharding_key_id")
-                  .select(1)
-                  .limit(1)
-              )
+            .where(runner_id: sub_batch.pluck(:runner_id))
+            .where('NOT EXISTS (?)', # With a missing project connection
+              runner_projects
+                .where("#{CiRunnerProject.table_name}.project_id = #{CiRunnerMachine.table_name}.sharding_key_id")
+                .select(1)
+                .limit(1)
+            )
           # But with a fallback project connection
           runner_managers_with_fallback_owner =
             runner_managers_missing_owner_project.where('EXISTS(?)', runner_projects.select(1).limit(1))

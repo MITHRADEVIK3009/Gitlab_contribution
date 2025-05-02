@@ -151,7 +151,7 @@ RSpec.describe GitlabSubscriptions::Duo::BulkAssignService, feature_category: :s
 
           it 'does not call the self-managed seat assignment email worker' do
             expect(::GitlabSubscriptions::AddOnPurchases::EmailOnDuoBulkUserAssignmentsWorker)
-               .not_to receive(:perform_async)
+              .not_to receive(:perform_async)
 
             bulk_assign
           end

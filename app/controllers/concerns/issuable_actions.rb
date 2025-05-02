@@ -200,8 +200,8 @@ module IssuableActions
         render json: {
           errors: [
             <<~HEREDOC.squish
-            Someone edited this #{issuable.human_class_name} at the same time you did.
-            Please refresh your browser and make sure your changes will not unintentionally remove theirs.
+              Someone edited this #{issuable.human_class_name} at the same time you did.
+              Please refresh your browser and make sure your changes will not unintentionally remove theirs.
             HEREDOC
           ]
         }, status: :conflict

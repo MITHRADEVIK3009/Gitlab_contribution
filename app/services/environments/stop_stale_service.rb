@@ -8,9 +8,9 @@ module Environments
       return ServiceResponse.error(message: 'Unauthorized') unless can?(current_user, :stop_environment, project)
 
       Environment.available
-      .deployed_and_updated_before(project.id, params[:before])
-      .without_protected(project)
-      .in_batches(of: 100) do |env_batch| # rubocop:disable Cop/InBatches
+                 .deployed_and_updated_before(project.id, params[:before])
+                 .without_protected(project)
+                 .in_batches(of: 100) do |env_batch| # rubocop:disable Cop/InBatches
         Environments::AutoStopWorker.bulk_perform_async_with_contexts(
           env_batch,
           arguments_proc: ->(environment) { environment.id },

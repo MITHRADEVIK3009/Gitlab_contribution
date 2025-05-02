@@ -182,7 +182,7 @@ RSpec.describe QA::Support::PageErrorChecker do
 
       it 'returns report on multiple severe errors found' do
         allow(described_class).to receive(:error_report_for)
-                                                  .with([SingleLog, SingleLog, SingleLog]).and_return("bar foo\nfoo\nbar")
+          .with([SingleLog, SingleLog, SingleLog]).and_return("bar foo\nfoo\nbar")
         allow(described_class).to receive(:logs).with(page).and_return(ThreeErrorsMockedLogs)
         allow(page).to receive(:current_path).and_return(test_path)
 

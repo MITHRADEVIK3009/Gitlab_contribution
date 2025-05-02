@@ -141,10 +141,10 @@ RSpec.describe Ci::JobToken::Scope, feature_category: :continuous_integration, f
             it 'increments the job_token_authorization_failures_counter metric ONLY for failed authorizations' do
               if result
                 expect(Gitlab::Ci::Pipeline::Metrics.job_token_authorization_failures_counter)
-                .not_to receive(:increment)
+                  .not_to receive(:increment)
               else
                 expect(Gitlab::Ci::Pipeline::Metrics.job_token_authorization_failures_counter)
-                .to receive(:increment).with(same_root_ancestor: same_root_ancestor)
+                  .to receive(:increment).with(same_root_ancestor: same_root_ancestor)
               end
 
               subject
@@ -177,10 +177,10 @@ RSpec.describe Ci::JobToken::Scope, feature_category: :continuous_integration, f
             it 'increments the job_token_authorization_failures_counter metric ONLY for failed authorizations' do
               if result
                 expect(Gitlab::Ci::Pipeline::Metrics.job_token_authorization_failures_counter)
-                .not_to receive(:increment)
+                  .not_to receive(:increment)
               else
                 expect(Gitlab::Ci::Pipeline::Metrics.job_token_authorization_failures_counter)
-                .to receive(:increment).with(same_root_ancestor: same_root_ancestor)
+                  .to receive(:increment).with(same_root_ancestor: same_root_ancestor)
               end
 
               subject

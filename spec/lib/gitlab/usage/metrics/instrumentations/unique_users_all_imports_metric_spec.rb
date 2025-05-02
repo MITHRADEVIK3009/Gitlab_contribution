@@ -6,12 +6,12 @@ RSpec.describe Gitlab::Usage::Metrics::Instrumentations::UniqueUsersAllImportsMe
   let(:expected_value) { 6 }
   let(:expected_query) do
     <<~SQL.squish
-    SELECT
-    (SELECT COUNT(DISTINCT "projects"."creator_id") FROM "projects" WHERE "projects"."import_type" IS NOT NULL) +
-    (SELECT COUNT(DISTINCT "bulk_imports"."user_id") FROM "bulk_imports") +
-    (SELECT COUNT(DISTINCT "jira_imports"."user_id") FROM "jira_imports") +
-    (SELECT COUNT(DISTINCT "csv_issue_imports"."user_id") FROM "csv_issue_imports") +
-    (SELECT COUNT(DISTINCT "group_import_states"."user_id") FROM "group_import_states")
+      SELECT
+      (SELECT COUNT(DISTINCT "projects"."creator_id") FROM "projects" WHERE "projects"."import_type" IS NOT NULL) +
+      (SELECT COUNT(DISTINCT "bulk_imports"."user_id") FROM "bulk_imports") +
+      (SELECT COUNT(DISTINCT "jira_imports"."user_id") FROM "jira_imports") +
+      (SELECT COUNT(DISTINCT "csv_issue_imports"."user_id") FROM "csv_issue_imports") +
+      (SELECT COUNT(DISTINCT "group_import_states"."user_id") FROM "group_import_states")
     SQL
   end
 
@@ -41,12 +41,12 @@ RSpec.describe Gitlab::Usage::Metrics::Instrumentations::UniqueUsersAllImportsMe
     let(:finish) { 2.days.ago.to_fs(:db) }
     let(:expected_query) do
       <<~SQL.squish
-      SELECT
-      (SELECT COUNT(DISTINCT "projects"."creator_id") FROM "projects" WHERE "projects"."import_type" IS NOT NULL AND "projects"."created_at" BETWEEN '#{start}' AND '#{finish}') +
-      (SELECT COUNT(DISTINCT "bulk_imports"."user_id") FROM "bulk_imports" WHERE "bulk_imports"."created_at" BETWEEN '#{start}' AND '#{finish}') +
-      (SELECT COUNT(DISTINCT "jira_imports"."user_id") FROM "jira_imports" WHERE "jira_imports"."created_at" BETWEEN '#{start}' AND '#{finish}') +
-      (SELECT COUNT(DISTINCT "csv_issue_imports"."user_id") FROM "csv_issue_imports" WHERE "csv_issue_imports"."created_at" BETWEEN '#{start}' AND '#{finish}') +
-      (SELECT COUNT(DISTINCT "group_import_states"."user_id") FROM "group_import_states" WHERE "group_import_states"."created_at" BETWEEN '#{start}' AND '#{finish}')
+        SELECT
+        (SELECT COUNT(DISTINCT "projects"."creator_id") FROM "projects" WHERE "projects"."import_type" IS NOT NULL AND "projects"."created_at" BETWEEN '#{start}' AND '#{finish}') +
+        (SELECT COUNT(DISTINCT "bulk_imports"."user_id") FROM "bulk_imports" WHERE "bulk_imports"."created_at" BETWEEN '#{start}' AND '#{finish}') +
+        (SELECT COUNT(DISTINCT "jira_imports"."user_id") FROM "jira_imports" WHERE "jira_imports"."created_at" BETWEEN '#{start}' AND '#{finish}') +
+        (SELECT COUNT(DISTINCT "csv_issue_imports"."user_id") FROM "csv_issue_imports" WHERE "csv_issue_imports"."created_at" BETWEEN '#{start}' AND '#{finish}') +
+        (SELECT COUNT(DISTINCT "group_import_states"."user_id") FROM "group_import_states" WHERE "group_import_states"."created_at" BETWEEN '#{start}' AND '#{finish}')
       SQL
     end
   end

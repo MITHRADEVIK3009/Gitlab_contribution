@@ -120,7 +120,7 @@ RSpec.describe Integrations::DroneCi, :use_clean_rails_memory_store_caching, fea
   describe '#attribution_notice' do
     it do
       expect(subject.attribution_notice)
-      .to eq('Drone CI icon and logo by Harness Inc. are licensed under CC NC-ND 4.0.')
+        .to eq('Drone CI icon and logo by Harness Inc. are licensed under CC NC-ND 4.0.')
     end
   end
 
@@ -176,7 +176,7 @@ RSpec.describe Integrations::DroneCi, :use_clean_rails_memory_store_caching, fea
       Gitlab::HTTP::HTTP_ERRORS.each do |http_error|
         it "sets commit status to :error with a #{http_error.name} error" do
           WebMock.stub_request(:get, commit_status_path)
-            .to_raise(http_error)
+                 .to_raise(http_error)
 
           expect(Gitlab::ErrorTracking)
             .to receive(:log_exception)

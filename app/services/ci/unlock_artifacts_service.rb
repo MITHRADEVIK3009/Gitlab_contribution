@@ -40,10 +40,10 @@ module Ci
       returning = Arel::Nodes::Grouping.new(ci_job_artifacts[:id])
 
       Arel::UpdateManager.new
-        .table(ci_job_artifacts)
-        .where(ci_job_artifacts[:job_id].in(Arel.sql(build_ids.to_sql)))
-        .set([[ci_job_artifacts[:locked], ::Ci::JobArtifact.lockeds[:unlocked]]])
-        .to_sql + " RETURNING #{returning.to_sql}"
+                         .table(ci_job_artifacts)
+                         .where(ci_job_artifacts[:job_id].in(Arel.sql(build_ids.to_sql)))
+                         .set([[ci_job_artifacts[:locked], ::Ci::JobArtifact.lockeds[:unlocked]]])
+                         .to_sql + " RETURNING #{returning.to_sql}"
     end
     # rubocop:enable CodeReuse/ActiveRecord
 
@@ -58,10 +58,10 @@ module Ci
       returning = Arel::Nodes::Grouping.new(ci_pipelines[:id])
 
       Arel::UpdateManager.new
-        .table(ci_pipelines)
-        .where(ci_pipelines[:id].in(Arel.sql(pipelines_scope.to_sql)))
-        .set([[ci_pipelines[:locked], ::Ci::Pipeline.lockeds[:unlocked]]])
-        .to_sql + " RETURNING #{returning.to_sql}"
+                         .table(ci_pipelines)
+                         .where(ci_pipelines[:id].in(Arel.sql(pipelines_scope.to_sql)))
+                         .set([[ci_pipelines[:locked], ::Ci::Pipeline.lockeds[:unlocked]]])
+                         .to_sql + " RETURNING #{returning.to_sql}"
     end
     # rubocop:enable CodeReuse/ActiveRecord
 

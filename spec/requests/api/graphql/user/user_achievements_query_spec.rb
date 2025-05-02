@@ -12,24 +12,24 @@ RSpec.describe 'UserAchievements', feature_category: :user_profile do
   let_it_be(:revoked_achievement) { create(:user_achievement, :revoked, achievement: achievement, user: user) }
   let_it_be(:fields) do
     <<~HEREDOC
-    userAchievements {
-      count
-      nodes {
-        id
-        achievement {
+      userAchievements {
+        count
+        nodes {
           id
-        }
-        user {
-          id
-        }
-        awardedByUser {
-          id
-        }
-        revokedByUser {
-          id
+          achievement {
+            id
+          }
+          user {
+            id
+          }
+          awardedByUser {
+            id
+          }
+          revokedByUser {
+            id
+          }
         }
       }
-    }
     HEREDOC
   end
 

@@ -40,10 +40,10 @@ module QA
 
       # rubocop:disable RSpec/AnyInstanceOf
       expect_any_instance_of(Vendor::Smocker::SmockerApi).to receive(:get_session_id)
-                                                               .and_return('123')
+        .and_return('123')
       expect_any_instance_of(Vendor::Smocker::SmockerApi).to receive(:get)
-                                                               .with(/history/)
-                                                               .and_return(history_response)
+        .with(/history/)
+        .and_return(history_response)
       # rubocop:enable RSpec/AnyInstanceOf
 
       described_class.setup do |_, smocker|
@@ -61,10 +61,10 @@ module QA
       # rubocop:enable RSpec/AnyInstanceOf
 
       expect(Service::DockerRun::Smocker).to receive(:init)
-                                               .and_yield(Vendor::Smocker::SmockerApi.new(host: 'smocker.net'))
+        .and_yield(Vendor::Smocker::SmockerApi.new(host: 'smocker.net'))
       allow(subject).to receive(:project)
       allow(described_class).to receive(:fabricate_via_api!)
-                                  .and_yield(subject)
+        .and_yield(subject)
     end
   end
 end

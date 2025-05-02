@@ -67,8 +67,8 @@ module API
         create_params = { target_issuable: target_issue, link_type: declared_params[:link_type] }
 
         result = ::IssueLinks::CreateService
-                   .new(source_issue, current_user, create_params)
-                   .execute
+                 .new(source_issue, current_user, create_params)
+                 .execute
 
         if result[:status] == :success
           present result[:created_references].first, with: Entities::IssueLink
@@ -112,14 +112,14 @@ module API
       delete ':id/issues/:issue_iid/links/:issue_link_id' do
         issue = find_project_issue(params[:issue_iid])
         issue_link = IssueLink
-          .for_source_or_target(issue)
-          .find(declared_params[:issue_link_id])
+                     .for_source_or_target(issue)
+                     .find(declared_params[:issue_link_id])
 
         find_project_issue(issue_link.target.iid.to_s, issue_link.target.project_id.to_s)
 
         result = ::IssueLinks::DestroyService
-          .new(issue_link, current_user)
-          .execute
+                 .new(issue_link, current_user)
+                 .execute
 
         if result[:status] == :success
           present issue_link, with: Entities::IssueLink

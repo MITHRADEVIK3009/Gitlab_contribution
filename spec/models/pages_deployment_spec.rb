@@ -253,7 +253,7 @@ RSpec.describe PagesDeployment, feature_category: :pages do
         it 'deactivate active deployment with diff paths and others stays the same' do
           deployment = create(:pages_deployment, project: project, path_prefix: path_prefix, deleted_at: deleted_at)
           expect { deleted_deployment.restore }
-          .not_to change { deployment.reload.deleted_at }
+            .not_to change { deployment.reload.deleted_at }
         end
       end
 
@@ -281,7 +281,7 @@ RSpec.describe PagesDeployment, feature_category: :pages do
         it 'deactivate active deployment with diff paths and others stays the same' do
           deployment = create(:pages_deployment, project: project, path_prefix: path_prefix, deleted_at: deleted_at)
           expect { deleted_deployment.restore }
-          .not_to change { deployment.reload.deleted_at }
+            .not_to change { deployment.reload.deleted_at }
         end
       end
 

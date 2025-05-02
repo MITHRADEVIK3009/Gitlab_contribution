@@ -309,9 +309,9 @@ namespace :gitlab do
       return unless Feature.enabled?(:disallow_database_ddl_feature_flags, type: :ops)
 
       puts Rainbow(<<~NOTE).yellow
-          Note: disallow_database_ddl_feature_flags feature is currently enabled. Disable it to proceed.
+        Note: disallow_database_ddl_feature_flags feature is currently enabled. Disable it to proceed.
 
-          Disable with: Feature.disable(:disallow_database_ddl_feature_flags)
+        Disable with: Feature.disable(:disallow_database_ddl_feature_flags)
       NOTE
 
       yield if block_given?

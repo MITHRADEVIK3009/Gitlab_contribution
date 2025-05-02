@@ -127,16 +127,16 @@ RSpec.describe ::Gitlab::Ci::Config::Yaml::Loader, feature_category: :pipeline_c
 
       let(:yaml) do
         <<~YAML
-        ---
-        spec:
-          inputs:
-            first_input:
-            second_input:
-        ---
-        test_job:
-          script:
-            - echo "$[[ inputs.first_input ]]"
-            - echo "$[[ inputs.second_input ]]"
+          ---
+          spec:
+            inputs:
+              first_input:
+              second_input:
+          ---
+          test_job:
+            script:
+              - echo "$[[ inputs.first_input ]]"
+              - echo "$[[ inputs.second_input ]]"
         YAML
       end
 
@@ -151,14 +151,14 @@ RSpec.describe ::Gitlab::Ci::Config::Yaml::Loader, feature_category: :pipeline_c
     context 'when a block is invalid' do
       let(:yaml) do
         <<~YAML
-        ---
-        spec:
-          inputs:
-            test_input:
-        ---
-        test_job:
-          script:
-            - echo "$[[ inputs.test_input | expand_vars | truncate(0,1) ]]"
+          ---
+          spec:
+            inputs:
+              test_input:
+          ---
+          test_job:
+            script:
+              - echo "$[[ inputs.test_input | expand_vars | truncate(0,1) ]]"
         YAML
       end
 
@@ -195,14 +195,14 @@ RSpec.describe ::Gitlab::Ci::Config::Yaml::Loader, feature_category: :pipeline_c
   describe '#load_uninterpolated_yaml' do
     let(:yaml) do
       <<~YAML
-      ---
-      spec:
-        inputs:
-          test_input:
-      ---
-      test_job:
-        script:
-          - echo "$[[ inputs.test_input ]]"
+        ---
+        spec:
+          inputs:
+            test_input:
+        ---
+        test_job:
+          script:
+            - echo "$[[ inputs.test_input ]]"
       YAML
     end
 

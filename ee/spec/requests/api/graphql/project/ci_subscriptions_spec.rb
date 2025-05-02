@@ -18,17 +18,17 @@ RSpec.describe 'GraphQL requests for project pipeline subscriptions', feature_ca
   describe 'ci_downstream_project_subscriptions' do
     let(:query) do
       <<~GRAPHQL
-      query($fullPath: ID!) {
-        project(fullPath: $fullPath) {
-          ciDownstreamProjectSubscriptions {
-            count
-            nodes {
-              upstreamProject { id }
-              downstreamProject { id }
+        query($fullPath: ID!) {
+          project(fullPath: $fullPath) {
+            ciDownstreamProjectSubscriptions {
+              count
+              nodes {
+                upstreamProject { id }
+                downstreamProject { id }
+              }
             }
           }
         }
-      }
       GRAPHQL
     end
 
@@ -65,17 +65,17 @@ RSpec.describe 'GraphQL requests for project pipeline subscriptions', feature_ca
   describe 'ci_upstream_project_subscriptions' do
     let(:query) do
       <<~GRAPHQL
-      query($fullPath: ID!) {
-        project(fullPath: $fullPath) {
-          ciUpstreamProjectSubscriptions {
-            count
-            nodes {
-              upstreamProject { id }
-              downstreamProject { id }
+        query($fullPath: ID!) {
+          project(fullPath: $fullPath) {
+            ciUpstreamProjectSubscriptions {
+              count
+              nodes {
+                upstreamProject { id }
+                downstreamProject { id }
+              }
             }
           }
         }
-      }
       GRAPHQL
     end
 

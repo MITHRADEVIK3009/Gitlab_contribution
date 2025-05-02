@@ -73,8 +73,8 @@ module Environments
 
     def environments
       @environments ||= Environments::EnvironmentsByDeploymentsFinder
-        .new(project, current_user, ref: @ref, recently_updated: true)
-        .execute
+                        .new(project, current_user, ref: @ref, recently_updated: true)
+                        .execute
     end
 
     def delete_managed_resources(environment)

@@ -72,13 +72,13 @@ RSpec.describe Epics::IssuePromoteService, :aggregate_failures, feature_category
           it 'publishes an WorkItemCreatedEvent' do
             expect { subject.execute(issue) }
               .to publish_event(WorkItems::WorkItemCreatedEvent)
-                    .with({ id: an_instance_of(Integer), namespace_id: group.id })
+              .with({ id: an_instance_of(Integer), namespace_id: group.id })
           end
         end
 
         it 'counts a usage ping event' do
           expect(::Gitlab::UsageDataCounters::EpicActivityUniqueCounter).to receive(:track_issue_promoted_to_epic)
-                                                                              .with(author: user, namespace: group)
+            .with(author: user, namespace: group)
 
           subject.execute(issue)
         end
@@ -373,7 +373,7 @@ RSpec.describe Epics::IssuePromoteService, :aggregate_failures, feature_category
               # A note "promoted from issue ..." will be added to the epic until
               # https://gitlab.com/gitlab-org/gitlab/-/issues/497510 is addressed
               expect { promote_issue }.to change { LabelLink.where(target_type: 'Issue').count }.by(1)
-                .and not_change { LabelLink.where(target_type: 'Epic').count }
+                                                                                                .and not_change { LabelLink.where(target_type: 'Epic').count }
                 .and change { Note.where(noteable_type: 'Issue').count }.by(3)
                 .and change { Note.where(noteable_type: 'Epic').count }.by(1)
             end

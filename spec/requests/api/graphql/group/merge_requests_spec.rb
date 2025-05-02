@@ -41,11 +41,11 @@ RSpec.describe 'Query.group.mergeRequests', feature_category: :code_review_workf
   describe 'not passing any arguments' do
     let(:query) do
       <<~GQL
-      query($path: ID!) {
-        group(fullPath: $path) {
-          mergeRequests { nodes { id } }
+        query($path: ID!) {
+          group(fullPath: $path) {
+            mergeRequests { nodes { id } }
+          }
         }
-      }
       GQL
     end
 
@@ -59,11 +59,11 @@ RSpec.describe 'Query.group.mergeRequests', feature_category: :code_review_workf
   describe 'restricting by author' do
     let(:query) do
       <<~GQL
-      query($path: ID!, $user: String) {
-        group(fullPath: $path) {
-          mergeRequests(authorUsername: $user) { nodes { id author { username } } }
+        query($path: ID!, $user: String) {
+          group(fullPath: $path) {
+            mergeRequests(authorUsername: $user) { nodes { id author { username } } }
+          }
         }
-      }
       GQL
     end
 
@@ -79,11 +79,11 @@ RSpec.describe 'Query.group.mergeRequests', feature_category: :code_review_workf
   describe 'restricting by assignee' do
     let(:query) do
       <<~GQL
-      query($path: ID!, $user: String) {
-        group(fullPath: $path) {
-          mergeRequests(assigneeUsername: $user) { nodes { id } }
+        query($path: ID!, $user: String) {
+          group(fullPath: $path) {
+            mergeRequests(assigneeUsername: $user) { nodes { id } }
+          }
         }
-      }
       GQL
     end
 
@@ -104,11 +104,11 @@ RSpec.describe 'Query.group.mergeRequests', feature_category: :code_review_workf
   context 'when filtering by reviewer' do
     let(:query) do
       <<~GQL
-      query($path: ID!, $user: String) {
-        group(fullPath: $path) {
-          mergeRequests(reviewerUsername: $user) { nodes { id } }
+        query($path: ID!, $user: String) {
+          group(fullPath: $path) {
+            mergeRequests(reviewerUsername: $user) { nodes { id } }
+          }
         }
-      }
       GQL
     end
 
@@ -128,11 +128,11 @@ RSpec.describe 'Query.group.mergeRequests', feature_category: :code_review_workf
   describe 'passing include_subgroups: true' do
     let(:query) do
       <<~GQL
-      query($path: ID!) {
-        group(fullPath: $path) {
-          mergeRequests(includeSubgroups: true) { nodes { id } }
+        query($path: ID!) {
+          group(fullPath: $path) {
+            mergeRequests(includeSubgroups: true) { nodes { id } }
+          }
         }
-      }
       GQL
     end
 
@@ -146,11 +146,11 @@ RSpec.describe 'Query.group.mergeRequests', feature_category: :code_review_workf
   describe 'passing include_archived: true' do
     let(:query) do
       <<~GQL
-      query($path: ID!) {
-        group(fullPath: $path) {
-          mergeRequests(includeArchived: true) { nodes { id } }
+        query($path: ID!) {
+          group(fullPath: $path) {
+            mergeRequests(includeArchived: true) { nodes { id } }
+          }
         }
-      }
       GQL
     end
 

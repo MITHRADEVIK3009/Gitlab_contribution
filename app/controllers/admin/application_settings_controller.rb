@@ -220,8 +220,8 @@ module Admin
 
     def perform_update
       successful = ::ApplicationSettings::UpdateService
-        .new(@application_setting, current_user, application_setting_params)
-        .execute
+                   .new(@application_setting, current_user, application_setting_params)
+                   .execute
 
       session[:ask_for_usage_stats_consent] = current_user.requires_usage_stats_consent? if recheck_user_consent?
 

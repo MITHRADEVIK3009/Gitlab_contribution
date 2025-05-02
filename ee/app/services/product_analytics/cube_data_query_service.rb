@@ -66,11 +66,11 @@ module ProductAnalytics
         # TODO: Remove the transformer when https://gitlab.com/gitlab-org/gitlab/-/issues/417231
         # is done and cube has been updated
         body['results'] = ::Gitlab::CubeJs::DataTransformer
-                             .new(
-                               query: params[:query],
-                               results: body['results'].deep_dup
-                             )
-                             .transform
+                          .new(
+                            query: params[:query],
+                            results: body['results'].deep_dup
+                          )
+                          .transform
         ServiceResponse.success(message: 'Cube Query Successful', payload: body)
       end
     end

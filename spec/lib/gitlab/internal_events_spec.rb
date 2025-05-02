@@ -60,9 +60,9 @@ RSpec.describe Gitlab::InternalEvents, :snowplow, feature_category: :product_ana
 
   def expect_snowplow_tracking(expected_namespace = nil, expected_additional_properties = {}, extra: {})
     service_ping_context = Gitlab::Tracking::ServicePingContext
-      .new(data_source: :redis_hll, event: event_name)
-      .to_context
-      .to_json
+                           .new(data_source: :redis_hll, event: event_name)
+                           .to_context
+                           .to_json
 
     expect(SnowplowTracker::SelfDescribingJson).to have_received(:new)
       .with(service_ping_context[:schema], service_ping_context[:data]).at_least(:once)
@@ -661,7 +661,7 @@ RSpec.describe Gitlab::InternalEvents, :snowplow, feature_category: :product_ana
       it 'passes buffer_size 1 to SDK client' do
         expect(GitlabSDK::Client)
           .to receive(:new)
-                .with(app_id: app_id, host: url, buffer_size: described_class::DEFAULT_BUFFER_SIZE)
+          .with(app_id: app_id, host: url, buffer_size: described_class::DEFAULT_BUFFER_SIZE)
 
         track_event
       end

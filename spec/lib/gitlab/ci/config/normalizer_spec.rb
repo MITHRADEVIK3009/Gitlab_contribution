@@ -159,8 +159,8 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
 
       it 'parallelizes jobs with original config' do
         original_config = config[job_name]
-          .except(:name)
-          .deep_merge(parallel: { total: parallel_config })
+                          .except(:name)
+                          .deep_merge(parallel: { total: parallel_config })
 
         configs = subject.values.map { |config| config.except(:name, :instance) }
 
@@ -257,8 +257,8 @@ RSpec.describe Gitlab::Ci::Config::Normalizer do
         end
 
         original_config = config[job_name]
-          .except(:name, :job_variables)
-          .deep_merge(parallel: { total: 2 })
+                          .except(:name, :job_variables)
+                          .deep_merge(parallel: { total: 2 })
 
         expect(configs).to all(match(a_hash_including(original_config)))
       end

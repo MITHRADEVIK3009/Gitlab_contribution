@@ -29,7 +29,7 @@ module Mutations
           note = authorized_find!(id: args[:id])
 
           response = ::Notes::AbuseReport::UpdateService.new(current_user, { note: args[:body] })
-            .execute(note)
+                                                        .execute(note)
 
           {
             note: note,

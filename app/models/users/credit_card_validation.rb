@@ -81,9 +81,9 @@ module Users
 
     def exceeded_daily_verification_limit?
       duplicate_record_count = self.class
-        .where(stripe_card_fingerprint: stripe_card_fingerprint)
-        .where('credit_card_validated_at > ?', 24.hours.ago)
-        .count
+                                   .where(stripe_card_fingerprint: stripe_card_fingerprint)
+                                   .where('credit_card_validated_at > ?', 24.hours.ago)
+                                   .count
 
       duplicate_record_count >= DAILY_VERIFICATION_LIMIT
     end

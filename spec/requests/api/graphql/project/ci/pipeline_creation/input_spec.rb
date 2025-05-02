@@ -10,46 +10,46 @@ RSpec.describe 'Query.project.ciPipelineCreationInputs', feature_category: :pipe
 
   let_it_be(:config_yaml_without_inputs) do
     <<~YAML
-    job:
-      script: echo hello world
+      job:
+        script: echo hello world
     YAML
   end
 
   let_it_be(:config_yaml) do
     <<~YAML
-    spec:
-      inputs:
-        mandatory_string_input:
-        mandatory_number_input:
-          type: number
-        mandatory_boolean_input:
-          type: boolean
-          description: 'Mandatory boolean input'
-        mandatory_array_input:
-          type: array
-        optional_string_input:
-          type: string
-          default: 'default-value'
-        optional_number_input:
-          type: number
-          default: 1
-        optional_boolean_input:
-          type: boolean
-          default: true
-          description: 'Optional boolean input'
-        optional_array_input:
-          type: array
-          default: [{ a: 1 }, { b: 2}]
-        string_input_with_options:
-          options: ['option1', 'option2', 'option3']
-        number_input_with_options:
-          type: number
-          options: [1, 2, 3]
-        string_input_with_regex:
-          regex: '[a-z]+'
-    ---
-    job:
-      script: echo hello world
+      spec:
+        inputs:
+          mandatory_string_input:
+          mandatory_number_input:
+            type: number
+          mandatory_boolean_input:
+            type: boolean
+            description: 'Mandatory boolean input'
+          mandatory_array_input:
+            type: array
+          optional_string_input:
+            type: string
+            default: 'default-value'
+          optional_number_input:
+            type: number
+            default: 1
+          optional_boolean_input:
+            type: boolean
+            default: true
+            description: 'Optional boolean input'
+          optional_array_input:
+            type: array
+            default: [{ a: 1 }, { b: 2}]
+          string_input_with_options:
+            options: ['option1', 'option2', 'option3']
+          number_input_with_options:
+            type: number
+            options: [1, 2, 3]
+          string_input_with_regex:
+            regex: '[a-z]+'
+      ---
+      job:
+        script: echo hello world
     YAML
   end
 

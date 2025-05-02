@@ -270,7 +270,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
       allow(::Ai::Setting).to receive_message_chain(:instance, :duo_core_features_enabled?)
         .and_return(duo_core_features_enabled)
       allow(::Ai::Setting).to receive_message_chain(:instance, :ai_gateway_url)
-      .and_return('http://0.0.0.0:5052')
+        .and_return('http://0.0.0.0:5052')
     end
 
     it 'returns a hash with all required keys and correct values' do

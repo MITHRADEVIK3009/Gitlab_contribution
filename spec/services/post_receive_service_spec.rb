@@ -122,7 +122,7 @@ RSpec.describe PostReceiveService, feature_category: :team_planning do
 
     it 'decreases the reference counter and returns the result' do
       expect(Gitlab::ReferenceCounter).to receive(:new).with(gl_repository)
-        .and_return(reference_counter)
+                                                       .and_return(reference_counter)
       expect(reference_counter).to receive(:decrease).and_return(true)
 
       expect(response.reference_counter_decreased).to be(true)

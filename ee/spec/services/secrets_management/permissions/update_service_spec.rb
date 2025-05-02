@@ -99,11 +99,11 @@ RSpec.describe SecretsManagement::Permissions::UpdateService, :gitlab_secrets_ma
         provision_project_secrets_manager(secrets_manager, user)
 
         stub_request(:post, %r{.*/v1/sys/policies/acl/.*})
-        .to_return(
-          status: 400,
-          body: { errors: [err] }.to_json,
-          headers: { 'Content-Type' => 'application/json' }
-        )
+          .to_return(
+            status: 400,
+            body: { errors: [err] }.to_json,
+            headers: { 'Content-Type' => 'application/json' }
+          )
       end
 
       it 'returns an error response with the error message' do

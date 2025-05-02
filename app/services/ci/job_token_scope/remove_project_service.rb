@@ -13,8 +13,8 @@ module Ci
         end
 
         link = ::Ci::JobToken::ProjectScopeLink
-          .with_access_direction(direction)
-          .for_source_and_target(project, target_project)
+               .with_access_direction(direction)
+               .for_source_and_target(project, target_project)
 
         unless link
           return ServiceResponse.error(message: "Target project is not in the job token scope")

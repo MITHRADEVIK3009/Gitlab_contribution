@@ -37,11 +37,11 @@ module ClickHouse
         end
 
         service_response = ClickHouse::RebuildMaterializedViewService
-          .new(
-            connection: ClickHouse::Connection.new(:main),
-            runtime_limiter: Gitlab::Metrics::RuntimeLimiter.new(MAX_RUNTIME),
-            state: state)
-          .execute
+                           .new(
+                             connection: ClickHouse::Connection.new(:main),
+                             runtime_limiter: Gitlab::Metrics::RuntimeLimiter.new(MAX_RUNTIME),
+                             state: state)
+                           .execute
 
         payload = service_response.payload
         current_time = Time.current.to_json

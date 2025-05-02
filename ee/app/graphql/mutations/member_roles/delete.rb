@@ -22,8 +22,8 @@ module Mutations
         end
 
         response = ::MemberRoles::DeleteService
-          .new(current_user)
-          .execute(member_role)
+                   .new(current_user)
+                   .execute(member_role)
 
         {
           member_role: response.payload[:member_role],

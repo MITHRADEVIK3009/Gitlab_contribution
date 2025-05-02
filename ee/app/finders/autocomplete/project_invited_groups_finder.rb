@@ -19,8 +19,8 @@ module Autocomplete
     # rubocop: disable CodeReuse/Finder
     def execute
       project = ::Autocomplete::ProjectFinder
-        .new(current_user, params)
-        .execute
+                .new(current_user, params)
+                .execute
 
       return Group.none unless project
 

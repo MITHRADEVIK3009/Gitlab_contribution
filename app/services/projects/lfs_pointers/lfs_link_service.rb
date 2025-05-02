@@ -49,8 +49,8 @@ module Projects
           next unless existent_lfs_objects.any?
 
           rows = existent_lfs_objects
-                   .not_linked_to_project(project)
-                   .map { |existing_lfs_object| { project_id: project.id, lfs_object_id: existing_lfs_object.id } }
+                 .not_linked_to_project(project)
+                 .map { |existing_lfs_object| { project_id: project.id, lfs_object_id: existing_lfs_object.id } }
           ApplicationRecord.legacy_bulk_insert(:lfs_objects_projects, rows) # rubocop:disable Gitlab/BulkInsert
           iterations += 1
 

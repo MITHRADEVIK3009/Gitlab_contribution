@@ -479,11 +479,11 @@ RSpec.describe 'Getting contributedProjects of the user', feature_category: :gro
       post_graphql(query, current_user: current_user)
 
       expect(graphql_data_at(*path))
-      .to contain_exactly(
-        a_graphql_entity_for(private_project),
-        a_graphql_entity_for(internal_project),
-        a_graphql_entity_for(public_project)
-      )
+        .to contain_exactly(
+          a_graphql_entity_for(private_project),
+          a_graphql_entity_for(internal_project),
+          a_graphql_entity_for(public_project)
+        )
     end
   end
 

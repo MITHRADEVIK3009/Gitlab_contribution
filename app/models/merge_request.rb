@@ -531,11 +531,11 @@ class MergeRequest < ApplicationRecord
     reviewers = Arel::Table.new("#{to_ability_name}_reviewers")
 
     subquery = reviewers
-      .project(Arel.sql('1'))
-      .where(reviewers[:merge_request_id].eq(Arel.sql('merge_requests.id')))
-      .group(reviewers[:merge_request_id])
-      .having(reviewers[:id].count.eq(1))
-      .having(reviewers[:user_id].maximum.eq(user.id))
+               .project(Arel.sql('1'))
+               .where(reviewers[:merge_request_id].eq(Arel.sql('merge_requests.id')))
+               .group(reviewers[:merge_request_id])
+               .having(reviewers[:id].count.eq(1))
+               .having(reviewers[:user_id].maximum.eq(user.id))
 
     review_requested.where.not(subquery.exists)
   end
@@ -577,7 +577,7 @@ class MergeRequest < ApplicationRecord
 
   scope :merged_without_state_event_source, -> {
     joins(:resource_state_events)
-    .merge(ResourceStateEvent.merged_with_no_event_source)
+      .merge(ResourceStateEvent.merged_with_no_event_source)
   }
 
   scope :by_blob_path, ->(path) do
@@ -680,8 +680,8 @@ class MergeRequest < ApplicationRecord
 
   def self.reviewers_subquery
     MergeRequestReviewer.arel_table
-      .project('true')
-      .where(Arel::Nodes::SqlLiteral.new("#{to_ability_name}_id = #{to_ability_name}s.id"))
+                        .project('true')
+                        .where(Arel::Nodes::SqlLiteral.new("#{to_ability_name}_id = #{to_ability_name}s.id"))
   end
 
   def rebase_in_progress?
@@ -985,17 +985,17 @@ class MergeRequest < ApplicationRecord
 
   def note_positions_for_paths(paths, user = nil)
     positions = notes.new_diff_notes.joins(:note_diff_file)
-      .where('note_diff_files.old_path IN (?) OR note_diff_files.new_path IN (?)', paths, paths)
-      .positions
+                     .where('note_diff_files.old_path IN (?) OR note_diff_files.new_path IN (?)', paths, paths)
+                     .positions
 
     collection = Gitlab::Diff::PositionCollection.new(positions, diff_head_sha)
 
     return collection unless user
 
     positions = draft_notes
-      .authored_by(user)
-      .positions
-      .select { |pos| paths.include?(pos.file_path) }
+                .authored_by(user)
+                .positions
+                .select { |pos| paths.include?(pos.file_path) }
 
     collection.concat(positions)
   end
@@ -1007,9 +1007,9 @@ class MergeRequest < ApplicationRecord
   def discussions_diffs
     strong_memoize(:discussions_diffs) do
       note_diff_files = NoteDiffFile
-        .joins(:diff_note)
-        .merge(notes.or(commit_notes))
-        .includes(diff_note: :project)
+                        .joins(:diff_note)
+                        .merge(notes.or(commit_notes))
+                        .includes(diff_note: :project)
 
       Gitlab::DiscussionsDiff::FileCollection.new(note_diff_files.to_a)
     end
@@ -1173,10 +1173,10 @@ class MergeRequest < ApplicationRecord
 
   def existing_mrs_targeting_same_branch
     similar_mrs = target_project
-        .merge_requests
-        .where(source_branch: source_branch, target_branch: target_branch)
-        .where(source_project: source_project)
-        .opened
+                  .merge_requests
+                  .where(source_branch: source_branch, target_branch: target_branch)
+                  .where(source_project: source_project)
+                  .opened
 
     similar_mrs = similar_mrs.id_not_in(id) if persisted?
 
@@ -1602,8 +1602,8 @@ class MergeRequest < ApplicationRecord
 
       # These might have been created manually from the work item interface
       issue_ids_to_update = merge_requests_closing_issues
-        .where(from_mr_description: false, issue_id: issues_to_close_ids)
-        .pluck(:issue_id)
+                            .where(from_mr_description: false, issue_id: issues_to_close_ids)
+                            .pluck(:issue_id)
 
       if issue_ids_to_update.any?
         merge_requests_closing_issues.where(issue_id: issue_ids_to_update).update_all(from_mr_description: true)
@@ -1658,7 +1658,7 @@ class MergeRequest < ApplicationRecord
       messages.concat(commits(load_from_gitaly: Feature.enabled?(:commits_from_gitaly, target_project)).map(&:safe_message)) if merge_request_diff.persisted?
 
       Gitlab::ClosingIssueExtractor.new(project, current_user)
-        .closed_by_message(messages.join("\n"))
+                                   .closed_by_message(messages.join("\n"))
     else
       []
     end
@@ -1929,7 +1929,7 @@ class MergeRequest < ApplicationRecord
     return 0 unless source_branch_sha && target_branch_sha
 
     target_project.repository
-      .count_commits_between(source_branch_sha, target_branch_sha)
+                  .count_commits_between(source_branch_sha, target_branch_sha)
   end
   private :compute_diverged_commits_count
 
@@ -2088,7 +2088,7 @@ class MergeRequest < ApplicationRecord
   def compare_reports(service_class, current_user = nil, report_type = nil, additional_params = {})
     with_reactive_cache(service_class.name, current_user&.id, report_type) do |data|
       unless service_class.new(project, current_user, id: id, report_type: report_type, additional_params: additional_params)
-        .latest?(comparison_base_pipeline(service_class), diff_head_pipeline, data)
+                          .latest?(comparison_base_pipeline(service_class), diff_head_pipeline, data)
         raise InvalidateReactiveCache
       end
 
@@ -2555,9 +2555,9 @@ class MergeRequest < ApplicationRecord
     return false if Feature.disabled?(:merge_requests_diff_commits_limit, target_project)
 
     total_commits_count = MergeRequestDiff
-      .from(merge_request_diffs.limit(1000), :limited_diffs)
-      .pick('SUM(commits_count)')
-      .to_i
+                          .from(merge_request_diffs.limit(1000), :limited_diffs)
+                          .pick('SUM(commits_count)')
+                          .to_i
 
     total_commits_count >= DIFF_COMMITS_LIMIT
   end

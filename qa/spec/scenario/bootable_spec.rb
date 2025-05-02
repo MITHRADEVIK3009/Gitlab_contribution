@@ -3,7 +3,7 @@
 RSpec.describe QA::Scenario::Bootable do
   subject do
     Class.new(QA::Scenario::Template)
-      .include(described_class)
+         .include(described_class)
   end
 
   before do

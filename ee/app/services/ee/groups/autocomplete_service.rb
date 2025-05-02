@@ -12,9 +12,9 @@ module EE
         # TODO: use include_descendant_groups: true optional parameter once frontend supports epics from external groups.
         # See https://gitlab.com/gitlab-org/gitlab/issues/6837
         EpicsFinder.new(current_user, finder_params)
-          .execute
-          .preload(:group)
-          .select(:iid, :title, :group_id)
+                   .execute
+                   .preload(:group)
+                   .select(:iid, :title, :group_id)
       end
       # rubocop: enable CodeReuse/ActiveRecord
 

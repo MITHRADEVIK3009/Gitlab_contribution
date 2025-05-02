@@ -30,7 +30,7 @@ module Resolvers
         def resolve(url: nil, resource_id: nil, project_id: nil, question_count: 4)
           ai_resource = find_ai_resource(resource_id, project_id)
           questions = ::Gitlab::Duo::Chat::DefaultQuestions.new(current_user, url: url, resource: ai_resource)
-                        .execute
+                                                           .execute
 
           { questions: questions.sample(question_count) }
         end

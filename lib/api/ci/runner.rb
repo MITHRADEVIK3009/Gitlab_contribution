@@ -46,7 +46,7 @@ module API
         end
         post '/', urgency: :low, feature_category: :runner do
           attributes = attributes_for_keys(%i[description maintainer_note maintenance_note active paused locked run_untagged tag_list access_level maximum_timeout])
-            .merge(attributes_for_keys(%w[name], params['info']))
+                       .merge(attributes_for_keys(%w[name], params['info']))
 
           # Pull in deprecated maintainer_note if that's the only note value available
           deprecated_note = attributes.delete(:maintainer_note)
@@ -249,7 +249,7 @@ module API
           Gitlab::Metrics.add_event(:update_build)
 
           service = ::Ci::UpdateBuildStateService
-            .new(job, declared_params(include_missing: false))
+                    .new(job, declared_params(include_missing: false))
 
           service.execute.then do |result|
             track_ci_minutes_usage!(job)
@@ -280,8 +280,8 @@ module API
           debug_trace = Gitlab::Utils.to_boolean(params[:debug_trace])
 
           result = ::Ci::AppendBuildTraceService
-            .new(job, content_range: content_range, debug_trace: debug_trace)
-            .execute(request.body.read)
+                   .new(job, content_range: content_range, debug_trace: debug_trace)
+                   .execute(request.body.read)
 
           if result.status == 403
             break error!('403 Forbidden', 403)

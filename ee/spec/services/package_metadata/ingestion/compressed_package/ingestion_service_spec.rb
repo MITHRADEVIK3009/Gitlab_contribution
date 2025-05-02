@@ -27,9 +27,9 @@ RSpec.describe PackageMetadata::Ingestion::CompressedPackage::IngestionService, 
           expect(PackageMetadata::Ingestion::CompressedPackage::PackageIngestionTask)
             .to receive(:execute).and_raise(StandardError)
           expect { execute }
-          .to raise_error(StandardError)
-          .and not_change(PackageMetadata::License, :count)
-          .and not_change(PackageMetadata::Package, :count)
+            .to raise_error(StandardError)
+            .and not_change(PackageMetadata::License, :count)
+            .and not_change(PackageMetadata::Package, :count)
         end
       end
 

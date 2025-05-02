@@ -48,8 +48,8 @@ module EE
 
         def roles(access_level)
           ::Gitlab::Access.sym_options_with_owner
-            .select { |_role, role_access_level| role_access_level <= access_level }
-            .map(&:first)
+                          .select { |_role, role_access_level| role_access_level <= access_level }
+                          .map(&:first)
         end
 
         def project_authorizations

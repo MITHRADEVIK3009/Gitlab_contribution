@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
 module MigrationsHelpers
-  FINALIZE_FIRST_ERROR = <<ERROR
-Schema should not be specified for background migrations, finalize the migration first.
-The schema will be defaulted to the finalizing migration.
+  FINALIZE_FIRST_ERROR = <<~ERROR
+    Schema should not be specified for background migrations, finalize the migration first.
+    The schema will be defaulted to the finalizing migration.
 
-See https://docs.gitlab.com/ee/development/database/batched_background_migrations.html#finalize-a-batched-background-migration
-ERROR
+    See https://docs.gitlab.com/ee/development/database/batched_background_migrations.html#finalize-a-batched-background-migration
+  ERROR
 
   def migration_out_of_test_window?(migration_class)
     return false if ENV.fetch('RUN_ALL_MIGRATION_TESTS', false)
@@ -176,7 +176,7 @@ ERROR
 
   def finalized_by_version
     finalized_by = ::Gitlab::Utils::BatchedBackgroundMigrationsDictionary
-      .entry(described_class.to_s.demodulize)&.finalized_by
+                   .entry(described_class.to_s.demodulize)&.finalized_by
 
     finalized_by.to_i if finalized_by.present?
   end
@@ -275,7 +275,7 @@ ERROR
   def migration_class_for(timestamp)
     migration_file = Dir[
       *Rails.application.config.paths['db/migrate'].paths
-      .map { |dir| File.join(dir, "#{timestamp}_*.rb") }
+            .map { |dir| File.join(dir, "#{timestamp}_*.rb") }
     ].first
 
     return unless migration_file

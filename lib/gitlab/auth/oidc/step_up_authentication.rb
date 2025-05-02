@@ -39,12 +39,12 @@ module Gitlab
           def succeeded?(session, scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)
             step_up_auth_flows =
               omniauth_step_up_auth_session_data(session)
-                        &.to_h
-                        &.flat_map do |provider, step_up_auth_object|
-                          step_up_auth_object.map do |step_up_auth_scope, _|
-                            build_flow(provider: provider, session: session, scope: step_up_auth_scope)
-                          end
-                        end
+              &.to_h
+              &.flat_map do |provider, step_up_auth_object|
+                step_up_auth_object.map do |step_up_auth_scope, _|
+                  build_flow(provider: provider, session: session, scope: step_up_auth_scope)
+                end
+              end
             step_up_auth_flows
               .select do |step_up_auth_flow|
                 step_up_auth_flow.scope.to_s == scope.to_s

@@ -83,7 +83,7 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
 
         it 'calls NewIssueWorker with correct arguments' do
           expect(NewIssueWorker).to receive(:perform_async)
-                                      .with(Integer, current_user.id, 'WorkItem')
+            .with(Integer, current_user.id, 'WorkItem')
 
           service_result
         end

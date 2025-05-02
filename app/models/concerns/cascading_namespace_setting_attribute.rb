@@ -208,10 +208,10 @@ module CascadingNamespaceSettingAttribute
 
     strong_memoize(:"#{attribute}_locked_ancestor") do
       self.class
-        .select(:namespace_id, "lock_#{attribute}", attribute)
-        .where(namespace_id: namespace_ancestor_ids)
-        .where(self.class.arel_table["lock_#{attribute}"].eq(true))
-        .limit(1).load.first
+          .select(:namespace_id, "lock_#{attribute}", attribute)
+          .where(namespace_id: namespace_ancestor_ids)
+          .where(self.class.arel_table["lock_#{attribute}"].eq(true))
+          .limit(1).load.first
     end
   end
 
@@ -236,12 +236,12 @@ module CascadingNamespaceSettingAttribute
     return unless namespace.has_parent?
 
     self.class
-  .select(attribute)
-  .joins(
-    "join unnest(ARRAY[#{namespace_ancestor_ids.join(',')}]) with ordinality t(namespace_id, ord) USING (namespace_id)"
-  ).where("#{attribute} IS NOT NULL")
-  .order('t.ord')
-  .limit(1).first&.read_attribute(attribute)
+        .select(attribute)
+        .joins(
+          "join unnest(ARRAY[#{namespace_ancestor_ids.join(',')}]) with ordinality t(namespace_id, ord) USING (namespace_id)"
+        ).where("#{attribute} IS NOT NULL")
+        .order('t.ord')
+        .limit(1).first&.read_attribute(attribute)
   end
 
   def application_setting_value(attribute)

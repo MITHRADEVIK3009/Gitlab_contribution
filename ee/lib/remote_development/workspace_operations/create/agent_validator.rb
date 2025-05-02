@@ -18,15 +18,15 @@ module RemoteDevelopment
 
           relevant_org_mappings =
             ::RemoteDevelopment::OrganizationClusterAgentMapping
-              .for_organizations([project.organization.id])
-              .for_agents([agent.id])
+            .for_organizations([project.organization.id])
+            .for_agents([agent.id])
 
           return Gitlab::Fp::Result.ok(context) if relevant_org_mappings.present?
 
           relevant_namespace_mappings =
             ::RemoteDevelopment::NamespaceClusterAgentMapping
-              .for_namespaces(project.project_namespace.traversal_ids)
-              .for_agents([agent.id])
+            .for_namespaces(project.project_namespace.traversal_ids)
+            .for_agents([agent.id])
 
           unless relevant_namespace_mappings.present?
             return Gitlab::Fp::Result.err(
@@ -40,9 +40,9 @@ module RemoteDevelopment
 
           valid_relevant_namespace_mappings =
             ::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Validations
-              .filter_valid_namespace_cluster_agent_mappings(
-                namespace_cluster_agent_mappings: relevant_namespace_mappings.to_a
-              )
+            .filter_valid_namespace_cluster_agent_mappings(
+              namespace_cluster_agent_mappings: relevant_namespace_mappings.to_a
+            )
 
           unless valid_relevant_namespace_mappings.present?
             return Gitlab::Fp::Result.err(

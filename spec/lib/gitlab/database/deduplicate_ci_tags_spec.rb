@@ -131,19 +131,19 @@ RSpec.describe Gitlab::Database::DeduplicateCiTags, :aggregate_failures, feature
           .and not_change { ci_runner_tagging_relationship_for(ci_runner_tagging_ids.second) }
           .and not_change { ci_pending_build_tag_ids_for(pending_build1_id) }
           .and not_change { ci_build_tagging_relationship_for(ci_build2_tagging1_id) }
-            .from(build2_id => tag_ids.second)
+          .from(build2_id => tag_ids.second)
           .and change { ci_build_tagging_relationship_for(duplicate_ci_build2_tagging2_id) }
-            .from(build2_id => duplicate_tag_ids.second)
-            .to({})
+          .from(build2_id => duplicate_tag_ids.second)
+          .to({})
           .and change { ci_build_tagging_relationship_for(duplicate_ci_build2_tagging3_id) }
-            .from(build2_id => duplicate_tag_ids.second)
-            .to({})
+          .from(build2_id => duplicate_tag_ids.second)
+          .to({})
           .and change { ci_pending_build_tag_ids_for(pending_build2_id) }
-            .from([duplicate_tag_ids.second, tag_ids.third])
-            .to([tag_ids.second, tag_ids.third])
+          .from([duplicate_tag_ids.second, tag_ids.third])
+          .to([tag_ids.second, tag_ids.third])
           .and change { ci_runner_tagging_relationship_for(duplicate_ci_runner_tagging_id) }
-            .from(runner2_id => duplicate_tag_ids.first)
-            .to(runner2_id => tag_ids.second)
+          .from(runner2_id => duplicate_tag_ids.first)
+          .to(runner2_id => tag_ids.second)
 
         # Index was recreated
         expect(index_exists?('index_tags_on_name')).to be true
@@ -205,7 +205,7 @@ RSpec.describe Gitlab::Database::DeduplicateCiTags, :aggregate_failures, feature
 
   def ci_pending_build_tag_ids_for(pending_build_id)
     connection.select_value("SELECT tag_ids FROM ci_pending_builds WHERE id = #{pending_build_id}")
-      .tr('{}', '').split(',').map(&:to_i)
+              .tr('{}', '').split(',').map(&:to_i)
   end
 
   def ci_build_tagging_relationship_for(tagging_id)

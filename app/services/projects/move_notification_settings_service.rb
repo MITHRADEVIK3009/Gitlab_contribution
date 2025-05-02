@@ -33,8 +33,8 @@ module Projects
     # rubocop: disable CodeReuse/ActiveRecord
     def non_existent_notifications
       source_project.notification_settings
-        .select(:id)
-        .where.not(user_id: users_in_target_project)
+                    .select(:id)
+                    .where.not(user_id: users_in_target_project)
     end
     # rubocop: enable CodeReuse/ActiveRecord
   end

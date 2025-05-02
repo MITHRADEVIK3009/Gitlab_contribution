@@ -17,7 +17,7 @@ RSpec.describe Gitlab::FormBuilders::GitlabUiFormBuilder do
 
       it 'renders a submit input' do
         expected_html = <<~EOS
-        <input type="submit" name="commit" value="Save" class="gl-button btn-confirm custom-class" data-test="true" data-disable-with="Save" />
+          <input type="submit" name="commit" value="Save" class="gl-button btn-confirm custom-class" data-test="true" data-disable-with="Save" />
         EOS
 
         expect(html_strip_whitespace(submit_html)).to eq(html_strip_whitespace(expected_html))
@@ -31,11 +31,11 @@ RSpec.describe Gitlab::FormBuilders::GitlabUiFormBuilder do
 
       it 'renders a submit button' do
         expected_html = <<~EOS
-        <button class="gl-button btn btn-md btn-confirm custom-class" data-test="true" type="submit">
-          <span class="gl-button-text">
-            Save
-          </span>
-        </button>
+          <button class="gl-button btn btn-md btn-confirm custom-class" data-test="true" type="submit">
+            <span class="gl-button-text">
+              Save
+            </span>
+          </button>
         EOS
 
         expect(html_strip_whitespace(submit_html)).to eq(html_strip_whitespace(expected_html))

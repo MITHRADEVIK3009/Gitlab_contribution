@@ -17,12 +17,12 @@ module GitlabSubscriptions
           track_event('render_duo_enterprise_lead_page')
 
           render GitlabSubscriptions::Trials::DuoEnterprise::LeadFormComponent
-                   .new(
-                     user: current_user,
-                     namespace_id: general_params[:namespace_id],
-                     eligible_namespaces: eligible_namespaces,
-                     submit_path: trial_submit_path
-                   )
+            .new(
+              user: current_user,
+              namespace_id: general_params[:namespace_id],
+              eligible_namespaces: eligible_namespaces,
+              submit_path: trial_submit_path
+            )
         end
       end
 
@@ -45,14 +45,14 @@ module GitlabSubscriptions
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoEnterpriseService::LEAD_FAILED
 
           render GitlabSubscriptions::Trials::DuoEnterprise::LeadFormWithErrorsComponent
-                   .new(
-                     user: current_user,
-                     namespace_id: general_params[:namespace_id],
-                     eligible_namespaces: eligible_namespaces,
-                     submit_path: trial_submit_path,
-                     form_params: lead_form_params,
-                     errors: @result.errors
-                   )
+            .new(
+              user: current_user,
+              namespace_id: general_params[:namespace_id],
+              eligible_namespaces: eligible_namespaces,
+              submit_path: trial_submit_path,
+              form_params: lead_form_params,
+              errors: @result.errors
+            )
 
         else
           # trial creation failed

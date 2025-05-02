@@ -181,10 +181,10 @@ class IssuableFinder
     finder = self.class.new(current_user, count_params)
 
     state_counts = finder
-      .execute
-      .reorder(nil)
-      .group(:state_id)
-      .count
+                   .execute
+                   .reorder(nil)
+                   .group(:state_id)
+                   .count
 
     counts = Hash.new(0)
 

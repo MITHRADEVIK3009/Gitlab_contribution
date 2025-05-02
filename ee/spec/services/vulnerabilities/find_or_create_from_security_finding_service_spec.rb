@@ -169,8 +169,12 @@ RSpec.describe Vulnerabilities::FindOrCreateFromSecurityFindingService, '#execut
               state_transition.reload
               vulnerability_read.reload
             end.to change { state_transition.comment }.from(nil).to(comment)
-              .and change { state_transition.dismissal_reason }.from('used_in_tests').to(dismissal_reason)
-              .and change { vulnerability_read.dismissal_reason }.from(nil).to(dismissal_reason)
+                                                      .and change {
+                                                             state_transition.dismissal_reason
+                                                           }.from('used_in_tests').to(dismissal_reason)
+                                                                                  .and change {
+                                                                                         vulnerability_read.dismissal_reason
+                                                                                       }.from(nil).to(dismissal_reason)
           end
         end
 
@@ -196,7 +200,9 @@ RSpec.describe Vulnerabilities::FindOrCreateFromSecurityFindingService, '#execut
               subject
               state_transition.reload
             end.to change { state_transition.comment }.from(nil).to(comment)
-            .and not_change { state_transition.dismissal_reason }.from('acceptable_risk')
+                                                      .and not_change {
+                                                             state_transition.dismissal_reason
+                                                           }.from('acceptable_risk')
           end
         end
       end
@@ -236,7 +242,9 @@ RSpec.describe Vulnerabilities::FindOrCreateFromSecurityFindingService, '#execut
             subject
             state_transition.reload
           end.to change { state_transition.comment }.from(nil).to(comment)
-            .and change { state_transition.dismissal_reason }.from('used_in_tests').to(dismissal_reason)
+                                                    .and change {
+                                                           state_transition.dismissal_reason
+                                                         }.from('used_in_tests').to(dismissal_reason)
         end
       end
     end

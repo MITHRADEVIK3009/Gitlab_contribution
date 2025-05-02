@@ -9,7 +9,7 @@ RSpec.shared_context 'with work item change type context' do
   before do
     allow(Ability).to receive(:allowed?).and_call_original
     allow(Ability).to receive(:allowed?).with(current_user, :"create_#{new_type.downcase}", work_item)
-      .and_return(with_access)
+                                        .and_return(with_access)
   end
 
   shared_examples 'quick command error' do |error_reason, action = 'convert'|

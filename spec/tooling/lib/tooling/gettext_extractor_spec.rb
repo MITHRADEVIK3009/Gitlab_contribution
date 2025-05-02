@@ -41,10 +41,10 @@ RSpec.describe Tooling::GettextExtractor, feature_category: :tooling, quarantine
     status = {}
     allow(status).to receive(:success?).and_return(frontend_status)
     allow(Open3).to receive(:capture2)
-                       .with("node scripts/frontend/extract_gettext_all.js --all")
-                       .and_return([
-                         '{"example.js": [ ["JS"], ["All"], ["Mango\u0000Mangoes"], ["Context|D"], ["All2"] ] }',
-                         status
+      .with("node scripts/frontend/extract_gettext_all.js --all")
+      .and_return([
+        '{"example.js": [ ["JS"], ["All"], ["Mango\u0000Mangoes"], ["Context|D"], ["All2"] ] }',
+        status
                        ])
   end
 

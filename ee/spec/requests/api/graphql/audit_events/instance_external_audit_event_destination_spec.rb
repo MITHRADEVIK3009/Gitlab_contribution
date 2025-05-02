@@ -68,17 +68,17 @@ RSpec.describe 'getting a list of external audit event destinations for the inst
 
           let_it_be(:query_body) do
             <<~QUERY
-            nodes {
-              id
-              destinationUrl
-              headers {
-                nodes {
-                  id
-                  key
-                  value
+              nodes {
+                id
+                destinationUrl
+                headers {
+                  nodes {
+                    id
+                    key
+                    value
+                  }
                 }
               }
-            }
             QUERY
           end
 
@@ -150,11 +150,11 @@ RSpec.describe 'getting a list of external audit event destinations for the inst
 
             let_it_be(:query_body) do
               <<~QUERY
-              nodes {
-                id
-                destinationUrl
-                eventTypeFilters
-              }
+                nodes {
+                  id
+                  destinationUrl
+                  eventTypeFilters
+                }
               QUERY
             end
 
@@ -207,11 +207,11 @@ RSpec.describe 'getting a list of external audit event destinations for the inst
 
           let_it_be(:query_body) do
             <<~QUERY
-            nodes {
-              id
-              destinationUrl
-              eventTypeFilters
-            }
+              nodes {
+                id
+                destinationUrl
+                eventTypeFilters
+              }
             QUERY
           end
 

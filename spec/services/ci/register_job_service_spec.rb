@@ -241,7 +241,7 @@ module Ci
 
             it 'picks builds one-by-one' do
               expect(Ci::Build).to receive(:find_by!).with(partition_id: pending_job.partition_id, id: pending_job.id)
-                .and_call_original
+                                                     .and_call_original
 
               expect(build_on(shared_runner)).to eq(build1_project1)
             end
@@ -951,11 +951,11 @@ module Ci
         # Stub tested metrics
         allow(Gitlab::Ci::Queue::Metrics)
           .to receive(:attempt_counter)
-                .and_return(attempt_counter)
+          .and_return(attempt_counter)
 
         allow(Gitlab::Ci::Queue::Metrics)
           .to receive(:job_queue_duration_seconds)
-                .and_return(job_queue_duration_seconds)
+          .and_return(job_queue_duration_seconds)
 
         project.update!(shared_runners_enabled: true)
         pending_job.update!(created_at: current_time - 3600, queued_at: current_time - 1800)

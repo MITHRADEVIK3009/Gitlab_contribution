@@ -19,11 +19,11 @@ module Gitlab
 
         def active_exclusions
           @active_exclusions ||= @project
-            .security_exclusions
-            .by_scanner(:secret_push_protection)
-            .active
-            .select(:type, :value)
-            .group_by { |exclusion| exclusion.type.to_sym }
+                                 .security_exclusions
+                                 .by_scanner(:secret_push_protection)
+                                 .active
+                                 .select(:type, :value)
+                                 .group_by { |exclusion| exclusion.type.to_sym }
         end
 
         def matches_excluded_path?(path)

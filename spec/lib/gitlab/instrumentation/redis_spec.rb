@@ -88,7 +88,7 @@ RSpec.describe Gitlab::Instrumentation::Redis do
       stub_storages(:detail_store, [details_row])
 
       expected_detail_stores = Gitlab::Redis::ALL_CLASSES.map(&:store_name)
-                                 .map { |store_name| details_row.merge(storage: store_name) }
+                                                         .map { |store_name| details_row.merge(storage: store_name) }
       expected_detail_stores << details_row.merge(storage: 'ActionCable')
       expect(described_class.detail_store).to contain_exactly(*expected_detail_stores)
     end

@@ -102,7 +102,7 @@ module Authn
 
       def insecure_strategy
         @insecure_strategy ||= Authn::TokenField::Insecure
-          .new(klass, token_field, options)
+                               .new(klass, token_field, options)
       end
 
       def matches_prefix?(token_owner_record, token)

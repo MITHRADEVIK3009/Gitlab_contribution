@@ -133,8 +133,8 @@ module API
         end
         post ':id/export_relations' do
           response = ::BulkImports::ExportService
-            .new(portable: user_project, user: current_user, batched: params[:batched])
-            .execute
+                     .new(portable: user_project, user: current_user, batched: params[:batched])
+                     .execute
 
           if response.success?
             accepted!

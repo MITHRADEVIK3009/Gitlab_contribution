@@ -60,9 +60,9 @@ module EE
         end
 
         labels = ::Label
-          .from_union(relations, remove_duplicates: false)
-          .reorder(nil)
-          .pluck(:title, :id)
+                 .from_union(relations, remove_duplicates: false)
+                 .reorder(nil)
+                 .pluck(:title, :id)
 
         group_by_prefix(labels, scoped_label_prefixes).values
       end

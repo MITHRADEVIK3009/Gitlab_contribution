@@ -42,7 +42,7 @@ RSpec.describe FileStoreMounter, :aggregate_failures, feature_category: :shared 
           expect(test_class).not_to receive(:skip_callback)
           expect(test_class)
             .to receive(:after_save)
-                  .with("update_#{file_field}_store".to_sym, if: "saved_change_to_#{file_field}?".to_sym)
+            .with("update_#{file_field}_store".to_sym, if: "saved_change_to_#{file_field}?".to_sym)
         end
 
         mount_file_store_uploader

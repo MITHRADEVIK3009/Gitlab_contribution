@@ -43,14 +43,14 @@ RSpec.describe ::Ml::CandidateDetailsPresenter, feature_category: :mlops do
 
     allow(Ability).to receive(:allowed?).and_call_original
     allow(Ability).to receive(:allowed?)
-                        .with(user, :read_build, candidate.ci_build)
-                        .and_return(can_user_read_build)
+      .with(user, :read_build, candidate.ci_build)
+      .and_return(can_user_read_build)
     allow(Ability).to receive(:allowed?)
-                        .with(user, :write_model_experiments, project)
-                        .and_return(can_write_model_experiments)
+      .with(user, :write_model_experiments, project)
+      .and_return(can_write_model_experiments)
     allow(Ability).to receive(:allowed?)
-                        .with(user, :write_model_registry, project)
-                        .and_return(can_write_model_registry)
+      .with(user, :write_model_registry, project)
+      .and_return(can_write_model_registry)
   end
 
   describe '#present' do

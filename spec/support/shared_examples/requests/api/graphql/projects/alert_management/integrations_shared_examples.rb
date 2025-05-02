@@ -11,7 +11,7 @@ RSpec.shared_examples 'GraphQL query with several integrations requested' do |gr
         'project',
         { 'fullPath' => project.full_path },
         <<~QUERY
-        ai: #{query_graphql_field(graphql_query_name, params_ai, fields)}
+          ai: #{query_graphql_field(graphql_query_name, params_ai, fields)}
         QUERY
       )
     end
@@ -21,8 +21,8 @@ RSpec.shared_examples 'GraphQL query with several integrations requested' do |gr
         'project',
         { 'fullPath' => project.full_path },
         <<~QUERY
-        ai: #{query_graphql_field(graphql_query_name, params_ai, fields)}
-        ii: #{query_graphql_field(graphql_query_name, params_ii, fields)}
+          ai: #{query_graphql_field(graphql_query_name, params_ai, fields)}
+          ii: #{query_graphql_field(graphql_query_name, params_ii, fields)}
         QUERY
       )
     end

@@ -55,7 +55,7 @@ module ContainerRegistry
       return false unless has_project?
 
       repository_project.container_repositories
-        .where(name: repository_name).any?
+                        .where(name: repository_name).any?
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -65,8 +65,8 @@ module ContainerRegistry
 
     def repository_project
       @project ||= Project
-        .where_full_path_in(nodes.first(LEVELS_SUPPORTED))
-        .first
+                   .where_full_path_in(nodes.first(LEVELS_SUPPORTED))
+                   .first
     end
 
     def repository_name

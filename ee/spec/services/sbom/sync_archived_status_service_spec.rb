@@ -13,7 +13,9 @@ RSpec.describe Sbom::SyncArchivedStatusService, feature_category: :dependency_ma
 
   it 'updates sbom_occurrences.archived' do
     expect { sync }.to change { sbom_occurrence.reload.archived }.from(false).to(true)
-      .and change { sbom_occurrence_2.reload.archived }.from(false).to(true)
+                                                                 .and change {
+                                                                        sbom_occurrence_2.reload.archived
+                                                                      }.from(false).to(true)
   end
 
   context 'when project does not exist with id' do
@@ -39,7 +41,7 @@ RSpec.describe Sbom::SyncArchivedStatusService, feature_category: :dependency_ma
 
     it 'does not permit parallel execution on the same project' do
       expect { sync }.to raise_error(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
-                          .and not_change { sbom_occurrence.reload.archived }
+        .and not_change { sbom_occurrence.reload.archived }
     end
 
     it 'allows parallel execution on different projects' do

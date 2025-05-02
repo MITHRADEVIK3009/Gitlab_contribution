@@ -12,12 +12,12 @@ RSpec.describe 'Fetching a single custom field', feature_category: :team_plannin
 
   let(:query) do
     <<~QUERY
-    query($id: IssuablesCustomFieldID!) {
-      customField(id: $id) {
-        id
-        name
+      query($id: IssuablesCustomFieldID!) {
+        customField(id: $id) {
+          id
+          name
+        }
       }
-    }
     QUERY
   end
 
@@ -41,14 +41,14 @@ RSpec.describe 'Fetching a single custom field', feature_category: :team_plannin
   context 'when querying under a group' do
     let(:query) do
       <<~QUERY
-      query($id: IssuablesCustomFieldID!) {
-        group(fullPath: "#{group.full_path}") {
-          customField(id: $id) {
-            id
-            name
+        query($id: IssuablesCustomFieldID!) {
+          group(fullPath: "#{group.full_path}") {
+            customField(id: $id) {
+              id
+              name
+            }
           }
         }
-      }
       QUERY
     end
 

@@ -13,7 +13,7 @@ module IssuableLinks
 
     def execute
       serializer.new(current_user: current_user, issuable: issuable)
-        .represent(child_issuables, serializer_options)
+                .represent(child_issuables, serializer_options)
     end
 
     private

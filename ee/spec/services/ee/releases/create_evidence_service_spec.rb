@@ -23,7 +23,7 @@ RSpec.describe Releases::CreateEvidenceService, feature_category: :release_evide
 
       evidence = Releases::Evidence.last
       evidence_reports = evidence.summary.dig('release', 'report_artifacts')
-                           .map { |artifact| artifact['url'] }
+                                 .map { |artifact| artifact['url'] }
 
       expect(evidence_reports).to(
         contain_exactly(

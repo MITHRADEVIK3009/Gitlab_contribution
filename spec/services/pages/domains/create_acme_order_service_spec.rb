@@ -18,7 +18,7 @@ RSpec.describe ::Pages::Domains::CreateAcmeOrderService, feature_category: :page
   let(:lets_encrypt_client) do
     instance_double(Gitlab::LetsEncrypt::Client).tap do |client|
       allow(client).to receive(:new_order).with(pages_domain.domain)
-        .and_return(order_double)
+                                          .and_return(order_double)
     end
   end
 
@@ -77,7 +77,7 @@ RSpec.describe ::Pages::Domains::CreateAcmeOrderService, feature_category: :page
     let(:lets_encrypt_client) do
       instance_double(Gitlab::LetsEncrypt::Client).tap do |client|
         allow(client).to receive(:new_order).with(pages_domain.domain)
-          .and_raise(lets_encrypt_client_error, lets_encrypt_client_error_message)
+                                            .and_raise(lets_encrypt_client_error, lets_encrypt_client_error_message)
       end
     end
 

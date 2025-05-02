@@ -110,7 +110,7 @@ RSpec.describe Namespace::TraversalHierarchy, type: :model, feature_category: :g
 
       expect { subject }.to change { hierarchy.incorrect_traversal_ids }
                         .from(match_array(all_namespaces))
-                        .to(match_array(all_namespaces - child.recursive_self_and_descendants))
+        .to(match_array(all_namespaces - child.recursive_self_and_descendants))
     end
 
     it 'locks self and ancestors' do

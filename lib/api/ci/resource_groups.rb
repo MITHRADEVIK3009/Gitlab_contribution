@@ -8,7 +8,7 @@ module API
       ci_resource_groups_tags = %w[ci_resource_groups]
 
       RESOURCE_GROUP_ENDPOINT_REQUIREMENTS = API::NAMESPACE_OR_PROJECT_REQUIREMENTS
-                                        .merge(key: API::NO_SLASH_URL_PART_REGEX)
+                                             .merge(key: API::NO_SLASH_URL_PART_REGEX)
 
       before { authenticate! }
 
@@ -75,8 +75,8 @@ module API
           authorize! :read_build, user_project
 
           upcoming_processables = resource_group
-            .upcoming_processables
-            .preload(:user, pipeline: :project) # rubocop:disable CodeReuse/ActiveRecord
+                                  .upcoming_processables
+                                  .preload(:user, pipeline: :project) # rubocop:disable CodeReuse/ActiveRecord
 
           present paginate(upcoming_processables), with: Entities::Ci::JobBasic
         end

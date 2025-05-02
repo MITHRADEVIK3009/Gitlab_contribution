@@ -448,7 +448,7 @@ module EE
       def hierarchy_groups_authorized_by_project_membership(user, hierarchy_parent)
         group_ids_that_has_projects =
           ::Project.for_group_and_its_subgroups(hierarchy_parent)
-            .public_or_visible_to_user(user).select(:namespace_id)
+                   .public_or_visible_to_user(user).select(:namespace_id)
 
         where(id: group_ids_that_has_projects).select('unnest(traversal_ids)')
       end
@@ -679,7 +679,7 @@ module EE
       # rubocop:enable Gitlab/AvoidGitlabInstanceChecks
 
       ::Vulnerabilities::Scanner.where(project: projects_for_group_and_its_subgroups_without_deleted)
-        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/514673')
+                                .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/514673')
     end
 
     def vulnerability_historical_statistics
@@ -904,17 +904,17 @@ module EE
 
     def billed_project_members(exclude_guests: false, select: [])
       members = ::ProjectMember.without_invites_and_requests
-        .where(source_id: ::Project.joins(:group).where(namespace: self_and_descendants))
-        .not_banned_in(root_ancestor)
+                               .where(source_id: ::Project.joins(:group).where(namespace: self_and_descendants))
+                               .not_banned_in(root_ancestor)
 
       if exclude_guests
         billed_elevated_guest_custom_roles_in_group_hierarchy = ::MemberRole.occupies_seat
-          .by_namespace(self_and_descendants)
-          .select(:id)
+                                                                            .by_namespace(self_and_descendants)
+                                                                            .select(:id)
 
         billed_custom_role_members = ::ProjectMember.without_invites_and_requests
-          .with_member_role_id(billed_elevated_guest_custom_roles_in_group_hierarchy)
-          .not_banned_in(root_ancestor)
+                                                    .with_member_role_id(billed_elevated_guest_custom_roles_in_group_hierarchy)
+                                                    .not_banned_in(root_ancestor)
 
         ::Member.from_union([members.non_guests.select(select), billed_custom_role_members.select(select)])
       else
@@ -1109,10 +1109,10 @@ module EE
 
     def active_project_tokens_of_root_ancestor
       root_ancestor_and_descendants_project_bots = ::User
-        .joins(projects: :group)
-        .where(namespaces: { id: root_ancestor.self_and_descendants.select(:id) })
-        .project_bot
-        .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/428542")
+                                                   .joins(projects: :group)
+                                                   .where(namespaces: { id: root_ancestor.self_and_descendants.select(:id) })
+                                                   .project_bot
+                                                   .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/428542")
 
       ::PersonalAccessToken.active.joins(:user).merge(root_ancestor_and_descendants_project_bots)
     end
@@ -1174,14 +1174,14 @@ module EE
       guests_scope = exclude_guests ? non_guests_scope : ::GroupMember.all
 
       ::GroupMember.active_without_invites_and_requests
-        .with_source_id(groups.self_and_ancestors)
-        .merge(guests_scope)
+                   .with_source_id(groups.self_and_ancestors)
+                   .merge(guests_scope)
     end
 
     def members_with_elevating_guest_member_role(groups)
       ::GroupMember.active_without_invites_and_requests
-        .with_source_id(groups.self_and_ancestors)
-        .merge(::GroupMember.elevated_guests)
+                   .with_source_id(groups.self_and_ancestors)
+                   .merge(::GroupMember.elevated_guests)
     end
 
     def users_without_bots(members, merge_condition: ::User.all)

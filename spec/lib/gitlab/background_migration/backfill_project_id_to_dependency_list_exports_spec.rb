@@ -42,8 +42,12 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillProjectIdToDependencyListExp
 
     it 'sets the project_id to build.project_id' do
       expect { perform_migration }.to change { export.reload.project_id }.from(nil).to(pipeline.project_id)
-        .and change { export_on_same_pipeline.reload.project_id }.from(nil).to(pipeline.project_id)
-        .and change { export_on_different_pipeline.reload.project_id }.from(nil).to(other_pipeline.project_id)
+                                                                         .and change {
+                                                                                export_on_same_pipeline.reload.project_id
+                                                                              }.from(nil).to(pipeline.project_id)
+                                                                                         .and change {
+                                                                                                export_on_different_pipeline.reload.project_id
+                                                                                              }.from(nil).to(other_pipeline.project_id)
     end
   end
 

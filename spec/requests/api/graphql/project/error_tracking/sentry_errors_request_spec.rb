@@ -104,17 +104,17 @@ RSpec.describe 'sentry errors requests', feature_category: :observability do
 
     let(:fields) do
       <<~QUERY
-          errors {
-            nodes {
-              #{all_graphql_fields_for('SentryError'.classify)}
-            }
-            pageInfo {
-              hasNextPage
-              hasPreviousPage
-              startCursor
-              endCursor
-            }
+        errors {
+          nodes {
+            #{all_graphql_fields_for('SentryError'.classify)}
           }
+          pageInfo {
+            hasNextPage
+            hasPreviousPage
+            startCursor
+            endCursor
+          }
+        }
       QUERY
     end
 

@@ -28,8 +28,8 @@ module Namespaces
 
         namespace_ids.each do |namespace_id|
           result = Namespaces::UpdateDenormalizedDescendantsService
-            .new(namespace_id: namespace_id)
-            .execute
+                   .new(namespace_id: namespace_id)
+                   .execute
 
           if result == :processed
             processed_namespaces += 1

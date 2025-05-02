@@ -16,15 +16,15 @@ RSpec.describe 'Setting assignees of an alert', feature_category: :incident_mana
       :alert_set_assignees,
       { project_path: project.full_path, iid: alert.iid.to_s }.merge(input),
       <<~QL
-       clientMutationId
-       errors
-       alert {
-         assignees {
-           nodes {
-             username
-           }
-         }
-       }
+        clientMutationId
+        errors
+        alert {
+          assignees {
+            nodes {
+              username
+            }
+          }
+        }
       QL
     )
   end

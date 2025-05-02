@@ -183,15 +183,15 @@ module BulkInsertSafe
           attributes = _bulk_insert_item_attributes(item_batch, validate, &handle_attributes)
 
           ActiveRecord::InsertAll
-              .new(
-                insert_all_proxy_class,
-                attributes,
-                on_duplicate: on_duplicate,
-                returning: returning,
-                unique_by: unique_by
-              )
-              .execute
-              .cast_values(insert_all_proxy_class.attribute_types).to_a
+            .new(
+              insert_all_proxy_class,
+              attributes,
+              on_duplicate: on_duplicate,
+              returning: returning,
+              unique_by: unique_by
+            )
+            .execute
+            .cast_values(insert_all_proxy_class.attribute_types).to_a
         end
       end
     end

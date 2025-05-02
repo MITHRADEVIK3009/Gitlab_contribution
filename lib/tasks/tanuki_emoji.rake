@@ -229,18 +229,18 @@ namespace :tanuki_emoji do
   def check_requirements!
     unless defined?(Magick)
       puts <<~MSG
-      This task is disabled by default and should only be run when the TanukiEmoji
-      gem is updated with new Emojis.
+        This task is disabled by default and should only be run when the TanukiEmoji
+        gem is updated with new Emojis.
 
-      To enable this task, *temporarily* add the following lines to Gemfile and
-      re-bundle:
+        To enable this task, *temporarily* add the following lines to Gemfile and
+        re-bundle:
 
-      gem 'rmagick', '~> 6.0'
+        gem 'rmagick', '~> 6.0'
 
-      It depends on ImageMagick 6, which can be installed via HomeBrew with:
+        It depends on ImageMagick 6, which can be installed via HomeBrew with:
 
-      brew unlink imagemagick
-      brew install imagemagick@6 && brew link imagemagick@6 --force
+        brew unlink imagemagick
+        brew install imagemagick@6 && brew link imagemagick@6 --force
       MSG
 
       exit 1
@@ -249,11 +249,11 @@ namespace :tanuki_emoji do
     return if Dir.exist? Gitlab::Emoji.emoji_public_absolute_path
 
     puts <<~MSG
-    You first need to import the assets for Emoji version: #{Gitlab::Emoji::EMOJI_VERSION}
+      You first need to import the assets for Emoji version: #{Gitlab::Emoji::EMOJI_VERSION}
 
-    Run the following task:
+      Run the following task:
 
-    rake tanuki_emoji:import
+      rake tanuki_emoji:import
     MSG
 
     exit 1

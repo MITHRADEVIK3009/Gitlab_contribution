@@ -22,14 +22,14 @@ RSpec.describe Security::Ingestion::Tasks::IngestFindings, feature_category: :vu
       expected_vulnerability_ids = [existing_finding.vulnerability_id, nil, nil, nil]
 
       expect { ingest_findings }.to change { finding_maps.map(&:finding_id) }.from(Array.new(4)).to(expected_finding_ids)
-                               .and change { finding_maps.map(&:vulnerability_id) }.from(Array.new(4)).to(expected_vulnerability_ids)
+                                                                             .and change { finding_maps.map(&:vulnerability_id) }.from(Array.new(4)).to(expected_vulnerability_ids)
     end
 
     context 'when considering the pipeline ids' do
       it 'properly sets initial and latest pipeline ids on the finding' do
         # latest_pipeline_id increases to 4 because the existing_finding is also updated
         expect { ingest_findings }.to change { Vulnerabilities::Finding.where(initial_pipeline_id: pipeline.id).count }.from(0).to(3)
-                                        .and change { Vulnerabilities::Finding.where(latest_pipeline_id: pipeline.id).count }.from(0).to(4)
+                                                                                                                       .and change { Vulnerabilities::Finding.where(latest_pipeline_id: pipeline.id).count }.from(0).to(4)
       end
 
       context 'when the finding is detected in subsequent pipelines' do
@@ -39,10 +39,10 @@ RSpec.describe Security::Ingestion::Tasks::IngestFindings, feature_category: :vu
         let(:another_finding_maps) do
           finding_maps.map do |finding_map|
             Vulnerabilities::Finding.find(finding_map.finding_id)
-              .then { |finding| common_map_attrs.merge(finding: finding) }
-              # needed to prevent new findings from being created
-              .then { |map_attrs| map_attrs.merge(security_finding: finding_map.security_finding) }
-              .then { |map_attrs| create(:finding_map, **map_attrs) }
+                                    .then { |finding| common_map_attrs.merge(finding: finding) }
+                                    # needed to prevent new findings from being created
+                                    .then { |map_attrs| map_attrs.merge(security_finding: finding_map.security_finding) }
+                                    .then { |map_attrs| create(:finding_map, **map_attrs) }
           end
         end
 
@@ -56,7 +56,7 @@ RSpec.describe Security::Ingestion::Tasks::IngestFindings, feature_category: :vu
 
         it 'updates the `latest_pipeline_id' do
           expect { ingest_findings }.to change { Vulnerabilities::Finding.where(latest_pipeline_id: another_pipeline.id).count }.from(0).to(4)
-                                          .and change { Vulnerabilities::Finding.where(latest_pipeline_id: pipeline.id).count }.from(4).to(0)
+                                                                                                                                .and change { Vulnerabilities::Finding.where(latest_pipeline_id: pipeline.id).count }.from(4).to(0)
         end
       end
     end

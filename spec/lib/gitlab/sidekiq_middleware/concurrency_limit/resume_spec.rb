@@ -87,7 +87,7 @@ RSpec.describe Gitlab::SidekiqMiddleware::ConcurrencyLimit::Resume, :request_sto
 
       it 'pops the metadata from request store' do
         expect { TestResumedWorker.perform_async }.to change { Gitlab::SafeRequestStore.read(metadata_key).size }
-                                                 .from(2).to(1)
+          .from(2).to(1)
       end
 
       context 'when metadata queue is empty' do

@@ -46,16 +46,16 @@ module EE
 
           each_sub_batch do |sub_batch|
             eligible_subscriptions = sub_batch
-                    .where("end_date IS NULL OR end_date >= ?", TODAY)
-                    .joins('JOIN namespaces ON gitlab_subscriptions.namespace_id = namespaces.id')
-                    .joins(
-                      "LEFT OUTER JOIN subscription_add_on_purchases as sa ON " \
-                        "sa.namespace_id = gitlab_subscriptions.namespace_id AND " \
-                        "sa.subscription_add_on_id = #{ActiveRecord::Base.connection.quote(duo_core_add_on_id)}"
-                    )
-                    .where(sa: { id: nil })
-                    .where(namespaces: { type: 'Group', parent_id: nil })
-                    .select('gitlab_subscriptions.*, namespaces.organization_id')
+                                     .where("end_date IS NULL OR end_date >= ?", TODAY)
+                                     .joins('JOIN namespaces ON gitlab_subscriptions.namespace_id = namespaces.id')
+                                     .joins(
+                                       "LEFT OUTER JOIN subscription_add_on_purchases as sa ON " \
+                                         "sa.namespace_id = gitlab_subscriptions.namespace_id AND " \
+                                         "sa.subscription_add_on_id = #{ActiveRecord::Base.connection.quote(duo_core_add_on_id)}"
+                                     )
+                                     .where(sa: { id: nil })
+                                     .where(namespaces: { type: 'Group', parent_id: nil })
+                                     .select('gitlab_subscriptions.*, namespaces.organization_id')
 
             records_to_create = prepare_records_for_bulk_insert(eligible_subscriptions, duo_core_add_on_id)
 

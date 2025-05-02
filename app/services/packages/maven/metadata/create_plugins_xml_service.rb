@@ -41,13 +41,13 @@ module Packages
 
         def plugins_xml_node
           xml_doc.xpath(XPATH_PLUGINS)
-                   .first
+                 .first
         end
         strong_memoize_attr :plugins_xml_node
 
         def plugin_artifact_ids_from_xml
           plugins_xml_node.xpath(XPATH_PLUGIN_ARTIFACT_ID)
-                            .map(&:content)
+                          .map(&:content)
         end
         strong_memoize_attr :plugin_artifact_ids_from_xml
 

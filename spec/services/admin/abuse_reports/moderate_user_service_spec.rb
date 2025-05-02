@@ -142,7 +142,7 @@ RSpec.describe Admin::AbuseReports::ModerateUserService, feature_category: :inst
         before do
           allow_next_instance_of(Users::BanService, admin) do |service|
             allow(service).to receive(:execute).with(abuse_report.user)
-              .and_return(status: :error, message: 'Banning the user failed')
+                                               .and_return(status: :error, message: 'Banning the user failed')
           end
         end
 
@@ -179,7 +179,7 @@ RSpec.describe Admin::AbuseReports::ModerateUserService, feature_category: :inst
         before do
           allow_next_instance_of(Users::BlockService, admin) do |service|
             allow(service).to receive(:execute).with(abuse_report.user)
-              .and_return(status: :error, message: 'Blocking the user failed')
+                                               .and_return(status: :error, message: 'Blocking the user failed')
           end
         end
 
@@ -237,7 +237,7 @@ RSpec.describe Admin::AbuseReports::ModerateUserService, feature_category: :inst
         before do
           allow_next_instance_of(Users::TrustService) do |service|
             allow(service).to receive(:execute).with(abuse_report.user)
-             .and_return(status: :error, message: 'Trusting the user failed')
+                                               .and_return(status: :error, message: 'Trusting the user failed')
           end
         end
 

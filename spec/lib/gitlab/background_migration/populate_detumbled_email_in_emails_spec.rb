@@ -36,8 +36,12 @@ RSpec.describe Gitlab::BackgroundMigration::PopulateDetumbledEmailInEmails, feat
 
     it 'successfully sets the detumbled_email' do
       expect { perform_migration }.to change { email1.reload.detumbled_email }.from(nil).to('user@gmail.com')
-        .and change { email2.reload.detumbled_email }.from(nil).to('username@gmail.com')
-        .and not_change { email3.reload.detumbled_email }
+                                                                              .and change {
+                                                                                     email2.reload.detumbled_email
+                                                                                   }.from(nil).to('username@gmail.com')
+                                                                                              .and not_change {
+                                                                                                     email3.reload.detumbled_email
+                                                                                                   }
     end
   end
 end

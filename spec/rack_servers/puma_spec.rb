@@ -9,11 +9,11 @@ RSpec.describe 'Puma' do
   before_all do
     project_root = Rails.root.to_s
     config_lines = File.read(Rails.root.join('config/puma.example.development.rb'))
-      .gsub('config.ru', File.join(__dir__, 'configs/config.ru'))
-      .gsub('workers 2', 'workers 1')
-      .gsub('/home/git/gitlab.socket', File.join(project_root, 'tmp/tests/puma.socket'))
-      .gsub('on_worker_boot do', "on_worker_boot do\nFile.write('#{File.join(project_root, 'tmp/tests/puma-worker-ready')}', Process.pid)")
-      .gsub(%r{/home/git(/gitlab)?}, project_root)
+                       .gsub('config.ru', File.join(__dir__, 'configs/config.ru'))
+                       .gsub('workers 2', 'workers 1')
+                       .gsub('/home/git/gitlab.socket', File.join(project_root, 'tmp/tests/puma.socket'))
+                       .gsub('on_worker_boot do', "on_worker_boot do\nFile.write('#{File.join(project_root, 'tmp/tests/puma-worker-ready')}', Process.pid)")
+                       .gsub(%r{/home/git(/gitlab)?}, project_root)
     config_path = File.join(project_root, 'tmp/tests/puma.rb')
     @socket_path = File.join(project_root, 'tmp/tests/puma.socket')
 

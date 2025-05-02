@@ -21,11 +21,11 @@ RSpec.describe Projects::Ml::ExperimentsController, feature_category: :mlops do
   before do
     allow(Ability).to receive(:allowed?).and_call_original
     allow(Ability).to receive(:allowed?)
-                        .with(user, :read_model_experiments, project)
-                        .and_return(read_model_experiments)
+      .with(user, :read_model_experiments, project)
+      .and_return(read_model_experiments)
     allow(Ability).to receive(:allowed?)
-                        .with(user, :write_model_experiments, project)
-                        .and_return(write_model_experiments)
+      .with(user, :write_model_experiments, project)
+      .and_return(write_model_experiments)
 
     sign_in(user)
   end

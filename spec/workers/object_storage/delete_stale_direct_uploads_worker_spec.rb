@@ -23,23 +23,23 @@ RSpec.describe ObjectStorage::DeleteStaleDirectUploadsWorker, :direct_uploads, :
       let(:stale_remote_path) { 'stale/path/123' }
       let!(:stale_object) do
         fog_connection.directories
-          .new(key: location_identifier.to_s)
-          .files
-          .create( # rubocop:disable Rails/SaveBang
-            key: stale_remote_path,
-            body: 'something'
-          )
+                      .new(key: location_identifier.to_s)
+                      .files
+                      .create( # rubocop:disable Rails/SaveBang
+                        key: stale_remote_path,
+                        body: 'something'
+                      )
       end
 
       let(:non_stale_remote_path) { 'nonstale/path/123' }
       let!(:non_stale_object) do
         fog_connection.directories
-          .new(key: location_identifier.to_s)
-          .files
-          .create( # rubocop:disable Rails/SaveBang
-            key: non_stale_remote_path,
-            body: 'something'
-          )
+                      .new(key: location_identifier.to_s)
+                      .files
+                      .create( # rubocop:disable Rails/SaveBang
+                        key: non_stale_remote_path,
+                        body: 'something'
+                      )
       end
 
       it 'only deletes stale entries', :aggregate_failures do

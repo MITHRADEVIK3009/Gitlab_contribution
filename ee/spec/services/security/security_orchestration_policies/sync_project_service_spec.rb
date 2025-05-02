@@ -30,7 +30,9 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectService, feat
         it 'links policy and rules to project' do
           expect { service.execute }
             .to change { Security::PolicyProjectLink.count }.from(0).to(1)
-              .and change { Security::ApprovalPolicyRuleProjectLink.count }.from(0).to(1)
+                                                            .and change {
+                                                                   Security::ApprovalPolicyRuleProjectLink.count
+                                                                 }.from(0).to(1)
         end
 
         it 'create project approval_rule' do

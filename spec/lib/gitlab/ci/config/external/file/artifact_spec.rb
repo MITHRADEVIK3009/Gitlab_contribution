@@ -245,12 +245,12 @@ RSpec.describe Gitlab::Ci::Config::External::File::Artifact, feature_category: :
 
       let(:template) do
         <<~YAML
-        spec:
-          inputs:
-            env:
-        ---
-        deploy:
-          script: deploy $[[ inputs.env ]]
+          spec:
+            inputs:
+              env:
+          ---
+          deploy:
+            script: deploy $[[ inputs.env ]]
         YAML
       end
 

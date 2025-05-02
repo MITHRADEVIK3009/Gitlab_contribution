@@ -110,7 +110,7 @@ RSpec.describe Ai::Conversation::Thread, type: :model, feature_category: :duo_ch
       expect do
         duplicated_thread
       end.to change { described_class.count }.by(1)
-        .and change { Ai::Conversation::Message.count }.by(2)
+                                             .and change { Ai::Conversation::Message.count }.by(2)
 
       expect(duplicated_thread.conversation_type).to eq('duo_chat')
 

@@ -35,8 +35,8 @@ RSpec.describe ProjectAuthorizations::Changes, feature_category: :groups_and_pro
           project_event = instance_double('::ProjectAuthorizations::AuthorizationsRemovedEvent', data: project_data)
 
           allow(::ProjectAuthorizations::AuthorizationsRemovedEvent).to receive(:new)
-                                                                          .with(data: project_data)
-                                                                          .and_return(project_event)
+            .with(data: project_data)
+            .and_return(project_event)
           project_event
         end
         expect(::Gitlab::EventStore).to receive(:publish_group).with(project_events)
@@ -52,8 +52,8 @@ RSpec.describe ProjectAuthorizations::Changes, feature_category: :groups_and_pro
         project_event = instance_double('::ProjectAuthorizations::AuthorizationsAddedEvent', data: project_data)
 
         allow(::ProjectAuthorizations::AuthorizationsAddedEvent).to receive(:new)
-                                                                        .with(data: project_data)
-                                                                        .and_return(project_event)
+          .with(data: project_data)
+          .and_return(project_event)
         expect(::Gitlab::EventStore).to receive(:publish_group).with([project_event])
 
         apply_project_authorization_changes

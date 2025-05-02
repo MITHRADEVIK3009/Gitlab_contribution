@@ -81,10 +81,10 @@ RSpec.describe 'Epics through GroupQuery', feature_category: :portfolio_manageme
         def pagination_query(params)
           query =
             <<~QUERY
-            epics(#{params}) {
-              #{page_info}
-              nodes { id }
-            }
+              epics(#{params}) {
+                #{page_info}
+                nodes { id }
+              }
             QUERY
 
           graphql_query_for('group', { 'fullPath' => group.full_path }, ['epicsEnabled', query])

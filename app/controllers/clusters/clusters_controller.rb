@@ -75,8 +75,8 @@ class Clusters::ClustersController < ::Clusters::BaseController
 
   def destroy
     response = Clusters::DestroyService
-      .new(current_user, destroy_params)
-      .execute(cluster)
+               .new(current_user, destroy_params)
+               .execute(cluster)
 
     flash[:notice] = response[:message]
     redirect_to clusterable.index_path, status: :found
@@ -84,9 +84,9 @@ class Clusters::ClustersController < ::Clusters::BaseController
 
   def create_user
     @user_cluster = ::Clusters::CreateService
-      .new(current_user, create_user_cluster_params)
-      .execute(access_token: token_in_session)
-      .present(current_user: current_user)
+                    .new(current_user, create_user_cluster_params)
+                    .execute(access_token: token_in_session)
+                    .present(current_user: current_user)
 
     if @user_cluster.persisted?
       redirect_to @user_cluster.show_path

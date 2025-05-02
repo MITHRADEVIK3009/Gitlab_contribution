@@ -17,8 +17,12 @@ RSpec.describe Vulnerabilities::DeleteExpiredExportsWorker, feature_category: :v
 
     it 'deletes expired exports', :freeze_time do
       expect { perform }.to change { exists?(expired_now) }.from(true).to(false)
-        .and change { exists?(expired_recently) }.from(true).to(false)
-        .and not_change { exists?(expiring_soon) }
+                                                           .and change {
+                                                                  exists?(expired_recently)
+                                                                }.from(true).to(false)
+                                                                            .and not_change {
+                                                                                   exists?(expiring_soon)
+                                                                                 }
         .and not_change { exists?(not_set) }
     end
   end

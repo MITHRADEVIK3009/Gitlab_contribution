@@ -28,19 +28,19 @@ RSpec.describe 'getting approval project rules for a branch rule', feature_categ
 
   let(:query) do
     <<~GQL
-    query($path: ID!) {
-      project(fullPath: $path) {
-        branchRules {
-          nodes {
-            approvalRules {
-              nodes {
-                #{all_graphql_fields_for('ApprovalProjectRule')}
+      query($path: ID!) {
+        project(fullPath: $path) {
+          branchRules {
+            nodes {
+              approvalRules {
+                nodes {
+                  #{all_graphql_fields_for('ApprovalProjectRule')}
+                }
               }
             }
           }
         }
       }
-    }
     GQL
   end
 

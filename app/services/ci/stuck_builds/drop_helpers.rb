@@ -21,8 +21,8 @@ module Ci
       def fetch(builds)
         loop do
           jobs = builds.includes(:tags, :runner, project: [:namespace, :route])
-            .limit(100)
-            .to_a
+                       .limit(100)
+                       .to_a
 
           break if jobs.empty?
 

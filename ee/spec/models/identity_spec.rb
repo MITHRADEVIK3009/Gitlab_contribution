@@ -24,7 +24,7 @@ RSpec.describe Identity do
 
       expect(identity).not_to be_valid
       expect(identity.errors.full_messages.join)
-      .to include("SAML NameID is missing from your SAML response. Please contact your administrator")
+        .to include("SAML NameID is missing from your SAML response. Please contact your administrator")
     end
 
     context 'with enforced_group_managed_accounts' do

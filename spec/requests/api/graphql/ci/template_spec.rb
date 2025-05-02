@@ -9,15 +9,15 @@ RSpec.describe 'Querying CI template', feature_category: :continuous_integration
 
   let(:query) do
     <<~QUERY
-    {
-      project(fullPath: "#{project.full_path}") {
-        name
-        ciTemplate(name: "#{template_name}") {
+      {
+        project(fullPath: "#{project.full_path}") {
           name
-          content
+          ciTemplate(name: "#{template_name}") {
+            name
+            content
+          }
         }
       }
-    }
     QUERY
   end
 

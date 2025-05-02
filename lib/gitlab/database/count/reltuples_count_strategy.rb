@@ -85,9 +85,9 @@ module Gitlab
           time = 6.hours.ago
 
           query = ::Gitlab::Database::PgClass.joins("LEFT JOIN pg_stat_user_tables ON pg_stat_user_tables.relid = pg_class.oid")
-            .where(relname: table_names)
-            .where('schemaname = current_schema()')
-            .select('pg_class.relname AS table_name, reltuples::bigint AS estimate')
+                                             .where(relname: table_names)
+                                             .where('schemaname = current_schema()')
+                                             .select('pg_class.relname AS table_name, reltuples::bigint AS estimate')
 
           if check_statistics
             query = query.where('last_vacuum > ? OR last_autovacuum > ? OR last_analyze > ? OR last_autoanalyze > ?',

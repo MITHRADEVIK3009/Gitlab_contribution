@@ -320,12 +320,12 @@ RSpec.describe Gitlab::GithubImport::ObjectImporter, :aggregate_failures, featur
     context 'when all arguments are given' do
       it 'notifies the JobWaiter' do
         expect(Gitlab::JobWaiter)
-        .to receive(:notify)
-        .with(
-          job['args'].last,
-          job['jid'],
-          ttl: Gitlab::Import::JOB_WAITER_TTL
-        )
+          .to receive(:notify)
+          .with(
+            job['args'].last,
+            job['jid'],
+            ttl: Gitlab::Import::JOB_WAITER_TTL
+          )
 
         sidekiq_retries_exhausted
       end

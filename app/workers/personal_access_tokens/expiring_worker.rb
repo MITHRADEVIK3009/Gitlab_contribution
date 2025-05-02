@@ -53,12 +53,12 @@ module PersonalAccessTokens
       # rubocop: disable CodeReuse/ActiveRecord -- We need to specify batch size to avoid timing out of worker
       loop do
         tokens = PersonalAccessToken
-                   .scope_for_notification_interval(interval, min_expires_at: min_expires_at)
-                   .owner_is_human
-                   .select(:user_id, :expires_at)
-                   .order(expires_at: :asc)
-                   .limit(self.class.batch_size)
-                   .load
+                 .scope_for_notification_interval(interval, min_expires_at: min_expires_at)
+                 .owner_is_human
+                 .select(:user_id, :expires_at)
+                 .order(expires_at: :asc)
+                 .limit(self.class.batch_size)
+                 .load
 
         break if tokens.empty?
 
@@ -144,8 +144,8 @@ module PersonalAccessTokens
 
         tokens_with_delivered_notifications =
           PersonalAccessToken
-            .where(id: token_ids)
-            .where.not(user_id: project_bot_ids_without_resource | project_bot_ids_with_failed_delivery)
+          .where(id: token_ids)
+          .where.not(user_id: project_bot_ids_without_resource | project_bot_ids_with_failed_delivery)
 
         # we are in the process of deprecating expire_notification_delivered column
         # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/166683

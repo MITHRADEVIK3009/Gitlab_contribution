@@ -60,8 +60,8 @@ module EntityDateHelper
       # Need to improve the i18n here and do a full translation
       # of the string instead of piecewise translations.
       content = time_ago
-        .gsub(/\d+/) { |match| "<strong>#{match}</strong>" }
-        .remove('about ')
+                .gsub(/\d+/) { |match| "<strong>#{match}</strong>" }
+                .remove('about ')
       remaining_or_ago = is_upcoming ? _('remaining') : _('ago')
 
       "#{content} #{remaining_or_ago}".html_safe

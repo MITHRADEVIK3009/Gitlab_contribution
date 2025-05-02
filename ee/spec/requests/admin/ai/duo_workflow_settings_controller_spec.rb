@@ -29,8 +29,8 @@ RSpec.describe Admin::Ai::DuoWorkflowSettingsController, :with_current_organizat
 
         it 'ensures service account is unblocked' do
           expect(::Ai::DuoWorkflow).to receive(:ensure_service_account_unblocked!)
-                                         .with(current_user: admin)
-                                         .and_return(ServiceResponse.success)
+            .with(current_user: admin)
+            .and_return(ServiceResponse.success)
 
           post admin_ai_duo_workflow_settings_path
 
@@ -40,8 +40,8 @@ RSpec.describe Admin::Ai::DuoWorkflowSettingsController, :with_current_organizat
 
         it 'handles failure to unblock service account' do
           expect(::Ai::DuoWorkflow).to receive(:ensure_service_account_unblocked!)
-                                         .with(current_user: admin)
-                                         .and_return(ServiceResponse.error(message: 'Failed to unblock'))
+            .with(current_user: admin)
+            .and_return(ServiceResponse.error(message: 'Failed to unblock'))
 
           post admin_ai_duo_workflow_settings_path
 
@@ -71,7 +71,7 @@ RSpec.describe Admin::Ai::DuoWorkflowSettingsController, :with_current_organizat
 
         it 'handles onboarding service failure' do
           expect(onboarding_service).to receive(:execute)
-                                          .and_return(ServiceResponse.error(message: 'Onboarding failed'))
+            .and_return(ServiceResponse.error(message: 'Onboarding failed'))
 
           post admin_ai_duo_workflow_settings_path
 
@@ -81,7 +81,7 @@ RSpec.describe Admin::Ai::DuoWorkflowSettingsController, :with_current_organizat
 
         it 'uses default error message when service response has no message' do
           expect(onboarding_service).to receive(:execute)
-                                          .and_return(ServiceResponse.error(message: nil))
+            .and_return(ServiceResponse.error(message: nil))
 
           post admin_ai_duo_workflow_settings_path
 
@@ -117,8 +117,8 @@ RSpec.describe Admin::Ai::DuoWorkflowSettingsController, :with_current_organizat
 
         it 'ensures service account is blocked' do
           expect(::Ai::DuoWorkflow).to receive(:ensure_service_account_blocked!)
-                                         .with(current_user: admin)
-                                         .and_return(ServiceResponse.success)
+            .with(current_user: admin)
+            .and_return(ServiceResponse.success)
 
           post disconnect_admin_ai_duo_workflow_settings_path
 
@@ -127,8 +127,8 @@ RSpec.describe Admin::Ai::DuoWorkflowSettingsController, :with_current_organizat
 
         it 'handles failure to block service account' do
           expect(::Ai::DuoWorkflow).to receive(:ensure_service_account_blocked!)
-                                         .with(current_user: admin)
-                                         .and_return(ServiceResponse.error(message: 'Failed to block'))
+            .with(current_user: admin)
+            .and_return(ServiceResponse.error(message: 'Failed to block'))
 
           post disconnect_admin_ai_duo_workflow_settings_path
 

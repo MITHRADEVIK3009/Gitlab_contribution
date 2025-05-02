@@ -17,8 +17,8 @@ RSpec.describe ComplianceManagement::ChainOfCustodyReportWorker, feature_categor
   describe "#perform" do
     before do
       allow(Groups::ComplianceReportCsvService).to receive(:new)
-                                                     .with(user, group, {})
-                                                     .and_return(service)
+        .with(user, group, {})
+        .and_return(service)
       allow(service).to receive(:csv_data).and_return(service_response)
     end
 
@@ -36,8 +36,8 @@ RSpec.describe ComplianceManagement::ChainOfCustodyReportWorker, feature_categor
 
       it 'creates a notification' do
         expect(Notify).to receive(:merge_commits_csv_email)
-                            .with(user, group, csv_data, a_string_including('csv'))
-                            .and_return(double(deliver_now: true))
+          .with(user, group, csv_data, a_string_including('csv'))
+          .and_return(double(deliver_now: true))
 
         worker.perform(job_args)
       end
@@ -64,7 +64,7 @@ RSpec.describe ComplianceManagement::ChainOfCustodyReportWorker, feature_categor
 
         it 'logs the error' do
           expect(Gitlab::ErrorTracking).to receive(:log_exception)
-                                             .with(ActiveRecord::RecordNotFound)
+            .with(ActiveRecord::RecordNotFound)
           subject
 
           expect(Groups::ComplianceReportCsvService).not_to have_received(:new)

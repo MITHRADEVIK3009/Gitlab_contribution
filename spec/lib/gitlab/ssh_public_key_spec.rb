@@ -160,8 +160,8 @@ RSpec.describe Gitlab::SSHPublicKey, :lib, feature_category: :system_access, fip
     context 'when key has blank space characters' do
       it 'removes the extra blank space characters' do
         unsanitized = content.insert(100, "\n")
-          .insert(40, "\r\n")
-          .insert(30, ' ')
+                             .insert(40, "\r\n")
+                             .insert(30, ' ')
 
         sanitized = described_class.sanitize(unsanitized)
         _, body = sanitized.split

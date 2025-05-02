@@ -190,7 +190,7 @@ module Search
       end
 
       sizing_url = Rails.application.routes.url_helpers
-        .help_page_url('integration/advanced_search/elasticsearch.md', anchor: 'number-of-elasticsearch-shards')
+                        .help_page_url('integration/advanced_search/elasticsearch.md', anchor: 'number-of-elasticsearch-shards')
       logger.info('Using approximate counts to estimate shard counts for data indexed from database. ' \
         "This does not include repository data. For single-node cluster recommendations, see #{sizing_url}.\n" \
         'The approximate document counts, recommended shard size, and replica size for each index are:')
@@ -406,7 +406,7 @@ module Search
 
       groups_with_wiki_repos = if Gitlab::CurrentSettings.elasticsearch_limit_indexing?
                                  Gitlab::CurrentSettings.elasticsearch_limited_namespaces
-                                   .group_namespaces.with_group_wiki_repositories
+                                                        .group_namespaces.with_group_wiki_repositories
                                else
                                  GroupWikiRepository.all
                                end

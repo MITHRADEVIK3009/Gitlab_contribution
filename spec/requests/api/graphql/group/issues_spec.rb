@@ -22,11 +22,11 @@ RSpec.describe 'getting an issue list for a group', feature_category: :team_plan
 
   let(:fields) do
     <<~QUERY
-    edges {
-      node {
-        #{all_graphql_fields_for('issues'.classify)}
+      edges {
+        node {
+          #{all_graphql_fields_for('issues'.classify)}
+        }
       }
-    }
     QUERY
   end
 

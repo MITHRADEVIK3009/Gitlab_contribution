@@ -76,10 +76,10 @@ RSpec.describe Gitlab::Database::PartitioningMigrationHelpers::IndexHelpers, fea
 
       def expect_add_concurrent_index_and_call_original(table, column, index)
         expect(migration).to receive(:add_concurrent_index).ordered.with(table, column, { name: index, allow_partition: true })
-          .and_wrap_original do |_, table, column, options|
-            options.delete(:allow_partition)
-            connection.add_index(table, column, **options)
-          end
+                                                           .and_wrap_original do |_, table, column, options|
+          options.delete(:allow_partition)
+          connection.add_index(table, column, **options)
+        end
       end
     end
 
@@ -626,7 +626,7 @@ RSpec.describe Gitlab::Database::PartitioningMigrationHelpers::IndexHelpers, fea
         expect do
           migration.prepare_partitioned_async_index(table_name, 'id')
         end.to change { partition_index1.reload.definition }
-        .and change { partition_index2.reload.definition }
+          .and change { partition_index2.reload.definition }
       end
 
       it 'does not update definition if not changed' do
@@ -638,7 +638,7 @@ RSpec.describe Gitlab::Database::PartitioningMigrationHelpers::IndexHelpers, fea
         expect do
           migration.prepare_partitioned_async_index(table_name, 'id')
         end.to not_change { partition_index1.reload.updated_at }
-        .and not_change { partition_index2.reload.updated_at }
+          .and not_change { partition_index2.reload.updated_at }
       end
     end
 

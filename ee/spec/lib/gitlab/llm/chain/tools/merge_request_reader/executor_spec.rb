@@ -9,9 +9,9 @@ RSpec.describe Gitlab::Llm::Chain::Tools::MergeRequestReader::Executor, feature_
       allow(ai_request).to receive(:request).and_return(ai_response)
       allow(context).to receive(:ai_request).and_return(ai_request)
       resource_serialized = Ai::AiResource::MergeRequest.new(context.current_user, resource)
-        .serialize_for_ai(
-          content_limit: ::Gitlab::Llm::Chain::Tools::MergeRequestReader::Prompts::Anthropic::MAX_CHARACTERS
-        ).to_xml(root: :root, skip_types: true, skip_instruct: true)
+                                                        .serialize_for_ai(
+                                                          content_limit: ::Gitlab::Llm::Chain::Tools::MergeRequestReader::Prompts::Anthropic::MAX_CHARACTERS
+                                                        ).to_xml(root: :root, skip_types: true, skip_instruct: true)
 
       response = "Please use this information about identified merge request: #{resource_serialized}"
 
@@ -62,7 +62,7 @@ RSpec.describe Gitlab::Llm::Chain::Tools::MergeRequestReader::Executor, feature_
       stub_const("::Gitlab::Llm::Chain::Tools::MergeRequestReader::Prompts::Anthropic::MAX_CHARACTERS",
         999999)
       allow(tool).to receive(:provider_prompt_class)
-                       .and_return(::Gitlab::Llm::Chain::Tools::MergeRequestReader::Prompts::Anthropic)
+        .and_return(::Gitlab::Llm::Chain::Tools::MergeRequestReader::Prompts::Anthropic)
     end
 
     context 'when merge request is identified' do

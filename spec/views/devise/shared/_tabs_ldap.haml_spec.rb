@@ -54,6 +54,6 @@ RSpec.describe 'devise/shared/_tabs_ldap.html.haml', feature_category: :system_a
     allow(view).to receive(:form_based_providers).and_return([:crowd])
     allow(view).to receive(:crowd_enabled?).and_return(true)
     allow(view).to receive(:omniauth_authorize_path).with(:user, :crowd)
-      .and_return('/crowd')
+                                                    .and_return('/crowd')
   end
 end

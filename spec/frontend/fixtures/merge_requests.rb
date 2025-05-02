@@ -17,9 +17,9 @@ RSpec
 
   let(:description) do
     <<~MARKDOWN.strip_heredoc
-    - [ ] Task List Item
-    - [ ]
-    - [ ] Task List Item 2
+      - [ ] Task List Item
+      - [ ]
+      - [ ] Task List Item 2
     MARKDOWN
   end
 

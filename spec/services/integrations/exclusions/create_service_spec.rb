@@ -117,9 +117,15 @@ RSpec.describe Integrations::Exclusions::CreateService, feature_category: :sourc
 
       it 'creates exclusions and updates existing ones' do
         expect { execute }.to change { project_level_integration.reload.active }.from(true).to(false)
-          .and change { group_level_integration.reload.active }.from(true).to(false)
-          .and change { project_level_integration.inherit_from_id }.from(instance_level_integration.id).to(nil)
-          .and change { group_level_integration.inherit_from_id }.from(instance_level_integration.id).to(nil)
+                                                                                .and change {
+                                                                                       group_level_integration.reload.active
+                                                                                     }.from(true).to(false)
+                                                                                                 .and change {
+                                                                                                        project_level_integration.inherit_from_id
+                                                                                                      }.from(instance_level_integration.id).to(nil)
+                                                                                                                                           .and change {
+                                                                                                                                                  group_level_integration.inherit_from_id
+                                                                                                                                                }.from(instance_level_integration.id).to(nil)
         expect(PropagateIntegrationWorker.jobs).to contain_exactly(
           a_hash_including('args' => [expected_group_integration.id]),
           a_hash_including('args' => [group_level_integration.id])

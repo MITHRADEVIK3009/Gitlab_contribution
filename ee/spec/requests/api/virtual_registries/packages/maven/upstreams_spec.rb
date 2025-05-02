@@ -97,7 +97,9 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
 
       it 'returns a successful response' do
         expect { api_request }.to change { upstream_model.count }.by(1)
-          .and change { ::VirtualRegistries::Packages::Maven::RegistryUpstream.count }.by(1)
+                                                                 .and change {
+                                                                        ::VirtualRegistries::Packages::Maven::RegistryUpstream.count
+                                                                      }.by(1)
 
         expect(response).to have_gitlab_http_status(:created)
         expect(Gitlab::Json.parse(response.body)).to eq(upstream_as_json)
@@ -370,7 +372,9 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
     shared_examples 'successful response' do
       it 'returns a successful response' do
         expect { api_request }.to change { ::VirtualRegistries::Packages::Maven::Upstream.count }.by(-1)
-          .and change { ::VirtualRegistries::Packages::Maven::RegistryUpstream.count }.by(-1)
+                                                                                                 .and change {
+                                                                                                        ::VirtualRegistries::Packages::Maven::RegistryUpstream.count
+                                                                                                      }.by(-1)
       end
     end
 

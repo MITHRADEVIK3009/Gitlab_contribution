@@ -14,9 +14,9 @@ RSpec.describe SnippetRepository, :geo, type: :model, feature_category: :geo_rep
   describe 'associations' do
     it do
       is_expected.to have_one(:snippet_repository_state)
-                          .class_name('Geo::SnippetRepositoryState')
-                          .with_foreign_key(:snippet_repository_id)
-                          .inverse_of(:snippet_repository)
+        .class_name('Geo::SnippetRepositoryState')
+        .with_foreign_key(:snippet_repository_id)
+        .inverse_of(:snippet_repository)
     end
   end
 

@@ -85,7 +85,7 @@ RSpec.describe Gitlab::SidekiqQueue, :clean_gitlab_redis_queues, :clean_gitlab_r
 
       before do
         allow(Gitlab::Redis::Queues)
-            .to receive(:instances).and_return({ 'main' => Gitlab::Redis::Queues, 'shard' => Gitlab::Redis::Queues })
+          .to receive(:instances).and_return({ 'main' => Gitlab::Redis::Queues, 'shard' => Gitlab::Redis::Queues })
 
         add_job([1], user: create(:user))
         add_job([2], user: sidekiq_queue_user, klass: 'MergeWorker')
@@ -96,9 +96,9 @@ RSpec.describe Gitlab::SidekiqQueue, :clean_gitlab_redis_queues, :clean_gitlab_r
         expect(Sidekiq::Queue).to receive(:all).twice.and_call_original
 
         expect(sidekiq_queue.drop_jobs!(search_metadata, timeout: 10))
-            .to eq(completed: true,
-              deleted_jobs: 2,
-              queue_size: 2) # Note: intentional double count
+          .to eq(completed: true,
+            deleted_jobs: 2,
+            queue_size: 2) # Note: intentional double count
       end
     end
 

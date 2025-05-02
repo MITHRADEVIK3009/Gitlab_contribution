@@ -59,8 +59,8 @@ module Issuables
         work_item_type_custom_field_table = WorkItems::TypeCustomField.arel_table
 
         relation = WorkItems::TypeCustomField
-          .where(work_item_type_custom_field_table[:namespace_id].eq(arel_table[:namespace_id]))
-          .where(work_item_type_custom_field_table[:custom_field_id].eq(arel_table[:id]))
+                   .where(work_item_type_custom_field_table[:namespace_id].eq(arel_table[:namespace_id]))
+                   .where(work_item_type_custom_field_table[:custom_field_id].eq(arel_table[:id]))
 
         relation = relation.where(work_item_type_id: work_item_type) if work_item_type
 
@@ -116,12 +116,12 @@ module Issuables
       return if namespace.nil? || !active?
 
       invalid_types = self.class.active.of_namespace(namespace)
-                        .joins(:work_item_types)
-                        .where(work_item_type_custom_fields: { work_item_type_id: work_item_type_ids })
-                        .where.not(work_item_type_custom_fields: { custom_field_id: id })
-                        .group('work_item_types.id, work_item_types.name')
-                        .having('COUNT(*) >= ?', MAX_ACTIVE_FIELDS_PER_TYPE)
-                        .pluck('work_item_types.name') # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- results are limited by number of work item types
+                          .joins(:work_item_types)
+                          .where(work_item_type_custom_fields: { work_item_type_id: work_item_type_ids })
+                          .where.not(work_item_type_custom_fields: { custom_field_id: id })
+                          .group('work_item_types.id, work_item_types.name')
+                          .having('COUNT(*) >= ?', MAX_ACTIVE_FIELDS_PER_TYPE)
+                          .pluck('work_item_types.name') # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- results are limited by number of work item types
 
       return if invalid_types.blank?
 

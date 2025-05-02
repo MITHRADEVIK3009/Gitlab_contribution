@@ -155,14 +155,14 @@ module KubernetesHelpers
     })
 
     WebMock.stub_request(:get, service.api_url + '/version')
-      .with(
-        headers: {
-          'Accept' => '*/*',
-          'Accept-Encoding' => 'gzip;q=1.0,deflate;q=0.6,identity;q=0.3',
-          'Authorization' => 'Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-          'User-Agent' => 'Ruby'
-        })
-      .to_return(response)
+           .with(
+             headers: {
+               'Accept' => '*/*',
+               'Accept-Encoding' => 'gzip;q=1.0,deflate;q=0.6,identity;q=0.3',
+               'Authorization' => 'Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+               'User-Agent' => 'Ruby'
+             })
+           .to_return(response)
   end
 
   def stub_kubeclient_knative_services(options = {})
@@ -184,12 +184,12 @@ module KubernetesHelpers
     options[:namespace] ||= "default"
 
     WebMock.stub_request(:get, api_url + "/api/v1/namespaces/#{options[:namespace]}/secrets/#{options[:metadata_name]}")
-      .to_return(kube_response(kube_v1_secret_body(options)))
+           .to_return(kube_response(kube_v1_secret_body(options)))
   end
 
   def stub_kubeclient_get_secret_error(api_url, name, namespace: 'default', status: 404)
     WebMock.stub_request(:get, api_url + "/api/v1/namespaces/#{namespace}/secrets/#{name}")
-      .to_return(status: [status, "Internal Server Error"])
+           .to_return(status: [status, "Internal Server Error"])
   end
 
   def stub_kubeclient_get_secret_not_found_then_found(api_url, **options)
@@ -197,9 +197,9 @@ module KubernetesHelpers
     options[:namespace] ||= "default"
 
     WebMock.stub_request(:get, api_url + "/api/v1/namespaces/#{options[:namespace]}/secrets/#{options[:metadata_name]}")
-      .to_return(status: [404, "Not Found"])
-      .then
-      .to_return(kube_response(kube_v1_secret_body(options)))
+           .to_return(status: [404, "Not Found"])
+           .then
+           .to_return(kube_response(kube_v1_secret_body(options)))
   end
 
   def stub_kubeclient_get_secret_missing_token_then_with_token(api_url, **options)
@@ -207,84 +207,84 @@ module KubernetesHelpers
     options[:namespace] ||= "default"
 
     WebMock.stub_request(:get, api_url + "/api/v1/namespaces/#{options[:namespace]}/secrets/#{options[:metadata_name]}")
-      .to_return(kube_response(kube_v1_secret_body(options.merge(token: nil))))
-      .then
-      .to_return(kube_response(kube_v1_secret_body(options)))
+           .to_return(kube_response(kube_v1_secret_body(options.merge(token: nil))))
+           .then
+           .to_return(kube_response(kube_v1_secret_body(options)))
   end
 
   def stub_kubeclient_get_service_account(api_url, name, namespace: 'default')
     WebMock.stub_request(:get, api_url + "/api/v1/namespaces/#{namespace}/serviceaccounts/#{name}")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_get_service_account_error(api_url, name, namespace: 'default', status: 404)
     WebMock.stub_request(:get, api_url + "/api/v1/namespaces/#{namespace}/serviceaccounts/#{name}")
-      .to_return(status: [status, "Internal Server Error"])
+           .to_return(status: [status, "Internal Server Error"])
   end
 
   def stub_kubeclient_create_service_account(api_url, namespace: 'default')
     WebMock.stub_request(:post, api_url + "/api/v1/namespaces/#{namespace}/serviceaccounts")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_create_service_account_error(api_url, namespace: 'default')
     WebMock.stub_request(:post, api_url + "/api/v1/namespaces/#{namespace}/serviceaccounts")
-      .to_return(status: [500, "Internal Server Error"])
+           .to_return(status: [500, "Internal Server Error"])
   end
 
   def stub_kubeclient_put_service_account(api_url, name, namespace: 'default')
     WebMock.stub_request(:put, api_url + "/api/v1/namespaces/#{namespace}/serviceaccounts/#{name}")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_create_secret(api_url, namespace: 'default')
     WebMock.stub_request(:post, api_url + "/api/v1/namespaces/#{namespace}/secrets")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_put_secret(api_url, name, namespace: 'default')
     WebMock.stub_request(:put, api_url + "/api/v1/namespaces/#{namespace}/secrets/#{name}")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_put_cluster_role_binding(api_url, name)
     WebMock.stub_request(:put, api_url + "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/#{name}")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_delete_role_binding(api_url, name, namespace: 'default')
     WebMock.stub_request(:delete, api_url + "/apis/rbac.authorization.k8s.io/v1/namespaces/#{namespace}/rolebindings/#{name}")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_put_role_binding(api_url, name, namespace: 'default')
     WebMock.stub_request(:put, api_url + "/apis/rbac.authorization.k8s.io/v1/namespaces/#{namespace}/rolebindings/#{name}")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_create_namespace(api_url)
     WebMock.stub_request(:post, api_url + "/api/v1/namespaces")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_get_namespace(api_url, namespace: 'default')
     WebMock.stub_request(:get, api_url + "/api/v1/namespaces/#{namespace}")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_put_role(api_url, name, namespace: 'default')
     WebMock.stub_request(:put, api_url + "/apis/rbac.authorization.k8s.io/v1/namespaces/#{namespace}/roles/#{name}")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def stub_kubeclient_get_gateway(api_url, name, namespace: 'default')
     WebMock.stub_request(:get, api_url + "/apis/networking.istio.io/v1alpha3/namespaces/#{namespace}/gateways/#{name}")
-      .to_return(kube_response(kube_istio_gateway_body(name, namespace)))
+           .to_return(kube_response(kube_istio_gateway_body(name, namespace)))
   end
 
   def stub_kubeclient_put_gateway(api_url, name, namespace: 'default')
     WebMock.stub_request(:put, api_url + "/apis/networking.istio.io/v1alpha3/namespaces/#{namespace}/gateways/#{name}")
-      .to_return(kube_response({}))
+           .to_return(kube_response({}))
   end
 
   def kube_v1_secret_body(options)

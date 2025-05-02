@@ -62,9 +62,9 @@ RSpec.describe AlertManagement::ExtractAlertPayloadFieldsService do
         context 'when limits are exceeded' do
           before do
             allow(Gitlab::Utils::DeepSize)
-                .to receive(:new)
-                        .with(Gitlab::Json.parse(payload_json))
-                        .and_return(double(valid?: false))
+              .to receive(:new)
+              .with(Gitlab::Json.parse(payload_json))
+              .and_return(double(valid?: false))
           end
 
           it 'returns payload size exceeded error' do

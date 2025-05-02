@@ -68,7 +68,7 @@ module EE
       per_project_storage_limit = namespace.actual_repository_size_limit
       namespace_storage_limit = namespace.actual_limits.storage_size_limit.megabytes
       is_in_namespace_limits_pre_enforcement = ::Namespaces::Storage::NamespaceLimit::Enforcement
-        .in_pre_enforcement_phase?(namespace)
+                                               .in_pre_enforcement_phase?(namespace)
 
       unless ::Gitlab::CurrentSettings.should_check_namespace_plan?
         # EE SM app data

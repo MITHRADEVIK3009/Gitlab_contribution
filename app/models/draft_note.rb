@@ -40,8 +40,8 @@ class DraftNote < ApplicationRecord
 
   def self.positions
     where.not(position: nil)
-      .select(:position)
-      .map(&:position)
+         .select(:position)
+         .map(&:position)
   end
 
   def project

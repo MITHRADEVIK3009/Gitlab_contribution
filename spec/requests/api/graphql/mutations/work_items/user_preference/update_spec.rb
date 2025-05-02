@@ -21,16 +21,16 @@ RSpec.describe 'Update work items user preferences', feature_category: :team_pla
 
   let(:fields) do
     <<~FIELDS
-    errors
-    userPreferences {
-      namespace {
-        path
+      errors
+      userPreferences {
+        namespace {
+          path
+        }
+        workItemType {
+          name
+        }
+        sort
       }
-      workItemType {
-        name
-      }
-      sort
-    }
     FIELDS
   end
 
@@ -103,8 +103,8 @@ RSpec.describe 'Update work items user preferences', feature_category: :team_pla
           expect(response).to have_gitlab_http_status(:success)
           expect(graphql_errors).to be_blank
           expect(mutation_response['errors']).to include(<<~MESSAGE.squish)
-          Sort value "#{sorting_value.downcase}" is not available
-          on #{namespace.full_path} for work items type #{work_item_type.name}
+            Sort value "#{sorting_value.downcase}" is not available
+            on #{namespace.full_path} for work items type #{work_item_type.name}
           MESSAGE
           expect(mutation_response['userPreferences']).to be_nil
         end

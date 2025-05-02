@@ -75,8 +75,10 @@ RSpec.describe Gitlab::GithubImport::Importer::ProtectedBranchImporter, feature_
 
       it 'creates protected branch and access levels for given github rule' do
         expect { importer.execute }.to change(ProtectedBranch, :count).by(1)
-          .and change(ProtectedBranch::PushAccessLevel, :count).by(push_access_levels_number)
-          .and change(ProtectedBranch::MergeAccessLevel, :count).by(1)
+                                                                      .and change(ProtectedBranch::PushAccessLevel,
+                                                                        :count).by(push_access_levels_number)
+          .and change(
+            ProtectedBranch::MergeAccessLevel, :count).by(1)
       end
     end
 

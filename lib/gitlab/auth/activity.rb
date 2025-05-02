@@ -71,7 +71,7 @@ module Gitlab
         user_auth_type_label = session.try(:loaded?) ? 'session' : 'other'
 
         self.class.user_csrf_token_invalid_counter
-          .increment(controller: controller_label, auth: user_auth_type_label)
+            .increment(controller: controller_label, auth: user_auth_type_label)
       end
 
       def self.each_counter

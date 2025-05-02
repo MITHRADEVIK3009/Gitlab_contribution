@@ -102,8 +102,8 @@ module Clusters
 
           def extract_config_entries(entity:)
             config.dig('ci_access', entity)
-              &.first(AUTHORIZED_ENTITY_LIMIT)
-              &.index_by { |config| config.delete('id').downcase }
+                  &.first(AUTHORIZED_ENTITY_LIMIT)
+                  &.index_by { |config| config.delete('id').downcase }
           end
 
           def allowed_projects

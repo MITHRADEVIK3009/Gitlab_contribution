@@ -32,7 +32,7 @@ module Clusters
 
       def authorizations
         @authorizations ||= ::Clusters::Agents::Authorizations::UserAccess::Finder
-          .new(current_user, agent: agent).execute
+                            .new(current_user, agent: agent).execute
       end
 
       def response_base

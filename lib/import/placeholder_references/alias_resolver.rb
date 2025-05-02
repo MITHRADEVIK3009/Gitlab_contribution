@@ -266,8 +266,8 @@ module Import
 
       def models_with_data
         aliases.values
-          .map { |versions| versions[versions.keys.max] }
-          .map { |data| [data[:model], data] }
+               .map { |versions| versions[versions.keys.max] }
+               .map { |data| [data[:model], data] }
       end
 
       private_class_method def self.missing_alias_error(model:, column: nil, version: nil)

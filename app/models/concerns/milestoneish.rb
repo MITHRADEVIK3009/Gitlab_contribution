@@ -44,21 +44,21 @@ module Milestoneish
   def issues_visible_to_user(user)
     memoize_per_user(user, :issues_visible_to_user) do
       IssuesFinder.new(user, issues_finder_params)
-        .execute.preload(:assignees).where(milestone_id: milestoneish_id)
+                  .execute.preload(:assignees).where(milestone_id: milestoneish_id)
     end
   end
 
   def issue_participants_visible_by_user(user)
     User.joins(:issue_assignees)
-      .where('issue_assignees.issue_id' => issues_visible_to_user(user).select(:id))
-      .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/417457")
-      .distinct
+        .where('issue_assignees.issue_id' => issues_visible_to_user(user).select(:id))
+        .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/417457")
+        .distinct
   end
 
   def issue_labels_visible_by_user(user)
     Label.joins(:label_links)
-      .where('label_links.target_id' => issues_visible_to_user(user).select(:id), 'label_links.target_type' => 'Issue')
-      .distinct
+         .where('label_links.target_id' => issues_visible_to_user(user).select(:id), 'label_links.target_type' => 'Issue')
+         .distinct
   end
 
   def sorted_issues(user)
@@ -70,15 +70,15 @@ module Milestoneish
       container.work_items_alpha_feature_flag_enabled? ? %w[issue epic task] : %w[issue task]
 
     work_item_ids = ::WorkItems::WorkItemsFinder.new(user, work_items_finder_params)
-    .execute.preload_associated_models
-    .where(milestone_id: milestoneish_id)
-    .limit(DISPLAY_ISSUES_LIMIT)
-    .sort_by_attribute('label_priority')
+                                                .execute.preload_associated_models
+                                                .where(milestone_id: milestoneish_id)
+                                                .limit(DISPLAY_ISSUES_LIMIT)
+                                                .sort_by_attribute('label_priority')
 
     WorkItem.where(id: WorkItem.select(:id).from(work_item_ids))
-    .preload_associated_models
-    .sort_by_attribute('label_priority')
-    .preload(namespace: :route)
+            .preload_associated_models
+            .sort_by_attribute('label_priority')
+            .preload(namespace: :route)
   end
 
   def sorted_merge_requests(user)
@@ -88,7 +88,7 @@ module Milestoneish
   def merge_requests_visible_to_user(user)
     memoize_per_user(user, :merge_requests_visible_to_user) do
       MergeRequestsFinder.new(user, issues_finder_params)
-        .execute.where(milestone_id: milestoneish_id)
+                         .execute.where(milestone_id: milestoneish_id)
     end
   end
 

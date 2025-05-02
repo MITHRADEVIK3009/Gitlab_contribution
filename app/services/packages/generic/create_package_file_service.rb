@@ -20,8 +20,8 @@ module Packages
         }
 
         package = ::Packages::Generic::FindOrCreatePackageService
-          .new(project, current_user, package_params)
-          .execute
+                  .new(project, current_user, package_params)
+                  .execute
 
         unless Namespace::PackageSetting.duplicates_allowed?(package)
           raise ::Packages::DuplicatePackageError if target_file_is_duplicate?(package)

@@ -27,7 +27,7 @@ module Ai
       group.self_and_descendants.each_batch do |batch|
         namespace_ids = batch.pluck_primary_key
         NamespaceSetting.for_namespaces(namespace_ids)
-          .update_all(duo_features_enabled: @duo_features_enabled)
+                        .update_all(duo_features_enabled: @duo_features_enabled)
       end
     end
 
@@ -35,7 +35,7 @@ module Ai
       group.all_projects.each_batch do |batch|
         project_ids_to_update = batch.pluck_primary_key
         ProjectSetting.for_projects(project_ids_to_update)
-          .update_all(duo_features_enabled: @duo_features_enabled)
+                      .update_all(duo_features_enabled: @duo_features_enabled)
       end
     end
   end

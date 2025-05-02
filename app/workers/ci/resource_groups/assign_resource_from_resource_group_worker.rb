@@ -26,7 +26,7 @@ module Ci
       def perform(resource_group_id)
         ::Ci::ResourceGroup.find_by_id(resource_group_id).try do |resource_group|
           Ci::ResourceGroups::AssignResourceFromResourceGroupService.new(resource_group.project, nil)
-            .execute(resource_group)
+                                                                    .execute(resource_group)
         end
       end
     end

@@ -34,8 +34,8 @@ RSpec.describe Notes::DestroyService, feature_category: :team_planning do
         counter = Gitlab::UsageDataCounters::HLLRedisCounter
 
         expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_comment_removed_action)
-                                                                           .with(author: user, project: project)
-                                                                           .and_call_original
+          .with(author: user, project: project)
+          .and_call_original
         expect do
           service_action
         end.to change {

@@ -106,13 +106,13 @@ RSpec.describe Resolvers::PackagePipelinesResolver do
       let(:query) do
         pipelines_query = query_graphql_field('pipelines', pagination_args, 'nodes { id }')
         <<~QUERY
-        {
-          project(fullPath: "#{package.project.full_path}") {
-            packages {
-              nodes { #{pipelines_query} }
+          {
+            project(fullPath: "#{package.project.full_path}") {
+              packages {
+                nodes { #{pipelines_query} }
+              }
             }
           }
-        }
         QUERY
       end
 

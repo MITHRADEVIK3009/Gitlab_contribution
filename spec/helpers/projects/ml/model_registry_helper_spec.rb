@@ -29,8 +29,8 @@ RSpec.describe Projects::Ml::ModelRegistryHelper, feature_category: :mlops do
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                            .with(user, :write_model_registry, project)
-                            .and_return(false)
+          .with(user, :write_model_registry, project)
+          .and_return(false)
       end
 
       it 'canWriteModelRegistry is false' do
@@ -61,8 +61,8 @@ RSpec.describe Projects::Ml::ModelRegistryHelper, feature_category: :mlops do
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                            .with(user, :write_model_registry, project)
-                            .and_return(false)
+          .with(user, :write_model_registry, project)
+          .and_return(false)
       end
 
       it 'canWriteModelRegistry is false' do
@@ -100,8 +100,8 @@ RSpec.describe Projects::Ml::ModelRegistryHelper, feature_category: :mlops do
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                            .with(user, :write_model_registry, project)
-                            .and_return(false)
+          .with(user, :write_model_registry, project)
+          .and_return(false)
       end
 
       it 'canWriteModelRegistry is false' do
@@ -144,8 +144,8 @@ RSpec.describe Projects::Ml::ModelRegistryHelper, feature_category: :mlops do
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                            .with(user, :write_model_registry, project)
-                            .and_return(false)
+          .with(user, :write_model_registry, project)
+          .and_return(false)
       end
 
       it 'canWriteModelRegistry is false' do
@@ -234,8 +234,8 @@ RSpec.describe Projects::Ml::ModelRegistryHelper, feature_category: :mlops do
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                            .with(user, :write_model_registry, project)
-                            .and_return(false)
+          .with(user, :write_model_registry, project)
+          .and_return(false)
       end
 
       it 'canWriteModelRegistry is false' do

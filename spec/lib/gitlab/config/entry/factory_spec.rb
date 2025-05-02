@@ -21,8 +21,8 @@ RSpec.describe Gitlab::Config::Entry::Factory do
     context 'when setting a concrete value' do
       it 'creates entry with valid value' do
         entry = factory
-          .value(%w[ls pwd])
-          .create!
+                .value(%w[ls pwd])
+                .create!
 
         expect(entry.value).to eq %w[ls pwd]
       end
@@ -61,9 +61,9 @@ RSpec.describe Gitlab::Config::Entry::Factory do
       context 'when setting key' do
         it 'creates entry with custom key' do
           entry = factory
-            .value(%w[ls pwd])
-            .with(key: 'test key')
-            .create!
+                  .value(%w[ls pwd])
+                  .with(key: 'test key')
+                  .create!
 
           expect(entry.key).to eq 'test key'
         end
@@ -74,9 +74,9 @@ RSpec.describe Gitlab::Config::Entry::Factory do
 
         it 'creates entry with valid parent' do
           entry = factory
-            .value('ls')
-            .with(parent: object)
-            .create!
+                  .value('ls')
+                  .with(parent: object)
+                  .create!
 
           expect(entry.parent).to eq object
         end
@@ -94,8 +94,8 @@ RSpec.describe Gitlab::Config::Entry::Factory do
     context 'when creating entry with nil value' do
       it 'creates an unspecified entry' do
         entry = factory
-          .value(nil)
-          .create!
+                .value(nil)
+                .create!
 
         expect(entry)
           .not_to be_specified
@@ -119,9 +119,9 @@ RSpec.describe Gitlab::Config::Entry::Factory do
     context 'when setting deprecation information' do
       it 'passes deprecation as a parameter' do
         entry = factory
-           .value('some value')
-           .with(deprecation: { deprecated: '10.0', warning: '10.1', removed: '11.0', documentation: 'docs' })
-           .create!
+                .value('some value')
+                .with(deprecation: { deprecated: '10.0', warning: '10.1', removed: '11.0', documentation: 'docs' })
+                .create!
 
         expect(entry.deprecation).to eq({ deprecated: '10.0', warning: '10.1', removed: '11.0', documentation: 'docs' })
       end

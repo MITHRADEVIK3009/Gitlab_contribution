@@ -22,8 +22,8 @@ module EE
       condition(:merge_request_group_approver, score: 140) do
         project = @subject.target_project
         protected_branch = project
-          .protected_branches
-          .find { |pb| pb.matches?(@subject.target_branch) }
+                           .protected_branches
+                           .find { |pb| pb.matches?(@subject.target_branch) }
 
         protected_branch.present? && group_access?(protected_branch)
       end

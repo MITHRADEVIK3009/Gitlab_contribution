@@ -18,12 +18,12 @@ RSpec.describe Tooling::DastVariables::Docs::Renderer, feature_category: :dynami
     describe 'scanner variables table' do
       let(:expectation) do
         <<~DOC
-        ## Scanner behavior
+          ## Scanner behavior
 
-        These variables control how the scan is conducted and where its results are stored.
+          These variables control how the scan is conducted and where its results are stored.
 
-        | CI/CD variable | Type | Example | Description |
-        | :------------- | :--- | ------- | :---------- |
+          | CI/CD variable | Type | Example | Description |
+          | :------------- | :--- | ------- | :---------- |
         DOC
       end
 
@@ -35,12 +35,12 @@ RSpec.describe Tooling::DastVariables::Docs::Renderer, feature_category: :dynami
     describe 'site variables table' do
       let(:expectation) do
         <<~DOC
-        ## Elements, actions, and timeouts
+          ## Elements, actions, and timeouts
 
-        These variables tell the scanner where to look for certain elements, which actions to take, and how long to wait for operations to complete.
+          These variables tell the scanner where to look for certain elements, which actions to take, and how long to wait for operations to complete.
 
-        | CI/CD variable | Type | Example | Description |
-        | :------------- | :--- | ------- | :---------- |
+          | CI/CD variable | Type | Example | Description |
+          | :------------- | :--- | ------- | :---------- |
         DOC
       end
 
@@ -52,12 +52,12 @@ RSpec.describe Tooling::DastVariables::Docs::Renderer, feature_category: :dynami
     describe 'authentication variables table' do
       let(:expectation) do
         <<~DOC
-        ### Authentication
+          ### Authentication
 
-        These variables tell the scanner how to authenticate with your application.
+          These variables tell the scanner how to authenticate with your application.
 
-        | CI/CD variable | Type | Example | Description |
-        | :------------- | :--- | ------- | :---------- |
+          | CI/CD variable | Type | Example | Description |
+          | :------------- | :--- | ------- | :---------- |
         DOC
       end
 
@@ -70,7 +70,7 @@ RSpec.describe Tooling::DastVariables::Docs::Renderer, feature_category: :dynami
       describe 'CI/CD variables' do
         let(:expectation) do
           <<~DOC
-          | `DAST_PKCS12_PASSWORD` | string | `password` | The password of the certificate used in `DAST_PKCS12_CERTIFICATE_BASE64`. Create sensitive [custom CI/CI variables](../../../../../ci/variables/_index.md#define-a-cicd-variable-in-the-ui) using the GitLab UI. |
+            | `DAST_PKCS12_PASSWORD` | string | `password` | The password of the certificate used in `DAST_PKCS12_CERTIFICATE_BASE64`. Create sensitive [custom CI/CI variables](../../../../../ci/variables/_index.md#define-a-cicd-variable-in-the-ui) using the GitLab UI. |
           DOC
         end
 
@@ -82,7 +82,7 @@ RSpec.describe Tooling::DastVariables::Docs::Renderer, feature_category: :dynami
       describe 'Duration string' do
         let(:expectation) do
           <<~DOC
-          | `DAST_ACTIVE_SCAN_TIMEOUT` | [Duration string](https://pkg.go.dev/time#ParseDuration) | `3h` | The maximum amount of time to wait for the active scan phase of the scan to complete. Defaults to 3h. |
+            | `DAST_ACTIVE_SCAN_TIMEOUT` | [Duration string](https://pkg.go.dev/time#ParseDuration) | `3h` | The maximum amount of time to wait for the active scan phase of the scan to complete. Defaults to 3h. |
           DOC
         end
 
@@ -94,7 +94,7 @@ RSpec.describe Tooling::DastVariables::Docs::Renderer, feature_category: :dynami
       describe 'selector' do
         let(:expectation) do
           <<~DOC
-          | `DAST_AUTH_BEFORE_LOGIN_ACTIONS` | [selector](authentication.md#finding-an-elements-selector) | `css:.user,id:show-login-form` | A comma-separated list of selectors representing elements to click on prior to entering the DAST_AUTH_USERNAME and DAST_AUTH_PASSWORD into the login form. |
+            | `DAST_AUTH_BEFORE_LOGIN_ACTIONS` | [selector](authentication.md#finding-an-elements-selector) | `css:.user,id:show-login-form` | A comma-separated list of selectors representing elements to click on prior to entering the DAST_AUTH_USERNAME and DAST_AUTH_PASSWORD into the login form. |
           DOC
         end
 

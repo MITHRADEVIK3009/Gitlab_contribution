@@ -119,7 +119,7 @@ RSpec.describe Gitlab::JiraImport::IssueSerializer do
         context 'when reporter maps to a valid GitLab user' do
           it 'sets the issue author to the mapped user' do
             expect(Gitlab::JiraImport).to receive(:get_user_mapping).with(project.id, 'abcd')
-              .and_return(user.id)
+                                                                    .and_return(user.id)
 
             expect(subject[:author_id]).to eq(user.id)
           end
@@ -128,7 +128,7 @@ RSpec.describe Gitlab::JiraImport::IssueSerializer do
         context 'when reporter does not map to a valid Gitlab user' do
           it 'defaults the issue author to project creator' do
             expect(Gitlab::JiraImport).to receive(:get_user_mapping).with(project.id, 'abcd')
-              .and_return(nil)
+                                                                    .and_return(nil)
 
             expect(subject[:author_id]).to eq(current_user.id)
           end
@@ -161,7 +161,7 @@ RSpec.describe Gitlab::JiraImport::IssueSerializer do
         context 'when assignee maps to a valid GitLab user' do
           it 'sets the issue assignees to the mapped user' do
             expect(Gitlab::JiraImport).to receive(:get_user_mapping).with(project.id, '1234')
-              .and_return(user.id)
+                                                                    .and_return(user.id)
 
             expect(subject[:assignee_ids]).to eq([user.id])
           end
@@ -170,7 +170,7 @@ RSpec.describe Gitlab::JiraImport::IssueSerializer do
         context 'when assignee does not map to a valid GitLab user' do
           it 'leaves the assignee empty' do
             expect(Gitlab::JiraImport).to receive(:get_user_mapping).with(project.id, '1234')
-              .and_return(nil)
+                                                                    .and_return(nil)
 
             expect(subject[:assignee_ids]).to be_nil
           end

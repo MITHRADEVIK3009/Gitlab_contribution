@@ -23,7 +23,7 @@ module SubscriptionPortalHelpers
     gitlab_plans_url = ::Gitlab::Routing.url_helpers.subscription_portal_gitlab_plans_url
 
     stub = stub_full_request("#{gitlab_plans_url}?namespace_id=#{namespace_id}&plan=#{plan}")
-             .with(headers: { 'Accept' => 'application/json' })
+           .with(headers: { 'Accept' => 'application/json' })
 
     if raise_error
       stub.to_raise(raise_error)
@@ -35,25 +35,25 @@ module SubscriptionPortalHelpers
   def stub_subscription_request_seat_usage(eligible)
     stub_full_request(graphql_url, method: :post)
       .with(body: /isEligibleForSeatUsageAlerts/)
-    .to_return(status: 200, body: {
-      data: {
-        subscription: {
-          isEligibleForSeatUsageAlerts: eligible
+      .to_return(status: 200, body: {
+        data: {
+          subscription: {
+            isEligibleForSeatUsageAlerts: eligible
+          }
         }
-      }
-    }.to_json, headers: { 'Content-Type' => 'application/json' })
+      }.to_json, headers: { 'Content-Type' => 'application/json' })
   end
 
   def stub_reconciliation_request(eligible)
     stub_full_request(graphql_url, method: :post)
       .with(body: /eligibleForSeatReconciliation/)
-    .to_return(status: 200, body: {
-      data: {
-        reconciliation: {
-          eligibleForSeatReconciliation: eligible
+      .to_return(status: 200, body: {
+        data: {
+          reconciliation: {
+            eligibleForSeatReconciliation: eligible
+          }
         }
-      }
-    }.to_json, headers: { 'Content-Type' => 'application/json' })
+      }.to_json, headers: { 'Content-Type' => 'application/json' })
   end
 
   def stub_subscription_management_data(namespace_id, can_add_seats: true, can_renew: true, next_term_start_date: nil)

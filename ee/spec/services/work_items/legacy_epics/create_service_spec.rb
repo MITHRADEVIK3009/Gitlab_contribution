@@ -100,8 +100,8 @@ RSpec.describe WorkItems::LegacyEpics::CreateService, feature_category: :team_pl
         it 'returns an epic record with errors' do
           new_epic = execute
           expect { new_epic }.to not_change { Epic.count }
-                            .and not_change { WorkItem.count }
-                            .and not_change { WorkItems::ParentLink.count }
+            .and not_change { WorkItem.count }
+            .and not_change { WorkItems::ParentLink.count }
 
           expect(new_epic.errors.full_messages).to contain_exactly(parent_not_found_error)
           expect(new_epic.parent_id).to be_nil
@@ -296,8 +296,10 @@ RSpec.describe WorkItems::LegacyEpics::CreateService, feature_category: :team_pl
 
           it 'sets a child epic' do
             expect { execute }.to change { WorkItems::ParentLink.count }.by(1)
-              .and change { WorkItem.count }.by(1)
-              .and change { Epic.count }.by(1)
+                                                                        .and change { WorkItem.count }.by(1)
+                                                                                                      .and change {
+                                                                                                             Epic.count
+                                                                                                           }.by(1)
 
             expect(execute.reload.children).to include(child_epic.sync_object)
           end

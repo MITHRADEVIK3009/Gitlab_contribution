@@ -15,7 +15,7 @@ RSpec.describe Gitlab::Git::Branch do
 
     before do
       allow(repository).to receive(:find_branch).with(branch)
-        .and_call_original
+                                                .and_call_original
     end
 
     context 'when finding branch via branch name' do

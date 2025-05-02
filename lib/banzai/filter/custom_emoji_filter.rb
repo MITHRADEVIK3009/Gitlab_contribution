@@ -65,9 +65,9 @@ module Banzai
 
       def all_custom_emoji
         Groups::CustomEmojiFinder.new(resource_parent, { include_ancestor_groups: true })
-          .execute
-          .by_name(custom_emoji_candidates)
-          .index_by(&:name)
+                                 .execute
+                                 .by_name(custom_emoji_candidates)
+                                 .index_by(&:name)
       end
       strong_memoize_attr :all_custom_emoji
     end

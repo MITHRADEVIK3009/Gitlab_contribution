@@ -55,8 +55,8 @@ module ApprovalRules
       # All User Defined MR rules are not applicable as we used project rules during merge
       # All other rules need to take into consideration if they are applicable or not
       applicable_ids = merge_request.approval_rules.not_regular_or_any_approver
-        .applicable_to_branch(merge_request.target_branch)
-        .map(&:id)
+                                    .applicable_to_branch(merge_request.target_branch)
+                                    .map(&:id)
 
       merge_request.approval_rules.set_applicable_when_copying_rules(applicable_ids)
 

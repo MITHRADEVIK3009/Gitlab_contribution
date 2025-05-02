@@ -60,7 +60,7 @@ module QA
             # The blob viewer renders line numbers and whitespace in a way that doesn't match the source file
             # This isn't a visual validation test, so we ignore line numbers and whitespace
             find_element('blob-viewer-file-content', wait: 0).text.gsub(/^\d+\s|\s*/, '')
-              .start_with?(text.gsub(/\s*/, ''))
+                                                             .start_with?(text.gsub(/\s*/, ''))
           else
             has_text?(text.gsub(/\s+/, " "), wait: wait)
           end

@@ -85,9 +85,15 @@ RSpec.describe Integrations::Exclusions::DestroyService, feature_category: :sour
 
             it 'updates the exclusion integrations to be active' do
               expect { execute }.to change { exclusion.reload.active }.from(false).to(true)
-                .and change { exclusion.inherit_from_id }.from(nil).to(instance_integration.id)
-                .and change { group_exclusion.reload.active }.from(false).to(true)
-                .and change { group_exclusion.inherit_from_id }.from(nil).to(instance_integration.id)
+                                                                      .and change {
+                                                                             exclusion.inherit_from_id
+                                                                           }.from(nil).to(instance_integration.id)
+                                                                                      .and change {
+                                                                                             group_exclusion.reload.active
+                                                                                           }.from(false).to(true)
+                                                                                                        .and change {
+                                                                                                               group_exclusion.inherit_from_id
+                                                                                                             }.from(nil).to(instance_integration.id)
             end
           end
 

@@ -237,7 +237,7 @@ RSpec.describe Gitlab::Ci::Config::External::Processor, feature_category: :pipel
 
       let(:remote_file_content) do
         <<~YAML
-        image: php:5-fpm-alpine
+          image: php:5-fpm-alpine
         YAML
       end
 
@@ -261,11 +261,11 @@ RSpec.describe Gitlab::Ci::Config::External::Processor, feature_category: :pipel
       let(:project_files) do
         {
           '/local/file.yml' => <<~YAML
-          include:
-            - template: Ruby.gitlab-ci.yml
-            - remote: http://my.domain.com/config.yml
-            - project: #{another_project.full_path}
-              file: /templates/my-workflow.yml
+            include:
+              - template: Ruby.gitlab-ci.yml
+              - remote: http://my.domain.com/config.yml
+              - project: #{another_project.full_path}
+                file: /templates/my-workflow.yml
           YAML
         }
       end
@@ -273,12 +273,12 @@ RSpec.describe Gitlab::Ci::Config::External::Processor, feature_category: :pipel
       let(:other_project_files) do
         {
           '/templates/my-workflow.yml' => <<~YAML,
-          include:
-            - local: /templates/my-build.yml
+            include:
+              - local: /templates/my-build.yml
           YAML
           '/templates/my-build.yml' => <<~YAML
-          my_build:
-            script: echo Hello World
+            my_build:
+              script: echo Hello World
           YAML
         }
       end
@@ -301,9 +301,9 @@ RSpec.describe Gitlab::Ci::Config::External::Processor, feature_category: :pipel
           processor.perform
 
           process_obs_count = processor
-            .logger
-            .observations_hash
-            .dig('config_mapper_process_duration_s', 'count')
+                              .logger
+                              .observations_hash
+                              .dig('config_mapper_process_duration_s', 'count')
 
           expect(process_obs_count).to eq(3)
         end
@@ -411,8 +411,8 @@ RSpec.describe Gitlab::Ci::Config::External::Processor, feature_category: :pipel
       let(:other_project_files) do
         {
           '/templates/component-x/template.yml' => <<~YAML
-          component_x_job:
-            script: echo Component X
+            component_x_job:
+              script: echo Component X
           YAML
         }
       end
@@ -438,8 +438,8 @@ RSpec.describe Gitlab::Ci::Config::External::Processor, feature_category: :pipel
       let(:other_project_files) do
         {
           '/templates/my-build.yml' => <<~YAML
-          my_build:
-            script: echo Hello World
+            my_build:
+              script: echo Hello World
           YAML
         }
       end
@@ -468,12 +468,12 @@ RSpec.describe Gitlab::Ci::Config::External::Processor, feature_category: :pipel
       let(:other_project_files) do
         {
           '/templates/my-build.yml' => <<~YAML,
-          my_build:
-            script: echo Hello World
+            my_build:
+              script: echo Hello World
           YAML
           '/templates/my-test.yml' => <<~YAML
-          my_test:
-            script: echo Hello World
+            my_test:
+              script: echo Hello World
           YAML
         }
       end
@@ -517,12 +517,12 @@ RSpec.describe Gitlab::Ci::Config::External::Processor, feature_category: :pipel
       let(:project_files) do
         {
           'myfolder/file1.yml' => <<~YAML,
-          my_build:
-            script: echo Hello World
+            my_build:
+              script: echo Hello World
           YAML
           'myfolder/file2.yml' => <<~YAML
-          my_test:
-            script: echo Hello World
+            my_test:
+              script: echo Hello World
           YAML
         }
       end

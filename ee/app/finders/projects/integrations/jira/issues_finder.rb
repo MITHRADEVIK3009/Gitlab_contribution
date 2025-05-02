@@ -51,8 +51,8 @@ module Projects
         def fetch_issues(project_keys)
           jql = ::Jira::JqlBuilderService.new(project_keys, params).execute
           response = ::Jira::Requests::Issues::ListService
-                       .new(jira_integration, { jql: jql, page: page, per_page: per_page })
-                       .execute
+                     .new(jira_integration, { jql: jql, page: page, per_page: per_page })
+                     .execute
 
           raise RequestError, response.message if response.error?
 

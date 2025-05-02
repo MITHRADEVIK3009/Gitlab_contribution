@@ -25,12 +25,12 @@ RSpec.describe Gitlab::Database::Sos::PgStatStatements, feature_category: :datab
         SQL
 
         connection.execute(<<~SQL.squish)
-            INSERT INTO pg_stat_statements (
-              userid, dbid, queryid, query,
-              plans, total_plan_time, min_plan_time, max_plan_time, mean_plan_time)
-            VALUES (
-              1, 2727493, 23234938938, 'ALTER TABLE "table" DISABLE TRIGGER ALL', 0,
-              0.0, 0.0, 0.0, 0.0)
+          INSERT INTO pg_stat_statements (
+            userid, dbid, queryid, query,
+            plans, total_plan_time, min_plan_time, max_plan_time, mean_plan_time)
+          VALUES (
+            1, 2727493, 23234938938, 'ALTER TABLE "table" DISABLE TRIGGER ALL', 0,
+            0.0, 0.0, 0.0, 0.0)
         SQL
       end
 

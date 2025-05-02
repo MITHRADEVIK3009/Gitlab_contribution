@@ -23,8 +23,8 @@ RSpec.describe Banzai::ReferenceParser::WikiPageParser, feature_category: :markd
 
       it 'redacts the link if the user cannot read the project' do
         nodes = described_class
-          .new(Banzai::RenderContext.new(project, user))
-          .nodes_visible_to_user(user, [link])
+                .new(Banzai::RenderContext.new(project, user))
+                .nodes_visible_to_user(user, [link])
 
         expect(nodes).to be_empty
       end
@@ -37,8 +37,8 @@ RSpec.describe Banzai::ReferenceParser::WikiPageParser, feature_category: :markd
 
       it 'redacts the link if the user cannot read the group' do
         nodes = described_class
-          .new(Banzai::RenderContext.new(group, user))
-          .nodes_visible_to_user(user, [link])
+                .new(Banzai::RenderContext.new(group, user))
+                .nodes_visible_to_user(user, [link])
 
         expect(nodes).to be_empty
       end
@@ -47,8 +47,8 @@ RSpec.describe Banzai::ReferenceParser::WikiPageParser, feature_category: :markd
     context 'if no data-project or data-group attribute is present' do
       it 'returns the link' do
         nodes = described_class
-          .new(Banzai::RenderContext.new(project, user))
-          .nodes_visible_to_user(user, [link])
+                .new(Banzai::RenderContext.new(project, user))
+                .nodes_visible_to_user(user, [link])
 
         expect(nodes).to eq([link])
       end

@@ -33,30 +33,30 @@ RSpec.shared_context 'with a table structure for converting a table to a list pa
     allow(migration_context.connection).to receive(:transaction_open?).and_return(false)
 
     connection.execute(<<~SQL)
-        create table #{referenced_table_name} (
-          id bigserial primary key not null
-        )
+      create table #{referenced_table_name} (
+        id bigserial primary key not null
+      )
     SQL
 
     connection.execute(<<~SQL)
-        create table #{other_referenced_table_name} (
-          id bigserial primary key not null
-        )
+      create table #{other_referenced_table_name} (
+        id bigserial primary key not null
+      )
     SQL
 
     connection.execute(<<~SQL)
-        insert into #{referenced_table_name} default values;
-        insert into #{other_referenced_table_name} default values;
+      insert into #{referenced_table_name} default values;
+      insert into #{other_referenced_table_name} default values;
     SQL
 
     connection.execute(<<~SQL)
-        create table #{table_name} (
-          id bigserial not null,
-          #{partitioning_column} bigint not null default #{partitioning_default},
-          referenced_id bigint not null references #{referenced_table_name} (id) on delete cascade,
-          other_referenced_id bigint not null references #{other_referenced_table_name} (id) on delete set null,
-          primary key (id, #{partitioning_column})
-        )
+      create table #{table_name} (
+        id bigserial not null,
+        #{partitioning_column} bigint not null default #{partitioning_default},
+        referenced_id bigint not null references #{referenced_table_name} (id) on delete cascade,
+        other_referenced_id bigint not null references #{other_referenced_table_name} (id) on delete set null,
+        primary key (id, #{partitioning_column})
+      )
     SQL
 
     connection.execute(<<~SQL)
@@ -85,9 +85,9 @@ RSpec.shared_context 'with a table structure for converting a table to a list pa
     SQL
 
     connection.execute(<<~SQL)
-        insert into #{table_name} (referenced_id, other_referenced_id)
-        select #{referenced_table_name}.id, #{other_referenced_table_name}.id
-        from #{referenced_table_name}, #{other_referenced_table_name};
+      insert into #{table_name} (referenced_id, other_referenced_id)
+      select #{referenced_table_name}.id, #{other_referenced_table_name}.id
+      from #{referenced_table_name}, #{other_referenced_table_name};
     SQL
   end
 end

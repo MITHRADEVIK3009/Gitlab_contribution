@@ -28,24 +28,24 @@ module Gitlab
       all_plan_ids = Set.new
 
       plans_map = groups_and_ancestors
-        .each_with_object({}) do |group, hash|
-          current = group
+                  .each_with_object({}) do |group, hash|
+        current = group
 
-          while current
+        while current
 
-            if (plan_id = current.hosted_plan_id)
-              hash[group.id] = plan_id
-              all_plan_ids << plan_id
-            end
-
-            current = groups_map[current.parent_id]
+          if (plan_id = current.hosted_plan_id)
+            hash[group.id] = plan_id
+            all_plan_ids << plan_id
           end
+
+          current = groups_map[current.parent_id]
         end
+      end
 
       # Grab all the plans for all the Groups, using only a single query.
       plans = Plan
-        .where(id: all_plan_ids.to_a)
-        .index_by(&:id)
+              .where(id: all_plan_ids.to_a)
+              .index_by(&:id)
 
       # Assign all the plans to the groups that have access to them.
       groups.each do |group|
@@ -57,9 +57,9 @@ module Gitlab
     # their (recursive) ancestors.
     def groups_and_ancestors_for(groups)
       groups
-       .self_and_ancestors
-       .join_gitlab_subscription
-       .select('namespaces.id', 'namespaces.parent_id', 'gitlab_subscriptions.hosted_plan_id')
+        .self_and_ancestors
+        .join_gitlab_subscription
+        .select('namespaces.id', 'namespaces.parent_id', 'gitlab_subscriptions.hosted_plan_id')
     end
 
     private

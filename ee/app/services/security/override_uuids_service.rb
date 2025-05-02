@@ -102,9 +102,9 @@ module Security
         index_key = Feature.enabled?(:vulnerability_signatures_dedup_by_type, project) ? :signature_hex : :signature_sha
 
         @existing_signatures ||= ::Vulnerabilities::FindingSignature.by_signature_sha(finding_signature_shas)
-            .by_project(project)
-            .eager_load_comparison_entities
-            .index_by(&index_key)
+                                                                    .by_project(project)
+                                                                    .eager_load_comparison_entities
+                                                                    .index_by(&index_key)
       end
 
       def finding_signature_shas

@@ -35,7 +35,7 @@ RSpec.describe Gitlab::GitalyClient::HealthCheckService do
         :check,
         instance_of(Grpc::Health::V1::HealthCheckRequest),
         timeout: Gitlab::GitalyClient.fast_timeout)
-          .and_raise(GRPC::Unavailable.new('Connection refused'))
+                                                    .and_raise(GRPC::Unavailable.new('Connection refused'))
 
       expect(subject.check).to eq({ success: false, message: '14:Connection refused' })
     end

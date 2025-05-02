@@ -38,7 +38,7 @@ module Gitlab
               ordering = cursor_columns.map { |c| { c => :desc } }
 
               rows_ordered_backwards = define_batchable_model(migration.table_name, connection: connection)
-                                        .order(*ordering)
+                                       .order(*ordering)
               # If only one column, pluck.first returns a single value for that column instead of an array of
               # all (1) column(s)
               # So wrap the result for consistency between 1 and many columns

@@ -568,7 +568,7 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
           )
 
           expect(AutoMerge::MergeWhenChecksPassService).to receive(:new).with(project, user, { sha: merge_request.diff_head_sha })
-            .and_return(service_mock)
+                                                                        .and_return(service_mock)
           allow(service_mock).to receive(:available_for?) { true }
           expect(service_mock).to receive(:execute).with(merge_request)
         end

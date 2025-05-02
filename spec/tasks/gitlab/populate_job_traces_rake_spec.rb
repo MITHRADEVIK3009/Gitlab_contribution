@@ -77,14 +77,14 @@ RSpec.describe 'gitlab:populate_job_traces rake task', :silence_stdout, feature_
 
   def stub_job_request(url)
     stub_request(:get, url)
-    .with(
-      headers: {
-        'Accept' => '*/*',
-        'Accept-Encoding' => 'gzip;q=1.0,deflate;q=0.6,identity;q=0.3',
-        'Private-Token' => 'fake-access-token',
-        'User-Agent' => 'Ruby'
-      })
-    .to_return(status: 200, body: [{ id: 101 }].to_json, headers: { 'Content-Type' => 'application/json' })
+      .with(
+        headers: {
+          'Accept' => '*/*',
+          'Accept-Encoding' => 'gzip;q=1.0,deflate;q=0.6,identity;q=0.3',
+          'Private-Token' => 'fake-access-token',
+          'User-Agent' => 'Ruby'
+        })
+      .to_return(status: 200, body: [{ id: 101 }].to_json, headers: { 'Content-Type' => 'application/json' })
   end
 
   def stub_all_trace_requests
@@ -97,13 +97,13 @@ RSpec.describe 'gitlab:populate_job_traces rake task', :silence_stdout, feature_
     base_url = "https://gitlab.com/api/v4/projects/%s/jobs/101/trace"
 
     stub_request(:get, format(base_url, project_id))
-    .with(
-      headers: {
-        'Accept' => '*/*',
-        'Accept-Encoding' => 'gzip;q=1.0,deflate;q=0.6,identity;q=0.3',
-        'Private-Token' => 'fake-access-token',
-        'User-Agent' => 'Ruby'
-      })
-    .to_return(status: 200, body: "Raw trace body #{project_id}", headers: {})
+      .with(
+        headers: {
+          'Accept' => '*/*',
+          'Accept-Encoding' => 'gzip;q=1.0,deflate;q=0.6,identity;q=0.3',
+          'Private-Token' => 'fake-access-token',
+          'User-Agent' => 'Ruby'
+        })
+      .to_return(status: 200, body: "Raw trace body #{project_id}", headers: {})
   end
 end

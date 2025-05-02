@@ -20,8 +20,8 @@ module Clusters
         integration_association_name = ::Project.integration_association_name(integration_name).to_sym
 
         projects = cluster.all_projects
-          .with_integration(integration_class)
-          .include_integration(integration_association_name)
+                          .with_integration(integration_class)
+                          .include_integration(integration_association_name)
 
         projects.find_each do |project|
           # This use of public_send is safe because we constructed the

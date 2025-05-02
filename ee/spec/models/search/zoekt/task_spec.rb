@@ -243,9 +243,21 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
         expect do
           described_class.update_task_states(states: states)
         end.to change { skipped_tasks.map { |t| t.reload.skipped? }.all? }.from(false).to(true)
-          .and change { orphaned_tasks.map { |t| t.reload.orphaned? }.all? }.from(false).to(true)
-          .and change { valid_tasks.map { |t| t.reload.processing? }.all? }.from(false).to(true)
-          .and change { done_tasks.map { |t| t.reload.done? }.all? }.from(false).to(true)
+                                                                          .and change {
+                                                                                 orphaned_tasks.map do |t|
+                                                                                   t.reload.orphaned?
+                                                                                 end.all?
+                                                                               }.from(false).to(true)
+                                                                                            .and change {
+                                                                                                   valid_tasks.map do |t|
+                                                                                                     t.reload.processing?
+                                                                                                   end.all?
+                                                                                                 }.from(false).to(true)
+                                                                                                              .and change {
+                                                                                                                     done_tasks.map do |t|
+                                                                                                                       t.reload.done?
+                                                                                                                     end.all?
+                                                                                                                   }.from(false).to(true)
 
         # Check that updated_at was set for all tasks
         skipped_tasks.each { |t| expect(t.reload.updated_at).to eq(Time.current) }

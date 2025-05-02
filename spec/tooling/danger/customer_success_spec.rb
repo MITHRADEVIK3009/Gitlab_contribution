@@ -74,7 +74,7 @@ RSpec.describe Tooling::Danger::CustomerSuccess do
         allow(fake_helper).to receive(:changed_lines).and_return(changed_lines)
         allow(fake_helper).to receive(:has_scoped_label_with_scope?).and_return(customer_labeled)
         allow(fake_helper).to receive(:markdown_list).with(impacted_files)
-                                .and_return(impacted_files.map { |item| "* `#{item}`" }.join("\n"))
+                                                     .and_return(impacted_files.map { |item| "* `#{item}`" }.join("\n"))
       end
 
       it 'generates correct message' do

@@ -106,7 +106,7 @@ external_dependencies: "", feature_category: "", queue: "", scheduling: "", urge
       before do
         # simulate routing rules in config/gitlab.yml
         allow(Chaos::CpuSpinWorker).to receive(:get_sidekiq_options)
-            .and_return({ 'store' => store_name, 'queue' => queue_name })
+          .and_return({ 'store' => store_name, 'queue' => queue_name })
 
         # skip label creation to avoid calling .get_shard_instance
         allow_next_instance_of(Gitlab::SidekiqMiddleware::ClientMetrics) do |mh|

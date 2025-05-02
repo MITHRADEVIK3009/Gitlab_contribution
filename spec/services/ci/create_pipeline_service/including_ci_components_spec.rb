@@ -16,15 +16,15 @@ RSpec.describe 'Creating a pipeline that includes CI components', feature_catego
 
   let(:template) do
     <<~YAML
-          spec:
-            inputs:
-              stage:
-              suffix:
-                default: my-job
-          ---
-          test-$[[ inputs.suffix ]]:
-            stage: $[[ inputs.stage ]]
-            script: run tests
+      spec:
+        inputs:
+          stage:
+          suffix:
+            default: my-job
+      ---
+      test-$[[ inputs.suffix ]]:
+        stage: $[[ inputs.stage ]]
+        script: run tests
     YAML
   end
 
@@ -40,17 +40,17 @@ RSpec.describe 'Creating a pipeline that includes CI components', feature_catego
 
   let(:config) do
     <<~YAML
-          include:
-            - component: #{component_path}
-              inputs:
-                stage: my-stage
-
-          stages:
-            - my-stage
-
-          test-1:
+      include:
+        - component: #{component_path}
+          inputs:
             stage: my-stage
-            script: run test-1
+
+      stages:
+        - my-stage
+
+      test-1:
+        stage: my-stage
+        script: run test-1
     YAML
   end
 
@@ -95,13 +95,13 @@ RSpec.describe 'Creating a pipeline that includes CI components', feature_catego
     context 'when interpolation is invalid' do
       let(:template) do
         <<~YAML
-              spec:
-                inputs:
-                  stage:
-              ---
-              test:
-                stage: $[[ inputs.stage ]]
-                script: rspec --suite $[[ inputs.suite ]]
+          spec:
+            inputs:
+              stage:
+          ---
+          test:
+            stage: $[[ inputs.stage ]]
+            script: rspec --suite $[[ inputs.suite ]]
         YAML
       end
 
@@ -119,12 +119,12 @@ RSpec.describe 'Creating a pipeline that includes CI components', feature_catego
     context 'when there is a syntax error in the template' do
       let(:template) do
         <<~YAML
-              spec:
-                inputs:
-                  stage:
-              ---
-              :test
-                stage: $[[ inputs.stage ]]
+          spec:
+            inputs:
+              stage:
+          ---
+          :test
+            stage: $[[ inputs.stage ]]
         YAML
       end
 

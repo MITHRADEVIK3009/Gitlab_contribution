@@ -17,9 +17,9 @@ module Integrations
 
           if integration.data_fields_present?
             integration.data_fields.class.where(data_fields_foreign_key => batch_ids)
-              .update_all(
-                data_fields_hash(:update)
-              )
+                       .update_all(
+                         data_fields_hash(:update)
+                       )
           end
 
           if integration.is_a?(GitlabSlackApplication)

@@ -19,16 +19,16 @@ RSpec.describe 'Querying a Milestone', feature_category: :team_planning do
   context 'burnupTimeSeries' do
     let(:fields) do
       <<~FIELDS
-      report {
-        error { code message }
-        burnupTimeSeries {
-          date
-          scopeCount
-          scopeWeight
-          completedCount
-          completedWeight
+        report {
+          error { code message }
+          burnupTimeSeries {
+            date
+            scopeCount
+            scopeWeight
+            completedCount
+            completedWeight
+          }
         }
-      }
       FIELDS
     end
 

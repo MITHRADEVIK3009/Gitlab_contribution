@@ -38,8 +38,8 @@ module Labels
       # users can be subscribed to multiple labels that will be merged into the group one
       # we want to keep only one subscription / user
       ids_to_update = Subscription.where(subscribable_id: label_ids, subscribable_type: 'Label')
-        .group(:user_id)
-        .pluck('MAX(id)')
+                                  .group(:user_id)
+                                  .pluck('MAX(id)')
       Subscription.where(id: ids_to_update).update_all(subscribable_id: group_label.id)
     end
     # rubocop: enable CodeReuse/ActiveRecord

@@ -124,13 +124,13 @@ module QA
     context 'without browser_container_hostname' do
       before do
         allow(described_class).to receive(:get_container_name)
-                                    .with(video_recorder_image)
-                                    .and_return('recorder_container_name')
+          .with(video_recorder_image)
+          .and_return('recorder_container_name')
         allow(described_class).to receive(:get_container_name)
-                                    .with("#{selenoid_browser_image}:#{selenoid_browser_version}")
-                                    .and_return('browser_image_hostname')
+          .with("#{selenoid_browser_image}:#{selenoid_browser_version}")
+          .and_return('browser_image_hostname')
         allow(described_class).to receive(:shell)
-                                    .and_return(false)
+          .and_return(false)
 
         described_class.configure!
       end
@@ -141,13 +141,13 @@ module QA
     context 'without recorder_container_name' do
       before do
         allow(described_class).to receive(:get_container_name)
-                                    .with(video_recorder_image)
-                                    .and_return('')
+          .with(video_recorder_image)
+          .and_return('')
         allow(described_class).to receive(:get_container_name)
-                                    .with("#{selenoid_browser_image}:#{selenoid_browser_version}")
-                                    .and_return('browser_image_hostname')
+          .with("#{selenoid_browser_image}:#{selenoid_browser_version}")
+          .and_return('browser_image_hostname')
         allow(described_class).to receive(:shell)
-                                    .and_return('browser_container_hostname')
+          .and_return('browser_container_hostname')
 
         described_class.configure!
       end
@@ -158,13 +158,13 @@ module QA
     context 'with recorder_container_name and browser_container_hostname' do
       before do
         allow(described_class).to receive(:get_container_name)
-                                    .with(video_recorder_image)
-                                    .and_return('recorder_container_name')
+          .with(video_recorder_image)
+          .and_return('recorder_container_name')
         allow(described_class).to receive(:get_container_name)
-                                    .with("#{selenoid_browser_image}:#{selenoid_browser_version}")
-                                    .and_return('browser_image_hostname')
+          .with("#{selenoid_browser_image}:#{selenoid_browser_version}")
+          .and_return('browser_image_hostname')
         allow(described_class).to receive(:shell)
-                                    .and_return('browser_container_hostname')
+          .and_return('browser_container_hostname')
 
         described_class.configure!
       end

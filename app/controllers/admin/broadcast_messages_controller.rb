@@ -85,15 +85,15 @@ module Admin
 
     def broadcast_message_params
       params.require(:broadcast_message)
-        .permit(%i[
-          theme
-          ends_at
-          message
-          starts_at
-          target_path
-          broadcast_type
-          dismissable
-          show_in_cli
+            .permit(%i[
+              theme
+              ends_at
+              message
+              starts_at
+              target_path
+              broadcast_type
+              dismissable
+              show_in_cli
         ], target_access_levels: []).reverse_merge!(target_access_levels: [])
     end
   end

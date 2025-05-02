@@ -18,8 +18,8 @@ RSpec.describe Ci::JobsHelper, feature_category: :continuous_integration do
       helper.instance_variable_set(:@build, job)
 
       allow(helper)
-      .to receive(:current_user)
-      .and_return(user)
+        .to receive(:current_user)
+        .and_return(user)
     end
 
     it 'returns jobs data' do

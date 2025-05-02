@@ -73,11 +73,11 @@ module Sortable
 
     def highest_label_priority(target_column:, project_column:, target_type_column: nil, target_type: nil, excluded_labels: [])
       query = Label.select(LabelPriority.arel_table[:priority].minimum.as('label_priority'))
-        .left_join_priorities
-        .joins(:label_links)
-        .where("label_priorities.project_id = #{project_column}")
-        .where("label_links.target_id = #{target_column}")
-        .reorder(nil)
+                   .left_join_priorities
+                   .joins(:label_links)
+                   .where("label_priorities.project_id = #{project_column}")
+                   .where("label_links.target_id = #{target_column}")
+                   .reorder(nil)
 
       query =
         if target_type_column

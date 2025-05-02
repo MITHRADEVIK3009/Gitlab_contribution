@@ -38,16 +38,16 @@ module Resolvers
           # rubocop:disable CodeReuse/ActiveRecord -- this query is too specific to generalize in model
           runner_and_projects_with_row_number =
             ::Ci::RunnerProject
-              .where(runner_id: runner_ids)
-              .select('id, runner_id, project_id, ROW_NUMBER() OVER (PARTITION BY runner_id ORDER BY id ASC)')
+            .where(runner_id: runner_ids)
+            .select('id, runner_id, project_id, ROW_NUMBER() OVER (PARTITION BY runner_id ORDER BY id ASC)')
           runner_and_owner_projects =
             ::Ci::RunnerProject
-              .select(:id, :runner_id, :project_id)
-              .from("(#{runner_and_projects_with_row_number.to_sql}) temp WHERE row_number = 1")
+            .select(:id, :runner_id, :project_id)
+            .from("(#{runner_and_projects_with_row_number.to_sql}) temp WHERE row_number = 1")
           owner_project_id_by_runner_id =
             runner_and_owner_projects
-              .group_by(&:runner_id)
-              .transform_values { |runner_projects| runner_projects.first.project_id }
+            .group_by(&:runner_id)
+            .transform_values { |runner_projects| runner_projects.first.project_id }
           project_ids = owner_project_id_by_runner_id.values.uniq
 
           projects = apply_lookahead(Project.id_in(project_ids))

@@ -29,16 +29,16 @@ module Gitlab
           # basis.
 
           @indexes ||= relations_that_need_cleaning_before_deadline
-            .sort_by(&:relative_bloat_level) # forced N+1
-            .reverse
-            .select { |candidate| candidate.relative_bloat_level >= minimum_relative_bloat_size }
+                       .sort_by(&:relative_bloat_level) # forced N+1
+                       .reverse
+                       .select { |candidate| candidate.relative_bloat_level >= minimum_relative_bloat_size }
         end
 
         def relations_that_need_cleaning_before_deadline
           relation = candidates
-            .not_recently_reindexed
-            .without_parent_partitioned_tables
-            .where('ondisk_size_bytes >= ?', minimum_index_size)
+                     .not_recently_reindexed
+                     .without_parent_partitioned_tables
+                     .where('ondisk_size_bytes >= ?', minimum_index_size)
 
           relation = relation.where.not(tablename: VERY_LARGE_TABLES) if too_late_for_very_large_table?
           relation

@@ -159,7 +159,10 @@ RSpec.describe Projects::Forks::SyncService, feature_category: :source_code_mana
           expect do
             expect(service.execute).to be_success
           end.to change { project.reload.lfs_objects.size }.from(0).to(2)
-            .and change { details.counts }.from({ ahead: 0, behind: 3 }).to({ ahead: 0, behind: 0 })
+                                                           .and change {
+                                                                  details.counts
+                                                                }.from({ ahead: 0,
+behind: 3 }).to({ ahead: 0, behind: 0 })
 
           expect(project.lfs_objects).to match_array(source_project.lfs_objects)
         end

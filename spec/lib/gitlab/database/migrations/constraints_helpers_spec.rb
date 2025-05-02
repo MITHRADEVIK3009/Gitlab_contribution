@@ -132,7 +132,7 @@ RSpec.describe Gitlab::Database::Migrations::ConstraintsHelpers do
         it 'does not create a constraint' do
           expect(model).to receive(:check_constraint_exists?)
                        .with(:test_table, 'check_name_not_null')
-                       .and_return(true)
+            .and_return(true)
 
           expect(model).not_to receive(:execute).with(/ADD CONSTRAINT/)
 
@@ -180,7 +180,7 @@ RSpec.describe Gitlab::Database::Migrations::ConstraintsHelpers do
         it 'performs validation' do
           expect(model).to receive(:check_constraint_exists?)
                        .with(:test_table, 'check_name_not_null')
-                       .and_return(false).exactly(1)
+            .and_return(false).exactly(1)
 
           expect(model).to receive(:disable_statement_timeout).and_call_original
           expect(model).to receive(:statement_timeout_disabled?).and_return(false)
@@ -191,7 +191,7 @@ RSpec.describe Gitlab::Database::Migrations::ConstraintsHelpers do
           # we need the check constraint to exist so that the validation proceeds
           expect(model).to receive(:check_constraint_exists?)
                        .with(:test_table, 'check_name_not_null')
-                       .and_return(true).exactly(1)
+            .and_return(true).exactly(1)
 
           expect(model).to receive(:execute).ordered.with(/VALIDATE CONSTRAINT/)
           expect(model).to receive(:execute).ordered.with(/RESET statement_timeout/)
@@ -224,7 +224,7 @@ RSpec.describe Gitlab::Database::Migrations::ConstraintsHelpers do
         it 'performs validation' do
           expect(model).to receive(:check_constraint_exists?)
                        .with(:test_table, 'check_name_not_null')
-                       .and_return(false).exactly(1)
+            .and_return(false).exactly(1)
 
           expect(model).to receive(:disable_statement_timeout).and_call_original
           expect(model).to receive(:statement_timeout_disabled?).and_return(false)
@@ -234,7 +234,7 @@ RSpec.describe Gitlab::Database::Migrations::ConstraintsHelpers do
 
           expect(model).to receive(:check_constraint_exists?)
                        .with(:test_table, 'check_name_not_null')
-                       .and_return(true).exactly(1)
+            .and_return(true).exactly(1)
 
           expect(model).to receive(:execute).ordered.with(/VALIDATE CONSTRAINT/)
           expect(model).to receive(:execute).ordered.with(/RESET statement_timeout/)
@@ -346,14 +346,14 @@ RSpec.describe Gitlab::Database::Migrations::ConstraintsHelpers do
 
       it 'copies check constraints from one column to another' do
         allow(model).to receive(:check_constraints_for)
-        .with(:test_table, :old_column, schema: nil)
+          .with(:test_table, :old_column, schema: nil)
           .and_return(old_column_constraints)
 
         allow(model).to receive(:not_null_constraint_name).with(:test_table, :new_column)
-          .and_return('check_1')
+                                                          .and_return('check_1')
 
         allow(model).to receive(:text_limit_name).with(:test_table, :new_column)
-          .and_return('check_2')
+                                                 .and_return('check_2')
 
         allow(model).to receive(:check_constraint_name)
           .with(:test_table, :new_column, 'copy_check_constraint')
@@ -396,7 +396,7 @@ RSpec.describe Gitlab::Database::Migrations::ConstraintsHelpers do
 
       it 'does nothing if there are no constraints defined for the old column' do
         allow(model).to receive(:check_constraints_for)
-        .with(:test_table, :old_column, schema: nil)
+          .with(:test_table, :old_column, schema: nil)
           .and_return([])
 
         expect(model).not_to receive(:add_check_constraint)

@@ -34,8 +34,11 @@ module Security
 
         def report_identifiers
           @report_identifiers ||= finding_maps
-            .flat_map(&:identifier_data)
-            .uniq { |identifier_data| [identifier_data[:project_id], identifier_data[:fingerprint]] }
+                                  .flat_map(&:identifier_data)
+                                  .uniq do |identifier_data|
+            [identifier_data[:project_id],
+              identifier_data[:fingerprint]]
+          end
         end
       end
     end

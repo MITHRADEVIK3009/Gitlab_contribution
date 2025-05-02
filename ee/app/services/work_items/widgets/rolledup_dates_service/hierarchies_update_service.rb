@@ -55,9 +55,9 @@ module WorkItems
         def update_parents(work_items)
           descendants = ::Gitlab::WorkItems::WorkItemHierarchy.new(work_items).descendants
           parent_ids = WorkItems::ParentLink
-            .for_children(work_items)
-            .where.not(work_item_parent_id: descendants)
-            .pluck(:work_item_parent_id)
+                       .for_children(work_items)
+                       .where.not(work_item_parent_id: descendants)
+                       .pluck(:work_item_parent_id)
           return if parent_ids.blank?
 
           ::WorkItems::RolledupDates::UpdateMultipleRolledupDatesWorker.perform_async(parent_ids)

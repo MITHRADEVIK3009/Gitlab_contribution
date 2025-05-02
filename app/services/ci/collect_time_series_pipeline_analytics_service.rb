@@ -60,14 +60,14 @@ module Ci
       return if status_groups.exclude?(:any)
 
       all_query = query
-        .select(timespan_bin_query_function(query), query.count_pipelines_function.as('all'))
-        .group_by_timestamp_bin
+                  .select(timespan_bin_query_function(query), query.count_pipelines_function.as('all'))
+                  .group_by_timestamp_bin
 
       all_count_result =
         execute_select_query(all_query)
-          .to_h do |entry|
-            [parse_in_utc(entry[:timestamp]), { count: { any: entry[:all] } }]
-          end
+        .to_h do |entry|
+          [parse_in_utc(entry[:timestamp]), { count: { any: entry[:all] } }]
+        end
 
       time_series.deep_merge!(all_count_result)
     end
@@ -76,17 +76,17 @@ module Ci
       return unless status_groups.intersect?(STATUS_GROUPS)
 
       query = query
-        .select(timespan_bin_query_function(query), :status, query.count_pipelines_function.as('count'))
-        .by_status(selected_statuses)
-        .group_by_timestamp_bin
-        .group_by_status
+              .select(timespan_bin_query_function(query), :status, query.count_pipelines_function.as('count'))
+              .by_status(selected_statuses)
+              .group_by_timestamp_bin
+              .group_by_status
 
       # Produce a chronological set of hashes
       # such as `{ Time.utc(2023, 1, 1) => { count: { success: 1, failed: 0, other: 1, any: 3 } }`
       counts_by_timestamp =
         execute_select_query(query)
-          .group_by { |entry| parse_in_utc(entry[:timestamp]) }
-          .transform_values { |counts_by_status| { count: group_and_sum_counts(counts_by_status) } }
+        .group_by { |entry| parse_in_utc(entry[:timestamp]) }
+        .transform_values { |counts_by_status| { count: group_and_sum_counts(counts_by_status) } }
 
       time_series.deep_merge!(counts_by_timestamp)
     end

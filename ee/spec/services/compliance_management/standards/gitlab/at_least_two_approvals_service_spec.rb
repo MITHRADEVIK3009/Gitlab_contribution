@@ -65,13 +65,13 @@ RSpec.describe ComplianceManagement::Standards::Gitlab::AtLeastTwoApprovalsServi
 
           expect(response.status).to eq(:success)
           expect(project.compliance_standards_adherence.last)
-          .to have_attributes(
-            project_id: project.id,
-            namespace_id: project.namespace_id,
-            status: 'fail',
-            check_name: 'at_least_two_approvals',
-            standard: 'gitlab'
-          )
+            .to have_attributes(
+              project_id: project.id,
+              namespace_id: project.namespace_id,
+              status: 'fail',
+              check_name: 'at_least_two_approvals',
+              standard: 'gitlab'
+            )
         end
       end
 

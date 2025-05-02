@@ -47,13 +47,13 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::ChangedLabel, feature_cat
   shared_examples 'push placeholder reference' do
     it 'pushes the reference' do
       expect(subject)
-      .to receive(:push_with_record)
-      .with(
-        an_instance_of(ResourceLabelEvent),
-        :user_id,
-        user.id,
-        an_instance_of(Gitlab::Import::SourceUserMapper)
-      )
+        .to receive(:push_with_record)
+        .with(
+          an_instance_of(ResourceLabelEvent),
+          :user_id,
+          user.id,
+          an_instance_of(Gitlab::Import::SourceUserMapper)
+        )
 
       importer.execute(issue_event)
     end
@@ -62,7 +62,7 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::ChangedLabel, feature_cat
   shared_examples 'do not push placeholder reference' do
     it 'does not push any reference' do
       expect(subject)
-      .not_to receive(:push_with_record)
+        .not_to receive(:push_with_record)
 
       importer.execute(issue_event)
     end

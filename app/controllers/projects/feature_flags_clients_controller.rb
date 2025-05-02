@@ -25,6 +25,6 @@ class Projects::FeatureFlagsClientsController < Projects::ApplicationController
 
   def feature_flags_client_token_json
     FeatureFlagsClientSerializer.new
-      .represent_token(feature_flags_client)
+                                .represent_token(feature_flags_client)
   end
 end

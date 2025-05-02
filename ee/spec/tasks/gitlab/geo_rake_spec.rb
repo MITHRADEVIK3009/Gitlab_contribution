@@ -28,7 +28,7 @@ RSpec.describe 'gitlab:geo rake tasks', :geo, :silence_stdout, feature_category:
       allow(Gitlab.config.geo.registry_replication).to receive(:enabled).and_return(true)
 
       allow(Gitlab::Geo::GeoNodeStatusCheck).to receive(:replication_verification_complete?)
-                                                  .and_return(complete)
+        .and_return(complete)
     end
 
     context 'when replication is up-to-date' do

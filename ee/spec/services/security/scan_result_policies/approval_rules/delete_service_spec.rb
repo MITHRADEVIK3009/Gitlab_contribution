@@ -29,7 +29,7 @@ RSpec.describe Security::ScanResultPolicies::ApprovalRules::DeleteService, featu
 
     it 'deletes approval policy rules for project' do
       expect(security_policy).to receive(:delete_approval_policy_rules_for_project)
-                                   .with(project, approval_policy_rules)
+        .with(project, approval_policy_rules)
 
       execute_service
     end

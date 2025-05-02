@@ -279,8 +279,8 @@ RSpec.describe QA::Specs::Runner do
 
     def expect_rspec_runner_arguments(arguments, std_arguments = described_class::DEFAULT_STD_ARGS)
       expect(RSpec::Core::Runner).to receive(:run)
-                                       .with(arguments, *std_arguments)
-                                       .and_return(0)
+        .with(arguments, *std_arguments)
+        .and_return(0)
     end
   end
 end

@@ -168,8 +168,8 @@ RSpec.describe Tooling::Mappings::ViewToJsMappings, feature_category: :tooling d
 
       it 'scans those partials for the HTML attribute value' do
         expect { subject }.to change { File.read(predictive_tests_pathname) }
-        .from(predictive_tests_content)
-        .to("#{predictive_tests_content} #{js_base_folder}/index.js")
+          .from(predictive_tests_content)
+          .to("#{predictive_tests_content} #{js_base_folder}/index.js")
       end
     end
   end

@@ -8,7 +8,7 @@ module API
       release_links_tags = %w[release_links]
 
       RELEASE_ENDPOINT_REQUIREMENTS = API::NAMESPACE_OR_PROJECT_REQUIREMENTS
-        .merge(tag_name: API::NO_SLASH_URL_PART_REGEX)
+                                      .merge(tag_name: API::NO_SLASH_URL_PART_REGEX)
 
       after_validation { authorize! :read_release, user_project }
 
@@ -70,8 +70,8 @@ module API
             route_setting :authorization, job_token_policies: :admin_releases
             post 'links' do
               result = ::Releases::Links::CreateService
-                .new(release, current_user, declared_params(include_missing: false))
-                .execute
+                       .new(release, current_user, declared_params(include_missing: false))
+                       .execute
 
               if result.success?
                 present result.payload[:link], with: Entities::Releases::Link
@@ -130,8 +130,8 @@ module API
               route_setting :authorization, job_token_policies: :admin_releases
               put do
                 result = ::Releases::Links::UpdateService
-                  .new(release, current_user, declared_params(include_missing: false))
-                  .execute(link)
+                         .new(release, current_user, declared_params(include_missing: false))
+                         .execute(link)
 
                 if result.success?
                   present result.payload[:link], with: Entities::Releases::Link
@@ -155,8 +155,8 @@ module API
               route_setting :authorization, job_token_policies: :admin_releases
               delete do
                 result = ::Releases::Links::DestroyService
-                  .new(release, current_user)
-                  .execute(link)
+                         .new(release, current_user)
+                         .execute(link)
 
                 if result.success?
                   present result.payload[:link], with: Entities::Releases::Link

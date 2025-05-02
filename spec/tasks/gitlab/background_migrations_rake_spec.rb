@@ -28,7 +28,7 @@ RSpec.describe 'gitlab:background_migrations namespace rake tasks', :suppress_gi
         expect(Gitlab::Database::BackgroundMigration::BatchedMigrationRunner).not_to receive(:finalize)
 
         expect { finalize_task }.to output(/Must specify job_arguments as an argument/).to_stdout
-          .and raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+                                                                                       .and raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
       end
     end
 
@@ -80,7 +80,7 @@ RSpec.describe 'gitlab:background_migrations namespace rake tasks', :suppress_gi
           expect(Gitlab::Database::BackgroundMigration::BatchedMigrationRunner).not_to receive(:finalize)
 
           expect { finalize_task }.to output(/Must specify job_arguments as an argument/).to_stdout
-            .and raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+                                                                                         .and raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
         end
       end
 
@@ -98,7 +98,7 @@ RSpec.describe 'gitlab:background_migrations namespace rake tasks', :suppress_gi
       context 'when database name is not passed' do
         it 'aborts the rake task' do
           expect { run_rake_task('gitlab:background_migrations:finalize') }.to output(/Please specify the database/).to_stdout
-            .and raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
+                                                                                                                    .and raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
         end
       end
     end
@@ -134,9 +134,9 @@ RSpec.describe 'gitlab:background_migrations namespace rake tasks', :suppress_gi
 
       it 'outputs the status of background migrations' do
         expect { status_task }.to output(<<~OUTPUT).to_stdout
-            Database: #{main_database_name}
-            finished   | #{migration1.job_class_name},#{migration1.table_name},#{migration1.column_name},[["id1","id2"]]
-            failed     | #{migration2.job_class_name},#{migration2.table_name},#{migration2.column_name},[]
+          Database: #{main_database_name}
+          finished   | #{migration1.job_class_name},#{migration1.table_name},#{migration1.column_name},[["id1","id2"]]
+          failed     | #{migration2.job_class_name},#{migration2.table_name},#{migration2.column_name},[]
         OUTPUT
       end
     end

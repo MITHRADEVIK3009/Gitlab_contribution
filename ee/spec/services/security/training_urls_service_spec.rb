@@ -75,8 +75,8 @@ RSpec.describe Security::TrainingUrlsService, feature_category: :vulnerability_m
 
             before do
               allow(::Security::TrainingProviders::KontraUrlService).to receive(:new)
-                                                                        .with(project, identifier.external_id, language)
-                                                                        .and_return(training_provider)
+                .with(project, identifier.external_id, language)
+                .and_return(training_provider)
               allow(training_provider).to receive(:response_url).and_return(url: 'http://test.host/test')
               allow(training_provider).to receive(:execute)
             end

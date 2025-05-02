@@ -161,7 +161,7 @@ RSpec.describe Upload, feature_category: :geo_replication do
 
     it 'deletes the file from the file storage', :sidekiq_inline do
       files_to_delete = described_class
-                          .where(model: vulnerability_export, uploader: uploader.to_s).all.map(&:absolute_path)
+                        .where(model: vulnerability_export, uploader: uploader.to_s).all.map(&:absolute_path)
 
       expect { described_class.destroy_for_associations!(records, uploader) }
         .to change { files_to_delete.map { |f| File.exist?(f) }.uniq }.from([true]).to([false])
@@ -170,7 +170,7 @@ RSpec.describe Upload, feature_category: :geo_replication do
     it 'deletes uploads associated with the given records and uploader' do
       expect { described_class.destroy_for_associations!(records, uploader) }
         .to change { Upload.where(model: vulnerability_export, uploader: uploader.to_s).count }
-              .from(1).to(0)
+        .from(1).to(0)
     end
 
     it 'does not delete uploads that are not associated with the given records' do

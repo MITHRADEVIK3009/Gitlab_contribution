@@ -144,7 +144,7 @@ module Gitlab
         end
 
         ::Projects::OverwriteProjectService.new(project, current_user)
-                                            .execute(project_to_overwrite)
+                                           .execute(project_to_overwrite)
 
         true
       end

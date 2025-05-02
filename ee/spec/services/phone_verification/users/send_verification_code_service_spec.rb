@@ -74,7 +74,7 @@ RSpec.describe PhoneVerification::Users::SendVerificationCodeService, feature_ca
 
         before do
           allow(Gitlab::ApplicationRateLimiter).to receive(:throttled?)
-          .with(:phone_verification_send_code, scope: user).and_return(true)
+            .with(:phone_verification_send_code, scope: user).and_return(true)
         end
 
         it 'resets sms_send_count and sms_sent_at' do

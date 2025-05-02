@@ -98,10 +98,10 @@ module Gitlab
             # will not timeout on tables accessed by many processes
             with_lock_retries do
               execute <<~SQL
-              ALTER TABLE #{table}
-              ADD CONSTRAINT #{constraint_name}
-              CHECK ( #{check} )
-              NOT VALID;
+                ALTER TABLE #{table}
+                ADD CONSTRAINT #{constraint_name}
+                CHECK ( #{check} )
+                NOT VALID;
               SQL
             end
           end
@@ -170,8 +170,8 @@ module Gitlab
             # to a single format that we can use:
             #    '(char_length(entity_path) <= 5500)'
             check_definition = check_c["constraint_def"]
-                                .sub(/^\s*(CHECK)?\s*\({0,2}/, '(')
-                                .sub(/\){0,2}\s*(NOT VALID)?\s*$/, ')')
+                               .sub(/^\s*(CHECK)?\s*\({0,2}/, '(')
+                               .sub(/\){0,2}\s*(NOT VALID)?\s*$/, ')')
 
             constraint_name = if check_definition == "(#{old} IS NOT NULL)"
                                 not_null_constraint_name(table_with_schema, new)

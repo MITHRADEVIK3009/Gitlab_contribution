@@ -44,9 +44,9 @@ module Security
 
       def pipeline_builds
         @pipeline_builds ||= ::Security::SecurityJobsFinder.new(pipeline: pipeline)
-          .execute
-          .with_statuses(Ci::HasStatus::COMPLETED_STATUSES)
-          .to_a
+                                                           .execute
+                                                           .with_statuses(Ci::HasStatus::COMPLETED_STATUSES)
+                                                           .to_a
       end
 
       def analyzers_statuses

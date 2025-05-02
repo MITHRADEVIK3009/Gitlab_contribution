@@ -58,8 +58,8 @@ module Mutations
           end
 
           service_response = ::Ci::PipelineSchedules::UpdateService
-            .new(schedule, current_user, params)
-            .execute
+                             .new(schedule, current_user, params)
+                             .execute
 
           {
             pipeline_schedule: schedule,

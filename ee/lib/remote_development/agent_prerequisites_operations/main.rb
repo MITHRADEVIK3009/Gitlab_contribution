@@ -14,13 +14,13 @@ module RemoteDevelopment
 
         result =
           initial_result
-            .map(ResponseBuilder.method(:build))
-            .map(
-              # As the final step, return the response_payload content in a WorkspaceReconcileSuccessful message
-              ->(context) do
-                AgentPrerequisitesSuccessful.new(context.fetch(:response_payload))
-              end
-            )
+          .map(ResponseBuilder.method(:build))
+          .map(
+            # As the final step, return the response_payload content in a WorkspaceReconcileSuccessful message
+            ->(context) do
+              AgentPrerequisitesSuccessful.new(context.fetch(:response_payload))
+            end
+          )
 
         # noinspection RubyMismatchedReturnType -- Expects hash, but Result implements #to_h, so should not be an error
         case result

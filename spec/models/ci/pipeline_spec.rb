@@ -48,27 +48,27 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
 
   it do
     is_expected.to have_many(:failed_builds).class_name('Ci::Build')
-      .with_foreign_key(:commit_id).inverse_of(:pipeline)
+                                            .with_foreign_key(:commit_id).inverse_of(:pipeline)
   end
 
   it do
     is_expected.to have_many(:cancelable_statuses).class_name('CommitStatus')
-      .with_foreign_key(:commit_id).inverse_of(:pipeline)
+                                                  .with_foreign_key(:commit_id).inverse_of(:pipeline)
   end
 
   it do
     is_expected.to have_many(:auto_canceled_pipelines).class_name('Ci::Pipeline')
-      .with_foreign_key(:auto_canceled_by_id).inverse_of(:auto_canceled_by)
+                                                      .with_foreign_key(:auto_canceled_by_id).inverse_of(:auto_canceled_by)
   end
 
   it do
     is_expected.to have_many(:auto_canceled_jobs).class_name('CommitStatus')
-      .with_foreign_key(:auto_canceled_by_id).inverse_of(:auto_canceled_by)
+                                                 .with_foreign_key(:auto_canceled_by_id).inverse_of(:auto_canceled_by)
   end
 
   it do
     is_expected.to have_many(:sourced_pipelines).class_name('Ci::Sources::Pipeline')
-      .with_foreign_key(:source_pipeline_id).inverse_of(:source_pipeline)
+                                                .with_foreign_key(:source_pipeline_id).inverse_of(:source_pipeline)
   end
 
   it { is_expected.to have_one(:source_pipeline) }
@@ -80,7 +80,7 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
 
   it do
     is_expected.to have_many(:daily_build_group_report_results).class_name('Ci::DailyBuildGroupReportResult')
-      .with_foreign_key(:last_pipeline_id).inverse_of(:last_pipeline)
+                                                               .with_foreign_key(:last_pipeline_id).inverse_of(:last_pipeline)
   end
 
   it { is_expected.to have_many(:latest_builds_report_results).through(:latest_builds).source(:report_results) }
@@ -1725,7 +1725,7 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
               expect(Ci::PipelineCleanupRefWorker).not_to receive(:perform_async).with(pipeline.id)
 
               expect(pipeline.persistent_ref).to receive(:delete_refs).once
-                .with("refs/#{Repository::REF_PIPELINES}/#{pipeline.id}")
+                                                                      .with("refs/#{Repository::REF_PIPELINES}/#{pipeline.id}")
 
               pipeline.public_send(action)
             end
@@ -2862,8 +2862,8 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       # To run the queries we need to actually use the lazy objects, which we do
       # by just sending "to_i" to them.
       amount = ActiveRecord::QueryRecorder
-        .new { pipelines.each { |p| p.number_of_warnings.to_i } }
-        .count
+               .new { pipelines.each { |p| p.number_of_warnings.to_i } }
+               .count
 
       expect(amount).to eq(1)
     end
@@ -4140,7 +4140,7 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       project.add_developer(pipeline.user)
 
       pipeline.user.global_notification_setting
-        .update!(level: 'custom', failed_pipeline: true, success_pipeline: true)
+              .update!(level: 'custom', failed_pipeline: true, success_pipeline: true)
 
       perform_enqueued_jobs do
         pipeline.enqueue
@@ -4459,8 +4459,8 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
 
     it 'memoizes the returned relation' do
       query_count = ActiveRecord::QueryRecorder
-        .new { 2.times { pipeline.latest_builds_with_artifacts.to_a } }
-        .count
+                    .new { 2.times { pipeline.latest_builds_with_artifacts.to_a } }
+                    .count
 
       expect(query_count).to eq(1)
     end
@@ -5837,8 +5837,8 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
 
     it 'retrieves authorization records from the finder and caches the result' do
       expect(Clusters::Agents::Authorizations::CiAccess::Finder).to receive(:new).once
-        .with(pipeline.project)
-        .and_return(finder)
+                                                                                 .with(pipeline.project)
+                                                                                 .and_return(finder)
 
       expect(pipeline.cluster_agent_authorizations).to contain_exactly(authorization)
       expect(pipeline.cluster_agent_authorizations).to contain_exactly(authorization) # cached

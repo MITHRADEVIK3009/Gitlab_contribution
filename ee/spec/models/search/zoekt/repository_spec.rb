@@ -156,7 +156,7 @@ RSpec.describe Search::Zoekt::Repository, feature_category: :global_search do
       it 'raises the exception' do
         initial_zoekt_repo_states = described_class.all.pluck(:state, :id)
         expect { described_class.create_bulk_tasks }.to raise_error(ActiveRecord::StatementInvalid)
-                                                          .and not_change { Search::Zoekt::Task.count }
+          .and not_change { Search::Zoekt::Task.count }
         expect(described_class.all.pluck(:state, :id)).to match_array(initial_zoekt_repo_states)
       end
     end

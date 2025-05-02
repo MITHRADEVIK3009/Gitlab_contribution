@@ -54,9 +54,9 @@ RSpec.describe Notes::CreateService, feature_category: :team_planning do
           let(:validation_message) { "Assignees total must be less than or equal to 2" }
           let(:note_text) do
             <<~HEREDOC
-                  /assign #{user1.to_reference}
-                  /assign #{user2.to_reference}
-                  /assign #{user3.to_reference}
+              /assign #{user1.to_reference}
+              /assign #{user2.to_reference}
+              /assign #{user3.to_reference}
             HEREDOC
           end
 
@@ -105,9 +105,9 @@ RSpec.describe Notes::CreateService, feature_category: :team_planning do
           let(:validation_message) { "Assignees total must be less than or equal to 2" }
           let(:note_text) do
             <<~HEREDOC
-                  /assign #{user1.to_reference}
-                  /assign #{user2.to_reference}
-                  /assign #{user3.to_reference}
+              /assign #{user1.to_reference}
+              /assign #{user2.to_reference}
+              /assign #{user3.to_reference}
             HEREDOC
           end
 

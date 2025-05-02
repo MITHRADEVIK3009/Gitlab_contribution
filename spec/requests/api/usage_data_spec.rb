@@ -427,14 +427,14 @@ RSpec.describe API::UsageData, feature_category: :service_ping do
 
       it 'tracks the events' do
         expect(Gitlab::InternalEvents).to receive(:track_event)
-                                            .with(
-                                              event,
-                                              send_snowplow_event: false,
-                                              namespace: namespace,
-                                              user: user,
-                                              project: project,
-                                              additional_properties: additional_properties
-                                            )
+          .with(
+            event,
+            send_snowplow_event: false,
+            namespace: namespace,
+            user: user,
+            project: project,
+            additional_properties: additional_properties
+          )
 
         post api(endpoint, user), params: params
       end

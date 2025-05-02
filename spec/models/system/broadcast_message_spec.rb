@@ -37,7 +37,7 @@ RSpec.describe System::BroadcastMessage, feature_category: :notifications do
 
     it do
       is_expected.to validate_inclusion_of(:show_in_cli)
-                       .in_array([true, false])
+        .in_array([true, false])
     end
   end
 

@@ -16,9 +16,9 @@ RSpec.describe 'gitlab:db:validate_config', :silence_stdout, :suppress_gitlab_sc
   context "when validating config" do
     let(:main_database_config) do
       Rails.application.config.load_database_yaml
-        .dig('test', 'main')
-        .slice('adapter', 'encoding', 'database', 'username', 'password', 'host')
-        .symbolize_keys
+           .dig('test', 'main')
+           .slice('adapter', 'encoding', 'database', 'username', 'password', 'host')
+           .symbolize_keys
     end
 
     let(:additional_database_config) do

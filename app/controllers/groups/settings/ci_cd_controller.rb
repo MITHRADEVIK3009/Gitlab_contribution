@@ -67,9 +67,9 @@ module Groups
 
       def define_ci_variables
         @variable = Ci::GroupVariable.new(group: group)
-          .present(current_user: current_user)
+                                     .present(current_user: current_user)
         @variables = group.variables.order_key_asc
-          .map { |variable| variable.present(current_user: current_user) }
+                          .map { |variable| variable.present(current_user: current_user) }
       end
 
       def authorize_admin_group!

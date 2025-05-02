@@ -22,8 +22,8 @@ RSpec.describe Ci::JobTokenScope::AddGroupOrProjectService, feature_category: :c
 
       before do
         allow(::Ci::JobTokenScope::AddGroupService).to receive(:new)
-        .with(source_project, current_user)
-        .and_return(add_group_service_double)
+          .with(source_project, current_user)
+          .and_return(add_group_service_double)
       end
 
       it 'calls AddGroupService to add a target' do
@@ -42,8 +42,8 @@ RSpec.describe Ci::JobTokenScope::AddGroupOrProjectService, feature_category: :c
 
       before do
         allow(::Ci::JobTokenScope::AddProjectService).to receive(:new)
-        .with(source_project, current_user)
-        .and_return(add_project_service_double)
+          .with(source_project, current_user)
+          .and_return(add_project_service_double)
       end
 
       it 'calls AddProjectService to add a target' do

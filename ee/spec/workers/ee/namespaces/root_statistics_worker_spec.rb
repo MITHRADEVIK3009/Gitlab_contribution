@@ -32,7 +32,7 @@ RSpec.describe Namespaces::RootStatisticsWorker, '#perform', :saas, feature_cate
             limit: 10.megabytes,
             usage_ratio: 0.9
           })
-          .and_return(action_mailer)
+                                                        .and_return(action_mailer)
         expect(action_mailer).to receive(:deliver_later)
 
         worker.perform(group.id)
@@ -65,7 +65,7 @@ RSpec.describe Namespaces::RootStatisticsWorker, '#perform', :saas, feature_cate
       before do
         allow_next_instance_of(Namespaces::StatisticsRefresherService) do |instance|
           allow(instance).to receive(:execute)
-                .and_raise(Namespaces::StatisticsRefresherService::RefresherError, 'error')
+            .and_raise(Namespaces::StatisticsRefresherService::RefresherError, 'error')
         end
       end
 

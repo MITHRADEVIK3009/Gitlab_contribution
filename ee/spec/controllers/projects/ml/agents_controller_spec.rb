@@ -11,8 +11,8 @@ RSpec.describe Projects::Ml::AgentsController, feature_category: :mlops do
   before do
     allow(Ability).to receive(:allowed?).and_call_original
     allow(Ability).to receive(:allowed?)
-                        .with(user, :read_ai_agents, project)
-                        .and_return(read_ai_agents)
+      .with(user, :read_ai_agents, project)
+      .and_return(read_ai_agents)
 
     sign_in(user)
   end

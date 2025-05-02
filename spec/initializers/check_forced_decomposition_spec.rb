@@ -31,9 +31,9 @@ RSpec.describe 'check_forced_decomposition initializer', feature_category: :cell
 
       let(:main_database_config) do
         Rails.application.config.load_database_yaml
-          .dig('test', 'main')
-          .slice('adapter', 'encoding', 'database', 'username', 'password', 'host')
-          .symbolize_keys
+             .dig('test', 'main')
+             .slice('adapter', 'encoding', 'database', 'username', 'password', 'host')
+             .symbolize_keys
       end
 
       let(:additional_database_config) do

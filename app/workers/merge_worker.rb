@@ -29,7 +29,7 @@ class MergeWorker
     params[:check_mergeability_retry_lease] = true unless params.has_key?(:check_mergeability_retry_lease)
 
     MergeRequests::MergeService.new(project: merge_request.target_project, current_user: current_user, params: params)
-      .execute(merge_request)
+                               .execute(merge_request)
   end
 end
 

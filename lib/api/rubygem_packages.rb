@@ -94,7 +94,7 @@ module API
           authorize_read_package!(project)
 
           package_files = ::Packages::PackageFile
-                            .for_rubygem_with_file_name(project, params[:file_name])
+                          .for_rubygem_with_file_name(project, params[:file_name])
 
           package_file = package_files.installable.last!
 

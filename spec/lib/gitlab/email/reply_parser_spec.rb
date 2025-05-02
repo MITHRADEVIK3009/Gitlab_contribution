@@ -191,8 +191,8 @@ RSpec.describe Gitlab::Email::ReplyParser, feature_category: :team_planning do
     context 'properly renders email reply from gmail web client', feature_category: :service_desk do
       it do
         expect(test_parse_body(fixture_file("emails/html_only.eml")))
-        .to eq(
-          <<-BODY.strip_heredoc.chomp
+          .to eq(
+            <<-BODY.strip_heredoc.chomp
             ### This is a reply from standard GMail in Google Chrome.
 
             The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.
@@ -216,8 +216,8 @@ RSpec.describe Gitlab::Email::ReplyParser, feature_category: :team_planning do
             First paragraph.
 
             Second paragraph.
-          BODY
-        )
+            BODY
+          )
       end
     end
 

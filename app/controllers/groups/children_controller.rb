@@ -32,8 +32,8 @@ module Groups
       respond_to do |format|
         format.json do
           serializer = GroupChildSerializer
-                         .new(current_user: current_user)
-                         .with_pagination(request, response)
+                       .new(current_user: current_user)
+                       .with_pagination(request, response)
           serializer.expand_hierarchy(parent) if params[:filter].present?
           render json: serializer.represent(@children)
         end

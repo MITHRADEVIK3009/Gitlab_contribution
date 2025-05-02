@@ -151,7 +151,7 @@ class Projects::DeployKeysController < Projects::ApplicationController
     opts = { user: current_user, project: project }
 
     DeployKeys::DeployKeySerializer.new
-                 .with_pagination(request, response)
-                 .represent(keys, opts)
+                                   .with_pagination(request, response)
+                                   .represent(keys, opts)
   end
 end

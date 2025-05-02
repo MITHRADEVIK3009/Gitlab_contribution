@@ -155,9 +155,9 @@ module Gitlab
           table_name = model.connection.quote(model.table_name)
 
           value = model.connection.select_value <<~SQL
-          SELECT columns.column_default AS default_value
-          FROM information_schema.columns columns
-          WHERE columns.column_name = #{column_name} AND columns.table_name = #{table_name}
+            SELECT columns.column_default AS default_value
+            FROM information_schema.columns columns
+            WHERE columns.column_name = #{column_name} AND columns.table_name = #{table_name}
           SQL
 
           raise "No default value found for the #{partitioning_key} column within #{model.name}" if value.nil?

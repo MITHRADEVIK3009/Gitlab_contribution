@@ -9,8 +9,8 @@ class Profiles::BillingsController < Profiles::ApplicationController
   def index
     @hide_search_settings = true
     @plans_data = GitlabSubscriptions::FetchSubscriptionPlansService
-      .new(plan: current_user.namespace.plan_name_for_upgrading, namespace_id: current_user.namespace_id)
-      .execute
+                  .new(plan: current_user.namespace.plan_name_for_upgrading, namespace_id: current_user.namespace_id)
+                  .execute
 
     unless @plans_data
       render 'shared/billings/customers_dot_unavailable'

@@ -47,13 +47,13 @@ RSpec.describe Gitlab::Memory::Watchdog::SidekiqEventReporter, feature_category:
 
     it 'delegates #strikes_exceeded with correct arguments' do
       is_expected.to delegate_method(:strikes_exceeded).to(:event_reporter)
-       .with_arguments(
-         :monitor_name,
-         {
-           message: 'dummy_text',
-           running_jobs: [jid: jid, worker_class: 'DummyWorker']
-         }
-       )
+                                                       .with_arguments(
+                                                         :monitor_name,
+                                                         {
+                                                           message: 'dummy_text',
+                                                           running_jobs: [jid: jid, worker_class: 'DummyWorker']
+                                                         }
+                                                       )
     end
 
     it 'increment running jobs counter' do

@@ -19,7 +19,7 @@ RSpec.describe Gitlab::GitalyClient::ConflictsService do
 
     it 'calls list_conflict_files with no parameters' do
       expect_any_instance_of(described_class).to receive(:list_conflict_files)
-          .and_return(["let's pretend i'm a conflicted file"])
+        .and_return(["let's pretend i'm a conflicted file"])
 
       conflicts
     end

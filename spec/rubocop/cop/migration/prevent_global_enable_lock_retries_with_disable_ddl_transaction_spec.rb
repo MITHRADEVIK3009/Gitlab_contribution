@@ -11,10 +11,10 @@ RSpec.describe RuboCop::Cop::Migration::PreventGlobalEnableLockRetriesWithDisabl
 
     it 'registers an offense when `enable_lock_retries` and `disable_ddl_transaction` is used together' do
       code = <<~RUBY
-      class SomeMigration < ActiveRecord::Migration[6.0]
-        enable_lock_retries!
-        disable_ddl_transaction!
-      end
+        class SomeMigration < ActiveRecord::Migration[6.0]
+          enable_lock_retries!
+          disable_ddl_transaction!
+        end
       RUBY
 
       expect_offense(<<~RUBY, node: code, msg: described_class::MSG)

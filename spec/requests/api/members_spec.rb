@@ -224,7 +224,7 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
 
             hidden_created_by_user_ids = [maintainer.id, linked_group_user.id, invited_group_developer.id]
             hidden_created_by_members, revealed_created_by_members = json_response
-              .partition { |u| hidden_created_by_user_ids.include?(u['id']) }
+                                                                     .partition { |u| hidden_created_by_user_ids.include?(u['id']) }
 
             expect(hidden_created_by_members.map { |u| u['created_by'] }).to all(be_nil)
             expect(revealed_created_by_members.map { |u| u['created_by'] }).to all(be_present)
@@ -608,7 +608,7 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
 
         expect(response).to have_gitlab_http_status(:no_content)
       end.to change { parent_group.members.count }.by(-1)
-          .and change { nested_group.members.count }.by(0)
+                                                  .and change { nested_group.members.count }.by(0)
     end
 
     it 'deletes member and its sub memberships with skip_subresources=false' do
@@ -619,7 +619,7 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
 
         expect(response).to have_gitlab_http_status(:no_content)
       end.to change { parent_group.members.count }.by(-1)
-          .and change { nested_group.members.count }.by(-1)
+                                                  .and change { nested_group.members.count }.by(-1)
     end
   end
 

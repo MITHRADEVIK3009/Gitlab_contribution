@@ -32,9 +32,9 @@ module Gitlab
           stream.seek(offset)
 
           output = stream
-            .stream
-            .read(length)
-            .force_encoding(Encoding.default_external)
+                   .stream
+                   .read(length)
+                   .force_encoding(Encoding.default_external)
 
           without_executed_command_line(output)
         end

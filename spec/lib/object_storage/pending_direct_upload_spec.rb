@@ -159,12 +159,12 @@ RSpec.describe ObjectStorage::PendingDirectUpload, :direct_uploads, :clean_gitla
 
     before do
       fog_connection.directories
-        .new(key: location_identifier.to_s)
-        .files
-        .create( # rubocop:disable Rails/SaveBang
-          key: object_storage_path,
-          body: 'something'
-        )
+                    .new(key: location_identifier.to_s)
+                    .files
+                    .create( # rubocop:disable Rails/SaveBang
+                      key: object_storage_path,
+                      body: 'something'
+                    )
 
       prepare_pending_direct_upload(object_storage_path, 4.hours.ago)
     end

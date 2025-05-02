@@ -91,7 +91,7 @@ module Packages
 
       def package
         packages = ::Packages::Debian::Package.for_projects(temp_package.project)
-                                            .existing_packages_with(name: package_name, version: package_version)
+                                              .existing_packages_with(name: package_name, version: package_version)
         package = packages.with_codename_or_suite(package_distribution)
                           .first
 
@@ -165,7 +165,7 @@ module Packages
           file_metadata = ::Packages::Debian::ExtractMetadataService.new(entry.package_file).execute
 
           ::Packages::UpdatePackageFileService.new(entry.package_file, package_id: package.id)
-            .execute
+                                              .execute
 
           # Force reload from database, as package has changed
           entry.package_file.reload_package
@@ -181,7 +181,7 @@ module Packages
 
       def update_file_metadata
         ::Packages::UpdatePackageFileService.new(@package_file, package_id: package.id)
-          .execute
+                                            .execute
 
         # Force reload from database, as package has changed
         @package_file.reload_package

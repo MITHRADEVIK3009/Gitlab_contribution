@@ -34,11 +34,11 @@ module QA
 
       it 'sends a command to authenticate against the registry' do
         expect(service).to receive(:shell)
-                             .with(
-                               'docker login --username "username" --password "secret" registry.foobar.com',
-                               mask_secrets: ['secret']
-                             )
-                             .and_return(nil)
+          .with(
+            'docker login --username "username" --password "secret" registry.foobar.com',
+            mask_secrets: ['secret']
+          )
+          .and_return(nil)
 
         service.authenticate_third_party
       end

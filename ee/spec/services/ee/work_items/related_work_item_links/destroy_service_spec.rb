@@ -86,7 +86,9 @@ RSpec.describe WorkItems::RelatedWorkItemLinks::DestroyService, feature_category
 
         it 'destroys both links' do
           expect { destroy_links }.to change { WorkItems::RelatedWorkItemLink.count }.by(-1)
-            .and change { Epic::RelatedEpicLink.count }.by(-1)
+                                                                                     .and change {
+                                                                                            Epic::RelatedEpicLink.count
+                                                                                          }.by(-1)
 
           expect(epic_a.related_epics(user)).to be_empty
           expect(source.linked_work_items(authorize: false)).to be_empty
@@ -101,10 +103,18 @@ RSpec.describe WorkItems::RelatedWorkItemLinks::DestroyService, feature_category
 
         it 'creates notes only for work item', :sidekiq_inline do
           expect { destroy_links }.to change { Epic::RelatedEpicLink.count }.by(-1)
-            .and change { WorkItems::RelatedWorkItemLink.count }.by(-1)
-            .and change { source.notes.count }.by(1)
-            .and change { target.notes.count }.by(1)
-            .and not_change { epic_a.own_notes.count }
+                                                                            .and change {
+                                                                                   WorkItems::RelatedWorkItemLink.count
+                                                                                 }.by(-1)
+                                                                                  .and change {
+                                                                                         source.notes.count
+                                                                                       }.by(1)
+                                                                                        .and change {
+                                                                                               target.notes.count
+                                                                                             }.by(1)
+                                                                                              .and not_change {
+                                                                                                     epic_a.own_notes.count
+                                                                                                   }
             .and not_change { epic_b.own_notes.count }
         end
 

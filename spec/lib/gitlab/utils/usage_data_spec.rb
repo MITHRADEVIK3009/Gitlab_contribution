@@ -112,8 +112,8 @@ RSpec.describe Gitlab::Utils::UsageData do
 
       expect_next_instance_of(Gitlab::Database::PostgresHll::BatchDistinctCounter, relation, 'column') do |instance|
         expect(instance).to receive(:execute)
-                              .with(batch_size: nil, start: nil, finish: nil)
-                              .and_return(buckets)
+          .with(batch_size: nil, start: nil, finish: nil)
+          .and_return(buckets)
       end
       expect(buckets).to receive(:estimated_distinct_count).and_return(5)
 
@@ -558,7 +558,7 @@ RSpec.describe Gitlab::Utils::UsageData do
       context 'Prometheus is ready' do
         before do
           stub_request(:get, %r{/-/ready})
-              .to_return(status: 200, body: 'Prometheus is Ready.\n')
+            .to_return(status: 200, body: 'Prometheus is Ready.\n')
         end
 
         context 'Prometheus is reachable through HTTPS' do
@@ -587,7 +587,7 @@ RSpec.describe Gitlab::Utils::UsageData do
       context 'Prometheus is not ready' do
         before do
           stub_request(:get, %r{/-/ready})
-              .to_return(status: 503, body: 'Service Unavailable')
+            .to_return(status: 503, body: 'Service Unavailable')
         end
 
         it_behaves_like 'does not query data from Prometheus'

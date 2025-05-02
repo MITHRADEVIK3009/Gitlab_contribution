@@ -68,8 +68,8 @@ module PersonalAccessTokens
 
       return false if
         Authn::PersonalAccessTokenLastUsedIp
-          .where(personal_access_token_id: @personal_access_token.id, ip_address: Gitlab::IpAddressState.current)
-          .exists?
+        .where(personal_access_token_id: @personal_access_token.id, ip_address: Gitlab::IpAddressState.current)
+        .exists?
 
       @personal_access_token.last_used_at <= LAST_USED_IP_TIMEOUT.ago
     end

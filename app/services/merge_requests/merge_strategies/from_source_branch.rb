@@ -91,11 +91,11 @@ module MergeRequests
 
       def squash_sha!
         squash_result = ::MergeRequests::SquashService
-          .new(
-            merge_request: merge_request,
-            current_user: current_user,
-            commit_message: merge_params[:squash_commit_message]
-          ).execute
+                        .new(
+                          merge_request: merge_request,
+                          current_user: current_user,
+                          commit_message: merge_params[:squash_commit_message]
+                        ).execute
 
         case squash_result[:status]
         when :success

@@ -564,7 +564,7 @@ RSpec.describe ::SystemNotes::IssuablesService, feature_category: :team_planning
 
       it 'is true when a fork mentions an external issue' do
         expect(service.cross_reference_exists?(commit2))
-            .to be true
+          .to be true
       end
 
       context 'legacy capitalized cross reference' do
@@ -575,7 +575,7 @@ RSpec.describe ::SystemNotes::IssuablesService, feature_category: :team_planning
 
         it 'is true when a fork mentions an external issue' do
           expect(service.cross_reference_exists?(commit2))
-              .to be true
+            .to be true
         end
       end
     end
@@ -752,7 +752,7 @@ RSpec.describe ::SystemNotes::IssuablesService, feature_category: :team_planning
         it 'tracks internal events and increments usage metrics' do
           expect { subject }
             .to trigger_internal_events(Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_CLONED)
-              .with(project: project, user: author, category: 'InternalEventTracking')
+            .with(project: project, user: author, category: 'InternalEventTracking')
             .and increment_usage_metrics(
               'redis_hll_counters.issues_edit.g_project_management_issue_cloned_monthly',
               'redis_hll_counters.issues_edit.g_project_management_issue_cloned_weekly'

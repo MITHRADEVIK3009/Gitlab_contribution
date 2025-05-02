@@ -13,7 +13,7 @@ RSpec.describe CloudSeed::GoogleCloud::FetchGoogleIpListService, :use_clean_rail
 
   before do
     WebMock.stub_request(:get, described_class::GOOGLE_IP_RANGES_URL)
-      .to_return(status: 200, body: google_cloud_ips, headers: headers)
+           .to_return(status: 200, body: google_cloud_ips, headers: headers)
   end
 
   describe '#execute' do

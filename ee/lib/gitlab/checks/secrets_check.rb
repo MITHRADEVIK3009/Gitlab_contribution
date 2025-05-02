@@ -54,12 +54,12 @@ module Gitlab
 
           # Pass payloads to gem for scanning.
           response = ::Gitlab::SecretDetection::Core::Scanner
-            .new(rules: ruleset, logger: secret_detection_logger)
-            .secrets_scan(
-              payloads,
-              timeout: logger.time_left,
-              exclusions: exclusions_manager.active_exclusions
-            )
+                     .new(rules: ruleset, logger: secret_detection_logger)
+                     .secrets_scan(
+                       payloads,
+                       timeout: logger.time_left,
+                       exclusions: exclusions_manager.active_exclusions
+                     )
 
           # Log audit events for exlusions that were applied.
           audit_logger.log_applied_exclusions_audit_events(response.applied_exclusions)
@@ -137,10 +137,10 @@ module Gitlab
 
       def revisions
         @revisions ||= changes_access
-                        .changes
-                        .pluck(:newrev) # rubocop:disable CodeReuse/ActiveRecord -- Array#pluck
-                        .reject { |revision| ::Gitlab::Git.blank_ref?(revision) }
-                        .compact
+                       .changes
+                       .pluck(:newrev) # rubocop:disable CodeReuse/ActiveRecord -- Array#pluck
+                       .reject { |revision| ::Gitlab::Git.blank_ref?(revision) }
+                       .compact
       end
 
       ##############

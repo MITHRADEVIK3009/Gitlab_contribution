@@ -52,7 +52,9 @@ RSpec.describe Security::Ingestion::Tasks::IngestVulnerabilities::MarkResolvedAs
 
   it 'resets the `resolved_at` attributes' do
     expect { mark_resolved_as_detected }.to change { resolved_vulnerability.reload.resolved_at }.to(nil)
-                                              .and change { resolved_vulnerability.reload.resolved_by_id }.to(nil)
+                                                                                                .and change {
+                                                                                                       resolved_vulnerability.reload.resolved_by_id
+                                                                                                     }.to(nil)
   end
 
   it 'touches the updated_at timestamp', :freeze_time do

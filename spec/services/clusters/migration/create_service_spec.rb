@@ -92,8 +92,10 @@ RSpec.describe Clusters::Migration::CreateService, feature_category: :deployment
 
     it 'creates an agent, token and migration record' do
       expect { response }.to change { Clusters::Agent.count }.by(1)
-        .and change { Clusters::AgentToken.count }.by(1)
-        .and change { Clusters::AgentMigration.count }.by(1)
+                                                             .and change { Clusters::AgentToken.count }.by(1)
+                                                                                                       .and change {
+                                                                                                              Clusters::AgentMigration.count
+                                                                                                            }.by(1)
 
       expect(response).to be_success
 

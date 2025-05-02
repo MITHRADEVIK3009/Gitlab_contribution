@@ -43,7 +43,7 @@ class GroupChildSerializer < BaseSerializer
     when Hash
       hierarchy.map do |parent, children|
         serializer.represent(parent, opts)
-          .merge(children: Array.wrap(serializer.represent_hierarchy(children, opts)))
+                  .merge(children: Array.wrap(serializer.represent_hierarchy(children, opts)))
       end
     when Array
       hierarchy.flat_map { |child| serializer.represent_hierarchy(child, opts) }

@@ -88,7 +88,7 @@ RSpec.describe Users::EmailVerification::SendCustomConfirmationInstructionsServi
       it 'sends the instructions when expected' do
         if !confirmed? && identity_verification_enabled? && token_present? && token_saved?
           expect(::Notify).to receive(:confirmation_instructions_email)
-              .with(user.email, token: 'xxx').once.and_call_original
+            .with(user.email, token: 'xxx').once.and_call_original
 
           service.send_instructions
         elsif !confirmed? && identity_verification_enabled?

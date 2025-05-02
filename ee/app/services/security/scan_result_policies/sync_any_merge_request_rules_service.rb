@@ -51,7 +51,7 @@ module Security
 
       def evaluate_policy_violations(scan_result_policy_reads)
         unsigned_commits = merge_request.commits(load_from_gitaly: true)
-                                         .select { |commit| !commit.has_signature? }.map(&:short_id)
+                                        .select { |commit| !commit.has_signature? }.map(&:short_id)
         violated, unviolated = scan_result_policy_reads.partition do |scan_result_policy_read|
           targets_any_commits = scan_result_policy_read.commits_any?
           next false unless targets_any_commits || (scan_result_policy_read.commits_unsigned? && unsigned_commits.any?)

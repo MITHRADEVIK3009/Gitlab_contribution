@@ -102,7 +102,7 @@ RSpec.describe SecretsManagement::ProjectSecretsManager, feature_category: :secr
 
     before do
       allow(Gitlab::Ci::JwtV2).to receive(:for_build).with(ci_build, aud: openbao_server_url)
-      .and_return("generated_jwt_id_token_for_secrets_manager")
+                                                     .and_return("generated_jwt_id_token_for_secrets_manager")
     end
 
     it 'generates a JWT for the build' do

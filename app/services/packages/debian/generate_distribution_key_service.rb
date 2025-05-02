@@ -51,16 +51,16 @@ module Packages
         escaped_passphrase = Shellwords.escape(passphrase)
 
         <<~EOF
-        #!/bin/sh
+          #!/bin/sh
 
-        echo OK Pleased to meet you
+          echo OK Pleased to meet you
 
-        while read -r cmd; do
-          case "$cmd" in
-            GETPIN) echo D #{escaped_passphrase}; echo OK;;
-            *) echo OK;;
-          esac
-        done
+          while read -r cmd; do
+            case "$cmd" in
+              GETPIN) echo D #{escaped_passphrase}; echo OK;;
+              *) echo OK;;
+            esac
+          done
         EOF
       end
 

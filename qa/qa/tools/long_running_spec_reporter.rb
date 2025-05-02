@@ -38,8 +38,8 @@ module QA
       # @return [Number]
       def mean_runtime
         @mean_runtime ||= knapsack_report.values
-          .select { |v| v < RUNTIME_THRESHOLD }
-          .then { |runtimes| runtimes.sum(0.0) / runtimes.length }
+                                         .select { |v| v < RUNTIME_THRESHOLD }
+                                         .then { |runtimes| runtimes.sum(0.0) / runtimes.length }
       end
 
       # Spec files exceeding runtime threshold

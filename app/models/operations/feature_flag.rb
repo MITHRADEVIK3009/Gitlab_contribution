@@ -95,11 +95,11 @@ module Operations
 
     def related_issues(current_user, preload:)
       issues = ::Issue
-        .select('issues.*, operations_feature_flags_issues.id AS link_id')
-        .joins(:feature_flag_issues)
-        .where(operations_feature_flags_issues: { feature_flag_id: id })
-        .order('operations_feature_flags_issues.id ASC')
-        .includes(preload)
+               .select('issues.*, operations_feature_flags_issues.id AS link_id')
+               .joins(:feature_flag_issues)
+               .where(operations_feature_flags_issues: { feature_flag_id: id })
+               .order('operations_feature_flags_issues.id ASC')
+               .includes(preload)
 
       Ability.issues_readable_by_user(issues, current_user)
     end

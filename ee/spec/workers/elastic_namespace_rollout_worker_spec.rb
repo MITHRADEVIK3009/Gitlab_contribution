@@ -25,9 +25,9 @@ RSpec.describe ElasticNamespaceRolloutWorker, :saas, feature_category: :global_s
     subject.perform('ultimate', percentage, mode)
 
     namespace_ids = GitlabSubscription
-      .with_hosted_plan('ultimate')
-      .order(id: :asc)
-      .pluck(:namespace_id)
+                    .with_hosted_plan('ultimate')
+                    .order(id: :asc)
+                    .pluck(:namespace_id)
 
     expect(
       ElasticsearchIndexedNamespace.pluck(:namespace_id)

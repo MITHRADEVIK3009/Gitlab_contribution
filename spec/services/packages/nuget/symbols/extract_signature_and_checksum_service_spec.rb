@@ -26,7 +26,7 @@ RSpec.describe Packages::Nuget::Symbols::ExtractSignatureAndChecksumService, fea
       it 'reads the file in chunks' do
         expect(symbol_file).to receive(:read).with(described_class::GUID_CHUNK_SIZE).and_call_original
         expect(symbol_file).to receive(:read).with(described_class::SHA_CHUNK_SIZE, instance_of(String))
-          .at_least(:once).and_call_original
+                                             .at_least(:once).and_call_original
 
         subject
       end

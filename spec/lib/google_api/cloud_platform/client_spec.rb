@@ -104,7 +104,7 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api CloudResourceManagerService#list_projects' do
       expect_any_instance_of(Google::Apis::CloudresourcemanagerV1::CloudResourceManagerService)
         .to receive(:list_projects)
-              .and_return(operation)
+        .and_return(operation)
 
       is_expected.to contain_exactly(gcp_project_01, gcp_project_02, gcp_project_03)
     end
@@ -118,8 +118,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api IamService#create_service_account' do
       expect_any_instance_of(Google::Apis::IamV1::IamService)
         .to receive(:create_service_account)
-              .with(any_args)
-              .and_return(operation)
+        .with(any_args)
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -132,8 +132,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api IamService#create_service_account_key' do
       expect_any_instance_of(Google::Apis::IamV1::IamService)
         .to receive(:create_service_account_key)
-              .with(any_args)
-              .and_return(operation)
+        .with(any_args)
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -148,34 +148,34 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
       mock_body = []
 
       expect(Google::Apis::CloudresourcemanagerV1::Binding).to receive(:new)
-                                                                 .with({ role: 'roles/iam.serviceAccountUser', members: ["serviceAccount:#{mock_email}"] })
+        .with({ role: 'roles/iam.serviceAccountUser', members: ["serviceAccount:#{mock_email}"] })
 
       expect(Google::Apis::CloudresourcemanagerV1::Binding).to receive(:new)
-                                                                 .with({ role: 'roles/artifactregistry.admin', members: ["serviceAccount:#{mock_email}"] })
+        .with({ role: 'roles/artifactregistry.admin', members: ["serviceAccount:#{mock_email}"] })
 
       expect(Google::Apis::CloudresourcemanagerV1::Binding).to receive(:new)
-                                                                 .with({ role: 'roles/cloudbuild.builds.builder', members: ["serviceAccount:#{mock_email}"] })
+        .with({ role: 'roles/cloudbuild.builds.builder', members: ["serviceAccount:#{mock_email}"] })
 
       expect(Google::Apis::CloudresourcemanagerV1::Binding).to receive(:new)
-                                                                 .with({ role: 'roles/run.admin', members: ["serviceAccount:#{mock_email}"] })
+        .with({ role: 'roles/run.admin', members: ["serviceAccount:#{mock_email}"] })
 
       expect(Google::Apis::CloudresourcemanagerV1::Binding).to receive(:new)
-                                                                 .with({ role: 'roles/storage.admin', members: ["serviceAccount:#{mock_email}"] })
+        .with({ role: 'roles/storage.admin', members: ["serviceAccount:#{mock_email}"] })
 
       expect(Google::Apis::CloudresourcemanagerV1::Binding).to receive(:new)
-                                                                 .with({ role: 'roles/cloudsql.client', members: ["serviceAccount:#{mock_email}"] })
+        .with({ role: 'roles/cloudsql.client', members: ["serviceAccount:#{mock_email}"] })
 
       expect(Google::Apis::CloudresourcemanagerV1::Binding).to receive(:new)
-                                                                 .with({ role: 'roles/browser', members: ["serviceAccount:#{mock_email}"] })
+        .with({ role: 'roles/browser', members: ["serviceAccount:#{mock_email}"] })
 
       expect(Google::Apis::CloudresourcemanagerV1::SetIamPolicyRequest).to receive(:new).and_return([])
 
       expect_next_instance_of(Google::Apis::CloudresourcemanagerV1::CloudResourceManagerService) do |instance|
         expect(instance).to receive(:get_project_iam_policy)
-                              .with(mock_gcp_id)
-                              .and_return(mock_policy)
+          .with(mock_gcp_id)
+          .and_return(mock_policy)
         expect(instance).to receive(:set_project_iam_policy)
-                              .with(mock_gcp_id, mock_body)
+          .with(mock_gcp_id, mock_body)
       end
 
       client.grant_service_account_roles(mock_gcp_id, mock_email)
@@ -188,8 +188,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api IamService#create_service_account_key' do
       expect_any_instance_of(Google::Apis::ServiceusageV1::ServiceUsageService)
         .to receive(:enable_service)
-              .with("projects/#{gcp_project_id}/services/run.googleapis.com")
-              .and_return(operation)
+        .with("projects/#{gcp_project_id}/services/run.googleapis.com")
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -200,8 +200,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api IamService#create_service_account_key' do
       expect_any_instance_of(Google::Apis::ServiceusageV1::ServiceUsageService)
         .to receive(:enable_service)
-              .with("projects/#{gcp_project_id}/services/artifactregistry.googleapis.com")
-              .and_return(operation)
+        .with("projects/#{gcp_project_id}/services/artifactregistry.googleapis.com")
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -212,8 +212,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api IamService#create_service_account_key' do
       expect_any_instance_of(Google::Apis::ServiceusageV1::ServiceUsageService)
         .to receive(:enable_service)
-              .with("projects/#{gcp_project_id}/services/cloudbuild.googleapis.com")
-              .and_return(operation)
+        .with("projects/#{gcp_project_id}/services/cloudbuild.googleapis.com")
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -224,8 +224,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api ServiceUsageService' do
       expect_any_instance_of(Google::Apis::ServiceusageV1::ServiceUsageService)
         .to receive(:enable_service)
-              .with("projects/#{gcp_project_id}/services/sqladmin.googleapis.com")
-              .and_return(operation)
+        .with("projects/#{gcp_project_id}/services/sqladmin.googleapis.com")
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -236,8 +236,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api ServiceUsageService' do
       expect_any_instance_of(Google::Apis::ServiceusageV1::ServiceUsageService)
         .to receive(:enable_service)
-              .with("projects/#{gcp_project_id}/services/compute.googleapis.com")
-              .and_return(operation)
+        .with("projects/#{gcp_project_id}/services/compute.googleapis.com")
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -248,8 +248,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api ServiceUsageService' do
       expect_any_instance_of(Google::Apis::ServiceusageV1::ServiceUsageService)
         .to receive(:enable_service)
-              .with("projects/#{gcp_project_id}/services/servicenetworking.googleapis.com")
-              .and_return(operation)
+        .with("projects/#{gcp_project_id}/services/servicenetworking.googleapis.com")
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -260,8 +260,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api ServiceUsageService' do
       expect_any_instance_of(Google::Apis::ServiceusageV1::ServiceUsageService)
         .to receive(:enable_service)
-              .with("projects/#{gcp_project_id}/services/vision.googleapis.com")
-              .and_return(operation)
+        .with("projects/#{gcp_project_id}/services/vision.googleapis.com")
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -288,8 +288,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api SQLAdminService#insert_database' do
       expect_any_instance_of(Google::Apis::SqladminV1beta4::SQLAdminService)
         .to receive(:insert_database)
-              .with(any_args)
-              .and_return(operation)
+        .with(any_args)
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -300,8 +300,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api SQLAdminService#insert_user' do
       expect_any_instance_of(Google::Apis::SqladminV1beta4::SQLAdminService)
         .to receive(:insert_user)
-              .with(any_args)
-              .and_return(operation)
+        .with(any_args)
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end
@@ -312,8 +312,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api SQLAdminService#get_instance' do
       expect_any_instance_of(Google::Apis::SqladminV1beta4::SQLAdminService)
         .to receive(:get_instance)
-              .with(any_args)
-              .and_return(database_instance)
+        .with(any_args)
+        .and_return(database_instance)
       is_expected.to eq(database_instance)
     end
   end
@@ -324,8 +324,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api SQLAdminService#list_databases' do
       expect_any_instance_of(Google::Apis::SqladminV1beta4::SQLAdminService)
         .to receive(:list_databases)
-              .with(any_args)
-              .and_return(database_list)
+        .with(any_args)
+        .and_return(database_list)
       is_expected.to eq(database_list)
     end
   end
@@ -336,8 +336,8 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api SQLAdminService#list_users' do
       expect_any_instance_of(Google::Apis::SqladminV1beta4::SQLAdminService)
         .to receive(:list_users)
-              .with(any_args)
-              .and_return(user_list)
+        .with(any_args)
+        .and_return(user_list)
       is_expected.to eq(user_list)
     end
   end
@@ -357,16 +357,16 @@ RSpec.describe GoogleApi::CloudPlatform::Client do
     it 'calls Google Api SQLAdminService#insert_instance' do
       expect_any_instance_of(Google::Apis::SqladminV1beta4::SQLAdminService)
         .to receive(:insert_instance)
-              .with(gcp_project_id,
-                having_attributes(
-                  class: ::Google::Apis::SqladminV1beta4::DatabaseInstance,
-                  name: instance_name,
-                  root_password: root_password,
-                  database_version: database_version,
-                  region: region,
-                  settings: instance_of(Google::Apis::SqladminV1beta4::Settings)
-                ))
-              .and_return(operation)
+        .with(gcp_project_id,
+          having_attributes(
+            class: ::Google::Apis::SqladminV1beta4::DatabaseInstance,
+            name: instance_name,
+            root_password: root_password,
+            database_version: database_version,
+            region: region,
+            settings: instance_of(Google::Apis::SqladminV1beta4::Settings)
+          ))
+        .and_return(operation)
       is_expected.to eq(operation)
     end
   end

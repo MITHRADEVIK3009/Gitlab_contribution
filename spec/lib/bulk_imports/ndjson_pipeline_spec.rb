@@ -187,7 +187,7 @@ RSpec.describe BulkImports::NdjsonPipeline, feature_category: :importers do
 
         it 'skips creating source user and placeholder user for ghost user references' do
           expect { subject.deep_transform_relation!(relation_hash, 'test', relation_definition) { |a, _b| a } }
-          .to change { Import::SourceUser.count }.by(4).and change { User.count }.by(4)
+            .to change { Import::SourceUser.count }.by(4).and change { User.count }.by(4)
 
           expect(Import::SourceUser.pluck(:source_user_identifier)).not_to include('107')
         end
@@ -294,20 +294,20 @@ RSpec.describe BulkImports::NdjsonPipeline, feature_category: :importers do
 
       it 'calls relation factory with SourceUsersMapper' do
         expect(Gitlab::ImportExport::Group::RelationFactory)
-        .to receive(:create)
-        .with(
-          relation_index: 1,
-          relation_sym: :test,
-          relation_hash: hash,
-          importable: group,
-          members_mapper: instance_of(Import::BulkImports::SourceUsersMapper),
-          object_builder: Gitlab::ImportExport::Group::ObjectBuilder,
-          user: user,
-          excluded_keys: nil,
-          import_source: Import::SOURCE_DIRECT_TRANSFER,
-          original_users_map: {},
-          rewrite_mentions: true
-        ).and_return(double(assign_attributes: nil))
+          .to receive(:create)
+          .with(
+            relation_index: 1,
+            relation_sym: :test,
+            relation_hash: hash,
+            importable: group,
+            members_mapper: instance_of(Import::BulkImports::SourceUsersMapper),
+            object_builder: Gitlab::ImportExport::Group::ObjectBuilder,
+            user: user,
+            excluded_keys: nil,
+            import_source: Import::SOURCE_DIRECT_TRANSFER,
+            original_users_map: {},
+            rewrite_mentions: true
+          ).and_return(double(assign_attributes: nil))
 
         subject.transform(context, data)
       end

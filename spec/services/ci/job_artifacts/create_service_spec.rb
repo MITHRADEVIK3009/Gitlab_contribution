@@ -501,12 +501,12 @@ RSpec.describe Ci::JobArtifacts::CreateService, :clean_gitlab_redis_shared_state
       let(:upload_filename) { 'artifacts.zip' }
       let(:object) do
         fog_connection.directories
-          .new(key: 'artifacts')
-          .files
-          .create( # rubocop:disable Rails/SaveBang
-            key: remote_path,
-            body: object_body
-          )
+                      .new(key: 'artifacts')
+                      .files
+                      .create( # rubocop:disable Rails/SaveBang
+                        key: remote_path,
+                        body: object_body
+                      )
       end
 
       let(:artifacts_file) do

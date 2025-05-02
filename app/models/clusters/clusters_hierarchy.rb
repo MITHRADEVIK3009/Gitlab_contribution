@@ -57,9 +57,9 @@ module Clusters
     # columns as other queries in the CTE.
     def same_namespace_management_clusters_query
       clusterable.management_clusters
-        .project_type
-        .select([clusters_star, 'NULL AS group_parent_id', "0 AS #{DEPTH_COLUMN}"])
-        .for_project_namespace(clusterable.namespace_id)
+                 .project_type
+                 .select([clusters_star, 'NULL AS group_parent_id', "0 AS #{DEPTH_COLUMN}"])
+                 .for_project_namespace(clusterable.namespace_id)
     end
 
     # Management clusters should be first in the hierarchy so we use 0 for the

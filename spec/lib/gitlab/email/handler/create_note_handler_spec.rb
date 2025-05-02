@@ -244,11 +244,11 @@ RSpec.describe Gitlab::Email::Handler::CreateNoteHandler, feature_category: :sha
     let(:reopen_note) { noteable.notes.last }
     let(:email_raw) do
       <<~EMAIL
-      From: from@example.com
-      To: #{reply_address}
-      Subject: Issue title
+        From: from@example.com
+        To: #{reply_address}
+        Subject: Issue title
 
-      Issue description
+        Issue description
       EMAIL
     end
 

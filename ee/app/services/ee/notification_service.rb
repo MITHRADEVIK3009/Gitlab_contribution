@@ -114,9 +114,9 @@ module EE
 
     def oncall_user_removed_recipients(rotation, removed_user)
       incident_management_owners(rotation.project)
-       .including(rotation.participating_users)
-       .excluding(removed_user)
-       .uniq
+        .including(rotation.participating_users)
+        .excluding(removed_user)
+        .uniq
     end
 
     def user_escalation_rule_deleted_recipients(project, removed_user)
@@ -169,7 +169,7 @@ module EE
       recipients.each do |recipient|
         mailer.epic_status_changed_email(
           recipient.user.id, target.id, status, current_user.id, recipient.reason)
-          .deliver_later
+              .deliver_later
       end
     end
   end

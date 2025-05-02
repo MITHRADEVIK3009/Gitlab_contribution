@@ -10,7 +10,7 @@ RSpec.describe API::Features, :clean_gitlab_redis_feature_flag, stub_feature_fla
   # Find any `development` feature flag name
   let(:known_feature_flag) do
     Feature::Definition.definitions
-      .values.find(&:development?)
+                       .values.find(&:development?)
   end
 
   let(:known_feature_flag_definition_hash) do

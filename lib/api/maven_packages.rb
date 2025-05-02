@@ -124,7 +124,7 @@ module API
       not_found!('Package') unless package
 
       package_file = ::Packages::PackageFileFinder
-        .new(package, file_name).execute!
+                     .new(package, file_name).execute!
 
       case format
       when 'md5'
@@ -285,7 +285,7 @@ module API
         lb = ::ApplicationRecord.load_balancer
         ::Gitlab::Database::LoadBalancing::SessionMap.current(lb).use_primary do
           result = ::Packages::Maven::FindOrCreatePackageService
-                     .new(user_project, current_user, params.merge(build: current_authenticated_job)).execute
+                   .new(user_project, current_user, params.merge(build: current_authenticated_job)).execute
 
           if result.error?
             forbidden!(result.errors.first) if result.cause.package_protected?
@@ -300,7 +300,7 @@ module API
             # Since we store md5/sha1 in database we simply need to validate our hash
             # against one uploaded by Maven. We do this for `sha1` format.
             package_file = ::Packages::PackageFileFinder
-              .new(package, file_name).execute!
+                           .new(package, file_name).execute!
 
             verify_package_file(package_file, params[:file])
           when 'md5'

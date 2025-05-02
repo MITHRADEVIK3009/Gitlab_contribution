@@ -58,7 +58,9 @@ RSpec.describe Epics::CloseService, feature_category: :portfolio_management do
 
             it 'syncs the state to the work item' do
               expect { subject }.to change { epic.reload.state }.from('opened').to('closed')
-                .and change { work_item.reload.state }.from('opened').to('closed')
+                                                                .and change {
+                                                                       work_item.reload.state
+                                                                     }.from('opened').to('closed')
 
               expect(work_item.closed_by).to eq(epic.closed_by)
               expect(work_item.closed_at).to eq(epic.closed_at)

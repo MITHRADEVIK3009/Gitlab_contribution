@@ -24,7 +24,9 @@ RSpec.describe ApprovalRules::UserRulesDestroyService, feature_category: :code_r
 
     it 'destroys related project rule users' do
       expect { execute }.to change { project_rule.users.count }.by(-1)
-        .and(change { project_rule_other_project.users.count }.by(0))
+                                                               .and(change {
+                                                                      project_rule_other_project.users.count
+                                                                    }.by(0))
       expect(project_rule.reload.users).to contain_exactly(user2)
       expect(project_rule_other_project.reload.users).to contain_exactly(user1, user2)
     end
@@ -46,7 +48,9 @@ RSpec.describe ApprovalRules::UserRulesDestroyService, feature_category: :code_r
       context 'when open' do
         it 'destroys related merge request rule users' do
           expect { execute }.to change { merge_request_rule_with_project_rule.users.count }.by(-1)
-            .and(change { merge_request_rule_without_project_rule.users.count }.by(-1))
+                                                                                           .and(change {
+                                                                                                  merge_request_rule_without_project_rule.users.count
+                                                                                                }.by(-1))
           expect(merge_request_rule_with_project_rule.reload.users).to contain_exactly(user2)
           expect(merge_request_rule_without_project_rule.reload.users).to contain_exactly(user2)
           expect(merge_request_rule_other_project.reload.users).to contain_exactly(user1, user2)

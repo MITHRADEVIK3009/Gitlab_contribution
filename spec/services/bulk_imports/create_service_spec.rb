@@ -85,8 +85,8 @@ RSpec.describe BulkImports::CreateService, :clean_gitlab_redis_shared_state, fea
         it 'rescues the error and raises a BulkImports::Error' do
           expect_next_instance_of(BulkImports::Clients::Graphql) do |client|
             expect(client)
-             .to receive(:execute)
-             .and_return({ 'data' => { 'group' => nil } })
+              .to receive(:execute)
+              .and_return({ 'data' => { 'group' => nil } })
           end
 
           result = subject.execute
@@ -107,10 +107,10 @@ RSpec.describe BulkImports::CreateService, :clean_gitlab_redis_shared_state, fea
 
           allow_next_instance_of(BulkImports::Clients::Graphql) do |client|
             allow(client)
-             .to receive(:execute)
-             .and_return({
-               'data' => { 'group' => { 'id' => 'gid://gitlab/Group/165' } }
-             })
+              .to receive(:execute)
+              .and_return({
+                'data' => { 'group' => { 'id' => 'gid://gitlab/Group/165' } }
+              })
           end
         end
 
@@ -135,10 +135,10 @@ RSpec.describe BulkImports::CreateService, :clean_gitlab_redis_shared_state, fea
 
           allow_next_instance_of(BulkImports::Clients::Graphql) do |client|
             allow(client)
-             .to receive(:execute)
-             .and_return({
-               'data' => { 'group' => { 'id' => 'gid://gitlab/Group/165' } }
-             })
+              .to receive(:execute)
+              .and_return({
+                'data' => { 'group' => { 'id' => 'gid://gitlab/Group/165' } }
+              })
           end
 
           stub_request(:get, "http://gitlab.example/api/v4/#{source_entity_type}/165/export_relations/status?page=1&per_page=30&private_token=token")
@@ -165,10 +165,10 @@ RSpec.describe BulkImports::CreateService, :clean_gitlab_redis_shared_state, fea
 
           allow_next_instance_of(BulkImports::Clients::Graphql) do |client|
             allow(client)
-             .to receive(:execute)
-             .and_return({
-               'data' => { 'group' => { 'id' => 'gid://gitlab/Group/165' } }
-             })
+              .to receive(:execute)
+              .and_return({
+                'data' => { 'group' => { 'id' => 'gid://gitlab/Group/165' } }
+              })
           end
 
           stub_request(:get, "http://gitlab.example/api/v4/#{source_entity_type}/165/export_relations/status?page=1&per_page=30&private_token=token")
@@ -450,10 +450,10 @@ RSpec.describe BulkImports::CreateService, :clean_gitlab_redis_shared_state, fea
 
           allow_next_instance_of(BulkImports::Clients::Graphql) do |client|
             allow(client)
-             .to receive(:execute)
-             .and_return({
-               'data' => { 'group' => { 'id' => 'gid://gitlab/Group/165' } }
-             })
+              .to receive(:execute)
+              .and_return({
+                'data' => { 'group' => { 'id' => 'gid://gitlab/Group/165' } }
+              })
           end
 
           stub_request(:get, "http://gitlab.example/api/v4/#{source_entity_type}/165/export_relations/status?page=1&per_page=30&private_token=token")
@@ -723,7 +723,7 @@ RSpec.describe BulkImports::CreateService, :clean_gitlab_redis_shared_state, fea
                 .and_return(http_response)
 
               stub_request(:get, "http://gitlab.example/api/v4/groups/12345/export_relations/status?page=1&per_page=30&private_token=token")
-                  .to_return(status: 200, body: "", headers: {})
+                .to_return(status: 200, body: "", headers: {})
             end
 
             it 'makes a graphql request using the group full path and an http request with the correct id' do
@@ -760,7 +760,7 @@ RSpec.describe BulkImports::CreateService, :clean_gitlab_redis_shared_state, fea
                 .and_return(http_response)
 
               stub_request(:get, "http://gitlab.example/api/v4/projects/12345/export_relations/status?page=1&per_page=30&private_token=token")
-                  .to_return(status: 200, body: "", headers: {})
+                .to_return(status: 200, body: "", headers: {})
             end
 
             it 'makes a graphql request using the group full path and an http request with the correct id' do
@@ -826,7 +826,7 @@ RSpec.describe BulkImports::CreateService, :clean_gitlab_redis_shared_state, fea
             expect(result).to be_a(ServiceResponse)
             expect(result).to be_error
             expect(result.message)
-            .to eq("Import failed. '#{parent_group.path}' is invalid, " \
+              .to eq("Import failed. '#{parent_group.path}' is invalid, " \
                    "or you do not have permission.")
           end
         end

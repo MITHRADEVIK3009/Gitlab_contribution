@@ -82,9 +82,9 @@ RSpec.describe Gitlab::GithubImport::Importer::CollaboratorsImporter, feature_ca
   describe '#parallel_import', :clean_gitlab_redis_shared_state do
     before do
       allow(client).to receive(:collaborators).with(project.import_source, affiliation: 'direct')
-        .and_return([github_collaborator])
+                                              .and_return([github_collaborator])
       allow(client).to receive(:collaborators).with(project.import_source, affiliation: 'outside')
-        .and_return([])
+                                              .and_return([])
     end
 
     it 'imports each collaborator in parallel' do
@@ -122,9 +122,10 @@ RSpec.describe Gitlab::GithubImport::Importer::CollaboratorsImporter, feature_ca
 
     before do
       allow(client).to receive(:collaborators).with(project.import_source, affiliation: 'direct')
-        .and_return([github_collaborator, github_collaborator_2, github_collaborator_3])
+                                              .and_return([github_collaborator, github_collaborator_2,
+                                                github_collaborator_3])
       allow(client).to receive(:collaborators).with(project.import_source, affiliation: 'outside')
-        .and_return([github_collaborator_3])
+                                              .and_return([github_collaborator_3])
       allow(Gitlab::GithubImport::ObjectCounter).to receive(:increment)
         .with(project, :collaborator, :fetched)
     end
@@ -139,11 +140,11 @@ RSpec.describe Gitlab::GithubImport::Importer::CollaboratorsImporter, feature_ca
     context 'when one of the collaborator raises exception while importing' do
       before do
         allow(github_collaborator_3).to receive(:each_object_to_import)
-        .and_raise(StandardError, 'Error importing collaborator')
+          .and_raise(StandardError, 'Error importing collaborator')
         allow(client).to receive(:collaborators).with(project.import_source, affiliation: 'direct')
-        .and_return([github_collaborator, github_collaborator_3])
+                                                .and_return([github_collaborator, github_collaborator_3])
         allow(Gitlab::GithubImport::ObjectCounter).to receive(:increment)
-        .with(project, :collaborator, :fetched)
+          .with(project, :collaborator, :fetched)
       end
 
       it 'yields only one direct collaborator' do

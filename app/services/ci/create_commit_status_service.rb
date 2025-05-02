@@ -143,13 +143,13 @@ module Ci
 
     def external_commit_status_scope(pipeline)
       scope = ::GenericCommitStatus
-        .running_or_pending
-        .for_project(project.id)
-        .in_pipelines(pipeline)
-        .in_partition(pipeline.partition_id)
-        .for_ref(ref)
-        .by_name(name)
-        .for_user(current_user)
+              .running_or_pending
+              .for_project(project.id)
+              .in_pipelines(pipeline)
+              .in_partition(pipeline.partition_id)
+              .for_ref(ref)
+              .by_name(name)
+              .for_user(current_user)
       scope = scope.ref_protected if project.protected_for?(ref)
       scope
     end

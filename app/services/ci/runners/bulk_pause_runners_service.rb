@@ -46,7 +46,7 @@ module Ci
 
         authorized_runners, unauthorized_runners =
           runners.limit(RUNNER_LIMIT)
-            .partition { |runner| Ability.allowed?(current_user, :update_runner, runner) }
+                 .partition { |runner| Ability.allowed?(current_user, :update_runner, runner) }
         [authorized_runners.map(&:id), unauthorized_runners.map(&:id)]
       end
 

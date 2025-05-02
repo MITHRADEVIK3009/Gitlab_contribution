@@ -39,8 +39,8 @@ RSpec.describe Onboarding::AddOnSeatAssignmentIterableTriggerWorker, :saas, type
 
       before do
         allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_iterable)
-                                                       .with(params)
-                                                       .and_return({ success: true })
+          .with(params)
+          .and_return({ success: true })
       end
 
       it 'calls the iterable trigger worker for each user', :sidekiq_inline do

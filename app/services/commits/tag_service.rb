@@ -11,8 +11,8 @@ module Commits
       message = params[:tag_message]
 
       result = Tags::CreateService
-        .new(commit.project, current_user)
-        .execute(tag_name, commit.sha, message)
+               .new(commit.project, current_user)
+               .execute(tag_name, commit.sha, message)
 
       if result[:status] == :success
         tag = result[:tag]

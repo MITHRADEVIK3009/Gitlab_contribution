@@ -154,7 +154,7 @@ RSpec.describe MergeRequests::MergeService, feature_category: :code_review_workf
 
         expect { service.execute(merge_request) }
           .to change { merge_request.squash_commit_sha }
-                .from(nil)
+          .from(nil)
 
         expect(merge_request.merge_commit_sha).to be_nil
         expect(merge_request.merged_commit_sha).to eq merge_request.squash_commit_sha
@@ -246,7 +246,7 @@ RSpec.describe MergeRequests::MergeService, feature_category: :code_review_workf
 
         expect { service.execute(merge_request) }
           .to change { merge_request.merge_error }
-                .from(nil).to(merge_error)
+          .from(nil).to(merge_error)
       end
     end
 

@@ -76,7 +76,7 @@ module API
 
         deployments =
           DeploymentsFinder.new(declared_params(include_missing: false).merge(project: user_project))
-            .execute.with_api_entity_associations
+                           .execute.with_api_entity_associations
 
         present paginate(deployments), with: Entities::Deployment
       rescue DeploymentsFinder::InefficientQueryError => e
@@ -147,8 +147,8 @@ module API
         render_api_error!({ ref: ["The branch or tag does not exist"] }, 400) unless user_project.commit(declared_params[:ref])
 
         environment = user_project
-          .environments
-          .find_or_create_by_name(params[:environment])
+                      .environments
+                      .find_or_create_by_name(params[:environment])
 
         unless environment.persisted?
           render_validation_error!(environment)
@@ -157,7 +157,7 @@ module API
         authorize!(:create_deployment, environment)
 
         service = ::Deployments::CreateService
-          .new(environment, current_user, declared_params)
+                  .new(environment, current_user, declared_params)
 
         deployment = service.execute
 

@@ -30,8 +30,8 @@ module QA
 
         def ip_address
           @ip_address ||= shell("docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' #{name}")
-            .strip
-            .then { |addr| addr.empty? ? host_name : addr }
+                          .strip
+                          .then { |addr| addr.empty? ? host_name : addr }
         end
 
         def public_port

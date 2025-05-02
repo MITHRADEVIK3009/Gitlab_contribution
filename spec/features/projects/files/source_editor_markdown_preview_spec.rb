@@ -9,13 +9,13 @@ RSpec.describe 'Projects > Files > User previews file while editing in single fi
   let_it_be_with_reload(:user) { create(:user) }
   let(:content_mermaid_graph) do
     <<~MERMAID
-    ```mermaid
-    graph TD;
-      A-->B;
-      A-->C;
-      B-->D;
-      C-->D;
-    ```
+      ```mermaid
+      graph TD;
+        A-->B;
+        A-->C;
+        B-->D;
+        C-->D;
+      ```
     MERMAID
   end
 
@@ -36,21 +36,21 @@ RSpec.describe 'Projects > Files > User previews file while editing in single fi
   context 'when user toggles preview' do
     it 'renders math equations correctly' do
       content = <<~MATH
-      This math is inline $`a^2+b^2=c^2`$.
+        This math is inline $`a^2+b^2=c^2`$.
 
-      This is on a separate line
-      ```math
-      a^2+b^2=c^2
-      ```
+        This is on a separate line
+        ```math
+        a^2+b^2=c^2
+        ```
 
-      This math is aligned
+        This math is aligned
 
-      ```math
-      \\begin{align*}
-        a&=b+c \\\\
-        d+e&=f
-      \\end{align*}
-      ```
+        ```math
+        \\begin{align*}
+          a&=b+c \\\\
+          d+e&=f
+        \\end{align*}
+        ```
       MATH
 
       fill_editor(content)

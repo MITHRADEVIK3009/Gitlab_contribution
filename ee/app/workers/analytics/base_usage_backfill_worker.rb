@@ -48,8 +48,8 @@ module Analytics
 
     def insert_query
       <<~SQL.squish
-          INSERT INTO #{model_class.clickhouse_table_name} (#{csv_mapping.keys.join(', ')})
-          SETTINGS async_insert=1, wait_for_async_insert=1 FORMAT CSV
+        INSERT INTO #{model_class.clickhouse_table_name} (#{csv_mapping.keys.join(', ')})
+        SETTINGS async_insert=1, wait_for_async_insert=1 FORMAT CSV
       SQL
     end
   end

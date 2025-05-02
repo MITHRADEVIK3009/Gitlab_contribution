@@ -155,9 +155,9 @@ RSpec.describe Gitlab::UsageDataCounters::HLLRedisCounter, :clean_gitlab_redis_s
 
         it 'reports only UnknownEvent exception' do
           expect(Gitlab::ErrorTracking).to receive(:track_and_raise_for_dev_exception)
-                                             .with(Gitlab::UsageDataCounters::HLLRedisCounter::UnknownEvent)
-                                             .once
-                                             .and_call_original
+            .with(Gitlab::UsageDataCounters::HLLRedisCounter::UnknownEvent)
+            .once
+            .and_call_original
 
           expect { described_class.track_event('unknown', values: entity1, time: Date.current) }.not_to raise_error
         end

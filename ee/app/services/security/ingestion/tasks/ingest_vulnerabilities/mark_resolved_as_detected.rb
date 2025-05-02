@@ -50,12 +50,12 @@ module Security
 
           def update_vulnerability_records
             ::Vulnerability.id_in(redetected_vulnerability_ids)
-              .update_all(
-                state: :detected,
-                resolved_at: nil,
-                resolved_by_id: nil,
-                updated_at: current_time
-              )
+                           .update_all(
+                             state: :detected,
+                             resolved_at: nil,
+                             resolved_by_id: nil,
+                             updated_at: current_time
+                           )
           end
 
           def create_state_transitions

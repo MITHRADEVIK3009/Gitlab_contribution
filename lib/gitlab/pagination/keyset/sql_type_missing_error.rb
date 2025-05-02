@@ -5,10 +5,10 @@ module Gitlab
       class SqlTypeMissingError < StandardError
         def self.for_column(column)
           message = <<~TEXT
-          The "sql_type" attribute is not set for the following column definition:
-          #{column.attribute_name}
+            The "sql_type" attribute is not set for the following column definition:
+            #{column.attribute_name}
 
-          See the ColumnOrderDefinition class for more context.
+            See the ColumnOrderDefinition class for more context.
           TEXT
 
           new(message)

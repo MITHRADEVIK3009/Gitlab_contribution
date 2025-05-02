@@ -137,7 +137,9 @@ RSpec.describe Gitlab::BackgroundMigration::ResyncHasVulnerabilities, feature_ca
   it 'fixes only the incorrect records' do
     expect { perform_migration }.to change { true_without_vulnerabilities.reload.has_vulnerabilities }
       .from(true).to(false).and change { false_with_vulnerabilities.reload.has_vulnerabilities }.from(false).to(true)
-      .and not_change { true_with_vulnerabilities.reload.has_vulnerabilities }
+                                                                                                .and not_change {
+                                                                                                       true_with_vulnerabilities.reload.has_vulnerabilities
+                                                                                                     }
       .and not_change { false_without_vulnerabilities.reload.has_vulnerabilities }
       .and not_change { has_vulnerabilities_on_non_default_branch.reload.has_vulnerabilities }
   end

@@ -87,10 +87,10 @@ module RequirementsManagement
         # For more information check: https://gitlab.com/gitlab-org/gitlab/-/issues/345842#note_810067092
         if legacy
           build.project.issues.opened.for_requirement_iids(iids)
-            .select('issues.id, requirement.iid as requirement_iid')
+               .select('issues.id, requirement.iid as requirement_iid')
         else
           build.project.issues.opened.with_issue_type(:requirement).where(iid: iids)
-            .select('issues.id, issues.iid as work_item_iid')
+               .select('issues.id, issues.iid as work_item_iid')
         end
       end
     end

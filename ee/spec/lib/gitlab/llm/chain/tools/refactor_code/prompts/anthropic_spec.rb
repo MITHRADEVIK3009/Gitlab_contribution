@@ -19,15 +19,15 @@ RSpec.describe Gitlab::Llm::Chain::Tools::RefactorCode::Prompts::Anthropic, feat
       expected_system_prompt = "You are a software developer.\nYou can refactor code.\nlanguage\n"
 
       expected_user_prompt = <<~PROMPT.chomp
-          file content
-          In the file user selected this code:
-          <selected_code>
-            selected text
-          </selected_code>
+        file content
+        In the file user selected this code:
+        <selected_code>
+          selected text
+        </selected_code>
 
-          question
-          code reuse note
-          Any code blocks in response should be formatted in markdown.
+        question
+        code reuse note
+        Any code blocks in response should be formatted in markdown.
       PROMPT
 
       expected_prompt = [

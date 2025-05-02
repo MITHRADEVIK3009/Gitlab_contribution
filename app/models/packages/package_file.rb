@@ -153,7 +153,7 @@ class Packages::PackageFile < ApplicationRecord
     package_files = package_files.where(extra_where) if extra_where
 
     query = select('finder.*')
-              .from([Arel.sql(cte_name.to_s), package_files.arel.lateral.as('finder')])
+            .from([Arel.sql(cte_name.to_s), package_files.arel.lateral.as('finder')])
 
     query.with(cte.to_arel)
   end

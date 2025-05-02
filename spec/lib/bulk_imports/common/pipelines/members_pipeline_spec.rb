@@ -132,7 +132,7 @@ RSpec.describe BulkImports::Common::Pipelines::MembersPipeline, feature_category
 
           it 'does not create an import source user and creates a placeholder membership' do
             expect { pipeline.run }.to change { Import::Placeholders::Membership.count }.by(1)
-              .and not_change { Import::SourceUser.count }
+                                                                                        .and not_change { Import::SourceUser.count }
               .and not_change { portable.members.count }
 
             expect(Import::Placeholders::Membership.last).to have_attributes(
@@ -151,8 +151,8 @@ RSpec.describe BulkImports::Common::Pipelines::MembersPipeline, feature_category
 
           it 'creates an import source user and creates a placeholder membership' do
             expect { pipeline.run }.to change { Import::Placeholders::Membership.count }.by(1)
-              .and change { Import::SourceUser.count }.by(1)
-              .and not_change { portable.members.count }
+                                                                                        .and change { Import::SourceUser.count }.by(1)
+                                                                                                                                .and not_change { portable.members.count }
 
             import_source_user = Import::SourceUser.last
 
@@ -197,7 +197,7 @@ RSpec.describe BulkImports::Common::Pipelines::MembersPipeline, feature_category
 
           it 'creates membership for the reassigned user' do
             expect { pipeline.run }.to change { portable.members.count }.by(1)
-              .and not_change { Import::Placeholders::Membership.count }
+                                                                        .and not_change { Import::Placeholders::Membership.count }
 
             expect(members).to contain_exactly(
               { user_id: reassigned_import_source_user.reassign_to_user.id, access_level: 30 }

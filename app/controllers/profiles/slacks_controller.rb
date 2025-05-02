@@ -25,8 +25,8 @@ module Profiles
 
     def disabled_projects
       @disabled_projects ||= current_user
-        .authorized_projects(Gitlab::Access::MAINTAINER)
-        .with_slack_application_disabled
+                             .authorized_projects(Gitlab::Access::MAINTAINER)
+                             .with_slack_application_disabled
     end
   end
 end

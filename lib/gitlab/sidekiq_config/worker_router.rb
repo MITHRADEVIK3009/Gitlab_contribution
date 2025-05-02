@@ -9,10 +9,10 @@ module Gitlab
       def self.queue_name_from_worker_name(worker_klass)
         base_queue_name =
           worker_klass.name
-            .delete_prefix('Gitlab::')
-            .delete_suffix('Worker')
-            .underscore
-            .tr('/', '_')
+                      .delete_prefix('Gitlab::')
+                      .delete_suffix('Worker')
+                      .underscore
+                      .tr('/', '_')
         [worker_klass.queue_namespace, base_queue_name].compact.join(':')
       end
 

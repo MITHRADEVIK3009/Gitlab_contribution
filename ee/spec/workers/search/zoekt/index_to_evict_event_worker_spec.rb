@@ -50,9 +50,13 @@ RSpec.describe Search::Zoekt::IndexToEvictEventWorker, :zoekt_settings_enabled, 
         end
 
         expect { consume_event(subscriber: described_class, event: event) }
-        .to change { ::Search::Zoekt::Replica.count }.by(-2)
-        .and change { idx1.reload.state }.from('pending_eviction').to('evicted')
-        .and change { idx2.reload.state }.from('pending_eviction').to('evicted')
+          .to change { ::Search::Zoekt::Replica.count }.by(-2)
+                                                       .and change {
+                                                              idx1.reload.state
+                                                            }.from('pending_eviction').to('evicted')
+                                                                                      .and change {
+                                                                                             idx2.reload.state
+                                                                                           }.from('pending_eviction').to('evicted')
 
         expect_next_instance_of(described_class) do |instance|
           expect(instance).to receive(:log_hash_metadata_on_done)

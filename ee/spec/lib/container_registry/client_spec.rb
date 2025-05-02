@@ -132,8 +132,8 @@ RSpec.describe ContainerRegistry::Client do
   describe '#pull_blob' do
     before do
       stub_request(:get, "http://registry/v2/group/test/blobs/e2312abc")
-          .with(headers: base_headers)
-          .to_return(status: 302, headers: { 'Location' => 'http://download-link.com' })
+        .with(headers: base_headers)
+        .to_return(status: 302, headers: { 'Location' => 'http://download-link.com' })
     end
 
     it 'downloads file successfully when' do
@@ -162,8 +162,8 @@ RSpec.describe ContainerRegistry::Client do
 
     it 'raises error when request is not authenticated' do
       stub_request(:get, "http://registry/v2/group/test/blobs/e2312abc")
-          .with(headers: base_headers)
-          .to_return(status: 401, body: 'Something is wrong')
+        .with(headers: base_headers)
+        .to_return(status: 401, body: 'Something is wrong')
 
       expect { client.pull_blob('group/test', 'e2312abc') }
         .to raise_error(EE::ContainerRegistry::Client::Error, /401 - Something is wrong/)
@@ -190,8 +190,8 @@ RSpec.describe ContainerRegistry::Client do
     context 'direct link to download, no redirect' do
       it 'downloads blob successfully' do
         stub_request(:get, "http://registry/v2/group/test/blobs/e2312abc")
-            .with(headers: base_headers)
-            .to_return(status: 200, headers: { 'Content-Length' => '32456' })
+          .with(headers: base_headers)
+          .to_return(status: 200, headers: { 'Content-Length' => '32456' })
 
         enumerator, size = client.pull_blob('group/test', 'e2312abc')
 

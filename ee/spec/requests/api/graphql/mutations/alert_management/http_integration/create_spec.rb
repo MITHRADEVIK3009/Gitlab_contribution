@@ -38,24 +38,24 @@ RSpec.describe 'Creating a new HTTP Integration', feature_category: :incident_ma
   let(:mutation) do
     graphql_mutation(:http_integration_create, variables) do
       <<~QL
-         clientMutationId
-         errors
-         integration {
-           id
-           type
-           name
-           active
-           token
-           url
-           apiUrl
-           payloadExample
-           payloadAttributeMappings {
-             fieldName
-             path
-             label
-             type
-           }
-         }
+        clientMutationId
+        errors
+        integration {
+          id
+          type
+          name
+          active
+          token
+          url
+          apiUrl
+          payloadExample
+          payloadAttributeMappings {
+            fieldName
+            path
+            label
+            type
+          }
+        }
       QL
     end
   end

@@ -77,7 +77,7 @@ RSpec.describe Projects::WorkItemsController, feature_category: :team_planning d
 
           it 'renders the correct message' do
             expect(WorkItems::ImportWorkItemsCsvWorker).to receive(:perform_async)
-                                                             .with(reporter.id, project.id, upload_id)
+              .with(reporter.id, project.id, upload_id)
 
             subject
 

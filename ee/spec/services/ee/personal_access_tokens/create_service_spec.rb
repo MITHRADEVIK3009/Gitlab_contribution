@@ -41,7 +41,7 @@ RSpec.describe PersonalAccessTokens::CreateService, feature_category: :system_ac
         context 'when user is not group managed' do
           it 'sets expires_at to default value' do
             expect(token.expires_at)
-            .to eq max_personal_access_token_lifetime
+              .to eq max_personal_access_token_lifetime
           end
         end
       end
@@ -49,7 +49,7 @@ RSpec.describe PersonalAccessTokens::CreateService, feature_category: :system_ac
       context 'when neither instance level nor group level expiration is set' do
         it "sets expires_at to default value" do
           expect(token.expires_at)
-          .to eq max_personal_access_token_lifetime
+            .to eq max_personal_access_token_lifetime
         end
       end
     end
@@ -57,7 +57,7 @@ RSpec.describe PersonalAccessTokens::CreateService, feature_category: :system_ac
     context 'when expiration policy is not licensed' do
       it "sets expires_at to default value" do
         expect(token.expires_at)
-        .to eq max_personal_access_token_lifetime
+          .to eq max_personal_access_token_lifetime
       end
     end
   end
@@ -229,7 +229,7 @@ RSpec.describe PersonalAccessTokens::CreateService, feature_category: :system_ac
                 context 'when not saas' do
                   it "does not set expires_at to be nil" do
                     expect(create_token.payload[:personal_access_token].expires_at)
-                    .to eq max_personal_access_token_lifetime
+                      .to eq max_personal_access_token_lifetime
                   end
                 end
               end

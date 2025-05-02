@@ -18,16 +18,16 @@ RSpec.describe Gitlab::SidekiqConfig::CliMethods do
 
     def stub_contents(foss_queues, ee_queues, jh_queues)
       allow(YAML).to receive(:load_file)
-                       .with(expand_path('app/workers/all_queues.yml'))
-                       .and_return(foss_queues)
+        .with(expand_path('app/workers/all_queues.yml'))
+        .and_return(foss_queues)
 
       allow(YAML).to receive(:load_file)
-                       .with(expand_path('ee/app/workers/all_queues.yml'))
-                       .and_return(ee_queues)
+        .with(expand_path('ee/app/workers/all_queues.yml'))
+        .and_return(ee_queues)
 
       allow(YAML).to receive(:load_file)
-                       .with(expand_path('jh/app/workers/all_queues.yml'))
-                       .and_return(jh_queues)
+        .with(expand_path('jh/app/workers/all_queues.yml'))
+        .and_return(jh_queues)
     end
 
     before do

@@ -432,7 +432,7 @@ module API
                     response.payload[:work_item]
                   else
                     ::Issues::CloneService.new(container: user_project, current_user: current_user)
-                      .execute(issue, target_project, with_notes: params[:with_notes])
+                                          .execute(issue, target_project, with_notes: params[:with_notes])
                   end
 
           present issue, with: Entities::Issue, current_user: current_user, project: target_project
@@ -469,9 +469,9 @@ module API
         issue = find_project_issue(params[:issue_iid])
 
         merge_requests = ::Issues::ReferencedMergeRequestsService
-                           .new(container: user_project, current_user: current_user)
-                           .execute(issue)
-                           .first
+                         .new(container: user_project, current_user: current_user)
+                         .execute(issue)
+                         .first
 
         present paginate(::Kaminari.paginate_array(merge_requests)),
           with: Entities::MergeRequest,

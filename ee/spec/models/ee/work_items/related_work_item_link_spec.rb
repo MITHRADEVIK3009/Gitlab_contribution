@@ -12,7 +12,7 @@ RSpec.describe ::WorkItems::RelatedWorkItemLink, feature_category: :portfolio_ma
   describe 'associations' do
     it do
       is_expected.to have_one(:related_epic_link).class_name('::Epic::RelatedEpicLink')
-        .with_foreign_key('issue_link_id').inverse_of(:related_work_item_link)
+                                                 .with_foreign_key('issue_link_id').inverse_of(:related_work_item_link)
     end
   end
 

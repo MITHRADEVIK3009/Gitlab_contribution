@@ -44,7 +44,7 @@ module Tooling
     def print_abc(prefix, node)
       # https://www.rubydoc.info/gems/rubocop/RuboCop/Cop/Metrics/Utils/AbcSizeCalculator#calculate-instance_method
       abc_score, abc_vector = RuboCop::Cop::Metrics::Utils::AbcSizeCalculator
-        .calculate(node, discount_repeated_attributes: true) # rubocop:disable CodeReuse/ActiveRecord -- This is not AR
+                              .calculate(node, discount_repeated_attributes: true) # rubocop:disable CodeReuse/ActiveRecord -- This is not AR
       puts format("  %d: %s: %.2f %s", node.first_line, prefix, abc_score, abc_vector)
     end
   end

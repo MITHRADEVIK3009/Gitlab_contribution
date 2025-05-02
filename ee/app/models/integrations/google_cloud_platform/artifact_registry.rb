@@ -125,7 +125,7 @@ module Integrations
 
       def test(data)
         response = ::GoogleCloud::ArtifactRegistry::GetRepositoryService # rubocop:disable CodeReuse/ServiceClass -- the implementation is tied to existing strategy of testing an integration
-          .new(project: project, current_user: data[:current_user]).execute
+                   .new(project: project, current_user: data[:current_user]).execute
 
         { success: response.success?, result: response.message }
       end

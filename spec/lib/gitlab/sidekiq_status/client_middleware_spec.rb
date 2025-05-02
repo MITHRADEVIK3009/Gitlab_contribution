@@ -9,7 +9,8 @@ RSpec.describe Gitlab::SidekiqStatus::ClientMiddleware, :clean_gitlab_redis_queu
         expect(Gitlab::SidekiqStatus).to receive(:set).with('123', 1.hour.to_i)
 
         described_class.new
-          .call('Foo', { 'jid' => '123', 'status_expiration' => 1.hour.to_i }, double(:queue), double(:pool)) { nil }
+                       .call('Foo', { 'jid' => '123',
+'status_expiration' => 1.hour.to_i }, double(:queue), double(:pool)) { nil }
       end
     end
 
@@ -18,7 +19,7 @@ RSpec.describe Gitlab::SidekiqStatus::ClientMiddleware, :clean_gitlab_redis_queu
         expect(Gitlab::SidekiqStatus).to receive(:set).with('123', nil)
 
         described_class.new
-          .call('Foo', { 'jid' => '123' }, double(:queue), double(:pool)) { nil }
+                       .call('Foo', { 'jid' => '123' }, double(:queue), double(:pool)) { nil }
       end
     end
   end

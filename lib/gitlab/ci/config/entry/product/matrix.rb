@@ -29,9 +29,9 @@ module Gitlab
               super(deps) do
                 @config.each_with_index do |variables, index|
                   @entries[index] = ::Gitlab::Config::Entry::Factory.new(Entry::Product::Variables)
-                    .value(variables)
-                    .with(parent: self, description: 'matrix variables definition.') # rubocop:disable CodeReuse/ActiveRecord
-                    .create!
+                                                                    .value(variables)
+                                                                    .with(parent: self, description: 'matrix variables definition.') # rubocop:disable CodeReuse/ActiveRecord
+                                                                    .create!
                 end
 
                 @entries.each_value do |entry|

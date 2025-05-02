@@ -11,18 +11,18 @@ RSpec.describe 'Getting designs related to an issue', feature_category: :design_
 
   let(:design_query) do
     <<~NODE
-    designs {
-      edges {
-        node {
-          id
-          filename
-          fullPath
-          event
-          image
-          imageV432x230
+      designs {
+        edges {
+          node {
+            id
+            filename
+            fullPath
+            event
+            image
+            imageV432x230
+          }
         }
       }
-    }
     NODE
   end
 
@@ -128,21 +128,21 @@ RSpec.describe 'Getting designs related to an issue', feature_category: :design_
 
       let(:design_query) do
         <<~NODE
-        designs {
-          edges {
-            node {
-              filename
-              versions {
-                edges {
-                  node {
-                    id
-                    sha
+          designs {
+            edges {
+              node {
+                filename
+                versions {
+                  edges {
+                    node {
+                      id
+                      sha
+                    }
                   }
                 }
               }
             }
           }
-        }
         NODE
       end
 
@@ -171,23 +171,23 @@ RSpec.describe 'Getting designs related to an issue', feature_category: :design_
       let(:all_versions) { issue.design_versions.ordered.reverse }
       let(:design_query) do
         <<~NODE
-        designs(atVersion: "#{version.to_global_id}") {
-          edges {
-            node {
-              id
-              image
-              imageV432x230
-              event
-              versions {
-                edges {
-                  node {
-                    id
+          designs(atVersion: "#{version.to_global_id}") {
+            edges {
+              node {
+                id
+                image
+                imageV432x230
+                event
+                versions {
+                  edges {
+                    node {
+                      id
+                    }
                   }
                 }
               }
             }
           }
-        }
         NODE
       end
 
@@ -362,20 +362,20 @@ RSpec.describe 'Getting designs related to an issue', feature_category: :design_
 
       let(:design_query) do
         <<~NODE
-        designs {
-          edges {
-            node {
-              notesCount
-              notes {
-                edges {
-                  node {
-                    id
+          designs {
+            edges {
+              node {
+                notesCount
+                notes {
+                  edges {
+                    node {
+                      id
+                    }
                   }
                 }
               }
             }
           }
-        }
         NODE
       end
 

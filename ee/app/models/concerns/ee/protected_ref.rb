@@ -11,13 +11,13 @@ module EE
         protected_type = model_name.singular
         scope :"#{type}_access_by_user", ->(user) do
           access_level_class.joins(protected_type.to_sym)
-            .where("#{protected_type}_id" => ids)
-            .merge(access_level_class.by_user(user))
+                            .where("#{protected_type}_id" => ids)
+                            .merge(access_level_class.by_user(user))
         end
         scope :"#{type}_access_by_group", ->(group) do
           access_level_class.joins(protected_type.to_sym)
-            .where("#{protected_type}_id" => ids)
-            .merge(access_level_class.by_group(group))
+                            .where("#{protected_type}_id" => ids)
+                            .merge(access_level_class.by_group(group))
         end
       end
     end

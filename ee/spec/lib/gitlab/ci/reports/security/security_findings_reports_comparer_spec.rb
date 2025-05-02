@@ -91,8 +91,8 @@ RSpec.describe Gitlab::Ci::Reports::Security::SecurityFindingsReportsComparer, f
 
       it 'measures the execution time of the uuid gathering query' do
         expect(Gitlab::Metrics).to receive(:measure)
-                                    .with(described_class::VULNERABILITY_FILTER_METRIC_KEY)
-                                    .and_call_original
+          .with(described_class::VULNERABILITY_FILTER_METRIC_KEY)
+          .and_call_original
 
         report_comparer.added
       end
@@ -154,8 +154,8 @@ RSpec.describe Gitlab::Ci::Reports::Security::SecurityFindingsReportsComparer, f
 
       it 'measures the execution time of the uuid gathering query' do
         expect(Gitlab::Metrics).to receive(:measure)
-                                    .with(described_class::VULNERABILITY_FILTER_METRIC_KEY)
-                                    .and_call_original
+          .with(described_class::VULNERABILITY_FILTER_METRIC_KEY)
+          .and_call_original
 
         report_comparer.fixed
       end

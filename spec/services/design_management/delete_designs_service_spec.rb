@@ -105,9 +105,9 @@ RSpec.describe DesignManagement::DeleteDesignsService, feature_category: :design
         it 'tracks internal events and increments usage metrics', :clean_gitlab_redis_shared_state do
           expect { run_service }
             .to trigger_internal_events(Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_DESIGNS_REMOVED)
-              .with(user: user, project: project, category: 'InternalEventTracking')
+            .with(user: user, project: project, category: 'InternalEventTracking')
             .and trigger_internal_events('delete_design_management_design')
-              .with(user: user, project: project)
+            .with(user: user, project: project)
             .and increment_usage_metrics(
               "redis_hll_counters.issues_edit.g_project_management_issue_designs_removed_monthly",
               "redis_hll_counters.issues_edit.issues_edit_total_unique_counts_monthly",
@@ -176,9 +176,9 @@ RSpec.describe DesignManagement::DeleteDesignsService, feature_category: :design
         it 'tracks internal events and increments usage metrics', :clean_gitlab_redis_shared_state do
           expect { run_service }
             .to trigger_internal_events(Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_DESIGNS_REMOVED)
-              .with(user: user, project: project, category: 'InternalEventTracking')
+            .with(user: user, project: project, category: 'InternalEventTracking')
             .and trigger_internal_events('delete_design_management_design')
-              .twice.with(user: user, project: project)
+            .twice.with(user: user, project: project)
             .and increment_usage_metrics(
               'redis_hll_counters.issues_edit.g_project_management_issue_designs_removed_monthly',
               'redis_hll_counters.issues_edit.g_project_management_issue_designs_removed_weekly',

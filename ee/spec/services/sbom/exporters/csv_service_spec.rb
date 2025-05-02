@@ -46,9 +46,9 @@ RSpec.describe Sbom::Exporters::CsvService, feature_category: :dependency_manage
     it 'combines the parts with header' do
       expect(combined_parts).to eq(
         <<~CSV
-        #{header}
-        accepts,1.3.5,npm,/enterprise/node/-/blob/9e800c181208cc6539b4d257096921af79c86653/package-lock.json,"",enterprise/node,0,""
-        acorn,3.3.0,npm,/enterprise/node/-/blob/9e800c181208cc6539b4d257096921af79c86653/package-lock.json,"",enterprise/node,0,""
+          #{header}
+          accepts,1.3.5,npm,/enterprise/node/-/blob/9e800c181208cc6539b4d257096921af79c86653/package-lock.json,"",enterprise/node,0,""
+          acorn,3.3.0,npm,/enterprise/node/-/blob/9e800c181208cc6539b4d257096921af79c86653/package-lock.json,"",enterprise/node,0,""
         CSV
       )
     end

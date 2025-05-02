@@ -165,7 +165,7 @@ RSpec.describe Ci::Catalog::Resource, feature_category: :pipeline_composition do
   describe '.for_verification_level' do
     it 'returns catalog resources for required verification_level' do
       verified_resources = described_class
-        .for_verification_level(Ci::Catalog::VerifiedNamespace::VERIFICATION_LEVELS[:gitlab_maintained])
+                           .for_verification_level(Ci::Catalog::VerifiedNamespace::VERIFICATION_LEVELS[:gitlab_maintained])
 
       expect(verified_resources).to eq([resource_a])
     end

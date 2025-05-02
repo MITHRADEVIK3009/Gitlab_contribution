@@ -56,7 +56,7 @@ module QA
           Page::Group::Show.perform do |group|
             expect { group }
               .to eventually_have_content(notifications(private_group, :limit_overage_enforcement_msg))
-                .within(max_attempts: 5, sleep_interval: 2, reload_page: page)
+              .within(max_attempts: 5, sleep_interval: 2, reload_page: page)
           end
 
           # Remove the enforcement by starting a free Ultimate Trial
@@ -88,7 +88,7 @@ module QA
           Page::Group::Show.perform do |group|
             expect { group }
               .to eventually_have_content(notifications(private_group, :limit_reached_enforcement_msg))
-                .within(max_attempts: 5, sleep_interval: 2, reload_page: page)
+              .within(max_attempts: 5, sleep_interval: 2, reload_page: page)
           end
 
           Runtime::Browser.visit(:gitlab, EE::Page::Trials::New)
@@ -128,7 +128,7 @@ module QA
           Page::Group::Show.perform do |group|
             expect { group }
               .to eventually_have_content(notifications(private_group, :limit_overage_enforcement_msg))
-                .within(max_attempts: 5, sleep_interval: 2, reload_page: page)
+              .within(max_attempts: 5, sleep_interval: 2, reload_page: page)
           end
 
           aggregate_failures do

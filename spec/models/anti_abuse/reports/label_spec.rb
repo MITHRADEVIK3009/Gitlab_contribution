@@ -10,7 +10,7 @@ RSpec.describe AntiAbuse::Reports::Label, feature_category: :insider_threat do
   describe 'associations' do
     it 'has many label links' do
       expect(record).to have_many(:label_links).with_foreign_key(:abuse_report_label_id).inverse_of(:abuse_report_label)
-        .class_name('AntiAbuse::Reports::LabelLink')
+                                               .class_name('AntiAbuse::Reports::LabelLink')
     end
 
     it { is_expected.to have_many(:abuse_reports).through(:label_links) }

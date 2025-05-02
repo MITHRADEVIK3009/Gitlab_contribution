@@ -16,7 +16,7 @@ module Mutations
         project = issue.project
 
         ::Issues::UpdateService.new(container: project, current_user: current_user, params: { weight: weight })
-          .execute(issue)
+                               .execute(issue)
 
         {
           issue: issue,

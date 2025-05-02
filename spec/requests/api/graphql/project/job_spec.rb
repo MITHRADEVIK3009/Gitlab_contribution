@@ -12,13 +12,13 @@ RSpec.describe 'Query.project.job', feature_category: :continuous_integration do
 
   let(:query) do
     <<~QUERY
-    {
-      project(fullPath: "#{project.full_path}") {
-        job(id: "#{job.to_global_id}") {
-          name
+      {
+        project(fullPath: "#{project.full_path}") {
+          job(id: "#{job.to_global_id}") {
+            name
+          }
         }
       }
-    }
     QUERY
   end
 

@@ -165,8 +165,8 @@ RSpec.describe Projects::MergeRequests::ConflictsController, feature_category: :
 
       it 'returns a 200 and the file in JSON format' do
         content = MergeRequests::Conflicts::ListService.new(merge_request_with_conflicts)
-                    .file_for_path(path, path)
-                    .content
+                                                       .file_for_path(path, path)
+                                                       .content
 
         aggregate_failures do
           expect(response).to have_gitlab_http_status(:ok)
@@ -305,8 +305,8 @@ RSpec.describe Projects::MergeRequests::ConflictsController, feature_category: :
     context 'when a file has identical content to the conflict' do
       before do
         content = MergeRequests::Conflicts::ListService.new(merge_request_with_conflicts)
-                    .file_for_path('files/ruby/popen.rb', 'files/ruby/popen.rb')
-                    .content
+                                                       .file_for_path('files/ruby/popen.rb', 'files/ruby/popen.rb')
+                                                       .content
 
         resolved_files = [
           {

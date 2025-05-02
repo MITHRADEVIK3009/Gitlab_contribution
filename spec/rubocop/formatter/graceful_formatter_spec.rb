@@ -72,15 +72,15 @@ RSpec.describe RuboCop::Formatter::GracefulFormatter, :isolated_environment, fea
     context 'with silenced only' do
       before do
         todo_dir.write('Cop1', <<~YAML)
-        ---
-        Cop1:
-          Details: grace period
+          ---
+          Cop1:
+            Details: grace period
         YAML
 
         todo_dir.write('Cop2', <<~YAML)
-        ---
-        Cop2:
-          Details: grace period
+          ---
+          Cop2:
+            Details: grace period
         YAML
 
         formatter.started(%w[a.rb b.rb])
@@ -95,9 +95,9 @@ RSpec.describe RuboCop::Formatter::GracefulFormatter, :isolated_environment, fea
     context 'with active and silenced' do
       before do
         todo_dir.write('Cop1', <<~YAML)
-        ---
-        Cop1:
-          Details: grace period
+          ---
+          Cop1:
+            Details: grace period
         YAML
 
         formatter.started(%w[a.rb b.rb])

@@ -20,7 +20,7 @@ RSpec.describe Projects::ProjectMembersHelper do
       allow(helper).to receive(:can_admin_project_member?).and_return(true)
       allow(helper).to receive(:can?).and_return(true)
       allow(helper).to receive(:manage_member_roles_path).with(project)
-        .and_return(admin_application_settings_roles_and_permissions_path)
+                                                         .and_return(admin_application_settings_roles_and_permissions_path)
     end
 
     it 'does not execute N+1' do

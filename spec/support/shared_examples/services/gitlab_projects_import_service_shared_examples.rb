@@ -24,8 +24,8 @@ RSpec.shared_examples 'gitlab projects import validations' do
   context 'override params' do
     it 'stores them as import data when passed' do
       project = described_class
-                  .new(namespace.owner, import_params, description: 'Hello')
-                  .execute
+                .new(namespace.owner, import_params, description: 'Hello')
+                .execute
 
       expect(project.import_data.data['override_params']['description']).to eq('Hello')
     end

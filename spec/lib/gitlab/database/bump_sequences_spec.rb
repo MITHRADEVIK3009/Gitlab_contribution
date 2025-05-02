@@ -81,12 +81,12 @@ RSpec.describe Gitlab::Database::BumpSequences, feature_category: :cell, query_a
         end.to change {
           last_value_of_sequence(ApplicationRecord.connection, main_cell_sequence_name)
         }.by(1001)
-        .and change {
-          last_value_of_sequence(ApplicationRecord.connection, main_clusterwide_sequence_name)
-        }.by(0)
-        .and change {
-          last_value_of_sequence(ApplicationRecord.connection, ci_sequence_name)
-        }.by(0)
+         .and change {
+                last_value_of_sequence(ApplicationRecord.connection, main_clusterwide_sequence_name)
+              }.by(0)
+               .and change {
+                      last_value_of_sequence(ApplicationRecord.connection, ci_sequence_name)
+                    }.by(0)
       end
 
       it 'increments the sequence of the tables in the given schema, but not in gitlab_main' do
@@ -96,9 +96,9 @@ RSpec.describe Gitlab::Database::BumpSequences, feature_category: :cell, query_a
           end.to change {
             last_value_of_sequence(ApplicationRecord.connection, main_cell_sequence_name)
           }.by(1001)
-          .and change {
-            last_value_of_sequence(ApplicationRecord.connection, main_sequence_name)
-          }.by(0)
+           .and change {
+                  last_value_of_sequence(ApplicationRecord.connection, main_sequence_name)
+                }.by(0)
         end
       end
     end

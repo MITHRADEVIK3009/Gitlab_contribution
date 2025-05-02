@@ -21,9 +21,9 @@ module Autocomplete
 
     def execute
       members = Member
-        .with(group_hierarchy_cte.to_arel) # rubocop:disable CodeReuse/ActiveRecord
-        .with(descendant_projects_cte.to_arel) # rubocop:disable CodeReuse/ActiveRecord
-        .from_union(member_relations, remove_duplicates: false)
+                .with(group_hierarchy_cte.to_arel) # rubocop:disable CodeReuse/ActiveRecord
+                .with(descendant_projects_cte.to_arel) # rubocop:disable CodeReuse/ActiveRecord
+                .from_union(member_relations, remove_duplicates: false)
 
       User
         .id_in(members.select(:user_id))

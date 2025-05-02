@@ -92,7 +92,7 @@ module ComplianceManagement
         return if old_status == new_status
 
         requirement_status = ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus
-          .find_or_create_project_and_requirement(project, compliance_requirement)
+                             .find_or_create_project_and_requirement(project, compliance_requirement)
 
         requirement_status.update_status_count(old_status, new_status)
       end

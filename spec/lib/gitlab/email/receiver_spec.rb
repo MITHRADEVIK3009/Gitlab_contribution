@@ -120,12 +120,12 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
     context 'when in a Cc header' do
       let(:email_raw) do
         <<~EMAIL
-        From: jake@example.com
-        To: to@example.com
-        Cc: #{incoming_email}
-        Subject: Issue titile
+          From: jake@example.com
+          To: to@example.com
+          Cc: #{incoming_email}
+          Subject: Issue titile
 
-        Issue description
+          Issue description
         EMAIL
       end
 
@@ -137,12 +137,12 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
     context 'when in a X-Original-To header' do
       let(:email_raw) do
         <<~EMAIL
-        From: jake@example.com
-        To: to@example.com
-        X-Original-To: #{incoming_email}
-        Subject: Issue titile
+          From: jake@example.com
+          To: to@example.com
+          X-Original-To: #{incoming_email}
+          Subject: Issue titile
 
-        Issue description
+          Issue description
         EMAIL
       end
 
@@ -154,12 +154,12 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
     context 'when in a X-Forwarded-To header' do
       let(:email_raw) do
         <<~EMAIL
-        From: jake@example.com
-        To: to@example.com
-        X-Forwarded-To: #{incoming_email}
-        Subject: Issue titile
+          From: jake@example.com
+          To: to@example.com
+          X-Forwarded-To: #{incoming_email}
+          Subject: Issue titile
 
-        Issue description
+          Issue description
         EMAIL
       end
 
@@ -171,12 +171,12 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
     context 'when in a X-Delivered-To header' do
       let(:email_raw) do
         <<~EMAIL
-        From: jake@example.com
-        To: to@example.com
-        X-Delivered-To: #{incoming_email}
-        Subject: Issue titile
+          From: jake@example.com
+          To: to@example.com
+          X-Delivered-To: #{incoming_email}
+          Subject: Issue titile
 
-        Issue description
+          Issue description
         EMAIL
       end
 
@@ -201,12 +201,12 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
         context 'when in Delivered-To header' do
           let(:email_raw) do
             <<~EMAIL
-            Delivered-To: #{incoming_email}
-            From: jake@example.com
-            To: #{email}
-            Subject: Title
+              Delivered-To: #{incoming_email}
+              From: jake@example.com
+              To: #{email}
+              Subject: Title
 
-            Reply body
+              Reply body
             EMAIL
           end
 
@@ -218,11 +218,11 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
         context 'when in To header' do
           let(:email_raw) do
             <<~EMAIL
-            From: jake@example.com
-            To: #{email}
-            Subject: Title
+              From: jake@example.com
+              To: #{email}
+              Subject: Title
 
-            Reply body
+              Reply body
             EMAIL
           end
 
@@ -231,11 +231,11 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
           context 'when also incoming address is in To header' do
             let(:email_raw) do
               <<~EMAIL
-              From: jake@example.com
-              To: #{email}, #{incoming_email}
-              Subject: Title
+                From: jake@example.com
+                To: #{email}, #{incoming_email}
+                Subject: Title
 
-              Body
+                Body
               EMAIL
             end
 
@@ -285,13 +285,13 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
     context 'when mail key is not correct' do
       let(:email_raw) do
         <<~EMAIL
-        From: from@example.com
-        To: incoming+!!!@example.com
-        In-Reply-To: <issue_1@localhost>
-        References: <incoming-!!!@localhost> <issue_1@localhost>
-        Subject: Title
+          From: from@example.com
+          To: incoming+!!!@example.com
+          In-Reply-To: <issue_1@localhost>
+          References: <incoming-!!!@localhost> <issue_1@localhost>
+          Subject: Title
 
-        Body
+          Body
         EMAIL
       end
 
@@ -301,11 +301,11 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
     context 'when email is not known' do
       let(:email_raw) do
         <<~EMAIL
-        From: from@example.com
-        To: to@example.com
-        Subject: Title
+          From: from@example.com
+          To: to@example.com
+          Subject: Title
 
-        Body
+          Body
         EMAIL
       end
 
@@ -334,11 +334,11 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
 
     let(:email_raw) do
       <<~EMAIL
-      Delivered-To: incoming+gitlabhq/gitlabhq+auth_token@appmail.example.com
-      From: "jake@example.com" <jake@example.com>
-      Bcc: "support@example.com" <support@example.com>
+        Delivered-To: incoming+gitlabhq/gitlabhq+auth_token@appmail.example.com
+        From: "jake@example.com" <jake@example.com>
+        Bcc: "support@example.com" <support@example.com>
 
-      Email content
+        Email content
       EMAIL
     end
 
@@ -355,10 +355,10 @@ RSpec.describe Gitlab::Email::Receiver, feature_category: :shared do
 
     let(:email_raw) do
       <<~EMAIL
-      Delivered-To: incoming+gitlabhq/gitlabhq+auth_token@appmail.example.com
-      To: "support@example.com" <support@example.com>
+        Delivered-To: incoming+gitlabhq/gitlabhq+auth_token@appmail.example.com
+        To: "support@example.com" <support@example.com>
 
-      Email content
+        Email content
       EMAIL
     end
 

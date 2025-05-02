@@ -57,8 +57,8 @@ module QA
         # @return [Array<Hash>]
         def metrics_data
           @metrics_data ||= metrics_files
-            .flat_map { |file| JSON.parse(File.read(file), symbolize_names: true) }
-            .map { |entry| entry.merge(time: entry[:time].to_time) }
+                            .flat_map { |file| JSON.parse(File.read(file), symbolize_names: true) }
+                            .map { |entry| entry.merge(time: entry[:time].to_time) }
         end
 
         # Get GCS Bucket Name or raise error if missing

@@ -36,11 +36,11 @@ module Sidekiq
 
     def self.raise_inside_transaction_exception(cause:)
       raise Sidekiq::Worker::EnqueueFromTransactionError, <<~MSG
-      #{cause} cannot be enqueued inside a transaction as this can lead to
-      race conditions when the worker runs before the transaction is committed and
-      tries to access a model that has not been saved yet.
+        #{cause} cannot be enqueued inside a transaction as this can lead to
+        race conditions when the worker runs before the transaction is committed and
+        tries to access a model that has not been saved yet.
 
-      Use an `after_commit` hook, or include `AfterCommitQueue` and use a `run_after_commit` block instead.
+        Use an `after_commit` hook, or include `AfterCommitQueue` and use a `run_after_commit` block instead.
       MSG
     end
 

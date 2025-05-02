@@ -157,8 +157,8 @@ module Gitlab
           # See BaseResolver::resolver_complexity
           # we want to see the max possible complexity.
           fake_args = Struct
-            .new(:if, :keyword_arguments)
-            .new(nil, { sort: true, search: true })
+                      .new(:if, :keyword_arguments)
+                      .new(nil, { sort: true, search: true })
 
           query = GraphQL::Query.new(schema, text)
           # We have no arguments, so fake them.

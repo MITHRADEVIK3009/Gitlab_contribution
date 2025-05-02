@@ -26,11 +26,11 @@ namespace :gitlab do
         puts "#{COLOR_CODE_GREEN}INFO: Deprecations documentation is up to date.#{COLOR_CODE_RESET}"
       else
         warn <<~EOS
-        #{COLOR_CODE_RED}ERROR: Deprecations documentation is outdated!#{COLOR_CODE_RESET}
-        To update the deprecations documentation, either:
+          #{COLOR_CODE_RED}ERROR: Deprecations documentation is outdated!#{COLOR_CODE_RESET}
+          To update the deprecations documentation, either:
 
-        - Run `bin/rake gitlab:docs:compile_deprecations` and commit the changes to this branch.
-        - Have a technical writer resolve the issue.
+          - Run `bin/rake gitlab:docs:compile_deprecations` and commit the changes to this branch.
+          - Have a technical writer resolve the issue.
         EOS
         abort
       end

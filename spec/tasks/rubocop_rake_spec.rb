@@ -175,8 +175,8 @@ RSpec.describe 'rubocop rake tasks', :silence_stdout, feature_category: :tooling
 
     def rubocop_todo_dir_listing
       Dir.glob("#{rubocop_todo_dir}/**/*")
-        .select { |path| File.file?(path) }
-        .map { |path| path.delete_prefix("#{rubocop_todo_dir}/") }
+         .select { |path| File.file?(path) }
+         .map { |path| path.delete_prefix("#{rubocop_todo_dir}/") }
     end
 
     def with_inflections

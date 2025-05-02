@@ -468,18 +468,18 @@ module Gitlab
 
         loop do
           stop_arel = table.project(table[batch_column_name])
-            .where(table[batch_column_name].gteq(start_id))
-            .order(table[batch_column_name].asc)
-            .take(1)
-            .skip(batch_size)
+                           .where(table[batch_column_name].gteq(start_id))
+                           .order(table[batch_column_name].asc)
+                           .take(1)
+                           .skip(batch_size)
 
           stop_arel = yield table, stop_arel if block_given?
           stop_row = exec_query(stop_arel.to_sql).to_a.first
 
           update_arel = Arel::UpdateManager.new
-            .table(table)
-            .set([[table[column], value]])
-            .where(table[batch_column_name].gteq(start_id))
+                                           .table(table)
+                                           .set([[table[column], value]])
+                                           .where(table[batch_column_name].gteq(start_id))
 
           if stop_row
             stop_id = stop_row[batch_column_name.to_s].to_i
@@ -1008,17 +1008,17 @@ module Gitlab
           dbname = ApplicationRecord.database.database_name
           user = ApplicationRecord.database.username
 
-          raise <<-EOF
-Your database user is not allowed to create, drop, or execute triggers on the
-table #{table}.
+          raise <<~EOF
+            Your database user is not allowed to create, drop, or execute triggers on the
+            table #{table}.
 
-If you are using PostgreSQL you can solve this by logging in to the GitLab
-database (#{dbname}) using a super user and running:
+            If you are using PostgreSQL you can solve this by logging in to the GitLab
+            database (#{dbname}) using a super user and running:
 
-    ALTER #{user} WITH SUPERUSER
+                ALTER #{user} WITH SUPERUSER
 
-This query will grant the user super user permissions, ensuring you don't run
-into similar problems in the future (e.g. when new tables are created).
+            This query will grant the user super user permissions, ensuring you don't run
+            into similar problems in the future (e.g. when new tables are created).
           EOF
         end
       end

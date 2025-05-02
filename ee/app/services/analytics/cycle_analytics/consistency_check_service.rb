@@ -22,7 +22,7 @@ module Analytics
         stage_event_hash_ids(cursor_data).each do |stage_event_hash_id|
           cursor = cursor_from_data(cursor_data)
           scope = event_model
-            .where(stage_event_hash_id: stage_event_hash_id).for_consistency_check_worker(:asc)
+                  .where(stage_event_hash_id: stage_event_hash_id).for_consistency_check_worker(:asc)
 
           iterator(scope, cursor).each_batch(of: BATCH_LIMIT) do |relation|
             if @runtime_limiter.over_time?
@@ -46,10 +46,10 @@ module Analytics
 
             # Check if the referenced issues or merge requests still exist
             inconsistent_id_list = model.connection.select_values <<~SQL
-            SELECT ids.stage_event_issuable_id
-            FROM ((#{id_list.to_sql})) AS ids(stage_event_issuable_id)
-            WHERE
-            NOT EXISTS (#{model.select('1').where('id = ids.stage_event_issuable_id').to_sql})
+              SELECT ids.stage_event_issuable_id
+              FROM ((#{id_list.to_sql})) AS ids(stage_event_issuable_id)
+              WHERE
+              NOT EXISTS (#{model.select('1').where('id = ids.stage_event_issuable_id').to_sql})
             SQL
 
             next if inconsistent_id_list.empty?
@@ -114,12 +114,12 @@ module Analytics
         last_stage_event_hash_id = stage_event_hash_id_from_cursor_data(cursor_data)
 
         @stage_event_hash_ids ||= ::Gitlab::Analytics::CycleAnalytics::DistinctStageLoader
-          .new(group: namespace)
-          .stages
-          .select { |stage| stage.subject_class == model }
-          .map(&:stage_event_hash_id)
-          .sort
-          .drop_while { |id| last_stage_event_hash_id && id < last_stage_event_hash_id }
+                                  .new(group: namespace)
+                                  .stages
+                                  .select { |stage| stage.subject_class == model }
+                                  .map(&:stage_event_hash_id)
+                                  .sort
+                                  .drop_while { |id| last_stage_event_hash_id && id < last_stage_event_hash_id }
       end
 
       def model

@@ -49,7 +49,7 @@ class GroupGroupLink < ApplicationRecord
 
   scope :distinct_on_shared_with_group_id_with_group_access, -> do
     distinct_group_links = select('DISTINCT ON (shared_with_group_id) *')
-    .order('shared_with_group_id, group_access DESC, expires_at DESC, created_at ASC')
+                           .order('shared_with_group_id, group_access DESC, expires_at DESC, created_at ASC')
 
     unscoped.from(distinct_group_links, :group_group_links)
   end

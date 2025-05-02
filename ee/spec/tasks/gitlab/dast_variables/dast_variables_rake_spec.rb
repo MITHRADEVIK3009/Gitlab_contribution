@@ -47,7 +47,7 @@ RSpec.describe 'gitlab:dast_variables rake tasks', feature_category: :dynamic_ap
 
       expect { run_rake_task('gitlab:dast_variables:check_docs') }
         .to raise_error(RuntimeError)
-          .with_message(a_string_including('DAST variables documentation is outdated'))
+        .with_message(a_string_including('DAST variables documentation is outdated'))
     end
   end
 end

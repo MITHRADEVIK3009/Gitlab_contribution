@@ -189,7 +189,9 @@ RSpec.shared_examples Integrations::Base::AmazonQ do
       expect do
         integration.update!(auto_review_enabled: false)
       end.to change { integration.merge_requests_events }.from(true).to(false)
-          .and change { integration.pipeline_events }.from(true).to(false)
+                                                         .and change {
+                                                                integration.pipeline_events
+                                                              }.from(true).to(false)
     end
   end
 

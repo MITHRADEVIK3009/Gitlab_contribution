@@ -141,10 +141,10 @@ RSpec.describe Gitlab::GithubImport::Importer::DiffNoteImporter, :aggregate_fail
         context 'when the note has suggestions' do
           let(:note_body) do
             <<~EOB
-            Suggestion:
-            ```suggestion
-            what do you think to do it like this
-            ```
+              Suggestion:
+              ```suggestion
+              what do you think to do it like this
+              ```
             EOB
           end
 
@@ -200,10 +200,10 @@ RSpec.describe Gitlab::GithubImport::Importer::DiffNoteImporter, :aggregate_fail
             })
             expect(note.note)
               .to eq <<~NOTE
-              Suggestion:
-              ```suggestion:-0+0
-              what do you think to do it like this
-              ```
+                Suggestion:
+                ```suggestion:-0+0
+                what do you think to do it like this
+                ```
               NOTE
           end
 
@@ -213,16 +213,16 @@ RSpec.describe Gitlab::GithubImport::Importer::DiffNoteImporter, :aggregate_fail
             it 'falls back to the LegacyDiffNote' do
               expect(Gitlab::GithubImport::Logger)
                 .to receive(:warn)
-                      .with(
-                        {
-                          message: "Validation failed: Line code can't be blank, Line code must be a valid line code, Position is incomplete",
-                          'error.class': 'Gitlab::GithubImport::Importer::DiffNoteImporter::DiffNoteCreationError'
-                        }
-                      )
+                .with(
+                  {
+                    message: "Validation failed: Line code can't be blank, Line code must be a valid line code, Position is incomplete",
+                    'error.class': 'Gitlab::GithubImport::Importer::DiffNoteImporter::DiffNoteCreationError'
+                  }
+                )
 
               expect { subject.execute }
                 .to change(LegacyDiffNote, :count)
-                      .and not_change(DiffNote, :count)
+                .and not_change(DiffNote, :count)
             end
           end
 
@@ -303,10 +303,10 @@ RSpec.describe Gitlab::GithubImport::Importer::DiffNoteImporter, :aggregate_fail
         context 'when the note has suggestions' do
           let(:note_body) do
             <<~EOB
-            Suggestion:
-            ```suggestion
-            what do you think to do it like this
-            ```
+              Suggestion:
+              ```suggestion
+              what do you think to do it like this
+              ```
             EOB
           end
 
@@ -358,10 +358,10 @@ RSpec.describe Gitlab::GithubImport::Importer::DiffNoteImporter, :aggregate_fail
             })
             expect(note.note)
               .to eq <<~NOTE
-              Suggestion:
-              ```suggestion:-0+0
-              what do you think to do it like this
-              ```
+                Suggestion:
+                ```suggestion:-0+0
+                what do you think to do it like this
+                ```
               NOTE
           end
 
@@ -371,16 +371,16 @@ RSpec.describe Gitlab::GithubImport::Importer::DiffNoteImporter, :aggregate_fail
             it 'falls back to the LegacyDiffNote' do
               expect(Gitlab::GithubImport::Logger)
                 .to receive(:warn)
-                      .with(
-                        {
-                          message: "Validation failed: Line code can't be blank, Line code must be a valid line code, Position is incomplete",
-                          'error.class': 'Gitlab::GithubImport::Importer::DiffNoteImporter::DiffNoteCreationError'
-                        }
-                      )
+                .with(
+                  {
+                    message: "Validation failed: Line code can't be blank, Line code must be a valid line code, Position is incomplete",
+                    'error.class': 'Gitlab::GithubImport::Importer::DiffNoteImporter::DiffNoteCreationError'
+                  }
+                )
 
               expect { subject.execute }
                 .to change(LegacyDiffNote, :count)
-                      .and not_change(DiffNote, :count)
+                .and not_change(DiffNote, :count)
             end
           end
 

@@ -21,7 +21,7 @@ module Gitlab
             key = processable.options.delete(:resource_group_key)
 
             resource_group = ::Gitlab::Ci::Pipeline::Seed::Processable::ResourceGroup
-              .new(processable, key).to_resource
+                             .new(processable, key).to_resource
 
             processable.resource_group = resource_group
           end

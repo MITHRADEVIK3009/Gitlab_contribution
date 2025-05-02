@@ -141,8 +141,8 @@ module API
 
         # Check for an existing key joined to this project
         deploy_key_project = user_project.deploy_keys_projects
-                          .joins(:deploy_key)
-                          .find_by(keys: { key: params[:key] })
+                                         .joins(:deploy_key)
+                                         .find_by(keys: { key: params[:key] })
 
         if deploy_key_project
           present deploy_key_project, with: Entities::DeployKeysProject

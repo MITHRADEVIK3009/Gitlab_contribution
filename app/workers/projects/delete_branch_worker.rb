@@ -21,7 +21,7 @@ module Projects
       return unless project.repository.branch_exists?(branch_name)
 
       delete_service_result = ::Branches::DeleteService.new(project, user)
-        .execute(branch_name)
+                                                       .execute(branch_name)
 
       # Only want to raise on 400 to avoid permission and non existant branch error
       return unless delete_service_result[:http_status] == 400

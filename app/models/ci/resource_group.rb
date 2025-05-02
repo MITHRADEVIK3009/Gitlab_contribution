@@ -50,13 +50,13 @@ module Ci
         processables.waiting_for_resource
       elsif oldest_first?
         processables.waiting_for_resource_or_upcoming
-          .order(Arel.sql("commit_id ASC, #{sort_by_job_status}"))
+                    .order(Arel.sql("commit_id ASC, #{sort_by_job_status}"))
       elsif newest_first?
         processables.waiting_for_resource_or_upcoming
-          .order(Arel.sql("commit_id DESC, #{sort_by_job_status}"))
+                    .order(Arel.sql("commit_id DESC, #{sort_by_job_status}"))
       elsif newest_ready_first?
         processables.waiting_for_resource
-          .order(Arel.sql("commit_id DESC, #{sort_by_job_status}"))
+                    .order(Arel.sql("commit_id DESC, #{sort_by_job_status}"))
       else
         Ci::Processable.none
       end

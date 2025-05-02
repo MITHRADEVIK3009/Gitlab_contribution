@@ -8,9 +8,9 @@ class SyncGroupMergeRequestSettings < Gitlab::Database::Migration[2.2]
 
   def up
     execute <<~SQL
-    UPDATE group_merge_request_approval_settings
-    SET require_reauthentication_to_approve = true
-    WHERE require_password_to_approve = true;
+      UPDATE group_merge_request_approval_settings
+      SET require_reauthentication_to_approve = true
+      WHERE require_password_to_approve = true;
     SQL
   end
 

@@ -19,8 +19,8 @@ RSpec.describe Projects::UnlinkForkService, :use_clean_rails_memory_store_cachin
 
     it 'creates an audit event', :aggregate_failures do
       expect(::Gitlab::Audit::Auditor)
-            .to receive(:audit).with(
-              hash_including({ name: "project_fork_relationship_removed" })).and_call_original
+        .to receive(:audit).with(
+          hash_including({ name: "project_fork_relationship_removed" })).and_call_original
 
       expect { service.execute }.to change(AuditEvent, :count).by(1)
 

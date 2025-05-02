@@ -216,7 +216,7 @@ RSpec.describe 'Protected Branches', :js, :disable_rate_limiter, feature_categor
 
         it 'shows users that can push to the branch' do
           protected_branch.push_access_levels.new(user: create(:user, name: 'Jane'))
-            .save!(validate: false)
+                          .save!(validate: false)
 
           visit project_settings_repository_path(project)
 
@@ -226,7 +226,7 @@ RSpec.describe 'Protected Branches', :js, :disable_rate_limiter, feature_categor
 
         it 'shows groups that can push to the branch' do
           protected_branch.push_access_levels.new(group: create(:group, name: 'Team Awesome'))
-            .save!(validate: false)
+                          .save!(validate: false)
 
           visit project_settings_repository_path(project)
 
@@ -236,7 +236,7 @@ RSpec.describe 'Protected Branches', :js, :disable_rate_limiter, feature_categor
 
         it 'shows users that can merge into the branch' do
           protected_branch.merge_access_levels.new(user: create(:user, name: 'Jane'))
-            .save!(validate: false)
+                          .save!(validate: false)
 
           visit project_settings_repository_path(project)
 
@@ -246,9 +246,9 @@ RSpec.describe 'Protected Branches', :js, :disable_rate_limiter, feature_categor
 
         it 'shows groups that have can push to the branch' do
           protected_branch.merge_access_levels.new(group: create(:group, name: 'Team Awesome'))
-            .save!(validate: false)
+                          .save!(validate: false)
           protected_branch.merge_access_levels.new(group: create(:group, name: 'Team B'))
-            .save!(validate: false)
+                          .save!(validate: false)
 
           visit project_settings_repository_path(project)
 

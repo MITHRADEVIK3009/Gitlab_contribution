@@ -230,10 +230,11 @@ RSpec.describe Gitlab::Timebox::BurnchartDataPoint, :aggregate_failures, feature
     let(:snapshots) do
       [
         Gitlab::Timebox::Snapshot.new(date: Date.current)
-          .add_item(**build_item_state(item: issues[0], timebox: timebox, weight: 1)),
+                                 .add_item(**build_item_state(item: issues[0], timebox: timebox, weight: 1)),
         Gitlab::Timebox::Snapshot.new(date: Date.current + 1)
-          .add_item(**build_item_state(item: issues[0], timebox: timebox, weight: 1, end_state: :closed))
-          .add_item(**build_item_state(item: issues[1], timebox: timebox, weight: 1))
+                                 .add_item(**build_item_state(item: issues[0], timebox: timebox, weight: 1,
+                                   end_state: :closed))
+                                 .add_item(**build_item_state(item: issues[1], timebox: timebox, weight: 1))
       ]
     end
 

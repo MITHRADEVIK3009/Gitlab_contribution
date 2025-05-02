@@ -7,7 +7,7 @@ module ValidatesClassificationLabel
 
     new_label = params[attribute_name].presence
     new_label ||= ::Gitlab::CurrentSettings.current_application_settings
-                    .external_authorization_service_default_label
+                                           .external_authorization_service_default_label
 
     unless ::Gitlab::ExternalAuthorization.access_allowed?(current_user, new_label)
       reason = rejection_reason_for_label(new_label)

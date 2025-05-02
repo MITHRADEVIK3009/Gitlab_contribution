@@ -9,7 +9,7 @@ module EE
         super
 
         @groups = ::Users::ContributedGroupsFinder.new(contributor)
-          .execute(current_user, include_private_contributions: @contributor.include_private_contributions?)
+                                                  .execute(current_user, include_private_contributions: @contributor.include_private_contributions?)
       end
 
       private

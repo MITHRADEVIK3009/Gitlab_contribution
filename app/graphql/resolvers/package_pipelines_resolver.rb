@@ -45,7 +45,7 @@ module Resolvers
 
     def lazy_load_pipeline(id)
       ::Gitlab::Graphql::Loaders::BatchModelLoader.new(::Ci::Pipeline, id)
-        .find
+                                                  .find
     end
 
     def default_value_for(first:, last:, after:, before:)

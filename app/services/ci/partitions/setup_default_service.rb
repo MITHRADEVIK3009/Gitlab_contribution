@@ -18,7 +18,7 @@ module Ci
 
       def setup_active_partitions
         active_partitions = Ci::Partition::DEFAULT_PARTITION_VALUES
-          .map { |value| { id: value, status: Ci::Partition.statuses[:active] } }
+                            .map { |value| { id: value, status: Ci::Partition.statuses[:active] } }
 
         Ci::Partition.upsert_all(active_partitions, unique_by: :id)
       end

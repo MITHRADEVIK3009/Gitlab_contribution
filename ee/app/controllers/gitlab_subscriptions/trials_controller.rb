@@ -17,17 +17,17 @@ module GitlabSubscriptions
         track_event('render_trial_page')
 
         render GitlabSubscriptions::Trials::TrialFormComponent
-                 .new(eligible_namespaces: @eligible_namespaces, params: trial_form_params)
+          .new(eligible_namespaces: @eligible_namespaces, params: trial_form_params)
       else
         track_event('render_lead_page')
 
         render GitlabSubscriptions::Trials::LeadFormComponent
-                 .new(
-                   user: current_user,
-                   namespace_id: general_params[:namespace_id],
-                   eligible_namespaces: @eligible_namespaces,
-                   submit_path: trial_submit_path
-                 )
+          .new(
+            user: current_user,
+            namespace_id: general_params[:namespace_id],
+            eligible_namespaces: @eligible_namespaces,
+            submit_path: trial_submit_path
+          )
       end
     end
 
@@ -52,36 +52,36 @@ module GitlabSubscriptions
         render_404
       elsif @result.reason == GitlabSubscriptions::Trials::CreateService::LEAD_FAILED
         render GitlabSubscriptions::Trials::LeadFormWithErrorsComponent
-                 .new(
-                   user: current_user,
-                   namespace_id: general_params[:namespace_id],
-                   eligible_namespaces: @eligible_namespaces,
-                   submit_path: trial_submit_path,
-                   form_params: lead_form_params,
-                   errors: @result.errors
-                 )
+          .new(
+            user: current_user,
+            namespace_id: general_params[:namespace_id],
+            eligible_namespaces: @eligible_namespaces,
+            submit_path: trial_submit_path,
+            form_params: lead_form_params,
+            errors: @result.errors
+          )
       elsif @result.reason == GitlabSubscriptions::Trials::CreateService::NAMESPACE_CREATE_FAILED
         # namespace creation failed
         params[:namespace_id] = @result.payload[:namespace_id] # rubocop:disable Rails/StrongParams -- Not working for assignment
 
         render GitlabSubscriptions::Trials::TrialFormComponent
-                 .new(
-                   eligible_namespaces: @eligible_namespaces,
-                   params: trial_form_params,
-                   namespace_create_errors: @result.errors.to_sentence
-                 )
+          .new(
+            eligible_namespaces: @eligible_namespaces,
+            params: trial_form_params,
+            namespace_create_errors: @result.errors.to_sentence
+          )
       else
         # trial creation failed
         params[:namespace_id] = @result.payload[:namespace_id] # rubocop:disable Rails/StrongParams -- Not working for assignment
 
         render GitlabSubscriptions::Trials::TrialFormWithErrorsComponent
-                 .new(
-                   # Sometimes there is a new group created here, so we'll need to recalculate the eligible namespaces.
-                   eligible_namespaces: eligible_namespaces,
-                   params: trial_form_params,
-                   reason: @result.reason,
-                   errors: @result.errors
-                 )
+          .new(
+            # Sometimes there is a new group created here, so we'll need to recalculate the eligible namespaces.
+            eligible_namespaces: eligible_namespaces,
+            params: trial_form_params,
+            reason: @result.reason,
+            errors: @result.errors
+          )
       end
     end
 
@@ -123,7 +123,7 @@ module GitlabSubscriptions
 
     def trial_params
       params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :new_group_name, :namespace_id)
-      .with_defaults(organization_id: Current.organization.id).to_h
+            .with_defaults(organization_id: Current.organization.id).to_h
     end
 
     def eligible_namespaces

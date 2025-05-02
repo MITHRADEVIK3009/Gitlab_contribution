@@ -135,8 +135,10 @@ module Banzai
             relative_paths = refs - absolute_paths
 
             find_for_paths(relative_paths, false).index_by(&:full_path)
-              .merge(find_for_paths(absolute_paths, true).index_by { |object| "/#{object.full_path}" })
-              .merge(parent_ref)
+                                                 .merge(find_for_paths(absolute_paths, true).index_by do |object|
+                                                          "/#{object.full_path}"
+                                                        end)
+                                                 .merge(parent_ref)
           end
         end
 

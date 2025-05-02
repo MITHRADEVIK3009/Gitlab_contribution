@@ -103,9 +103,9 @@ RSpec.describe Gitlab::Ci::Variables::Collection, feature_category: :ci_variable
   describe '#compact' do
     subject do
       described_class.new
-        .append(key: 'STRING', value: 'string')
-        .append(key: 'NIL', value: nil)
-        .append(key: nil, value: 'string')
+                     .append(key: 'STRING', value: 'string')
+                     .append(key: 'NIL', value: nil)
+                     .append(key: nil, value: 'string')
     end
 
     it 'returns a new Collection instance', :aggregate_failures do
@@ -319,9 +319,9 @@ RSpec.describe Gitlab::Ci::Variables::Collection, feature_category: :ci_variable
   describe '#to_hash' do
     it 'returns regular hash in valid order without duplicates' do
       collection = described_class.new
-        .append(key: 'TEST1', value: 'test-1')
-        .append(key: 'TEST2', value: 'test-2')
-        .append(key: 'TEST1', value: 'test-3')
+                                  .append(key: 'TEST1', value: 'test-1')
+                                  .append(key: 'TEST2', value: 'test-2')
+                                  .append(key: 'TEST1', value: 'test-3')
 
       expect(collection.to_hash).to eq('TEST1' => 'test-3', 'TEST2' => 'test-2')
 
@@ -333,9 +333,9 @@ RSpec.describe Gitlab::Ci::Variables::Collection, feature_category: :ci_variable
   describe '#reject' do
     let(:collection) do
       described_class.new
-        .append(key: 'CI_JOB_NAME', value: 'test-1')
-        .append(key: 'CI_BUILD_ID', value: '1')
-        .append(key: 'TEST1', value: 'test-3')
+                     .append(key: 'CI_JOB_NAME', value: 'test-1')
+                     .append(key: 'CI_BUILD_ID', value: '1')
+                     .append(key: 'TEST1', value: 'test-3')
     end
 
     subject { collection.reject { |var| var[:key] =~ /\ACI_(JOB|BUILD)/ } }
@@ -605,7 +605,7 @@ RSpec.describe Gitlab::Ci::Variables::Collection, feature_category: :ci_variable
 
         it 'expands variables' do
           var_hash = result.to_h { |env| [env.fetch(:key), env.fetch(:value)] }
-            .with_indifferent_access
+                           .with_indifferent_access
           expect(subject.to_hash).to eq(var_hash)
         end
 

@@ -92,7 +92,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
       it 'validates elasticsearch_worker_number_of_shards' do
         is_expected.to validate_numericality_of(:elasticsearch_worker_number_of_shards).only_integer.is_greater_than(0)
-          .is_less_than_or_equal_to(Elastic::ProcessBookkeepingService::SHARDS_MAX)
+                                                                                       .is_less_than_or_equal_to(Elastic::ProcessBookkeepingService::SHARDS_MAX)
       end
 
       it { is_expected.not_to allow_value(nil).for(:elasticsearch_worker_number_of_shards) }
@@ -149,23 +149,23 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     describe 'security policy settings' do
       it 'validates security_approval_policies_limit' do
         is_expected.to validate_numericality_of(:security_approval_policies_limit)
-                         .only_integer
-                         .is_greater_than_or_equal_to(5)
-                         .is_less_than_or_equal_to(::Security::ScanResultPolicy::POLICIES_LIMIT)
+          .only_integer
+          .is_greater_than_or_equal_to(5)
+          .is_less_than_or_equal_to(::Security::ScanResultPolicy::POLICIES_LIMIT)
       end
 
       it 'validates scan_execution_policies_action_limit' do
         is_expected.to validate_numericality_of(:scan_execution_policies_action_limit)
-                         .only_integer
-                         .is_greater_than_or_equal_to(0)
-                         .is_less_than_or_equal_to(20)
+          .only_integer
+          .is_greater_than_or_equal_to(0)
+          .is_less_than_or_equal_to(20)
       end
 
       it 'validates scan_execution_policies_schedule_limit' do
         is_expected.to validate_numericality_of(:scan_execution_policies_schedule_limit)
-                         .only_integer
-                         .is_greater_than_or_equal_to(0)
-                         .is_less_than_or_equal_to(20)
+          .only_integer
+          .is_greater_than_or_equal_to(0)
+          .is_less_than_or_equal_to(20)
       end
     end
 
@@ -307,7 +307,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         it 'allows update to user cap' do
           expect { setting.update!(seat_control: described_class::SEAT_CONTROL_USER_CAP, new_user_signups_cap: 1) }
             .to change { setting.seat_control }
-              .from(described_class::SEAT_CONTROL_OFF).to(described_class::SEAT_CONTROL_USER_CAP)
+            .from(described_class::SEAT_CONTROL_OFF).to(described_class::SEAT_CONTROL_USER_CAP)
         end
 
         it 'allows update to off' do
@@ -315,7 +315,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
           expect { setting.update!(seat_control: described_class::SEAT_CONTROL_OFF, new_user_signups_cap: nil) }
             .to change { setting.seat_control }
-              .from(described_class::SEAT_CONTROL_USER_CAP).to(described_class::SEAT_CONTROL_OFF)
+            .from(described_class::SEAT_CONTROL_USER_CAP).to(described_class::SEAT_CONTROL_OFF)
         end
 
         it 'does not allow update to value > 2' do
@@ -597,7 +597,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     describe 'git abuse rate limit validations', feature_category: :insider_threat do
       it 'validates max_number_of_repository_downloads' do
         is_expected.to validate_numericality_of(:max_number_of_repository_downloads)
-        .is_greater_than_or_equal_to(0).is_less_than_or_equal_to(10_000)
+          .is_greater_than_or_equal_to(0).is_less_than_or_equal_to(10_000)
       end
 
       it 'validates max_number_of_repository_downloads_within_time_period' do
@@ -1678,7 +1678,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       expect do
         setting.update!(use_clickhouse_for_analytics: true)
       end.to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
-                     .with(enabled_at: Time.current.iso8601)
+        .with(enabled_at: Time.current.iso8601)
     end
 
     it 'does not publish the event when use_clickhouse_for_analytics is changed to disabled' do

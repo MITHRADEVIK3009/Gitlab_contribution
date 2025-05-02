@@ -178,8 +178,8 @@ RSpec.describe ComplianceManagement::Frameworks::CreateService, feature_category
         it 'applies the framework to the selected projects' do
           framework = subject.execute.payload[:framework]
           project_ids = ComplianceManagement::ComplianceFramework::ProjectSettings
-            .where(framework_id: framework.id)
-            .pluck(:project_id)
+                        .where(framework_id: framework.id)
+                        .pluck(:project_id)
 
           expect(project_ids).to include(project.id)
           expect(project_ids).to include(project_two.id)

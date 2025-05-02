@@ -11,7 +11,7 @@ RSpec.describe Vulnerabilities::NamespaceStatistics::AdjustmentService, feature_
 
   def group_statistics(group)
     statistic = Vulnerabilities::NamespaceStatistic
-                  .find_by(namespace_id: group.id)
+                .find_by(namespace_id: group.id)
     return unless statistic
 
     statistic.reload.as_json(except: [:id, :created_at, :updated_at])

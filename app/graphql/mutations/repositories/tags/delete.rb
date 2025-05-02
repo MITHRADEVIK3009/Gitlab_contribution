@@ -27,7 +27,7 @@ module Mutations
           project = authorized_find!(project_path)
 
           result = ::Tags::DestroyService.new(project, current_user)
-                     .execute(name)
+                                         .execute(name)
           {
             tag: nil,
             errors: result[:status] == :success ? [] : Array.wrap(result[:message])

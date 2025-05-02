@@ -55,7 +55,7 @@ RSpec.shared_examples 'billable promotion management feature' do
     shared_examples 'returns errored member when queuing fails' do
       before do
         allow(::GitlabSubscriptions::MemberManagement::MemberApproval).to receive(:create_or_update_pending_approval)
-                                            .and_raise(ActiveRecord::RecordInvalid)
+          .and_raise(ActiveRecord::RecordInvalid)
       end
 
       it 'returns errored members' do

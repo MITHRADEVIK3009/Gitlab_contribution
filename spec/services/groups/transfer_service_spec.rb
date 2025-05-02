@@ -556,7 +556,7 @@ RSpec.describe Groups::TransferService, :sidekiq_inline, feature_category: :grou
 
           it 'invokes #update_project_settings' do
             expect(transfer_service).to have_received(:update_project_settings)
-                                          .with(group.projects.pluck(:id))
+              .with(group.projects.pluck(:id))
           end
 
           it_behaves_like 'project namespace path is in sync with project path' do
@@ -981,7 +981,7 @@ RSpec.describe Groups::TransferService, :sidekiq_inline, feature_category: :grou
 
         it 'retains issue contacts' do
           expect { transfer_service.execute(another_subgroup) }
-          .not_to change { CustomerRelations::IssueContact.count }
+            .not_to change { CustomerRelations::IssueContact.count }
         end
 
         it_behaves_like 'publishes a GroupTransferedEvent' do
@@ -994,7 +994,7 @@ RSpec.describe Groups::TransferService, :sidekiq_inline, feature_category: :grou
 
         it 'retains issue contacts' do
           expect { transfer_service.execute(another_subgroup) }
-          .not_to change { CustomerRelations::IssueContact.count }
+            .not_to change { CustomerRelations::IssueContact.count }
         end
 
         it_behaves_like 'publishes a GroupTransferedEvent' do

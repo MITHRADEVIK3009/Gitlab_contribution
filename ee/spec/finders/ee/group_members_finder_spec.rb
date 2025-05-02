@@ -128,8 +128,8 @@ RSpec.describe GroupMembersFinder, feature_category: :groups_and_projects do
       with_them do
         it 'returns correct members' do
           result = described_class
-                     .new(groups[subject_group], params: { with_custom_role: true })
-                     .execute(include_relations: subject_relations)
+                   .new(groups[subject_group], params: { with_custom_role: true })
+                   .execute(include_relations: subject_relations)
 
           expect(result.to_a).to match_array(expected_members.map { |name| members[name] })
         end

@@ -16,8 +16,8 @@ module WorkItems
         return unless has_permission?(:set_work_item_metadata)
 
         custom_fields = ::Issuables::CustomFieldsFinder.active_fields_for_work_item(work_item)
-                          .id_in(params.pluck(:custom_field_id)) # rubocop:disable CodeReuse/ActiveRecord, Database/AvoidUsingPluckWithoutLimit -- params is an Array
-                          .index_by(&:id)
+                                                       .id_in(params.pluck(:custom_field_id)) # rubocop:disable CodeReuse/ActiveRecord, Database/AvoidUsingPluckWithoutLimit -- params is an Array
+                                                       .index_by(&:id)
 
         params.each do |field_params|
           custom_field = custom_fields[field_params[:custom_field_id].to_i]

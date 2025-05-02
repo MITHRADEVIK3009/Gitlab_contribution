@@ -28,8 +28,8 @@ RSpec.describe ComplianceManagement::Pipl,
 
       before do
         allow(Rails.cache).to receive(:read)
-                                .with([ComplianceManagement::Pipl::PIPL_SUBJECT_USER_CACHE_KEY, user.id])
-                                .and_return(true)
+          .with([ComplianceManagement::Pipl::PIPL_SUBJECT_USER_CACHE_KEY, user.id])
+          .and_return(true)
       end
 
       it 'is subject to pipl' do
@@ -40,8 +40,8 @@ RSpec.describe ComplianceManagement::Pipl,
     context 'when the user is not cached' do
       before do
         allow(Rails.cache).to receive(:read)
-                                .with([ComplianceManagement::Pipl::PIPL_SUBJECT_USER_CACHE_KEY, user.id])
-                                .and_return(nil)
+          .with([ComplianceManagement::Pipl::PIPL_SUBJECT_USER_CACHE_KEY, user.id])
+          .and_return(nil)
       end
 
       it 'is not subject to pipl' do

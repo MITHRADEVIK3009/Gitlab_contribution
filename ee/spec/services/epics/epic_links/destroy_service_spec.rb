@@ -194,7 +194,9 @@ RSpec.describe Epics::EpicLinks::DestroyService, feature_category: :portfolio_ma
 
           it 'removes epic relationship and destroy work item parent link' do
             expect { remove_epic_relation(child_epic) }.to change { parent_epic.children.count }.by(-1)
-              .and(change { WorkItems::ParentLink.count }.by(-1))
+                                                                                                .and(change {
+                                                                                                       WorkItems::ParentLink.count
+                                                                                                     }.by(-1))
 
             expect(parent_epic.reload.children).not_to include(child_epic)
             expect(parent.reload.work_item_children).not_to include(child)
@@ -206,7 +208,9 @@ RSpec.describe Epics::EpicLinks::DestroyService, feature_category: :portfolio_ma
             expect(WorkItems::ResourceLinkEvent).not_to receive(:create)
 
             expect { remove_epic_relation(child_epic) }.to change { parent_epic.children.count }.by(-1)
-              .and(change { WorkItems::ParentLink.count }.by(-1))
+                                                                                                .and(change {
+                                                                                                       WorkItems::ParentLink.count
+                                                                                                     }.by(-1))
           end
 
           it 'creates system notes only for the epics' do
@@ -265,7 +269,7 @@ RSpec.describe Epics::EpicLinks::DestroyService, feature_category: :portfolio_ma
               expect { destroy_link }
                 .to change { parent_epic.children.count }.by(-1)
                 .and(not_change { WorkItems::ParentLink.count })
-                .and(not_change { Note.count })
+                                                         .and(not_change { Note.count })
 
               expect(parent_epic.updated_at).to eq(parent_epic.work_item.updated_at)
               expect(child_epic.updated_at).to eq(child_epic.work_item.updated_at)

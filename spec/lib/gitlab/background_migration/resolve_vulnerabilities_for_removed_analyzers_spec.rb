@@ -108,9 +108,9 @@ RSpec.describe Gitlab::BackgroundMigration::ResolveVulnerabilitiesForRemovedAnal
           vulnerabilities_to_resolve.map { |v| v[:vulnerability].reload.state }
         }
         .from([detected_state] * count).to([resolved_state] * count)
-        .and change {
-          vulnerabilities_to_resolve.map { |v| v[:vulnerability_read].reload.state }
-        }
+                                       .and change {
+                                              vulnerabilities_to_resolve.map { |v| v[:vulnerability_read].reload.state }
+                                            }
         .from([detected_state] * count).to([resolved_state] * count)
 
         common_expected_attributes = {
@@ -312,8 +312,8 @@ RSpec.describe Gitlab::BackgroundMigration::ResolveVulnerabilitiesForRemovedAnal
     context 'for vulnerability_feedback' do
       it 'deletes dismissed vulnerability_feedback for removed scanners' do
         expect { perform_migration }.to change { vulnerability_feedback.count }
-        .from(vulnerabilities_to_resolve.count + vulnerabilities_not_to_resolve.count)
-        .to(vulnerabilities_not_to_resolve.count)
+          .from(vulnerabilities_to_resolve.count + vulnerabilities_not_to_resolve.count)
+          .to(vulnerabilities_not_to_resolve.count)
       end
     end
   end

@@ -81,11 +81,11 @@ module QA
 
         it 'pushes and pulls a maven package via maven', :smoke, testcase: params[:testcase] do
           gitlab_ci_yaml = ERB.new(read_fixture('package_managers/maven/project', 'gitlab_ci.yaml.erb'))
-                                    .result(binding)
+                              .result(binding)
           pom_xml = ERB.new(read_fixture('package_managers/maven/project', 'pom.xml.erb'))
-                                    .result(binding)
+                       .result(binding)
           settings_xml = ERB.new(read_fixture('package_managers/maven/project', 'settings.xml.erb'))
-                                    .result(binding)
+                            .result(binding)
 
           create(:commit, project: package_project, actions: [
             { action: 'create', file_path: '.gitlab-ci.yml', content: gitlab_ci_yaml },

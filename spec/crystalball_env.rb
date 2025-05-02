@@ -42,7 +42,7 @@ module CrystalballEnv
       config.map_storage_path = "crystalball/coverage/#{map_storage_name}.yml"
 
       execution_detector = Tooling::Crystalball::CoverageLinesExecutionDetector
-        .new(exclude_prefixes: EXCLUDED_PREFIXES)
+                           .new(exclude_prefixes: EXCLUDED_PREFIXES)
 
       config.register Tooling::Crystalball::CoverageLinesStrategy
         .new(execution_detector)

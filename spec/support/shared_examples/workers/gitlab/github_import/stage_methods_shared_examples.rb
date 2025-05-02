@@ -42,14 +42,14 @@ RSpec.shared_examples Gitlab::GithubImport::StageMethods do
       expect(worker).not_to receive(:import)
 
       expect(Gitlab::GithubImport::Logger)
-          .to receive(:info)
-          .with(
-            {
-              message: 'starting stage',
-              project_id: project.id,
-              import_stage: described_class.name
-            }
-          )
+        .to receive(:info)
+        .with(
+          {
+            message: 'starting stage',
+            project_id: project.id,
+            import_stage: described_class.name
+          }
+        )
 
       expect(Gitlab::GithubImport::Logger)
         .to receive(:info)

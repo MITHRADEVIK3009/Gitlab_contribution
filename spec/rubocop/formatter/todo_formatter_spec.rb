@@ -380,8 +380,8 @@ RSpec.describe RuboCop::Formatter::TodoFormatter, feature_category: :tooling do
 
   def rubocop_todo_dir_listing
     Dir.glob("#{rubocop_todo_dir}/**/*")
-      .select { |path| File.file?(path) }
-      .map { |path| path.delete_prefix("#{rubocop_todo_dir}/") }
+       .select { |path| File.file?(path) }
+       .map { |path| path.delete_prefix("#{rubocop_todo_dir}/") }
   end
 
   def todo_yml(cop_name)

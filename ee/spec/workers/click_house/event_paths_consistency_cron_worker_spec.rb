@@ -43,12 +43,12 @@ RSpec.describe ClickHouse::EventPathsConsistencyCronWorker, feature_category: :v
 
       before do
         insert_query = <<~SQL
-      INSERT INTO events (id, path) VALUES
-      (1, '#{namespace1.traversal_path}'),
-      (2, '#{namespace2.traversal_path}'),
-      (3, '#{namespace1.id}/#{namespace_with_updated_parent.id}/'),
-      (4, '#{deleted_namespace_id}/'),
-      (5, '#{deleted_namespace_id}/')
+          INSERT INTO events (id, path) VALUES
+          (1, '#{namespace1.traversal_path}'),
+          (2, '#{namespace2.traversal_path}'),
+          (3, '#{namespace1.id}/#{namespace_with_updated_parent.id}/'),
+          (4, '#{deleted_namespace_id}/'),
+          (5, '#{deleted_namespace_id}/')
         SQL
 
         connection.execute(insert_query)

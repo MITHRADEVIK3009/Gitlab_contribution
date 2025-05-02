@@ -21,9 +21,9 @@ module InternalEventsCliMatchHelpers
 
   def format_error_output(string)
     string.lines
-      .map { |line| "\e[0;37m#{line}\e[0m" } # wrap in white
-      .join('')
-      .gsub("\e[1G", "\e[1G       ") # align to error indent
+          .map { |line| "\e[0;37m#{line}\e[0m" } # wrap in white
+          .join('')
+          .gsub("\e[1G", "\e[1G       ") # align to error indent
   end
 
   # Truncated outputs may include more line deletions than
@@ -58,11 +58,11 @@ RSpec::Matchers.define :eventually_equal_cli_text do |expected_value|
 
   failure_message do
     <<~TEXT
-    EXPECTED OUTPUT:
-    #{format_error_output(@expected)}
+      EXPECTED OUTPUT:
+      #{format_error_output(@expected)}
 
-    GOT OUTPUT:
-    #{format_buffer(@actual)}#{format_error_output(@actual)}
+      GOT OUTPUT:
+      #{format_buffer(@actual)}#{format_error_output(@actual)}
 
     TEXT
   end
@@ -85,14 +85,14 @@ RSpec::Matchers.define :eventually_include_cli_text do |*expected_strings|
     output = proc.call
 
     <<~TEXT
-    #{
-      expected_strings
-        .map.with_index { |string, idx| status_for(output, string, idx) }
-        .join("\n\n")
-    }
+      #{
+        expected_strings
+          .map.with_index { |string, idx| status_for(output, string, idx) }
+          .join("\n\n")
+      }
 
-    GOT OUTPUT:
-    #{format_buffer(output)}#{format_error_output(output)}
+      GOT OUTPUT:
+      #{format_buffer(output)}#{format_error_output(output)}
 
 
     TEXT

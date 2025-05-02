@@ -52,9 +52,9 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :pipeline_compositio
     context 'with a local file' do
       let(:config) do
         <<~EOY
-        include: #{file_location}
-        job:
-          script: exit 0
+          include: #{file_location}
+          job:
+            script: exit 0
         EOY
       end
 
@@ -64,12 +64,12 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :pipeline_compositio
     context 'with a local file with rules with a project variable' do
       let(:config) do
         <<~EOY
-        include:
-          - local: #{file_location}
-            rules:
-              - if: $CI_PROJECT_ID == "#{project_id}"
-        job:
-          script: exit 0
+          include:
+            - local: #{file_location}
+              rules:
+                - if: $CI_PROJECT_ID == "#{project_id}"
+          job:
+            script: exit 0
         EOY
       end
 
@@ -89,12 +89,12 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :pipeline_compositio
     context 'with a local file with rules with a predefined pipeline variable' do
       let(:config) do
         <<~EOY
-        include:
-          - local: #{file_location}
-            rules:
-              - if: $CI_PIPELINE_SOURCE == "#{pipeline_source}"
-        job:
-          script: exit 0
+          include:
+            - local: #{file_location}
+              rules:
+                - if: $CI_PIPELINE_SOURCE == "#{pipeline_source}"
+          job:
+            script: exit 0
         EOY
       end
 
@@ -114,12 +114,12 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :pipeline_compositio
     context 'with a local file with rules with a run pipeline variable' do
       let(:config) do
         <<~EOY
-        include:
-          - local: #{file_location}
-            rules:
-              - if: $MYVAR == "#{my_var}"
-        job:
-          script: exit 0
+          include:
+            - local: #{file_location}
+              rules:
+                - if: $MYVAR == "#{my_var}"
+          job:
+            script: exit 0
         EOY
       end
 
@@ -139,25 +139,25 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :pipeline_compositio
     context 'with a local file with rules:exists' do
       let(:config) do
         <<~YAML
-        include:
-          - local: file1.yml
-            rules:
-              - exists:
-                - 'docs/*.md' # does not match
-                - 'config/*.rb' # does not match
-          - local: file2.yml
-            rules:
-              - exists:
-                - 'docs/*.md' # does not match
-                - '**/app.rb' # does not match
-          - local: #{file_location}
-            rules:
-              - exists:
-                - '**/app.rb' # does not match
-                - spec/fixtures/gitlab/ci/*/.gitlab-ci-template-1.yml # matches
+          include:
+            - local: file1.yml
+              rules:
+                - exists:
+                  - 'docs/*.md' # does not match
+                  - 'config/*.rb' # does not match
+            - local: file2.yml
+              rules:
+                - exists:
+                  - 'docs/*.md' # does not match
+                  - '**/app.rb' # does not match
+            - local: #{file_location}
+              rules:
+                - exists:
+                  - '**/app.rb' # does not match
+                  - spec/fixtures/gitlab/ci/*/.gitlab-ci-template-1.yml # matches
 
-        job:
-          script: exit 0
+          job:
+            script: exit 0
         YAML
       end
 

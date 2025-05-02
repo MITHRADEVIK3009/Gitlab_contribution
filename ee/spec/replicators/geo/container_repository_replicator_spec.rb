@@ -141,7 +141,7 @@ RSpec.describe Geo::ContainerRepositoryReplicator, :geo, feature_category: :geo_
           expect(sync_service).to receive(:execute)
           expect(::Geo::ContainerRepositorySyncService)
             .to receive(:new).with(model_record)
-                  .and_return(sync_service)
+                             .and_return(sync_service)
 
           replicator.consume(::Geo::ReplicatorEvents::EVENT_UPDATED)
         end
@@ -178,7 +178,7 @@ RSpec.describe Geo::ContainerRepositoryReplicator, :geo, feature_category: :geo_
         expect(removal_service).to receive(:execute)
         expect(::Geo::ContainerRepositoryRegistryRemovalService)
           .to receive(:new).with(model_record.id, model_record.path)
-                .and_return(removal_service)
+                           .and_return(removal_service)
 
         replicator.consume(
           ::Geo::ReplicatorEvents::EVENT_DELETED,

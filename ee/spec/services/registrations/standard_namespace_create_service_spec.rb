@@ -44,7 +44,7 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
           expect(execute).to be_success
         end
           .to change { Group.count }
-                .by(1).and change { Project.count }.by(1).and change { ::Onboarding::Progress.count }.by(1)
+          .by(1).and change { Project.count }.by(1).and change { ::Onboarding::Progress.count }.by(1)
       end
 
       it 'passes group_params with setup_for_company to the Groups::CreateService' do

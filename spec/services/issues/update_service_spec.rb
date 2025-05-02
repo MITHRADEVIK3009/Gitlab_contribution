@@ -311,9 +311,9 @@ RSpec.describe Issues::UpdateService, :mailer, feature_category: :team_planning 
 
           it 'creates an escalation status' do
             expect { update_issue(issue_type: 'incident') }
-            .to change { issue.reload.incident_management_issuable_escalation_status }
-            .from(nil)
-            .to(a_kind_of(IncidentManagement::IssuableEscalationStatus))
+              .to change { issue.reload.incident_management_issuable_escalation_status }
+              .from(nil)
+              .to(a_kind_of(IncidentManagement::IssuableEscalationStatus))
           end
 
           context 'for an issue with multiple labels' do
@@ -1604,7 +1604,7 @@ RSpec.describe Issues::UpdateService, :mailer, feature_category: :team_planning 
         opts = { move_between_ids: [9000, non_existing_record_id] }
 
         expect { described_class.new(container: issue.project, current_user: user, params: opts).execute(issue) }
-            .to raise_error(ActiveRecord::RecordNotFound)
+          .to raise_error(ActiveRecord::RecordNotFound)
       end
     end
 

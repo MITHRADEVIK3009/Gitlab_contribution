@@ -385,7 +385,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
         before do
           WorkItems::Type.default_by_type(:task).widget_definitions
-            .find_by_widget_type(:labels).update!(disabled: true)
+                         .find_by_widget_type(:labels).update!(disabled: true)
         end
 
         it 'ignores the quick action' do
@@ -504,7 +504,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
           before do
             WorkItems::Type.default_by_type(:task).widget_definitions
-              .find_by_widget_type(:start_and_due_date).update!(disabled: true)
+                           .find_by_widget_type(:start_and_due_date).update!(disabled: true)
           end
 
           it 'ignores the quick action' do
@@ -1018,7 +1018,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
                 .update!(start_date: Date.current, due_date: Date.tomorrow)
 
               WorkItems::Type.default_by_type(:issue).widget_definitions
-                .find_by_widget_type(:start_and_due_date).update!(disabled: true)
+                             .find_by_widget_type(:start_and_due_date).update!(disabled: true)
             end
 
             it 'updates the work item type and clear widget attributes' do
@@ -1052,7 +1052,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
         before do
           WorkItems::Type.default_by_type(:task).widget_definitions
-            .find_by_widget_type(:assignees).update!(disabled: true)
+                         .find_by_widget_type(:assignees).update!(disabled: true)
         end
 
         it 'ignores the quick action' do
@@ -1191,7 +1191,9 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
             update_work_item
             subscription.reload
           end.to change(subscription, :subscribed).to(desired_state)
-            .and(change { work_item.reload.subscribed?(guest, project) }.to(desired_state))
+                                                  .and(change {
+                                                         work_item.reload.subscribed?(guest, project)
+                                                       }.to(desired_state))
 
           expect(response).to have_gitlab_http_status(:success)
           expect(mutation_response['workItem']['widgets']).to include(
@@ -1275,7 +1277,10 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
             it 'creates a subscription with desired state' do
               expect { update_work_item }.to change(Subscription, :count).by(1)
-                .and(change { work_item.reload.subscribed?(author, project) }.to(desired_state))
+                                                                         .and(change {
+                                                                                work_item.reload.subscribed?(author,
+                                                                                  project)
+                                                                              }.to(desired_state))
 
               expect(response).to have_gitlab_http_status(:success)
               expect(mutation_response['workItem']['widgets']).to include(
@@ -1671,7 +1676,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
             before do
               WorkItems::Type.default_by_type(:issue).widget_definitions
-                .find_by_widget_type(:notes).update!(disabled: true)
+                             .find_by_widget_type(:notes).update!(disabled: true)
             end
 
             it_behaves_like 'work item is not updated' do
@@ -1877,7 +1882,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
           before do
             WorkItems::Type.default_by_type(:task).widget_definitions
-              .find_by_widget_type(:time_tracking).update!(disabled: true)
+                           .find_by_widget_type(:time_tracking).update!(disabled: true)
           end
 
           it 'ignores the quick action' do

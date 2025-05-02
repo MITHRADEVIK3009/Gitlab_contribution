@@ -64,7 +64,7 @@ RSpec.describe SemgrepResultProcessor, feature_category: :tooling do
         expect do
           processor.execute
         end.to output(%r{Not adding comments for this MR as it has the appsec-sast::stop / pipeline::tier-3 label})
-                 .to_stdout
+          .to_stdout
 
         expect(processor).not_to receive(:create_inline_comments)
       end
@@ -169,7 +169,7 @@ RSpec.describe SemgrepResultProcessor, feature_category: :tooling do
       expect do
         processor.send(:apply_label)
       end.to output(%r{Failed to apply labels with status code 400: Bad Request})
-               .to_stdout
+        .to_stdout
     end
   end
 

@@ -35,10 +35,10 @@ module Epics
     # rubocop: disable CodeReuse/ActiveRecord
     def epics_to_transfer
       Epic.joins(:issues)
-        .where(
-          issues: { project_id: project.id },
-          group_id: old_group.self_and_descendants
-        ).distinct
+          .where(
+            issues: { project_id: project.id },
+            group_id: old_group.self_and_descendants
+          ).distinct
     end
     # rubocop: enable CodeReuse/ActiveRecord
 

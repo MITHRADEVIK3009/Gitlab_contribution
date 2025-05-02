@@ -69,7 +69,7 @@ class Projects::EnvironmentsController < Projects::ApplicationController
         folder_environments = search_environments(type: params[:id])
 
         @environments = folder_environments.with_state(states)
-          .order(:name)
+                                           .order(:name)
 
         render json: {
           environments: serialize_environments(request, response),

@@ -23,7 +23,7 @@ module Security
 
       def execute
         finding_map_collection.each_slice(Security::IngestionConstants::COMPONENTS_BATCH_SIZE)
-          .flat_map { |slice| ingest_slice(slice) }
+                              .flat_map { |slice| ingest_slice(slice) }
       end
 
       private

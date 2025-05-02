@@ -31,9 +31,9 @@ RSpec.describe QA::Tools::Ci::CodePathsMapping do
 
   before do
     allow(Fog::Storage::Google).to receive(:new)
-                                     .with(google_project: gcs_project,
-                                       google_json_key_string: gcs_credentials)
-                                     .and_return(gcs_client)
+      .with(google_project: gcs_project,
+        google_json_key_string: gcs_credentials)
+      .and_return(gcs_client)
     allow(Gitlab::QA::TestLogger).to receive(:logger) { logger }
     allow(Dir).to receive(:glob).with(glob) { file_paths }
     allow(::File).to receive(:read).with(anything).and_return(code_path_mappings_data.to_json)

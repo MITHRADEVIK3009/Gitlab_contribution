@@ -21,8 +21,8 @@ module BlobViewer
       prepare!
 
       @validation_message = Gitlab::Ci::Lint
-        .new(project: opts[:project], current_user: opts[:user], sha: opts[:sha], verify_project_sha: false)
-        .validate(blob.data).errors.first
+                            .new(project: opts[:project], current_user: opts[:user], sha: opts[:sha], verify_project_sha: false)
+                            .validate(blob.data).errors.first
     end
 
     def valid?(opts)

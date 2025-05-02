@@ -59,11 +59,11 @@ module Gitlab::Ci
           latest =
             if @job.present?
               builds = ::Ci::Build
-                .in_pipelines([successful_pipeline, running_pipeline, failed_pipeline])
-                .latest
-                .success
-                .for_ref(@ref)
-                .by_name(@job)
+                       .in_pipelines([successful_pipeline, running_pipeline, failed_pipeline])
+                       .latest
+                       .success
+                       .for_ref(@ref)
+                       .by_name(@job)
 
               builds.max_by(&:created_at)
             else

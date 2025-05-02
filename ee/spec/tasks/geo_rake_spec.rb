@@ -69,8 +69,8 @@ RSpec.describe 'geo rake tasks', :geo, :silence_stdout, feature_category: :geo_r
 
         expect { execute }
           .to change { Gitlab::CurrentSettings.silent_mode_enabled? }
-                .from(false)
-                .to(true)
+          .from(false)
+          .to(true)
       end
     end
 

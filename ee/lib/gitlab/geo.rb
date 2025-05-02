@@ -104,7 +104,7 @@ module Gitlab
       data = {}
 
       Gitlab::Geo::SignedData.new(geo_node: self.current_node, validity_period: PROXY_JWT_VALIDITY_PERIOD)
-        .sign_and_encode_data(data)
+                             .sign_and_encode_data(data)
     rescue GeoNodeNotFoundError, OpenSSL::Cipher::CipherError
       nil
     end

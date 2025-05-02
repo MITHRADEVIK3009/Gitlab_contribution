@@ -9,9 +9,9 @@ module Gitlab
 
           relation do |options|
             Integration.active
-              .where.not(group: nil)
-              .where.not(inherit_from_id: nil)
-              .where(type: integrations_name(options))
+                       .where.not(group: nil)
+                       .where.not(inherit_from_id: nil)
+                       .where(type: integrations_name(options))
           end
         end
       end

@@ -59,7 +59,7 @@ RSpec.describe Gitlab::Llm::VertexAi::Embeddings::Text, feature_category: :ai_ab
         end
 
         described_class.new(text, user: user, tracking_context: context, unit_primitive: primitive, model: model)
-          .execute
+                       .execute
       end
     end
 

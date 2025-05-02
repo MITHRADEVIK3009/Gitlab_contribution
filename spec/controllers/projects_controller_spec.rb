@@ -828,7 +828,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
             allow(ContainerRegistry::GitlabApiClient).to receive(:rename_base_repository_path).and_return(:accepted, :ok)
 
             expect { update_project path: 'renamed_path' }
-                .to change { project.reload.path }
+              .to change { project.reload.path }
 
             expect(project.path).to eq('renamed_path')
             expect(response).to have_gitlab_http_status(:found)

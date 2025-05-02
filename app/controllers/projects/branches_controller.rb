@@ -70,7 +70,7 @@ class Projects::BranchesController < Projects::ApplicationController
     redirect_to_autodeploy = project.empty_repo? && project.deployment_platform.present?
 
     result = ::Branches::CreateService.new(project, current_user)
-        .execute(branch_name, ref)
+                                      .execute(branch_name, ref)
 
     success = (result[:status] == :success)
 
@@ -209,11 +209,11 @@ class Projects::BranchesController < Projects::ApplicationController
 
   def fetch_merge_requests_for_branches
     @related_merge_requests = @project
-                                .source_of_merge_requests
-                                .including_target_project
-                                .by_target_branch(@project.default_branch)
-                                .by_sorted_source_branches(@branches.map(&:name))
-                                .group_by(&:source_branch)
+                              .source_of_merge_requests
+                              .including_target_project
+                              .by_target_branch(@project.default_branch)
+                              .by_sorted_source_branches(@branches.map(&:name))
+                              .group_by(&:source_branch)
   end
 
   def fetch_branches_for_overview
@@ -222,10 +222,10 @@ class Projects::BranchesController < Projects::ApplicationController
 
     @active_branches =
       BranchesFinder.new(@repository, { per_page: limit, sort: SORT_UPDATED_RECENT })
-        .execute(gitaly_pagination: true).select(&:active?)
+                    .execute(gitaly_pagination: true).select(&:active?)
     @stale_branches =
       BranchesFinder.new(@repository, { per_page: limit, sort: SORT_UPDATED_OLDEST })
-        .execute(gitaly_pagination: true).select(&:stale?)
+                    .execute(gitaly_pagination: true).select(&:stale?)
 
     @branches = @active_branches + @stale_branches
   end

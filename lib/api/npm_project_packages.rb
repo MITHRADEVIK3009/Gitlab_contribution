@@ -67,13 +67,13 @@ module API
         authorize_read_package!(project)
 
         package = ::Packages::Npm::Package
-                    .for_projects(project)
-                    .by_name_and_file_name(params[:package_name], params[:file_name])
+                  .for_projects(project)
+                  .by_name_and_file_name(params[:package_name], params[:file_name])
 
         not_found!('Package') unless package
 
         package_file = ::Packages::PackageFileFinder
-          .new(package, params[:file_name]).execute!
+                       .new(package, params[:file_name]).execute!
 
         track_package_event('pull_package', :npm, category: 'API::NpmPackages', project: project, namespace: project.namespace)
 
@@ -110,7 +110,7 @@ module API
           authorize_create_package!(project)
 
           service_response = ::Packages::Npm::CreatePackageService
-            .new(project, current_user, params.merge(build: current_authenticated_job)).execute
+                             .new(project, current_user, params.merge(build: current_authenticated_job)).execute
 
           if service_response.error?
             render_structured_api_error!({ message: service_response.message, error: service_response.message }, error_reason_to_http_status(service_response.reason))

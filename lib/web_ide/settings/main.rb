@@ -16,23 +16,23 @@ module WebIde
         #       See https://gitlab.com/gitlab-org/gitlab/-/issues/451871
         result =
           initial_result
-            .map(SettingsInitializer.method(:init))
-            .map(ExtensionMarketplaceGenerator.method(:generate))
-            .map(ExtensionMarketplaceHomeUrlGenerator.method(:generate))
-            .map(ExtensionMarketplaceMetadataGenerator.method(:generate))
-            # NOTE: EnvVarOverrideProcessor is inserted here to easily override settings for local or temporary testing
-            #       it should happen **before** validators.
-            .and_then(Gitlab::Fp::Settings::EnvVarOverrideProcessor.method(:process))
-            .and_then(ExtensionMarketplaceValidator.method(:validate))
-            .and_then(ExtensionMarketplaceMetadataValidator.method(:validate))
-            # NOTE: ViewModel generator happens near the end since it depends on other settings.
-            .map(ExtensionMarketplaceViewModelGenerator.method(:generate))
-            .map(
-              # As the final step, return the settings in a SettingsGetSuccessful message
-              ->(context) do
-                SettingsGetSuccessful.new(settings: context.fetch(:settings))
-              end
-            )
+          .map(SettingsInitializer.method(:init))
+          .map(ExtensionMarketplaceGenerator.method(:generate))
+          .map(ExtensionMarketplaceHomeUrlGenerator.method(:generate))
+          .map(ExtensionMarketplaceMetadataGenerator.method(:generate))
+          # NOTE: EnvVarOverrideProcessor is inserted here to easily override settings for local or temporary testing
+          #       it should happen **before** validators.
+          .and_then(Gitlab::Fp::Settings::EnvVarOverrideProcessor.method(:process))
+          .and_then(ExtensionMarketplaceValidator.method(:validate))
+          .and_then(ExtensionMarketplaceMetadataValidator.method(:validate))
+          # NOTE: ViewModel generator happens near the end since it depends on other settings.
+          .map(ExtensionMarketplaceViewModelGenerator.method(:generate))
+          .map(
+            # As the final step, return the settings in a SettingsGetSuccessful message
+            ->(context) do
+              SettingsGetSuccessful.new(settings: context.fetch(:settings))
+            end
+          )
         # rubocop:disable Lint/DuplicateBranch -- Rubocop doesn't know the branches are different due to destructuring
         case result
         in { err: SettingsEnvironmentVariableOverrideFailed => message }

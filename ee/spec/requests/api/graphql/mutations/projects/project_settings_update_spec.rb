@@ -39,7 +39,7 @@ RSpec.describe "Project settings update", feature_category: :code_suggestions do
     it 'will update the settings' do
       post_graphql_mutation(mutation, current_user: user)
       expect(graphql_mutation_response('projectSettingsUpdate')['projectSettings'])
-               .to eq({ 'duoFeaturesEnabled' => duo_features_enabled })
+        .to eq({ 'duoFeaturesEnabled' => duo_features_enabled })
     end
   end
 end

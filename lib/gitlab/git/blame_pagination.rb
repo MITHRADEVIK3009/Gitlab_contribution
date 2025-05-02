@@ -46,8 +46,8 @@ module Gitlab
         return if blame_mode.streaming? || blame_mode.full?
 
         Kaminari.paginate_array([], total_count: blob_lines_count, limit: per_page)
-          .tap { |pagination| pagination.max_paginates_per(per_page) }
-          .page(page)
+                .tap { |pagination| pagination.max_paginates_per(per_page) }
+                .page(page)
       end
 
       def blame_range

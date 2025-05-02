@@ -93,8 +93,8 @@ RSpec.describe IncidentManagement::OncallSchedules::UpdateService, feature_categ
             initial_end_time = oncall_rotation.attributes_before_type_cast['active_period_end']
 
             expect { execute }.to change { oncall_rotation.reload.attributes_before_type_cast['active_period_start'] }.from(initial_start_time).to("#{new_start_time}:00")
-             .and change { oncall_rotation.reload.attributes_before_type_cast['active_period_end'] }.from(initial_end_time).to("#{new_end_time}:00")
-             .and change { oncall_schedule.reload.timezone }.to(new_timezone)
+                                                                                                                      .and change { oncall_rotation.reload.attributes_before_type_cast['active_period_end'] }.from(initial_end_time).to("#{new_end_time}:00")
+                                                                                                                                                                                                             .and change { oncall_schedule.reload.timezone }.to(new_timezone)
           end
 
           context 'when persisting shifts' do
@@ -111,11 +111,11 @@ RSpec.describe IncidentManagement::OncallSchedules::UpdateService, feature_categ
 
             it 'gracefully transitions between active periods' do
               expected_shifts = IncidentManagement::OncallShiftGenerator
-                .new(oncall_rotation)
-                .for_timeframe(
-                  starts_at: oncall_rotation.starts_at,
-                  ends_at: Time.current
-                )
+                                .new(oncall_rotation)
+                                .for_timeframe(
+                                  starts_at: oncall_rotation.starts_at,
+                                  ends_at: Time.current
+                                )
 
               execute
 
@@ -180,7 +180,7 @@ RSpec.describe IncidentManagement::OncallSchedules::UpdateService, feature_categ
 
           it 'does not update the active period times' do
             expect { execute }.to not_change { time_from_time_column(oncall_rotation.reload.active_period_start) }
-             .and not_change { time_from_time_column(oncall_rotation.active_period_end) }
+              .and not_change { time_from_time_column(oncall_rotation.active_period_end) }
           end
         end
 

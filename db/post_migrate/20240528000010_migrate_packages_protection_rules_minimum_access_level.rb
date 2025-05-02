@@ -16,12 +16,12 @@ class MigratePackagesProtectionRulesMinimumAccessLevel < Gitlab::Database::Migra
 
   def migrate_minimum_access_level_for_push(old_access_level, new_access_level)
     PackagesProtectionRule.where(push_protected_up_to_access_level: old_access_level)
-                           .update_all(minimum_access_level_for_push: new_access_level)
+                          .update_all(minimum_access_level_for_push: new_access_level)
   end
 
   def undo_migrate_minimum_access_level_for_push(old_access_level, new_access_level)
     PackagesProtectionRule.where(minimum_access_level_for_push: new_access_level)
-                           .update_all(push_protected_up_to_access_level: old_access_level)
+                          .update_all(push_protected_up_to_access_level: old_access_level)
   end
 
   def up

@@ -80,14 +80,14 @@ RSpec.describe NewIssueWorker, feature_category: :team_planning do
 
         it 'creates a notification for the mentioned user' do
           expect(Notify).to receive(:new_issue_email).with(mentioned.id, issue.id, NotificationReason::MENTIONED)
-            .and_return(double(deliver_later: true))
+                                                     .and_return(double(deliver_later: true))
 
           worker.perform(issue.id, user.id)
         end
 
         it 'calls Issues::AfterCreateService' do
           expect_next(::Issues::AfterCreateService)
-              .to receive(:execute)
+            .to receive(:execute)
 
           worker.perform(issue.id, user.id)
         end

@@ -29,7 +29,7 @@ module Registrations
 
     def update
       result = ::Users::SignupService
-                 .new(current_user, user_return_to: session['user_return_to'], params: update_params).execute
+               .new(current_user, user_return_to: session['user_return_to'], params: update_params).execute
 
       if result.success?
         clear_memoization(:onboarding_status_presenter) # needed in case registration_type is changed on update
@@ -64,16 +64,16 @@ module Registrations
 
     def update_params
       params
-                      .require(:user)
-                      .permit(
-                        :onboarding_status_joining_project,
-                        :onboarding_status_role,
-                        :onboarding_status_setup_for_company,
-                        :onboarding_status_registration_objective
-                      )
-                      .merge(params.permit(:jobs_to_be_done_other))
-                      .merge(onboarding_registration_type_params)
-                      .merge(onboarding_in_progress: onboarding_status_presenter.continue_full_onboarding?)
+        .require(:user)
+        .permit(
+          :onboarding_status_joining_project,
+          :onboarding_status_role,
+          :onboarding_status_setup_for_company,
+          :onboarding_status_registration_objective
+        )
+        .merge(params.permit(:jobs_to_be_done_other))
+        .merge(onboarding_registration_type_params)
+        .merge(onboarding_in_progress: onboarding_status_presenter.continue_full_onboarding?)
     end
 
     def onboarding_registration_type_params

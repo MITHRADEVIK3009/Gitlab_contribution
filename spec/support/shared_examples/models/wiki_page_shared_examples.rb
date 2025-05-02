@@ -96,14 +96,14 @@ RSpec.shared_examples 'wiki_page' do |container_type|
     context 'when the wiki page has front matter' do
       let(:content) do
         <<~MD
-        ---
-        title: Foo
-        slugs:
-          - slug_a
-          - slug_b
-        ---
+          ---
+          title: Foo
+          slugs:
+            - slug_a
+            - slug_b
+          ---
 
-        My actual content
+          My actual content
         MD
       end
 
@@ -123,10 +123,10 @@ RSpec.shared_examples 'wiki_page' do |container_type|
     context 'when the wiki page has fenced blocks, but nothing in them' do
       let(:content) do
         <<~MD
-        ---
-        ---
+          ---
+          ---
 
-        My actual content
+          My actual content
         MD
       end
 
@@ -136,11 +136,11 @@ RSpec.shared_examples 'wiki_page' do |container_type|
     context 'when the wiki page has invalid YAML type in fenced blocks' do
       let(:content) do
         <<~MD
-        ---
-        this isn't YAML
-        ---
+          ---
+          this isn't YAML
+          ---
 
-        My actual content
+          My actual content
         MD
       end
 
@@ -150,11 +150,11 @@ RSpec.shared_examples 'wiki_page' do |container_type|
     context 'when the wiki page has a disallowed class in fenced block' do
       let(:content) do
         <<~MD
-        ---
-        date: 2010-02-11 11:02:57
-        ---
+          ---
+          date: 2010-02-11 11:02:57
+          ---
 
-        My actual content
+          My actual content
         MD
       end
 
@@ -164,11 +164,11 @@ RSpec.shared_examples 'wiki_page' do |container_type|
     context 'when the wiki page has invalid YAML in fenced block' do
       let(:content) do
         <<~MD
-        ---
-        invalid-use-of-reserved-indicator: @text
-        ---
+          ---
+          invalid-use-of-reserved-indicator: @text
+          ---
 
-        My actual content
+          My actual content
         MD
       end
 

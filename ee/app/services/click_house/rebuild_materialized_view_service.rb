@@ -42,9 +42,9 @@ module ClickHouse
     def create_tmp_materialized_view_table
       # Create a tmp table from the existing table, use IF NOT EXISTS to avoid failure when the table exists.
       create_statement = show_create_table(view_table_name)
-        .gsub("#{connection.database_name}.#{view_table_name}",
-          "#{connection.database_name}.#{quote(tmp_view_table_name)}")
-        .gsub('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS')
+                         .gsub("#{connection.database_name}.#{view_table_name}",
+                           "#{connection.database_name}.#{quote(tmp_view_table_name)}")
+                         .gsub('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS')
 
       connection.execute(create_statement)
     end
@@ -52,11 +52,11 @@ module ClickHouse
     def create_tmp_materialized_view
       # Create a tmp materialized view from the existing view, use IF NOT EXISTS to avoid failure when the view exists.
       create_statement = show_create_table(view_name)
-        .gsub("#{connection.database_name}.#{view_name}",
-          "#{connection.database_name}.#{quote(tmp_view_name)}")
-        .gsub("#{connection.database_name}.#{view_table_name}",
-          "#{connection.database_name}.#{quote(tmp_view_table_name)}")
-        .gsub('CREATE MATERIALIZED VIEW', 'CREATE MATERIALIZED VIEW IF NOT EXISTS')
+                         .gsub("#{connection.database_name}.#{view_name}",
+                           "#{connection.database_name}.#{quote(tmp_view_name)}")
+                         .gsub("#{connection.database_name}.#{view_table_name}",
+                           "#{connection.database_name}.#{quote(tmp_view_table_name)}")
+                         .gsub('CREATE MATERIALIZED VIEW', 'CREATE MATERIALIZED VIEW IF NOT EXISTS')
 
       connection.execute(create_statement)
     end

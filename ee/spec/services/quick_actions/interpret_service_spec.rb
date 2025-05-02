@@ -246,10 +246,10 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         context 'with "me" alias' do
           context 'when the current user is referenced both by username and "me"' do
             let(:content) do
-              <<-QUICKACTION
-/assign me
-/assign_reviewer #{developer2.to_reference} #{current_user.to_reference}
-/unassign_reviewer me
+              <<~QUICKACTION
+                /assign me
+                /assign_reviewer #{developer2.to_reference} #{current_user.to_reference}
+                /unassign_reviewer me
               QUICKACTION
             end
 

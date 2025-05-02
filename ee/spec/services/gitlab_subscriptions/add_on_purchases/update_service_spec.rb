@@ -51,8 +51,12 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::UpdateService, :aggregate_fa
             result
             add_on_purchase.reload
           end.to change { add_on_purchase.quantity }.from(5).to(10)
-            .and change { add_on_purchase.started_at }.from(started_on).to(params[:started_on].to_date)
-            .and change { add_on_purchase.expires_on }.from(expires_on).to(params[:expires_on].to_date)
+                                                    .and change {
+                                                           add_on_purchase.started_at
+                                                         }.from(started_on).to(params[:started_on].to_date)
+                                                                           .and change {
+                                                                                  add_on_purchase.expires_on
+                                                                                }.from(expires_on).to(params[:expires_on].to_date)
 
           expect(add_on_purchase.reload.trial).to eq(expected_trial_value)
         end

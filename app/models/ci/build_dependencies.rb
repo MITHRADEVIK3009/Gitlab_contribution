@@ -82,17 +82,17 @@ module Ci
       end
 
       model_class.latest.success
-        .in_pipelines(processable.pipeline.same_family_pipeline_ids)
-        .in_pipelines(all_pipeline_ids.uniq)
-        .by_name(all_job_names.uniq)
-        .select do |dependency|
-          # the query may not return exact matches pipeline-job, so we filter
-          # them separately.
-          deps_specifications.find do |spec|
-            spec[:pipeline] == dependency.pipeline_id &&
-              spec[:job] == dependency.name
-          end
+                 .in_pipelines(processable.pipeline.same_family_pipeline_ids)
+                 .in_pipelines(all_pipeline_ids.uniq)
+                 .by_name(all_job_names.uniq)
+                 .select do |dependency|
+        # the query may not return exact matches pipeline-job, so we filter
+        # them separately.
+        deps_specifications.find do |spec|
+          spec[:pipeline] == dependency.pipeline_id &&
+            spec[:job] == dependency.name
         end
+      end
     end
 
     def expand_variables_and_validate(specifications)

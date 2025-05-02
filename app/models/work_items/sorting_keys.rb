@@ -76,8 +76,8 @@ module WorkItems
 
       def widgets_sorting_keys
         ::WorkItems::WidgetDefinition.widget_classes
-          .map(&:sorting_keys)
-          .reduce({}, :merge)
+                                     .map(&:sorting_keys)
+                                     .reduce({}, :merge)
       end
       strong_memoize_attr :widgets_sorting_keys
 

@@ -33,7 +33,7 @@ RSpec.describe RedisCacheable do
     it 'gets the cache attribute' do
       Gitlab::Redis::Cache.with do |redis|
         expect(redis).to receive(:get).with(cache_key)
-          .and_return(payload.to_json)
+                                      .and_return(payload.to_json)
       end
 
       expect(subject).to eq(payload.each_value.first)
@@ -81,7 +81,7 @@ RSpec.describe RedisCacheable do
       it 'merges the cache attributes with existing values' do
         Gitlab::Redis::Cache.with do |redis|
           expect(redis).to receive(:set).with(cache_key, existing_attributes.merge(payload).to_json, anything)
-            .and_call_original
+                                        .and_call_original
         end
 
         subject

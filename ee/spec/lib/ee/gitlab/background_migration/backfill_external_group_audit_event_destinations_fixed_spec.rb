@@ -212,7 +212,7 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillExternalGroupAuditEventDesti
       expect(migrated_filters.pluck(:audit_event_type)).to match_array(%w[user_created group_created project_created])
 
       migrated_namespace_filter = group_namespace_filters_table
-        .where(external_streaming_destination_id: new_streaming_dest.id)
+                                  .where(external_streaming_destination_id: new_streaming_dest.id)
       expect(migrated_namespace_filter.count).to eq(1)
       expect(migrated_namespace_filter.first.namespace_id).to eq(subgroup1.id)
     end

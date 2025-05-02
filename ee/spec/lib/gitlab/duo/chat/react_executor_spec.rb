@@ -128,7 +128,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         allow(Gitlab::Duo::Chat::StepExecutor).to receive(:new).and_return(react_agent_double)
         allow(react_agent_double).to receive(:agent_steps).and_return([{ observation: 'observation' }])
         allow(react_agent_double).to receive(:step).with(step_params)
-          .and_yield(event_1).and_yield(event_2).and_return([event_1, event_2])
+                                                   .and_yield(event_1).and_yield(event_2).and_return([event_1, event_2])
 
         allow(Gitlab::Llm::Chain::StreamedResponseModifier).to receive(:new).with(event_1.text, { chunk_id: 1 })
                                                                             .and_return(first_response_double)
@@ -235,7 +235,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         allow_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           allow(react_agent).to receive(:step).with(step_params)
-            .and_yield(event).and_return([event])
+                                              .and_yield(event).and_return([event])
         end
 
         allow_next_instance_of(Gitlab::Llm::Chain::Tools::IssueReader::Executor) do |issue_tool|
@@ -279,7 +279,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         allow_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           allow(react_agent).to receive(:step).with(step_params)
-            .and_yield(event).and_return([event])
+                                              .and_yield(event).and_return([event])
         end
       end
 
@@ -309,7 +309,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         allow_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           allow(react_agent).to receive(:step).with(step_params)
-            .and_yield(event).and_return([event])
+                                              .and_yield(event).and_return([event])
         end
 
         allow_next_instance_of(Gitlab::Llm::Chain::Tools::IssueReader::Executor) do |issue_tool|
@@ -421,7 +421,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         allow(Gitlab::ErrorTracking).to receive(:track_exception)
         allow_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           allow(react_agent).to receive(:step).with(step_params)
-            .and_yield(event).and_return([event])
+                                              .and_yield(event).and_return([event])
         end
       end
 
@@ -451,7 +451,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           expect(react_agent).to receive(:step).with(hash_including(params))
-            .and_yield(action_event).and_return([action_event])
+                                               .and_yield(action_event).and_return([action_event])
         end
 
         agent.execute
@@ -474,7 +474,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           expect(react_agent).to receive(:step).with(hash_including(params))
-            .and_yield(action_event).and_return([action_event])
+                                               .and_yield(action_event).and_return([action_event])
         end
 
         agent.execute
@@ -502,7 +502,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           expect(react_agent).to receive(:step).with(params)
-            .and_yield(action_event).and_return([action_event])
+                                               .and_yield(action_event).and_return([action_event])
         end
 
         agent.execute
@@ -524,7 +524,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           expect(react_agent).to receive(:step).with(params)
-            .and_yield(action_event).and_return([action_event])
+                                               .and_yield(action_event).and_return([action_event])
         end
 
         agent.execute
@@ -538,7 +538,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           expect(react_agent).to receive(:step).with(params)
-            .and_yield(action_event).and_return([action_event])
+                                               .and_yield(action_event).and_return([action_event])
         end
 
         agent.execute
@@ -561,7 +561,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           expect(react_agent).to receive(:step).with(params)
-            .and_yield(action_event).and_return([action_event])
+                                               .and_yield(action_event).and_return([action_event])
         end
 
         agent.execute
@@ -586,7 +586,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
           expect(react_agent).to receive(:step).with(params)
-            .and_yield(action_event).and_return([action_event])
+                                               .and_yield(action_event).and_return([action_event])
         end
 
         agent.execute
@@ -626,7 +626,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         before do
           allow_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
             allow(react_agent).to receive(:step).with(step_params)
-              .and_yield(action_event).and_return([action_event])
+                                                .and_yield(action_event).and_return([action_event])
           end
 
           allow(::Gitlab::Llm::Chain::Answer).to receive(:from_response).and_return(llm_answer)

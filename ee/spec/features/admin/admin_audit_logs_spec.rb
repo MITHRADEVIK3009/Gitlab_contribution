@@ -56,7 +56,7 @@ RSpec.describe 'Admin::AuditLogs', :js, feature_category: :audit_events do
     describe 'user events' do
       before do
         AuditEventService.new(user, user, with: :ldap)
-          .for_authentication.security_event
+                         .for_authentication.security_event
 
         visit admin_audit_logs_path
       end
@@ -73,7 +73,7 @@ RSpec.describe 'Admin::AuditLogs', :js, feature_category: :audit_events do
 
       before do
         AuditEventService.new(user, group_member.group, { action: :create })
-          .for_member(group_member).security_event
+                         .for_member(group_member).security_event
 
         visit admin_audit_logs_path
       end
@@ -91,7 +91,7 @@ RSpec.describe 'Admin::AuditLogs', :js, feature_category: :audit_events do
 
       before do
         AuditEventService.new(user, project, { action: :destroy })
-          .for_member(project_member).security_event
+                         .for_member(project_member).security_event
 
         visit admin_audit_logs_path
       end

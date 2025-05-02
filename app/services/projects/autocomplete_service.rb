@@ -55,7 +55,7 @@ module Projects
 
     def contacts(target)
       available_contacts = Crm::ContactsFinder.new(current_user, group: project.group).execute
-        .select([:id, :email, :first_name, :last_name, :state])
+                                              .select([:id, :email, :first_name, :last_name, :state])
 
       contact_hashes = available_contacts.as_json
 

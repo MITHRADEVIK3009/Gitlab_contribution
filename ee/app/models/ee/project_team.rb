@@ -12,9 +12,9 @@ module EE
 
       if levels.any? && member_role_ids.any?
         users = users
-          .where(project_authorizations: { access_level: levels })
-          .or(users.where(members: { member_role_id: member_role_ids }))
-          .joins(:members)
+                .where(project_authorizations: { access_level: levels })
+                .or(users.where(members: { member_role_id: member_role_ids }))
+                .joins(:members)
       elsif levels.any?
         users = users.where(project_authorizations: { access_level: levels })
       elsif member_role_ids.any?

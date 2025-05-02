@@ -11,11 +11,11 @@ module MergeRequests
       # find another merge requests that
       # - as a target have a current source project and branch
       other_merge_requests = merge_request.source_project
-        .merge_requests
-        .opened
-        .by_target_branch(merge_request.source_branch)
-        .preload_source_project
-        .limit(MAX_RETARGET_MERGE_REQUESTS)
+                                          .merge_requests
+                                          .opened
+                                          .by_target_branch(merge_request.source_branch)
+                                          .preload_source_project
+                                          .limit(MAX_RETARGET_MERGE_REQUESTS)
 
       other_merge_requests.find_each do |other_merge_request|
         # Update only MRs on projects that we have access to

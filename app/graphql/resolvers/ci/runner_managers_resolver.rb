@@ -17,8 +17,8 @@ module Resolvers
         BatchLoader::GraphQL.for(object.id).batch(key: args[:system_id]) do |runner_ids, loader|
           runner_managers =
             ::Ci::RunnerManagersFinder
-              .new(runner: runner_ids, params: args.slice(:system_id, :status))
-              .execute
+            .new(runner: runner_ids, params: args.slice(:system_id, :status))
+            .execute
           ::Preloaders::RunnerManagerPolicyPreloader.new(runner_managers, current_user).execute
 
           runner_managers_by_runner_id = runner_managers.group_by(&:runner_id)

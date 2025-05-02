@@ -18,8 +18,8 @@ module Gitlab
 
         def execute(_match)
           response = ::Integrations::SlackInteractions::IncidentManagement::IncidentModalOpenedService
-          .new(slack_installation, current_user, params)
-          .execute
+                     .new(slack_installation, current_user, params)
+                     .execute
 
           presenter.present(response.message)
         end

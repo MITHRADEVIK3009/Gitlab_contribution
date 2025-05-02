@@ -24,8 +24,8 @@ module Projects
 
       def destroy
         result = Projects::ContainerRepository::DeleteTagsService
-          .new(image.project, current_user, tags: [params[:id]])
-          .execute(image)
+                 .new(image.project, current_user, tags: [params[:id]])
+                 .execute(image)
         track_package_event(:delete_tag, :tag)
 
         respond_to do |format|
@@ -41,8 +41,8 @@ module Projects
         end
 
         result = Projects::ContainerRepository::DeleteTagsService
-          .new(image.project, current_user, tags: tag_names)
-          .execute(image)
+                 .new(image.project, current_user, tags: tag_names)
+                 .execute(image)
         track_package_event(:delete_tag_bulk, :tag)
 
         respond_to do |format|
@@ -58,7 +58,7 @@ module Projects
 
       def image
         @image ||= project.container_repositories
-          .find(params[:repository_id])
+                          .find(params[:repository_id])
       end
     end
   end

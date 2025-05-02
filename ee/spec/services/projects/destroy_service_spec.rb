@@ -413,7 +413,7 @@ RSpec.describe Projects::DestroyService, feature_category: :groups_and_projects 
         project_destroy_service.execute
       end.to change(
         ::ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus, :count).by(-2)
-      .and change(Project.where(id: project.id), :count).by(-1)
+        .and change(Project.where(id: project.id), :count).by(-1)
     end
   end
 end

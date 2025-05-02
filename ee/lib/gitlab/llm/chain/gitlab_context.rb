@@ -40,7 +40,7 @@ module Gitlab
           return '' unless authorized_resource
 
           authorized_resource.serialize_for_ai(content_limit: content_limit)
-            .to_xml(root: :root, skip_types: true, skip_instruct: true)
+                             .to_xml(root: :root, skip_types: true, skip_instruct: true)
         end
 
         def language

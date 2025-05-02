@@ -343,8 +343,8 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cach
 
     it 'sets http the correct timeout' do
       expect(::Gitlab::HTTP).to receive(:post)
-                                .with(anything, hash_including(timeout: described_class::INDEXING_TIMEOUT_S))
-                                .and_return(response)
+        .with(anything, hash_including(timeout: described_class::INDEXING_TIMEOUT_S))
+        .and_return(response)
 
       index
     end

@@ -38,13 +38,13 @@ RSpec.describe ExceedQueryLimitHelpers do
       message = test_matcher.diff_query_group_message('SELECT * FROM foo', suffixes)
 
       expect(message).to eq(<<~MSG.chomp)
-      SELECT * FROM foo...
-      -- (expected: 1, got: 1)
-         WHERE x = z
-      -- (expected: 1, got: 2)
-         WHERE x = y
-      -- (expected: 1, got: 0)
-         LIMIT 1
+        SELECT * FROM foo...
+        -- (expected: 1, got: 1)
+           WHERE x = z
+        -- (expected: 1, got: 2)
+           WHERE x = y
+        -- (expected: 1, got: 0)
+           LIMIT 1
       MSG
     end
   end

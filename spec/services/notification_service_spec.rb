@@ -929,7 +929,7 @@ RSpec.describe NotificationService, :mailer, feature_category: :team_planning do
       describe 'issue_email_participants' do
         before do
           allow(Notify).to receive(:service_desk_new_note_email)
-                             .with(Integer, Integer, IssueEmailParticipant).and_return(mailer)
+            .with(Integer, Integer, IssueEmailParticipant).and_return(mailer)
 
           allow(::Gitlab::Email::IncomingEmail).to receive(:enabled?).and_return(true)
           allow(::Gitlab::Email::IncomingEmail).to receive(:supports_wildcard?).and_return(true)
@@ -3454,7 +3454,7 @@ RSpec.describe NotificationService, :mailer, feature_category: :team_planning do
 
       it 'deliver email immediately' do
         allow(Notify).to receive(:request_review_merge_request_email)
-                           .with(Integer, Integer, Integer, String).and_return(mailer)
+          .with(Integer, Integer, Integer, String).and_return(mailer)
         expect(mailer).to receive(:deliver_later).with({})
 
         notification.review_requested_of_merge_request(merge_request, current_user, reviewer)

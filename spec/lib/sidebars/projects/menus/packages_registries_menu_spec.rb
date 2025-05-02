@@ -175,8 +175,8 @@ RSpec.describe Sidebars::Projects::Menus::PackagesRegistriesMenu, feature_catego
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                             .with(user, :read_model_experiments, project)
-                             .and_return(model_experiments_enabled)
+          .with(user, :read_model_experiments, project)
+          .and_return(model_experiments_enabled)
       end
 
       context 'when user can access model experiments' do
@@ -202,8 +202,8 @@ RSpec.describe Sidebars::Projects::Menus::PackagesRegistriesMenu, feature_catego
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                            .with(user, :read_model_registry, project)
-                            .and_return(model_registry_enabled)
+          .with(user, :read_model_registry, project)
+          .and_return(model_registry_enabled)
       end
 
       context 'when user can read model registry' do

@@ -15,7 +15,7 @@ module Mutations
         project = issue.project
 
         ::Issues::UpdateService.new(container: project, current_user: current_user, params: { due_date: due_date })
-          .execute(issue)
+                               .execute(issue)
 
         {
           issue: issue,

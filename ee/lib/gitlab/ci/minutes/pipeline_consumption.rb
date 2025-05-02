@@ -28,9 +28,9 @@ module Gitlab
         # rubocop: disable CodeReuse/ActiveRecord
         def builds_by_runner_matcher
           pipeline.builds.complete
-            .joins(:runner).preload(:runner)
-            .merge(::Ci::Runner.instance_type)
-            .group_by { |build| build.runner.runner_matcher }
+                  .joins(:runner).preload(:runner)
+                  .merge(::Ci::Runner.instance_type)
+                  .group_by { |build| build.runner.runner_matcher }
         end
         # rubocop: enable CodeReuse/ActiveRecord
       end

@@ -6,7 +6,7 @@ RSpec.describe SystemAccess::MicrosoftGraphAccessToken, feature_category: :syste
   it do
     is_expected
       .to belong_to(:system_access_microsoft_application)
-            .inverse_of(:system_access_microsoft_graph_access_token)
+      .inverse_of(:system_access_microsoft_graph_access_token)
   end
 
   it_behaves_like 'encrypted attribute', :token, :db_key_base_32 do

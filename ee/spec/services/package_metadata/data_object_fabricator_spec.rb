@@ -11,8 +11,8 @@ RSpec.describe PackageMetadata::DataObjectFabricator, feature_category: :softwar
     shared_examples_for 'it handles errors' do
       it 'tracks the error' do
         expect(Gitlab::ErrorTracking).to receive(:track_exception)
-                                           .with(kind_of(ArgumentError), kind_of(Hash))
-                                           .once
+          .with(kind_of(ArgumentError), kind_of(Hash))
+          .once
         subject
       end
 

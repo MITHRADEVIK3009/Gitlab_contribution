@@ -32,7 +32,7 @@ module Mutations
           project = authorized_find!(project_path)
 
           result = ::Branches::CreateService.new(project, current_user)
-                     .execute(name, ref)
+                                            .execute(name, ref)
 
           {
             branch: (result[:branch] if result[:status] == :success),

@@ -33,9 +33,9 @@ module Ci
         end
 
         Ci::Build.id_in(job_ids)
-          .where(failure_reason: failure_reason)
-          .reorder(finished_at: :desc, id: :desc)
-          .limit(JOB_LIMIT)
+                 .where(failure_reason: failure_reason)
+                 .reorder(finished_at: :desc, id: :desc)
+                 .limit(JOB_LIMIT)
       end
 
       private

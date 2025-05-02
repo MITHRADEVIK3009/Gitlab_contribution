@@ -37,7 +37,7 @@ module RuboCop
                                 "See #{HELP_LINK} for a more detailed explanation of these settings.".freeze
 
         def_node_search :application_worker?, <<~PATTERN
-        `(send nil? :include (const nil? :ApplicationWorker))
+          `(send nil? :include (const nil? :ApplicationWorker))
         PATTERN
 
         def_node_matcher :data_consistency_value, <<~PATTERN

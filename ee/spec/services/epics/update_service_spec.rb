@@ -767,7 +767,7 @@ RSpec.describe Epics::UpdateService, feature_category: :portfolio_management do
               before do
                 allow(Ability).to receive(:allowed?).and_call_original
                 allow(Ability).to receive(:allowed?)
-                                    .with(user, :read_epic_relation, existing_parent).and_return(false)
+                  .with(user, :read_epic_relation, existing_parent).and_return(false)
               end
 
               it 'does not change parent' do

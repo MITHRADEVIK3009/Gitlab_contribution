@@ -54,7 +54,7 @@ module NotificationRecipients
       def add_recipients(users, type, reason)
         if users.is_a?(ActiveRecord::Relation)
           users = users.includes(:notification_settings)
-            .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/421821')
+                       .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/421821')
         end
 
         users = Array(users).compact
@@ -181,8 +181,8 @@ module NotificationRecipients
         return [] unless group
 
         user_ids = group
-          .notification_settings
-          .where(source_or_global_setting_by_level_query(:watch)).select(:user_id)
+                   .notification_settings
+                   .where(source_or_global_setting_by_level_query(:watch)).select(:user_id)
 
         user_scope.where(id: user_ids)
       end

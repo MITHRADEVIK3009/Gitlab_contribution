@@ -74,10 +74,10 @@ RSpec.describe Gitlab::Llm::Chain::Tools::GitlabDocumentation::Executor, :saas, 
 
         before do
           allow(Gitlab::Llm::Chain::StreamedResponseModifier).to receive(:new).with("In", { chunk_id: 1 })
-            .and_return(first_response_double)
+                                                                              .and_return(first_response_double)
 
           allow(Gitlab::Llm::Chain::StreamedResponseModifier).to receive(:new).with("your", { chunk_id: 2 })
-            .and_return(second_response_double)
+                                                                              .and_return(second_response_double)
         end
 
         it 'calls the stream_response_handler with the chunks' do

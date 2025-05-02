@@ -8,7 +8,7 @@ RSpec.describe PackageMetadata::AdvisoryScanService, feature_category: :software
 
     it 'calls the advisory scanner execute method' do
       expect(::Gitlab::VulnerabilityScanning::AdvisoryScanner).to receive(:scan_projects_for)
-      .with(advisory)
+        .with(advisory)
 
       described_class.execute(advisory)
     end

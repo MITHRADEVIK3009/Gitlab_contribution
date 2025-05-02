@@ -11,9 +11,9 @@ RSpec.describe Deployments::LinkMergeRequestWorker, feature_category: :continuou
       service = instance_double(Deployments::LinkMergeRequestsService)
 
       expect(Deployments::LinkMergeRequestsService)
-          .to receive(:new)
-                  .with(deployment)
-                  .and_return(service)
+        .to receive(:new)
+        .with(deployment)
+        .and_return(service)
 
       expect(service).to receive(:execute)
 

@@ -87,18 +87,18 @@ RSpec.describe 'getting group flow metrics', feature_category: :value_stream_man
     context 'when filtering the project ids' do
       let(:query) do
         <<~QUERY
-        query($path: ID!, $projectIds: [ID!], $from: Time!, $to: Time!) {
-          group(fullPath: $path) {
-            flowMetrics {
-              deploymentCount(projectIds: $projectIds, from: $from, to: $to) {
-                value
-                unit
-                identifier
-                title
+          query($path: ID!, $projectIds: [ID!], $from: Time!, $to: Time!) {
+            group(fullPath: $path) {
+              flowMetrics {
+                deploymentCount(projectIds: $projectIds, from: $from, to: $to) {
+                  value
+                  unit
+                  identifier
+                  title
+                }
               }
             }
           }
-        }
         QUERY
       end
 

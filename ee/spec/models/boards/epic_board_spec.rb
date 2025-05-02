@@ -12,7 +12,7 @@ RSpec.describe Boards::EpicBoard do
 
     it do
       is_expected.to have_many(:destroyable_lists).class_name('EpicList')
-        .order(list_type: :asc, position: :asc).inverse_of(:epic_board)
+                                                  .order(list_type: :asc, position: :asc).inverse_of(:epic_board)
     end
   end
 

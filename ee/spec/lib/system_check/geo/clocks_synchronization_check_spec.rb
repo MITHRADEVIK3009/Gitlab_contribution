@@ -135,6 +135,6 @@ RSpec.describe SystemCheck::Geo::ClocksSynchronizationCheck, :silence_stdout, fe
   def stub_ntp_response(offset: 0.0)
     ntp_response = instance_double(Net::NTP::Response, offset: offset)
     expect(Net::NTP).to receive(:get).with(ntp_host_env, ntp_port_env, ntp_timeout_env.to_i)
-      .and_return(ntp_response)
+                                     .and_return(ntp_response)
   end
 end

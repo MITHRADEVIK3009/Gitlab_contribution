@@ -18,9 +18,9 @@ class RemoveOrphanedPCiBuildsExecutionConfigs < Gitlab::Database::Migration[2.2]
 
   def up
     pipelines_query = CiPipeline
-      .where('p_ci_builds_execution_configs.pipeline_id = p_ci_pipelines.id')
-      .where('p_ci_builds_execution_configs.partition_id = p_ci_pipelines.partition_id')
-      .select(1)
+                      .where('p_ci_builds_execution_configs.pipeline_id = p_ci_pipelines.id')
+                      .where('p_ci_builds_execution_configs.partition_id = p_ci_pipelines.partition_id')
+                      .select(1)
 
     CiExecutionConfig.each_batch do |batch|
       batch.where('NOT EXISTS (?)', pipelines_query).delete_all

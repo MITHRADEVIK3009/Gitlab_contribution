@@ -49,9 +49,9 @@ class PartitionCiStagesAddFkToCiPipelines < Gitlab::Database::Migration[2.2]
 
   def foreign_key
     @foreign_key ||= Gitlab::Database::PostgresForeignKey
-      .by_constrained_table_name(BUILDS_TABLE)
-      .by_referenced_table_name(TABLE_NAME)
-      .first
+                     .by_constrained_table_name(BUILDS_TABLE)
+                     .by_referenced_table_name(TABLE_NAME)
+                     .first
   end
 
   def drop_foreign_key

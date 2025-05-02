@@ -3156,7 +3156,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
       before do
         expect(project.namespace)
           .to receive(:default_branch_protection_settings)
-                .and_return(default_branch_protection_level)
+          .and_return(default_branch_protection_level)
       end
 
       it { is_expected.to eq(result) }
@@ -3181,7 +3181,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
       before do
         expect(project.namespace)
           .to receive(:default_branch_protection_settings)
-                .and_return(default_branch_protection_level)
+          .and_return(default_branch_protection_level)
       end
 
       it { is_expected.to eq(result) }
@@ -4725,7 +4725,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     context 'when the deployment platform is stubbed' do
       before do
         expect(project).to receive(:deployment_platform).with(environment: environment)
-          .and_return(deployment_platform)
+                                                        .and_return(deployment_platform)
       end
 
       context 'when project has a deployment platform' do
@@ -5163,7 +5163,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     context 'when forked from a project with disabled merge requests' do
       it 'can not target the upstream project' do
         project.project_feature
-          .update!(merge_requests_access_level: ProjectFeature::DISABLED)
+               .update!(merge_requests_access_level: ProjectFeature::DISABLED)
 
         expect(forked.forked_from_project).to receive(:merge_requests_enabled?)
           .and_call_original
@@ -6459,8 +6459,8 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     shared_examples 'webhook is added to execution list' do
       it 'executes webhook succesfully' do
         expect(ProjectHook).to receive(:select_active)
-        .with(hook_scope, data)
-        .and_return([hook])
+          .with(hook_scope, data)
+          .and_return([hook])
 
         expect_any_instance_of(ProjectHook).to receive(:async_execute).once
 
@@ -8158,8 +8158,8 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
 
       it 'passes `exported_by_admin` correctly in the `params` hash' do
         expect(Projects::ImportExport::CreateRelationExportsWorker)
-        .to receive(:perform_async)
-        .with(user.id, project.id, nil, { exported_by_admin: true })
+          .to receive(:perform_async)
+          .with(user.id, project.id, nil, { exported_by_admin: true })
 
         project.add_export_job(current_user: user)
       end
@@ -9303,9 +9303,9 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
         project.update!(last_activity_at: 13.months.ago)
       end
       inactive_large_project = create_project_with_statistics(with_data: true, size_multiplier: 2.gigabytes)
-                                 .tap { |project| project.update!(last_activity_at: 2.years.ago) }
+                               .tap { |project| project.update!(last_activity_at: 2.years.ago) }
       create_project_with_statistics(with_data: true, size_multiplier: 2.gigabytes)
-                               .tap { |project| project.update!(last_activity_at: 1.month.ago) }
+        .tap { |project| project.update!(last_activity_at: 1.month.ago) }
 
       expect(described_class.inactive).to contain_exactly(inactive_large_project)
     end

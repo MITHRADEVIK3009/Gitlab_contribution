@@ -15,9 +15,9 @@ module Gitlab
         distinct_each_batch do |batch|
           pipeline_ids = batch.pluck(batch_column)
           pipelines_query = CiPipeline
-            .where('p_ci_pipeline_variables.pipeline_id = p_ci_pipelines.id')
-            .where('p_ci_pipeline_variables.partition_id = p_ci_pipelines.partition_id')
-            .select(1)
+                            .where('p_ci_pipeline_variables.pipeline_id = p_ci_pipelines.id')
+                            .where('p_ci_pipeline_variables.partition_id = p_ci_pipelines.partition_id')
+                            .select(1)
 
           base_relation
             .where(batch_column => pipeline_ids)

@@ -121,14 +121,14 @@ module Issuable
       assignees_class = reflect_on_association("#{assignee_association_name}_assignees").klass
 
       condition = assignees_class.where(user_id: users)
-        .where(Arel.sql("#{assignee_association_name}_id = #{assignee_association_name}s.id"))
+                                 .where(Arel.sql("#{assignee_association_name}_id = #{assignee_association_name}s.id"))
       where(condition.arel.exists)
     end
     scope :not_assigned_to, ->(users) do
       assignees_class = reflect_on_association("#{assignee_association_name}_assignees").klass
 
       condition = assignees_class.where(user_id: users)
-        .where(Arel.sql("#{assignee_association_name}_id = #{assignee_association_name}s.id"))
+                                 .where(Arel.sql("#{assignee_association_name}_id = #{assignee_association_name}s.id"))
       where(condition.arel.exists.not)
     end
     # rubocop:enable GitlabSecurity/SqlInjection
@@ -435,7 +435,7 @@ module Issuable
     def with_label(title, sort = nil)
       if title.is_a?(Array) && title.size > 1
         joins(:labels).where(labels: { title: title }).group(*grouping_columns(sort))
-          .having("COUNT(DISTINCT labels.title) = #{title.size}")
+                      .having("COUNT(DISTINCT labels.title) = #{title.size}")
       else
         joins(:labels).where(labels: { title: title })
       end

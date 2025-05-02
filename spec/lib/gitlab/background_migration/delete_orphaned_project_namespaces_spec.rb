@@ -66,7 +66,9 @@ RSpec.describe Gitlab::BackgroundMigration::DeleteOrphanedProjectNamespaces, fea
       parent.destroy!
 
       expect { background_migration }.to change { namespaces.count }.from(10).to(6)
-        .and change { namespaces.where(id: orphaned_projects.pluck(:id)).count }.from(4).to(0)
+                                                                    .and change {
+                                                                           namespaces.where(id: orphaned_projects.pluck(:id)).count
+                                                                         }.from(4).to(0)
     end
   end
 end

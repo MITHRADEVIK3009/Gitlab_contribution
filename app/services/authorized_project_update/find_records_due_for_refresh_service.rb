@@ -90,9 +90,9 @@ module AuthorizedProjectUpdate
 
     def projects_with_duplicates
       @projects_with_duplicates ||= current_authorizations
-                                      .group_by(&:project_id)
-                                      .select { |project_id, authorizations| authorizations.count > 1 }
-                                      .keys
+                                    .group_by(&:project_id)
+                                    .select { |project_id, authorizations| authorizations.count > 1 }
+                                    .keys
     end
   end
 end

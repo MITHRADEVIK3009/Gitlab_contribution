@@ -69,7 +69,7 @@ RSpec.describe Gitlab::EncodingHelper, feature_category: :shared do
 
       let(:cleaned_diff) do
         corrupted_diff.dup.force_encoding('UTF-8')
-          .encode!('UTF-8', invalid: :replace, replace: '')
+                      .encode!('UTF-8', invalid: :replace, replace: '')
       end
 
       let(:encoded_diff) do

@@ -18,7 +18,7 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper, feature_category: :pipeline
 
   let(:file_content) do
     <<~YAML
-    image: 'image:1.0'
+      image: 'image:1.0'
     YAML
   end
 
@@ -40,9 +40,9 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper, feature_category: :pipeline
         process
 
         fetch_content_log_count = context
-          .logger
-          .observations_hash
-          .dig(key, 'count')
+                                  .logger
+                                  .observations_hash
+                                  .dig(key, 'count')
 
         expect(fetch_content_log_count).to eq(count)
       end

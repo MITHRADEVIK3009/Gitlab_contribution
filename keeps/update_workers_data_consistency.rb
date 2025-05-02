@@ -19,7 +19,7 @@ module Keeps
 
     def initialize(...)
       ::Keeps::Helpers::FileHelper.def_node_matcher :data_consistency_node, <<~PATTERN
-          `(send nil? :data_consistency $(sym _) ...)
+        `(send nil? :data_consistency $(sym _) ...)
       PATTERN
 
       super

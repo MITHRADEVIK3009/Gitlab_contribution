@@ -46,9 +46,9 @@ module Gitlab
           def validate_columns!(columns)
             if columns.blank?
               msg = <<~MSG
-              No array columns were given.
-              Make sure you explicitly select the columns in the array_scope parameter.
-              Example: Project.select(:id)
+                No array columns were given.
+                Make sure you explicitly select the columns in the array_scope parameter.
+                Example: Project.select(:id)
               MSG
               raise StandardError, msg
             end

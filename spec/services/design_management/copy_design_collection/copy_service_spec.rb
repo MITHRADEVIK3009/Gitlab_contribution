@@ -192,7 +192,7 @@ RSpec.describe DesignManagement::CopyDesignCollection::CopyService, :clean_gitla
 
           it 'links the LfsObjects' do
             expect { subject }.to change { target_issue.project.lfs_objects.count }.by(3)
-            .and change { target_issue.project.lfs_objects_projects.count }.by(3)
+                                                                                   .and change { target_issue.project.lfs_objects_projects.count }.by(3)
           end
 
           context 'when some LfsObjects are already linked to the design repository' do
@@ -207,7 +207,7 @@ RSpec.describe DesignManagement::CopyDesignCollection::CopyService, :clean_gitla
 
             it 'links the LfsObjects' do
               expect { subject }.to change { target_issue.project.lfs_objects.count }.by(2)
-              .and change { target_issue.project.lfs_objects_projects.count }.by(2)
+                                                                                     .and change { target_issue.project.lfs_objects_projects.count }.by(2)
             end
           end
 

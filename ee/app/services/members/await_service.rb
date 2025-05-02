@@ -28,7 +28,7 @@ module Members
     def set_memberships_to_awaiting
       # rubocop: disable CodeReuse/ActiveRecord
       affected_memberships = Member.where(id: memberships)
-        .update_all(state: ::Member::STATE_AWAITING, updated_at: Time.current)
+                                   .update_all(state: ::Member::STATE_AWAITING, updated_at: Time.current)
       # rubocop: enable CodeReuse/ActiveRecord
 
       if affected_memberships > 0

@@ -23,9 +23,9 @@ module Gitlab
 
             def columns
               query = finder_query
-                .call(*order_by_columns.array_lookup_expressions_by_position(QueryBuilder::RECURSIVE_CTE_NAME))
-                .select(table_name.to_s)
-                .limit(1)
+                      .call(*order_by_columns.array_lookup_expressions_by_position(QueryBuilder::RECURSIVE_CTE_NAME))
+                      .select(table_name.to_s)
+                      .limit(1)
 
               ["(#{query.to_sql})"]
             end
@@ -47,10 +47,10 @@ module Gitlab
                 next if model.columns_hash[column.attribute_name.to_s]
 
                 text = <<~TEXT
-                    The "RecordLoaderStrategy" does not support the following ORDER BY column because
-                    it's not available on the \"#{model.table_name}\" table: #{column.attribute_name}
+                  The "RecordLoaderStrategy" does not support the following ORDER BY column because
+                  it's not available on the \"#{model.table_name}\" table: #{column.attribute_name}
 
-                    Omit the "finder_query" parameter to use the "OrderValuesLoaderStrategy".
+                  Omit the "finder_query" parameter to use the "OrderValuesLoaderStrategy".
                 TEXT
                 raise text
               end

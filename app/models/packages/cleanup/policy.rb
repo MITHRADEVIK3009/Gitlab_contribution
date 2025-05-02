@@ -24,8 +24,8 @@ module Packages
 
       def self.with_packages
         exists_select = ::Packages::Package.installable
-                         .where('packages_packages.project_id = packages_cleanup_policies.project_id')
-                         .select(1)
+                                           .where('packages_packages.project_id = packages_cleanup_policies.project_id')
+                                           .select(1)
         where('EXISTS (?)', exists_select)
       end
 

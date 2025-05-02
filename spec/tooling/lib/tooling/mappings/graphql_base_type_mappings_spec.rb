@@ -96,7 +96,7 @@ RSpec.describe Tooling::Mappings::GraphqlBaseTypeMappings, feature_category: :to
         it 'writes the correct specs in the output' do
           expect { subject }.to change { File.read(predictive_tests_pathname) }
                             .from(predictive_tests_initial_content)
-                            .to("#{predictive_tests_initial_content} spec/my_graphql_file_spec.rb")
+            .to("#{predictive_tests_initial_content} spec/my_graphql_file_spec.rb")
         end
       end
     end

@@ -349,10 +349,10 @@ RSpec.describe Tooling::Danger::AnalyticsInstrumentation, feature_category: :ser
         context 'when milestone is set for the MR' do
           it 'adds suggestions' do
             template = <<~SUGGEST_COMMENT
-            ```suggestion
-            status: removed
-            milestone_removed: '%<milestone>s'
-            ```
+              ```suggestion
+              status: removed
+              milestone_removed: '%<milestone>s'
+              ```
             SUGGEST_COMMENT
 
             expected_format = format(template, milestone: milestone['title'])
@@ -368,10 +368,10 @@ RSpec.describe Tooling::Danger::AnalyticsInstrumentation, feature_category: :ser
 
           it 'adds suggestions with placeholder text and a comment' do
             template = <<~SUGGEST_COMMENT
-            ```suggestion
-            status: removed
-            milestone_removed: '[PLEASE SET MILESTONE]'
-            ```
+              ```suggestion
+              status: removed
+              milestone_removed: '[PLEASE SET MILESTONE]'
+              ```
             SUGGEST_COMMENT
 
             expected_format = format("#{template}\nPlease set the `milestone_removed` value manually")

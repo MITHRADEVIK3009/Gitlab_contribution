@@ -55,7 +55,7 @@ RSpec.describe Projects::RestoreService, feature_category: :groups_and_projects 
 
       it 'renames the project back to its original name with a suffix' do
         expect { execute }.to change { project.name }.from("Project1 Name-deleted-177483")
-          .to(/Project1 Name-[a-zA-Z0-9]{5}/)
+                                                     .to(/Project1 Name-[a-zA-Z0-9]{5}/)
       end
 
       it 'uses the same suffix for both the path and name' do

@@ -420,7 +420,7 @@ module Gitlab
       def issues(page: 1, per_page: DEFAULT_PER_PAGE, count_only: false, preload_method: nil)
         strong_memoize(memoize_key('issues', count_only: count_only)) do
           options = scope_options(:work_items)
-            .merge(count_only: count_only, per_page: per_page, page: page, preload_method: preload_method)
+                    .merge(count_only: count_only, per_page: per_page, page: page, preload_method: preload_method)
           search_query = ::Search::Elastic::WorkItemQueryBuilder.build(query: query, options: options)
 
           ::Gitlab::Search::Client.execute_search(query: search_query, options: options) do |response|
@@ -444,7 +444,7 @@ module Gitlab
       def epics(page: 1, per_page: DEFAULT_PER_PAGE, count_only: false, preload_method: nil)
         strong_memoize(memoize_key('epics', count_only: count_only)) do
           options = scope_options(:epics)
-            .merge(count_only: count_only, per_page: per_page, page: page, preload_method: preload_method)
+                    .merge(count_only: count_only, per_page: per_page, page: page, preload_method: preload_method)
           search_query = ::Search::Elastic::WorkItemGroupQueryBuilder.build(query: query, options: options)
           ::Gitlab::Search::Client.execute_search(query: search_query, options: options) do |response|
             ::Search::Elastic::ResponseMapper.new(response, options).paginated_array

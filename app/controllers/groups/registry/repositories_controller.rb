@@ -27,10 +27,10 @@ module Groups
             track_package_event(:list_repositories, :container, user: current_user, namespace: group)
 
             serializer = ContainerRepositoriesSerializer
-              .new(current_user: current_user)
+                         .new(current_user: current_user)
 
             render json: serializer.with_pagination(request, response)
-              .represent_read_only(@images)
+                                   .represent_read_only(@images)
           end
         end
       end

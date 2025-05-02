@@ -45,10 +45,10 @@ FactoryBot.define do
           'Standards-Version' => '4.5.0',
           'Build-Depends' => 'debhelper-compat (= 13)',
           'Package-List' => <<~PACKAGELIST.rstrip,
-          libsample0 deb libs optional arch=any
-          sample-ddeb deb libs optional arch=any
-          sample-dev deb libdevel optional arch=any
-          sample-udeb udeb libs optional arch=any
+            libsample0 deb libs optional arch=any
+            sample-ddeb deb libs optional arch=any
+            sample-dev deb libdevel optional arch=any
+            sample-udeb udeb libs optional arch=any
           PACKAGELIST
           'Checksums-Sha1' => "\n4a9cb2a7c77a68dc0fe54ba8ecef133a7c949e9d 964 sample_1.2.3~alpha2.tar.xz",
           'Checksums-Sha256' =>
@@ -75,10 +75,10 @@ FactoryBot.define do
           'Multi-Arch' => 'same',
           'Homepage' => FFaker::Internet.http_url,
           'Description' => <<~DESCRIPTION.rstrip
-          Some mostly empty lib
-          Used in GitLab tests.
+            Some mostly empty lib
+            Used in GitLab tests.
 
-          Testing another paragraph.
+            Testing another paragraph.
           DESCRIPTION
         }
       end
@@ -102,10 +102,10 @@ FactoryBot.define do
           'Multi-Arch' => 'same',
           'Homepage' => FFaker::Internet.http_url,
           'Description' => <<~DESCRIPTION.rstrip
-          Some mostly empty development files
-          Used in GitLab tests.
+            Some mostly empty development files
+            Used in GitLab tests.
 
-          Testing another paragraph.
+            Testing another paragraph.
           DESCRIPTION
         }
       end

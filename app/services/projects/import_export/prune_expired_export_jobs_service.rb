@@ -42,7 +42,7 @@ module Projects
 
         def uploads_for_expired_jobs(prunable_jobs)
           prunable_export_uploads = Projects::ImportExport::RelationExportUpload
-            .for_project_export_jobs(prunable_jobs.map(&:id))
+                                    .for_project_export_jobs(prunable_jobs.map(&:id))
 
           Upload.for_model_type_and_id(
             Projects::ImportExport::RelationExportUpload,

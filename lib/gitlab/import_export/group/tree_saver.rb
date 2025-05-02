@@ -36,9 +36,9 @@ module Gitlab
 
         def groups
           @groups ||= Gitlab::ObjectHierarchy
-            .new(::Group.where(id: @group.id))
-            .base_and_descendants(with_depth: true)
-            .order_by(:depth)
+                      .new(::Group.where(id: @group.id))
+                      .base_and_descendants(with_depth: true)
+                      .order_by(:depth)
         end
 
         def serialize(group)

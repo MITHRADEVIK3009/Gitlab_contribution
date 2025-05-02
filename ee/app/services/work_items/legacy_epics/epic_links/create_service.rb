@@ -25,8 +25,12 @@ module WorkItems
             widget_params: { hierarchy_widget: { children: target_work_items } }
           ).execute(parent_work_item).then do |result|
             Gitlab::WorkItems::LegacyEpics::TransformServiceResponse.new(result:)
-              .transform(created_references_lambda: -> { created_references },
-                error_message_lambda: -> { error_message_creator })
+                                                                    .transform(created_references_lambda: -> {
+                                                                                 created_references
+                                                                               },
+                                                                      error_message_lambda: -> {
+                                                                        error_message_creator
+                                                                      })
           end
         end
 

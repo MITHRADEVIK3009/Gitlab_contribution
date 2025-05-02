@@ -8,7 +8,7 @@ module Gitlab
       def perform_request(method, path, params = {}, body = nil, headers = nil)
         start = Time.now
         headers = (headers || {})
-          .reverse_merge({ 'X-Opaque-Id': Labkit::Correlation::CorrelationId.current_or_new_id })
+                  .reverse_merge({ 'X-Opaque-Id': Labkit::Correlation::CorrelationId.current_or_new_id })
         response = super
       ensure
         if ::Gitlab::SafeRequestStore.active?

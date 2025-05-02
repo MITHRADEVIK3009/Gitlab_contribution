@@ -19,12 +19,12 @@ RSpec.describe CommitStatus, feature_category: :continuous_integration do
 
   it do
     is_expected.to belong_to(:pipeline).class_name('Ci::Pipeline')
-      .with_foreign_key(:commit_id).inverse_of(:statuses)
+                                       .with_foreign_key(:commit_id).inverse_of(:statuses)
   end
 
   it do
     is_expected.to belong_to(:ci_stage).class_name('Ci::Stage')
-      .with_foreign_key(:stage_id)
+                                       .with_foreign_key(:stage_id)
   end
 
   it { is_expected.to belong_to(:user) }

@@ -15,8 +15,8 @@ RSpec.describe RuboCop::Cop::ActiveModelErrorsDirectManipulation do
     context 'when assigning' do
       it 'registers an offense' do
         expect_offense(<<~PATTERN)
-        user.errors[:name] = []
-        ^^^^^^^^^^^^^^^^^^^^^^^ Avoid manipulating errors hash directly. [...]
+          user.errors[:name] = []
+          ^^^^^^^^^^^^^^^^^^^^^^^ Avoid manipulating errors hash directly. [...]
         PATTERN
       end
     end
@@ -33,8 +33,8 @@ RSpec.describe RuboCop::Cop::ActiveModelErrorsDirectManipulation do
     context 'when assigning' do
       it 'registers an offense' do
         expect_offense(<<~PATTERN)
-        user.errors.messages[:name] = []
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Avoid manipulating errors hash directly. [...]
+          user.errors.messages[:name] = []
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Avoid manipulating errors hash directly. [...]
         PATTERN
       end
     end
@@ -51,8 +51,8 @@ RSpec.describe RuboCop::Cop::ActiveModelErrorsDirectManipulation do
     context 'when assigning' do
       it 'registers an offense' do
         expect_offense(<<~PATTERN)
-        user.errors.details[:name] = []
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Avoid manipulating errors hash directly. [...]
+          user.errors.details[:name] = []
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Avoid manipulating errors hash directly. [...]
         PATTERN
       end
     end

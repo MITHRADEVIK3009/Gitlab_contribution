@@ -108,22 +108,22 @@ RSpec.describe 'Merge request > User sees diff', :js, feature_category: :code_re
       it 'escapes any HTML special characters in the diff chunk header' do
         file_content =
           <<~CONTENT
-          function foo<input> {
-            let a = 1;
-            let b = 2;
-            let c = 3;
-            let d = 3;
-          }
+            function foo<input> {
+              let a = 1;
+              let b = 2;
+              let c = 3;
+              let d = 3;
+            }
           CONTENT
 
         new_file_content =
           <<~CONTENT
-          function foo<input> {
-            let a = 1;
-            let b = 2;
-            let c = 3;
-            let x = 3;
-          }
+            function foo<input> {
+              let a = 1;
+              let b = 2;
+              let c = 3;
+              let x = 3;
+            }
           CONTENT
 
         file_name = 'xss_file.rs'

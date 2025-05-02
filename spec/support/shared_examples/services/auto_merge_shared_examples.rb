@@ -68,7 +68,7 @@ RSpec.shared_examples 'auto_merge service #execute' do
         .to receive_messages(head_pipeline: pipeline, diff_head_pipeline: pipeline)
 
       allow(mr_merge_if_green_enabled).to receive(:mergeable?)
-                                            .and_return(true)
+        .and_return(true)
 
       allow(pipeline).to receive(:success?).and_return(true)
     end

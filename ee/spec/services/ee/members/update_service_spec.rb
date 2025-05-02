@@ -89,7 +89,7 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
       context 'when ActiveRecord::RecordInvalid is raised' do
         it 'returns an error' do
           allow(::GitlabSubscriptions::MemberManagement::MemberApproval).to receive(:create_or_update_pending_approval)
-                                              .and_raise(ActiveRecord::RecordInvalid)
+            .and_raise(ActiveRecord::RecordInvalid)
 
           expect { update_members }.not_to change { ::GitlabSubscriptions::MemberManagement::MemberApproval.count }
           expect(update_members[:status]).to eq(:error)

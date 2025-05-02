@@ -11,9 +11,9 @@ RSpec.describe UserPreference, feature_category: :user_profile do
   describe 'validations' do
     it do
       is_expected.to validate_numericality_of(:tab_width)
-                       .only_integer
-                       .is_greater_than_or_equal_to(Gitlab::TabWidth::MIN)
-                       .is_less_than_or_equal_to(Gitlab::TabWidth::MAX)
+        .only_integer
+        .is_greater_than_or_equal_to(Gitlab::TabWidth::MIN)
+        .is_less_than_or_equal_to(Gitlab::TabWidth::MAX)
     end
 
     describe 'diffs_deletion_color and diffs_addition_color' do

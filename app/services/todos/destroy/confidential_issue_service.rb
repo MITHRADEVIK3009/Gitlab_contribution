@@ -33,8 +33,8 @@ module Todos
 
       def delete_todos
         authorized_users = ProjectAuthorization.select(:user_id)
-          .for_project(project_ids)
-          .non_guests
+                                               .for_project(project_ids)
+                                               .non_guests
 
         todos.not_in_users(authorized_users).delete_all
       end
@@ -48,10 +48,10 @@ module Todos
       # rubocop: disable CodeReuse/ActiveRecord
       def todos
         Todo.joins_issue_and_assignees
-          .for_target(issues)
-          .merge(Issue.confidential_only)
-          .where('todos.user_id != issues.author_id')
-          .where('todos.user_id != issue_assignees.user_id')
+            .for_target(issues)
+            .merge(Issue.confidential_only)
+            .where('todos.user_id != issues.author_id')
+            .where('todos.user_id != issue_assignees.user_id')
       end
       # rubocop: enable CodeReuse/ActiveRecord
 

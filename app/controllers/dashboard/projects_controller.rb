@@ -35,12 +35,12 @@ class Dashboard::ProjectsController < Dashboard::ApplicationController
 
   def load_events
     projects = ProjectsFinder
-                .new(params: params.merge(non_public: true, not_aimed_for_deletion: true), current_user: current_user)
-                .execute
+               .new(params: params.merge(non_public: true, not_aimed_for_deletion: true), current_user: current_user)
+               .execute
 
     @events = EventCollection
-      .new(projects, offset: params[:offset].to_i, filter: event_filter)
-      .to_a
+              .new(projects, offset: params[:offset].to_i, filter: event_filter)
+              .to_a
 
     Events::RenderService.new(current_user).execute(@events, atom_request: request.format.atom?)
   end

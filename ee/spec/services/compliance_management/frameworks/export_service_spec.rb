@@ -39,7 +39,7 @@ RSpec.describe ComplianceManagement::Frameworks::ExportService, feature_category
 
         it 'exports a CSV payload with only the header' do
           export = <<~EXPORT
-          #{csv_header}
+            #{csv_header}
           EXPORT
 
           expect(service.execute.payload[:csv]).to eq export
@@ -67,9 +67,9 @@ RSpec.describe ComplianceManagement::Frameworks::ExportService, feature_category
 
         it 'exports a CSV payload with frameworks' do
           export = <<~EXPORT
-          #{csv_header}
-          FedRamp,parent_project
-          GDPR,sub_group_project
+            #{csv_header}
+            FedRamp,parent_project
+            GDPR,sub_group_project
           EXPORT
 
           expect(service.execute.payload[:csv]).to eq export

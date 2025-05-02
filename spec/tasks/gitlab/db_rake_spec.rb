@@ -1286,7 +1286,7 @@ RSpec.describe 'gitlab:db namespace rake task', :silence_stdout, feature_categor
 
         it 'delegates to the migration runner for a specified database with a default sample duration' do
           expect(::Gitlab::Database::Migrations::Runner).to receive(:batched_background_migrations)
-                                                               .with(for_database: db).and_return(batched_runner)
+            .with(for_database: db).and_return(batched_runner)
           expect(batched_runner).to receive(:run_jobs).with(for_duration: 30.minutes)
 
           run_rake_task("gitlab:db:migration_testing:sample_batched_background_migrations:#{db}")
@@ -1294,7 +1294,7 @@ RSpec.describe 'gitlab:db namespace rake task', :silence_stdout, feature_categor
 
         it 'delegates to the migration runner for a specified database and sample duration' do
           expect(::Gitlab::Database::Migrations::Runner).to receive(:batched_background_migrations)
-                                                              .with(for_database: db).and_return(batched_runner)
+            .with(for_database: db).and_return(batched_runner)
           expect(batched_runner).to receive(:run_jobs).with(for_duration: 100.seconds)
 
           run_rake_task("gitlab:db:migration_testing:sample_batched_background_migrations:#{db}", '[100]')

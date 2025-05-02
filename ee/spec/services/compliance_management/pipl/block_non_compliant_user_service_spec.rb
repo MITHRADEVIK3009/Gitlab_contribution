@@ -14,7 +14,7 @@ RSpec.describe ComplianceManagement::Pipl::BlockNonCompliantUserService,
     it 'does not change the user status and note' do
       # Using &. because we set user { nil }, for validation checks
       expect { execute }.to not_change { pipl_user&.user&.reload&.state }
-                                  .and not_change { pipl_user&.user&.note }
+        .and not_change { pipl_user&.user&.note }
     end
   end
 

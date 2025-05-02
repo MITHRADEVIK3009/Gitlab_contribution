@@ -5079,7 +5079,7 @@ RSpec.describe MergeRequest, factory_default: :keep, feature_category: :code_rev
     context 'when commits_count is nil' do
       it 'returns false' do
         allow(subject.merge_request_diff).to receive(:commits_count)
-        .and_return(nil)
+          .and_return(nil)
 
         expect(subject.has_commits?).to be_falsey
       end
@@ -5810,8 +5810,8 @@ RSpec.describe MergeRequest, factory_default: :keep, feature_category: :code_rev
       merge_request.source_project = build(:project, :public)
 
       expect(ProtectedBranch).to receive(:protected?)
-                                   .with(merge_request.source_project, 'fixes')
-                                   .and_return(true)
+        .with(merge_request.source_project, 'fixes')
+        .and_return(true)
 
       expect(merge_request.collaborative_push_possible?).to be_falsy
     end

@@ -362,7 +362,7 @@ RSpec.describe Projects::MergeRequests::DraftsController, feature_category: :cod
       draft = create(:draft_note_on_text_diff, merge_request: merge_request, author: user, position: position)
 
       expect { post :publish, params: params }.to change { Note.count }.by(1)
-        .and change { DraftNote.count }.by(-1)
+                                                                       .and change { DraftNote.count }.by(-1)
 
       note = merge_request.notes.reload.last
 
@@ -382,7 +382,7 @@ RSpec.describe Projects::MergeRequests::DraftsController, feature_category: :cod
       expect(merge_request.assignees).to be_empty
 
       expect { post :publish, params: params }.to change { Note.count }.by(1)
-        .and change { DraftNote.count }.by(-1)
+                                                                       .and change { DraftNote.count }.by(-1)
 
       expect(response).to have_gitlab_http_status(:ok)
       expect(merge_request.reload.assignee_ids).to match_array([user2.id])
@@ -401,7 +401,7 @@ RSpec.describe Projects::MergeRequests::DraftsController, feature_category: :cod
       diff_draft_reply = create(:draft_note, draft_params.merge(discussion_id: diff_note.discussion_id))
 
       expect { post :publish, params: params }.to change { Note.count }.by(6)
-        .and change { DraftNote.count }.by(-6)
+                                                                       .and change { DraftNote.count }.by(-6)
 
       expect(response).to have_gitlab_http_status(:ok)
 
@@ -420,7 +420,7 @@ RSpec.describe Projects::MergeRequests::DraftsController, feature_category: :cod
       drafts = create_list(:draft_note, 4, draft_params)
 
       expect { post :publish, params: params.merge(id: drafts.first.id) }.to change { Note.count }.by(1)
-        .and change { DraftNote.count }.by(-1)
+                                                                                                  .and change { DraftNote.count }.by(-1)
     end
 
     context 'when publishing drafts in a thread' do
@@ -467,7 +467,7 @@ RSpec.describe Projects::MergeRequests::DraftsController, feature_category: :cod
     context 'publish with note' do
       before do
         allow(Gitlab::UsageDataCounters::MergeRequestActivityUniqueCounter)
-            .to receive(:track_submit_review_comment)
+          .to receive(:track_submit_review_comment)
 
         create(:draft_note, merge_request: merge_request, author: user)
       end

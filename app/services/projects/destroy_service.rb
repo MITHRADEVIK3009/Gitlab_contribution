@@ -216,13 +216,13 @@ module Projects
         [MergeRequestDiffCommit, MergeRequestDiffFile].each do |model|
           loop do
             inner_query = model
-              .select(:merge_request_diff_id, :relative_order)
-              .where(merge_request_diff_id: MergeRequestDiff.where(merge_request_id: relation_ids).select(:id))
-              .limit(delete_batch_size)
+                          .select(:merge_request_diff_id, :relative_order)
+                          .where(merge_request_diff_id: MergeRequestDiff.where(merge_request_id: relation_ids).select(:id))
+                          .limit(delete_batch_size)
 
             deleted_rows = model
-              .where("(#{model.table_name}.merge_request_diff_id, #{model.table_name}.relative_order) IN (?)", inner_query) # rubocop:disable GitlabSecurity/SqlInjection
-              .delete_all
+                           .where("(#{model.table_name}.merge_request_diff_id, #{model.table_name}.relative_order) IN (?)", inner_query) # rubocop:disable GitlabSecurity/SqlInjection
+                           .delete_all
 
             break if deleted_rows == 0
           end
@@ -238,9 +238,9 @@ module Projects
       project.merge_requests.each_batch(column: :iid, of: BATCH_SIZE) do |relation|
         loop do
           deleted_rows = MergeRequestDiff
-            .where(merge_request: relation)
-            .limit(delete_batch_size)
-            .delete_all
+                         .where(merge_request: relation)
+                         .limit(delete_batch_size)
+                         .delete_all
 
           break if deleted_rows == 0
         end
@@ -306,8 +306,8 @@ module Projects
     # rubocop: disable CodeReuse/ActiveRecord
     def destroy_project_bots!
       members = project.members
-        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
-        .includes(:user).references(:user).merge(User.project_bot)
+                       .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
+                       .includes(:user).references(:user).merge(User.project_bot)
 
       members.each do |member|
         Users::DestroyService.new(current_user).execute(member.user, skip_authorization: true)

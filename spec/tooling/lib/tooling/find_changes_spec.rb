@@ -368,7 +368,7 @@ RSpec.describe Tooling::FindChanges, feature_category: :tooling do
       context 'when a file is passed as an argument' do
         it 'calls GitLab API' do
           expect(gitlab_client).to receive(:merge_request_changes)
-          .with('dummy-project', '1234')
+            .with('dummy-project', '1234')
 
           subject
         end

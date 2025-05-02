@@ -10,12 +10,12 @@ class BackfillGitPushPipelineLimitApplicationSetting < Gitlab::Database::Migrati
     pipeline_limit = feature_flag_enabled? ? 0 : 4
 
     sql = <<~SQL
-        UPDATE application_settings
-        SET ci_cd_settings = jsonb_set(
-          ci_cd_settings,
-          '{git_push_pipeline_limit}',
-          to_jsonb(#{pipeline_limit})
-        )
+      UPDATE application_settings
+      SET ci_cd_settings = jsonb_set(
+        ci_cd_settings,
+        '{git_push_pipeline_limit}',
+        to_jsonb(#{pipeline_limit})
+      )
     SQL
 
     execute(sql)

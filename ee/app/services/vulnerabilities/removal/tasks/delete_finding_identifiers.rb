@@ -42,16 +42,16 @@ module Vulnerabilities
 
         def delete_finding_identifiers(batch)
           batch.select(:id).to_sql
-            .then { |subquery| format(DELETE_FINDING_IDENTIFIERS_SQL, ids: subquery) }
-            .then { |delete_sql| connection.exec_query(delete_sql, 'DELETE FINDING IDENTIFIERS') }
-            .rows
-            .flatten
+               .then { |subquery| format(DELETE_FINDING_IDENTIFIERS_SQL, ids: subquery) }
+               .then { |delete_sql| connection.exec_query(delete_sql, 'DELETE FINDING IDENTIFIERS') }
+               .rows
+               .flatten
         end
 
         def delete_related_identifiers(deleted_identifier_ids)
           deleted_identifier_ids.join(', ')
-            .then { |ids_list| format(DELETE_IDENTIFIERS_SQL, ids_list: ids_list) }
-            .then { |delete_sql| connection.exec_query(delete_sql, 'DELETE IDENTIFIERS') }
+                                .then { |ids_list| format(DELETE_IDENTIFIERS_SQL, ids_list: ids_list) }
+                                .then { |delete_sql| connection.exec_query(delete_sql, 'DELETE IDENTIFIERS') }
         end
       end
     end

@@ -207,9 +207,9 @@ class MergeRequestsFinder < IssuableFinder
 
   def draft_match(table)
     table[:title].matches('Draft - %')
-      .or(table[:title].matches('Draft:%'))
-      .or(table[:title].matches('[Draft]%'))
-      .or(table[:title].matches('(Draft)%'))
+                 .or(table[:title].matches('Draft:%'))
+                 .or(table[:title].matches('[Draft]%'))
+                 .or(table[:title].matches('(Draft)%'))
   end
 
   # Filter by merge requests that had been approved by specific users

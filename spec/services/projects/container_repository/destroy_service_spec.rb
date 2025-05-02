@@ -59,7 +59,7 @@ RSpec.describe Projects::ContainerRepository::DestroyService, feature_category: 
         subject.execute(repository)
 
         expect(Gitlab::AppLogger).to have_received(:error)
-        .with("Container repository with ID: #{repository.id} and path: #{repository.path} failed with message: error in deleting tags")
+          .with("Container repository with ID: #{repository.id} and path: #{repository.path} failed with message: error in deleting tags")
       end
 
       it_behaves_like 'returning an error status with message', 'Deletion failed for container repository'
@@ -83,7 +83,7 @@ RSpec.describe Projects::ContainerRepository::DestroyService, feature_category: 
         subject.execute(repository)
 
         expect(Gitlab::AppLogger).to have_received(:error)
-        .with("Container repository with ID: #{repository.id} and path: #{repository.path} failed with message: Error 1. Error 2")
+          .with("Container repository with ID: #{repository.id} and path: #{repository.path} failed with message: Error 1. Error 2")
       end
 
       it_behaves_like 'returning an error status with message', 'Deletion failed for container repository'

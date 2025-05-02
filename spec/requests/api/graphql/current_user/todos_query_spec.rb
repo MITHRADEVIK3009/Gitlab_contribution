@@ -21,9 +21,9 @@ RSpec.describe 'Query current user todos', feature_category: :source_code_manage
 
   let(:fields) do
     <<~QUERY
-    nodes {
-      #{all_graphql_fields_for('todos'.classify, max_depth: 2, excluded: ['productAnalyticsState'])}
-    }
+      nodes {
+        #{all_graphql_fields_for('todos'.classify, max_depth: 2, excluded: ['productAnalyticsState'])}
+      }
     QUERY
   end
 
@@ -62,7 +62,7 @@ RSpec.describe 'Query current user todos', feature_category: :source_code_manage
   context 'when requesting the count' do
     let(:fields) do
       <<~QUERY
-      count
+        count
       QUERY
     end
 
@@ -80,9 +80,9 @@ RSpec.describe 'Query current user todos', feature_category: :source_code_manage
   context 'when requesting a single field' do
     let(:fields) do
       <<~QUERY
-      nodes {
-        id
-      }
+        nodes {
+          id
+        }
       QUERY
     end
 

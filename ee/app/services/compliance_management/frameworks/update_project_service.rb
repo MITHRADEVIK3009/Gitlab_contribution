@@ -56,7 +56,7 @@ module ComplianceManagement
 
       def remove_framework_setting(framework)
         framework_project_setting = ComplianceManagement::ComplianceFramework::ProjectSettings
-                                      .by_framework_and_project(project.id, framework.id).first
+                                    .by_framework_and_project(project.id, framework.id).first
 
         unless framework_project_setting.destroy
           error_message = "Error while removing framework #{framework.name}. Errors: " \

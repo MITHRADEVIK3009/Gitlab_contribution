@@ -15,10 +15,10 @@ module RemoteDevelopment
         initial_result = Gitlab::Fp::Result.ok(context)
         result =
           initial_result
-            # NOTE: We rely on the authentication from the internal kubernetes endpoint and kas so we don't do any
-            #       additional authorization checks here.
-            #       See https://gitlab.com/gitlab-org/gitlab/-/issues/409038
-            .and_then(Updater.method(:update))
+          # NOTE: We rely on the authentication from the internal kubernetes endpoint and kas so we don't do any
+          #       additional authorization checks here.
+          #       See https://gitlab.com/gitlab-org/gitlab/-/issues/409038
+          .and_then(Updater.method(:update))
 
         case result
         in { err: AgentConfigUpdateFailed => message }

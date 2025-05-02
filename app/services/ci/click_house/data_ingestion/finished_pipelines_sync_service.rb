@@ -159,7 +159,7 @@ module Ci
           [
             *PIPELINE_FIELD_NAMES.map { |n| "#{::Ci::Pipeline.table_name}.#{n}" },
             *PIPELINE_EPOCH_FIELD_NAMES
-               .map { |n| "COALESCE(EXTRACT(epoch FROM #{::Ci::Pipeline.table_name}.#{n}), 0) AS casted_#{n}" },
+              .map { |n| "COALESCE(EXTRACT(epoch FROM #{::Ci::Pipeline.table_name}.#{n}), 0) AS casted_#{n}" },
             "ARRAY_TO_STRING(#{::Ci::NamespaceMirror.table_name}.traversal_ids, '/') || '/' AS path"
           ]
         end
@@ -171,7 +171,7 @@ module Ci
 
           table_name = Ci::FinishedPipelineChSyncEvent.quoted_table_name
           array_scope = Ci::FinishedPipelineChSyncEvent.select(:pipeline_id_partition)
-            .from("generate_series(#{lower_bound}, #{upper_bound}) as #{table_name}(pipeline_id_partition)") # rubocop: disable CodeReuse/ActiveRecord -- this is an expression that is specific to this service
+                                                       .from("generate_series(#{lower_bound}, #{upper_bound}) as #{table_name}(pipeline_id_partition)") # rubocop: disable CodeReuse/ActiveRecord -- this is an expression that is specific to this service
 
           opts = {
             in_operator_optimization_options: {

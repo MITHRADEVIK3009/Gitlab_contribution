@@ -69,8 +69,8 @@ RSpec.describe Namespaces::TrialEligibleFinder, feature_category: :subscription_
           allow(Rails.cache).to receive(:exist?).with(cache_key_premium_namespace).once.and_call_original
           allow(Gitlab::SubscriptionPortal::Client)
             .to receive(:namespace_eligible_trials)
-                  .with(namespace_ids: containing_exactly(free_namespace.id, premium_namespace.id))
-                  .and_return(response)
+            .with(namespace_ids: containing_exactly(free_namespace.id, premium_namespace.id))
+            .and_return(response)
         end
 
         context 'with a successful CustomersDot query', :aggregate_failures do

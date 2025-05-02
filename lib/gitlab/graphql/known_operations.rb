@@ -22,9 +22,9 @@ module Gitlab
 
       def initialize(operation_names)
         @operation_hash = operation_names
-          .map { |name| Operation.new(name).freeze }
-          .concat([UNKNOWN])
-          .index_by(&:name)
+                          .map { |name| Operation.new(name).freeze }
+                          .concat([UNKNOWN])
+                          .index_by(&:name)
       end
 
       # Returns the known operation from the given ::GraphQL::Query object

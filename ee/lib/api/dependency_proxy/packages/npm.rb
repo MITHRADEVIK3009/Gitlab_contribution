@@ -14,7 +14,7 @@ module API
 
         authenticate_with do |accept|
           accept.token_types(:personal_access_token, :deploy_token, :job_token)
-            .sent_through(:http_bearer_token)
+                .sent_through(:http_bearer_token)
         end
 
         helpers do

@@ -31,9 +31,9 @@ module Resolvers
       params = args.merge(limit: limit(args))
 
       ::Security::FindingsFinder.new(pipeline, params: params)
-        .execute
-        .tap { |findings| findings.each(&:remediations) } # initiates Batchloader
-        .then { |findings| offset_pagination(findings) }
+                                .execute
+                                .tap { |findings| findings.each(&:remediations) } # initiates Batchloader
+                                .then { |findings| offset_pagination(findings) }
     end
 
     private

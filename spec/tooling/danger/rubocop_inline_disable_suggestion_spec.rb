@@ -15,20 +15,20 @@ RSpec.describe Tooling::Danger::RubocopInlineDisableSuggestion, feature_category
 
   let(:template) do
     <<~SUGGESTION_MARKDOWN.chomp
-    ```suggestion
-    %<suggested_line>s
-    ```
+      ```suggestion
+      %<suggested_line>s
+      ```
 
-    Consider removing this inline disabling and adhering to the rubocop rule.
+      Consider removing this inline disabling and adhering to the rubocop rule.
 
-    If that isn't possible, please provide the reason as a code comment in the
-    same line where the rule is disabled separated by ` -- `.
-    See [rubocop best practices](https://docs.gitlab.com/development/rubocop_development_guide/#disabling-rules-inline).
+      If that isn't possible, please provide the reason as a code comment in the
+      same line where the rule is disabled separated by ` -- `.
+      See [rubocop best practices](https://docs.gitlab.com/development/rubocop_development_guide/#disabling-rules-inline).
 
-    ----
+      ----
 
-    [Improve this message](https://gitlab.com/gitlab-org/gitlab/-/blob/master/tooling/danger/rubocop_inline_disable_suggestion.rb)
-    or [have feedback](https://gitlab.com/gitlab-org/gitlab/-/issues/428157)?
+      [Improve this message](https://gitlab.com/gitlab-org/gitlab/-/blob/master/tooling/danger/rubocop_inline_disable_suggestion.rb)
+      or [have feedback](https://gitlab.com/gitlab-org/gitlab/-/issues/428157)?
     SUGGESTION_MARKDOWN
   end
 

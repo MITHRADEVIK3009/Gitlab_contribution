@@ -78,16 +78,16 @@ RSpec.describe Groups::DestroyService, feature_category: :groups_and_projects do
       it 'publishes a GroupDeletedEvent' do
         expect { destroy_group(group, user, async) }
           .to publish_event(Groups::GroupDeletedEvent)
-            .with(
-              group_id: group.id,
-              root_namespace_id: group.root_ancestor.id
-            )
+          .with(
+            group_id: group.id,
+            root_namespace_id: group.root_ancestor.id
+          )
           .and publish_event(Groups::GroupDeletedEvent)
-            .with(
-              group_id: nested_group.id,
-              root_namespace_id: nested_group.root_ancestor.id,
-              parent_namespace_id: group.id
-            )
+          .with(
+            group_id: nested_group.id,
+            root_namespace_id: nested_group.root_ancestor.id,
+            parent_namespace_id: group.id
+          )
       end
     end
   end
@@ -163,7 +163,7 @@ RSpec.describe Groups::DestroyService, feature_category: :groups_and_projects do
 
     it 'returns a more descriptive error message' do
       expect { destroy_group(group, user, false) }
-      .to raise_error(Groups::DestroyService::DestroyError, "You can't delete this group because you're blocked.")
+        .to raise_error(Groups::DestroyService::DestroyError, "You can't delete this group because you're blocked.")
     end
   end
 

@@ -34,10 +34,10 @@ module Gitlab
           end
 
           job_klasses_queues = job_klasses
-            .map { |job_klass| job_klass.to_s.safe_constantize }
-            .select(&:present?)
-            .map { |job_klass| [job_klass.queue, job_klass.get_sidekiq_options['store']] }
-            .uniq
+                               .map { |job_klass| job_klass.to_s.safe_constantize }
+                               .select(&:present?)
+                               .map { |job_klass| [job_klass.queue, job_klass.get_sidekiq_options['store']] }
+                               .uniq
 
           job_klasses_queues.each do |queue, store|
             _, pool = Gitlab::SidekiqSharding::Router.get_shard_instance(store)

@@ -831,7 +831,7 @@ class Project < ApplicationRecord
 
   scope :with_jira_installation, ->(installation_id) do
     joins(namespace: :jira_connect_subscriptions)
-    .where(jira_connect_subscriptions: { jira_connect_installation_id: installation_id })
+      .where(jira_connect_subscriptions: { jira_connect_installation_id: installation_id })
   end
 
   scope :with_feature_enabled, ->(feature) {
@@ -845,16 +845,16 @@ class Project < ApplicationRecord
   # Picks projects which use the given programming language
   scope :with_programming_language, ->(language_name) do
     lang_id_query = ProgrammingLanguage
-        .with_name_case_insensitive(language_name)
-        .select(:id)
+                    .with_name_case_insensitive(language_name)
+                    .select(:id)
 
     joins(:repository_languages)
-        .where(repository_languages: { programming_language_id: lang_id_query })
+      .where(repository_languages: { programming_language_id: lang_id_query })
   end
 
   scope :with_programming_language_id, ->(language_id) do
     joins(:repository_languages)
-        .where(repository_languages: { programming_language_id: language_id })
+      .where(repository_languages: { programming_language_id: language_id })
   end
 
   scope :service_desk_enabled, -> { where(service_desk_enabled: true) }
@@ -879,7 +879,7 @@ class Project < ApplicationRecord
 
   scope :with_group_runners_enabled, -> do
     joins(:ci_cd_settings)
-    .where(project_ci_cd_settings: { group_runners_enabled: true })
+      .where(project_ci_cd_settings: { group_runners_enabled: true })
   end
 
   scope :with_pages_deployed, -> do
@@ -923,8 +923,8 @@ class Project < ApplicationRecord
 
   scope :pending_data_repair_analysis, -> do
     left_outer_joins(:container_registry_data_repair_detail)
-    .where(container_registry_data_repair_details: { project_id: nil })
-    .order(id: :desc)
+      .where(container_registry_data_repair_details: { project_id: nil })
+      .order(id: :desc)
   end
 
   scope :in_organization, ->(organization) { where(organization: organization) }
@@ -1093,7 +1093,7 @@ class Project < ApplicationRecord
       if include_namespace
         joins(:route).fuzzy_search(query, [Route.arel_table[:path], Route.arel_table[:name], :description],
           use_minimum_char_limit: use_minimum_char_limit)
-        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/421843')
+                     .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/421843')
       else
         fuzzy_search(query, [:path, :name, :description], use_minimum_char_limit: use_minimum_char_limit)
       end
@@ -1211,9 +1211,9 @@ class Project < ApplicationRecord
 
     def without_integration(integration)
       integrations = Integration
-        .select('1')
-        .where("#{Integration.table_name}.project_id = projects.id")
-        .where(type: integration.type)
+                     .select('1')
+                     .where("#{Integration.table_name}.project_id = projects.id")
+                     .where(type: integration.type)
 
       Project
         .where('NOT EXISTS (?)', integrations)
@@ -1386,7 +1386,7 @@ class Project < ApplicationRecord
   # when no namespace is given, all ancestors upto the top are returned
   def ancestors_upto(top = nil, hierarchy_order: nil)
     Gitlab::ObjectHierarchy.new(Group.where(id: namespace_id))
-      .base_and_ancestors(upto: top, hierarchy_order: hierarchy_order)
+                           .base_and_ancestors(upto: top, hierarchy_order: hierarchy_order)
   end
 
   def ancestors(hierarchy_order: nil)
@@ -2431,8 +2431,8 @@ class Project < ApplicationRecord
   def open_merge_requests_count(_current_user = nil)
     BatchLoader.for(self).batch do |projects, loader|
       ::Projects::BatchOpenMergeRequestsCountService.new(projects)
-        .refresh_cache_and_retrieve_data
-        .each { |project, count| loader.call(project, count) }
+                                                    .refresh_cache_and_retrieve_data
+                                                    .each { |project, count| loader.call(project, count) }
     end
   end
   # rubocop: enable CodeReuse/ServiceClass
@@ -2549,7 +2549,7 @@ class Project < ApplicationRecord
     params[:exported_by_admin] = current_user.can_admin_all_resources?
 
     job_id = Projects::ImportExport::CreateRelationExportsWorker
-                 .perform_async(current_user.id, self.id, after_export_strategy, params)
+             .perform_async(current_user.id, self.id, after_export_strategy, params)
 
     if job_id
       Gitlab::AppLogger.info "Export job started for project ID #{self.id} with job ID #{job_id}"
@@ -2656,57 +2656,57 @@ class Project < ApplicationRecord
   def predefined_variables
     strong_memoize(:predefined_variables) do
       Gitlab::Ci::Variables::Collection.new
-        .concat(predefined_ci_server_variables)
-        .concat(predefined_project_variables)
-        .concat(pages_variables)
-        .concat(container_registry_variables)
-        .concat(dependency_proxy_variables)
-        .concat(auto_devops_variables)
-        .concat(api_variables)
-        .concat(ci_template_variables)
+                                       .concat(predefined_ci_server_variables)
+                                       .concat(predefined_project_variables)
+                                       .concat(pages_variables)
+                                       .concat(container_registry_variables)
+                                       .concat(dependency_proxy_variables)
+                                       .concat(auto_devops_variables)
+                                       .concat(api_variables)
+                                       .concat(ci_template_variables)
     end
   end
 
   def predefined_project_variables
     strong_memoize(:predefined_project_variables) do
       Gitlab::Ci::Variables::Collection.new
-        .append(key: 'GITLAB_FEATURES', value: licensed_features.join(','))
-        .append(key: 'CI_PROJECT_ID', value: id.to_s)
-        .append(key: 'CI_PROJECT_NAME', value: path)
-        .append(key: 'CI_PROJECT_TITLE', value: title)
-        .append(key: 'CI_PROJECT_DESCRIPTION', value: description)
-        .append(key: 'CI_PROJECT_PATH', value: full_path)
-        .append(key: 'CI_PROJECT_PATH_SLUG', value: full_path_slug)
-        .append(key: 'CI_PROJECT_NAMESPACE', value: namespace.full_path)
-        .append(key: 'CI_PROJECT_NAMESPACE_SLUG', value: Gitlab::Utils.slugify(namespace.full_path))
-        .append(key: 'CI_PROJECT_NAMESPACE_ID', value: namespace.id.to_s)
-        .append(key: 'CI_PROJECT_ROOT_NAMESPACE', value: namespace.root_ancestor.path)
-        .append(key: 'CI_PROJECT_URL', value: web_url)
-        .append(key: 'CI_PROJECT_VISIBILITY', value: Gitlab::VisibilityLevel.string_level(visibility_level))
-        .append(key: 'CI_PROJECT_REPOSITORY_LANGUAGES', value: repository_languages.map(&:name).join(',').downcase)
-        .append(key: 'CI_PROJECT_CLASSIFICATION_LABEL', value: external_authorization_classification_label)
-        .append(key: 'CI_DEFAULT_BRANCH', value: default_branch)
-        .append(key: 'CI_CONFIG_PATH', value: ci_config_path_or_default)
+                                       .append(key: 'GITLAB_FEATURES', value: licensed_features.join(','))
+                                       .append(key: 'CI_PROJECT_ID', value: id.to_s)
+                                       .append(key: 'CI_PROJECT_NAME', value: path)
+                                       .append(key: 'CI_PROJECT_TITLE', value: title)
+                                       .append(key: 'CI_PROJECT_DESCRIPTION', value: description)
+                                       .append(key: 'CI_PROJECT_PATH', value: full_path)
+                                       .append(key: 'CI_PROJECT_PATH_SLUG', value: full_path_slug)
+                                       .append(key: 'CI_PROJECT_NAMESPACE', value: namespace.full_path)
+                                       .append(key: 'CI_PROJECT_NAMESPACE_SLUG', value: Gitlab::Utils.slugify(namespace.full_path))
+                                       .append(key: 'CI_PROJECT_NAMESPACE_ID', value: namespace.id.to_s)
+                                       .append(key: 'CI_PROJECT_ROOT_NAMESPACE', value: namespace.root_ancestor.path)
+                                       .append(key: 'CI_PROJECT_URL', value: web_url)
+                                       .append(key: 'CI_PROJECT_VISIBILITY', value: Gitlab::VisibilityLevel.string_level(visibility_level))
+                                       .append(key: 'CI_PROJECT_REPOSITORY_LANGUAGES', value: repository_languages.map(&:name).join(',').downcase)
+                                       .append(key: 'CI_PROJECT_CLASSIFICATION_LABEL', value: external_authorization_classification_label)
+                                       .append(key: 'CI_DEFAULT_BRANCH', value: default_branch)
+                                       .append(key: 'CI_CONFIG_PATH', value: ci_config_path_or_default)
     end
   end
 
   def predefined_ci_server_variables
     Gitlab::Ci::Variables::Collection.new
-      .append(key: 'CI', value: 'true')
-      .append(key: 'GITLAB_CI', value: 'true')
-      .append(key: 'CI_SERVER_FQDN', value: Gitlab.config.gitlab_ci.server_fqdn)
-      .append(key: 'CI_SERVER_URL', value: Gitlab.config.gitlab.url)
-      .append(key: 'CI_SERVER_HOST', value: Gitlab.config.gitlab.host)
-      .append(key: 'CI_SERVER_PORT', value: Gitlab.config.gitlab.port.to_s)
-      .append(key: 'CI_SERVER_PROTOCOL', value: Gitlab.config.gitlab.protocol)
-      .append(key: 'CI_SERVER_SHELL_SSH_HOST', value: Gitlab.config.gitlab_shell.ssh_host.to_s)
-      .append(key: 'CI_SERVER_SHELL_SSH_PORT', value: Gitlab.config.gitlab_shell.ssh_port.to_s)
-      .append(key: 'CI_SERVER_NAME', value: 'GitLab')
-      .append(key: 'CI_SERVER_VERSION', value: Gitlab::VERSION)
-      .append(key: 'CI_SERVER_VERSION_MAJOR', value: Gitlab.version_info.major.to_s)
-      .append(key: 'CI_SERVER_VERSION_MINOR', value: Gitlab.version_info.minor.to_s)
-      .append(key: 'CI_SERVER_VERSION_PATCH', value: Gitlab.version_info.patch.to_s)
-      .append(key: 'CI_SERVER_REVISION', value: Gitlab.revision)
+                                     .append(key: 'CI', value: 'true')
+                                     .append(key: 'GITLAB_CI', value: 'true')
+                                     .append(key: 'CI_SERVER_FQDN', value: Gitlab.config.gitlab_ci.server_fqdn)
+                                     .append(key: 'CI_SERVER_URL', value: Gitlab.config.gitlab.url)
+                                     .append(key: 'CI_SERVER_HOST', value: Gitlab.config.gitlab.host)
+                                     .append(key: 'CI_SERVER_PORT', value: Gitlab.config.gitlab.port.to_s)
+                                     .append(key: 'CI_SERVER_PROTOCOL', value: Gitlab.config.gitlab.protocol)
+                                     .append(key: 'CI_SERVER_SHELL_SSH_HOST', value: Gitlab.config.gitlab_shell.ssh_host.to_s)
+                                     .append(key: 'CI_SERVER_SHELL_SSH_PORT', value: Gitlab.config.gitlab_shell.ssh_port.to_s)
+                                     .append(key: 'CI_SERVER_NAME', value: 'GitLab')
+                                     .append(key: 'CI_SERVER_VERSION', value: Gitlab::VERSION)
+                                     .append(key: 'CI_SERVER_VERSION_MAJOR', value: Gitlab.version_info.major.to_s)
+                                     .append(key: 'CI_SERVER_VERSION_MINOR', value: Gitlab.version_info.minor.to_s)
+                                     .append(key: 'CI_SERVER_VERSION_PATCH', value: Gitlab.version_info.patch.to_s)
+                                     .append(key: 'CI_SERVER_REVISION', value: Gitlab.revision)
   end
 
   def pages_variables
@@ -2953,10 +2953,10 @@ class Project < ApplicationRecord
     return MergeRequest.none unless user
 
     developer_access_exists = user.project_authorizations
-                                .where('access_level >= ? ', Gitlab::Access::DEVELOPER)
-                                .where('project_authorizations.project_id = merge_requests.target_project_id')
-                                .limit(1)
-                                .select(1)
+                                  .where('access_level >= ? ', Gitlab::Access::DEVELOPER)
+                                  .where('project_authorizations.project_id = merge_requests.target_project_id')
+                                  .limit(1)
+                                  .select(1)
     merge_requests_allowing_collaboration.where('EXISTS (?)', developer_access_exists)
   end
 
@@ -2970,7 +2970,7 @@ class Project < ApplicationRecord
 
   def external_authorization_classification_label
     super || ::Gitlab::CurrentSettings.current_application_settings
-               .external_authorization_service_default_label
+                                      .external_authorization_service_default_label
   end
 
   # Overridden in EE::Project
@@ -3195,14 +3195,14 @@ class Project < ApplicationRecord
 
   def package_already_taken?(package_name, package_version, package_type:)
     Packages::Package.with_name(package_name)
-      .with_version(package_version)
-      .with_package_type(package_type)
-      .not_pending_destruction
-      .for_projects(
-        root_ancestor.all_projects
-          .id_not_in(id)
-          .select(:id)
-      ).exists?
+                     .with_version(package_version)
+                     .with_package_type(package_type)
+                     .not_pending_destruction
+                     .for_projects(
+                       root_ancestor.all_projects
+                         .id_not_in(id)
+                         .select(:id)
+                     ).exists?
   end
 
   def default_branch_or_main

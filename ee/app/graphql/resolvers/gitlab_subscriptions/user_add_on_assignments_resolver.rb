@@ -22,8 +22,8 @@ module Resolvers
       def resolve_with_lookahead(**args)
         BatchLoader::GraphQL.for(user.id).batch do |user_ids, loader|
           query = ::GitlabSubscriptions::UserAddOnAssignment
-                    .for_user_ids(user_ids)
-                    .for_active_add_on_purchase_ids(args[:add_on_purchase_ids])
+                  .for_user_ids(user_ids)
+                  .for_active_add_on_purchase_ids(args[:add_on_purchase_ids])
 
           query = query.with_namespaces if gitlab_com_subscription?
 

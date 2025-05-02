@@ -33,7 +33,7 @@ RSpec.describe GroupsController, :aggregate_failures, type: :request, feature_ca
               it 'creates ip restrictions' do
                 expect { request }
                   .to change { group.reload.ip_restrictions.map(&:range) }
-                    .from([]).to(contain_exactly(*range.split(',')))
+                  .from([]).to(contain_exactly(*range.split(',')))
                 expect(response).to have_gitlab_http_status(:found)
               end
             end
@@ -73,7 +73,7 @@ RSpec.describe GroupsController, :aggregate_failures, type: :request, feature_ca
                 it 'updates ip restrictions' do
                   expect { request }
                     .to change { group.reload.ip_restrictions.map(&:range) }
-                      .from(['10.0.0.0/8']).to(contain_exactly(*range.split(',')))
+                    .from(['10.0.0.0/8']).to(contain_exactly(*range.split(',')))
                   expect(response).to have_gitlab_http_status(:found)
                 end
               end

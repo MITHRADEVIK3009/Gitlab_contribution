@@ -66,9 +66,9 @@ module Banzai
         # corresponding Namespace objects.
         def namespaces
           @namespaces ||= Namespace.preload(:owner, :route)
-                          .where_full_path_in(usernames)
-                          .index_by(&:full_path)
-                          .transform_keys(&:downcase)
+                                   .where_full_path_in(usernames)
+                                   .index_by(&:full_path)
+                                   .transform_keys(&:downcase)
         end
 
         # Returns all usernames referenced in the current document.

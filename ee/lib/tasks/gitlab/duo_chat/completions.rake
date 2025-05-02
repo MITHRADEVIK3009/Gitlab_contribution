@@ -17,19 +17,19 @@ namespace :gitlab do
 
       unless ::Gitlab.dev_or_test_env?
         raise <<~ERROR_MESSAGE.strip
-        This task can be only ran locally.
+          This task can be only ran locally.
         ERROR_MESSAGE
       end
 
       unless args[:root_group_path]
         raise <<~ERROR_MESSAGE.strip
-        Group not provided.
+          Group not provided.
         ERROR_MESSAGE
       end
 
       unless args[:user_id]
         raise <<~ERROR_MESSAGE.strip
-        User not provided.
+          User not provided.
         ERROR_MESSAGE
       end
 

@@ -62,7 +62,7 @@ RSpec.describe Integrations::IrkerWorker, '#perform', feature_category: :integra
     context 'with new branch' do
       it 'sends a correct message with branches url' do
         branches_url = Gitlab::Routing.url_helpers
-          .project_branches_url(project)
+                                      .project_branches_url(project)
 
         push_data['before'] = '0000000000000000000000000000000000000000'
 

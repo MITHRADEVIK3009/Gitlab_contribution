@@ -60,9 +60,9 @@ module Epics
     def issue_health_statuses
       strong_memoize(:issue_health_statuses) do
         Issue.in_epics(accessible_epics)
-          .opened
-          .with_any_health_status
-          .counts_by_health_status
+             .opened
+             .with_any_health_status
+             .counts_by_health_status
       end
     end
 

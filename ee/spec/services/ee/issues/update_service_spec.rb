@@ -360,8 +360,8 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
           it 'does not send usage data for added or changed epic action' do
             link_sevice = double
             expect(::WorkItems::LegacyEpics::EpicIssues::CreateService).to receive(:new)
-                                                   .with(epic, user, { target_issuable: issue, skip_epic_dates_update: true })
-                                                   .and_return(link_sevice)
+              .with(epic, user, { target_issuable: issue, skip_epic_dates_update: true })
+              .and_return(link_sevice)
             expect(link_sevice).to receive(:execute).and_return({ status: :failure })
 
             expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).not_to receive(:track_issue_added_to_epic_action)
@@ -388,7 +388,7 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
           describe 'events tracking', :snowplow do
             it 'tracks usage data for added to epic action' do
               expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_added_to_epic_action)
-                                                                                 .with(author: user, project: project)
+                .with(author: user, project: project)
 
               subject
             end
@@ -437,7 +437,7 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
           describe 'events tracking', :snowplow do
             it 'tracks usage data for changed epic action' do
               expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_changed_epic_action)
-                                                                                 .with(author: user, project: project)
+                .with(author: user, project: project)
 
               subject
             end
@@ -449,7 +449,7 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
 
           it 'updates epic cache counts', :sidekiq_inline do
             expect { subject }.to change { epic.reload.total_opened_issue_count }.by(1)
-              .and(change { epic2.reload.total_opened_issue_count }.by(-1))
+                                                                                 .and(change { epic2.reload.total_opened_issue_count }.by(-1))
           end
         end
 
@@ -468,10 +468,10 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
               subject
               issue.reload
             end.to change { issue.epic }.from(nil).to(epic)
-                   .and(change { issue.assignees }.from([]).to([assignee_user1]))
-                   .and(change { issue.milestone }.from(nil).to(milestone))
-                   .and(change(ResourceMilestoneEvent, :count).by(1))
-                   .and(change(Note, :count).by(3))
+                                        .and(change { issue.assignees }.from([]).to([assignee_user1]))
+                                        .and(change { issue.milestone }.from(nil).to(milestone))
+                                        .and(change(ResourceMilestoneEvent, :count).by(1))
+                                        .and(change(Note, :count).by(3))
           end
 
           context 'when milestone and epic attributes are changed from description' do
@@ -482,10 +482,10 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
                 subject
                 issue.reload
               end.to change { issue.epic }.from(nil).to(epic)
-                     .and(change { issue.assignees }.from([]).to([assignee_user1]))
-                     .and(change { issue.milestone }.from(nil).to(milestone))
-                     .and(change(ResourceMilestoneEvent, :count).by(1))
-                     .and(change(Note, :count).by(4))
+                                          .and(change { issue.assignees }.from([]).to([assignee_user1]))
+                                          .and(change { issue.milestone }.from(nil).to(milestone))
+                                          .and(change(ResourceMilestoneEvent, :count).by(1))
+                                          .and(change(Note, :count).by(4))
             end
           end
 
@@ -554,7 +554,7 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
           describe 'events tracking', :snowplow do
             it 'tracks usage data for removed from epic action' do
               expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_removed_from_epic_action)
-                                                                                 .with(author: user, project: project)
+                .with(author: user, project: project)
 
               subject
             end

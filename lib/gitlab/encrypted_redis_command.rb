@@ -31,8 +31,8 @@ module Gitlab
 
           unless instance_class
             error_message = <<~MSG
-            Specified instance name #{args[:instance_name]} does not exist.
-            The available instances are #{all_redis_instance_class_names.join(', ')}."
+              Specified instance name #{args[:instance_name]} does not exist.
+              The available instances are #{all_redis_instance_class_names.join(', ')}."
             MSG
 
             raise error_message

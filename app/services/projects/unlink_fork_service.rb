@@ -12,9 +12,9 @@ module Projects
       log_info(message: "UnlinkForkService: Unlinking fork network", fork_network_id: fork_network.id)
 
       merge_requests = fork_network
-                         .merge_requests
-                         .opened
-                         .from_and_to_forks(@project)
+                       .merge_requests
+                       .opened
+                       .from_and_to_forks(@project)
 
       merge_requests.find_each do |mr|
         ::MergeRequests::CloseService.new(project: @project, current_user: @current_user).execute(mr)

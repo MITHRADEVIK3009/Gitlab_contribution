@@ -21,9 +21,9 @@ module BulkImports
         @remote_filename ||= begin
           pattern = BulkImports::FileDownloads::FilenameFetch::REMOTE_FILENAME_PATTERN
           name = response_headers['content-disposition'].to_s
-            .match(pattern)                                # matches the filename pattern
-            .then { |match| match&.named_captures || {} }  # ensures the match is a hash
-            .fetch('filename')                             # fetches the 'filename' key or raise KeyError
+                                                        .match(pattern)                                # matches the filename pattern
+                                                        .then { |match| match&.named_captures || {} }  # ensures the match is a hash
+                                                        .fetch('filename')                             # fetches the 'filename' key or raise KeyError
 
           name = File.basename(name) # Ensures to remove path from the filename (../ for instance)
           ensure_filename_size(name) # Ensures the filename is within the FILENAME_SIZE_LIMIT

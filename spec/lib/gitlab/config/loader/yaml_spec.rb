@@ -7,11 +7,11 @@ RSpec.describe Gitlab::Config::Loader::Yaml, feature_category: :pipeline_composi
 
   let(:yml) do
     <<~YAML
-    image: 'image:1.0'
-    texts:
-      nested_key: 'value1'
-      more_text:
-        more_nested_key: 'value2'
+      image: 'image:1.0'
+      texts:
+        nested_key: 'value1'
+        more_text:
+          more_nested_key: 'value2'
     YAML
   end
 
@@ -187,7 +187,7 @@ RSpec.describe Gitlab::Config::Loader::Yaml, feature_category: :pipeline_composi
     context 'when the loaded YAML is empty' do
       let(:yml) do
         <<~YAML
-        # only comments here
+          # only comments here
         YAML
       end
 
@@ -199,7 +199,7 @@ RSpec.describe Gitlab::Config::Loader::Yaml, feature_category: :pipeline_composi
     context 'when the loaded YAML has content' do
       let(:yml) do
         <<~YAML
-        test: value
+          test: value
         YAML
       end
 

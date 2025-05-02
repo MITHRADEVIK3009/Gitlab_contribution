@@ -40,8 +40,8 @@ RSpec.describe Packages::Conan::CreatePackageService, feature_category: :package
 
       it 'does not create a conan package' do
         expect { service_response }
-        .to not_change { Packages::Package.conan.count }
-        .and not_change { Packages::PackageFile.count }
+          .to not_change { Packages::Package.conan.count }
+          .and not_change { Packages::PackageFile.count }
       end
     end
 

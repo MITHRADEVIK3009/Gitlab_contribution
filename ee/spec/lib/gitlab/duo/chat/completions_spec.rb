@@ -58,7 +58,7 @@ RSpec.describe Gitlab::Duo::Chat::Completions, feature_category: :duo_chat do
     chat_completions
 
     last_user_message = Gitlab::Llm::ChatStorage.new(current_user)
-      .last_conversation.reverse.find { |message| message.role == 'user' }
+                                                .last_conversation.reverse.find { |message| message.role == 'user' }
 
     expect(last_user_message.content).to eq(content)
     expect(last_user_message.extras['additional_context']).to eq(

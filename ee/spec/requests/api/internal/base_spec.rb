@@ -56,10 +56,10 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
 
       it 'includes a message advising a redirection occurred' do
         redirect_message = <<~STR
-        This request to a Geo secondary node will be forwarded to the
-        Geo primary node:
+          This request to a Geo secondary node will be forwarded to the
+          Geo primary node:
 
-          http://primary.example.com/#{project.full_path}.git
+            http://primary.example.com/#{project.full_path}.git
         STR
 
         post api('/internal/post_receive'), params: valid_params, headers: gitlab_shell_internal_api_request_header
@@ -977,7 +977,7 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
               failed_attempts: user.failed_attempts + 1,
               ip: '127.0.0.1'
             ))
-            .and_call_original
+                                                       .and_call_original
 
           subject
         end

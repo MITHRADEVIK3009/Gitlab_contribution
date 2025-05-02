@@ -184,8 +184,8 @@ module Gitlab
         invalid: :replace,
         replace: replace.encode("UTF-16BE")
       )
-        .encode("UTF-8")
-        .gsub("\0".encode("UTF-8"), "")
+             .encode("UTF-8")
+             .gsub("\0".encode("UTF-8"), "")
     end
   end
 end

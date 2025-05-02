@@ -146,27 +146,27 @@ module QA
               action: 'create',
               file_path: '.gitlab-ci.yml',
               content: <<~YAML
-                  build:
-                    image: "docker:24.0.1"
-                    stage: build
-                    services:
-                      - name: "docker:24.0.1-dind"
-                        command:
-                          - /bin/sh
-                          - -c
-                          - |
-                            apk add --no-cache openssl
-                            true | openssl s_client -showcerts -connect gitlab.test:5050 > /usr/local/share/ca-certificates/gitlab.test.crt
-                            update-ca-certificates
-                            dockerd-entrypoint.sh || exit
-                    variables:
-                      IMAGE_TAG: "$CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG"
-                    script:
-                      - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD gitlab.test:5050
-                      - docker build -t $IMAGE_TAG .
-                      - docker push $IMAGE_TAG
-                    tags:
-                      - "runner-for-#{project.name}"
+                build:
+                  image: "docker:24.0.1"
+                  stage: build
+                  services:
+                    - name: "docker:24.0.1-dind"
+                      command:
+                        - /bin/sh
+                        - -c
+                        - |
+                          apk add --no-cache openssl
+                          true | openssl s_client -showcerts -connect gitlab.test:5050 > /usr/local/share/ca-certificates/gitlab.test.crt
+                          update-ca-certificates
+                          dockerd-entrypoint.sh || exit
+                  variables:
+                    IMAGE_TAG: "$CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG"
+                  script:
+                    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD gitlab.test:5050
+                    - docker build -t $IMAGE_TAG .
+                    - docker push $IMAGE_TAG
+                  tags:
+                    - "runner-for-#{project.name}"
               YAML
             }
           ])

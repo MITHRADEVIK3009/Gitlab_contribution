@@ -20,8 +20,8 @@ RSpec.describe Packages::Nuget::CreateDependencyService, feature_category: :pack
           name = dependency[:name]
           version_pattern = service.send(:version_or_empty_string, dependency[:version])
           metadatum = package.dependency_links.joins(:dependency)
-                                              .find_by(packages_dependencies: { name: name, version_pattern: version_pattern })
-                                              .nuget_metadatum
+                             .find_by(packages_dependencies: { name: name, version_pattern: version_pattern })
+                             .nuget_metadatum
           expect(metadatum.target_framework).to eq dependency[:target_framework]
         end
       end

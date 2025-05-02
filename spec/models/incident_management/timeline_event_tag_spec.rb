@@ -9,7 +9,7 @@ RSpec.describe IncidentManagement::TimelineEventTag do
 
     it {
       is_expected.to have_many(:timeline_events)
-      .class_name('IncidentManagement::TimelineEvent').through(:timeline_event_tag_links)
+        .class_name('IncidentManagement::TimelineEvent').through(:timeline_event_tag_links)
     }
   end
 

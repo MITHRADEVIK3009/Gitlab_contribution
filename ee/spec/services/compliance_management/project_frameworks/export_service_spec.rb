@@ -43,10 +43,10 @@ RSpec.describe ComplianceManagement::ProjectFrameworks::ExportService, feature_c
 
         it 'exports a CSV payload without frameworks' do
           export = <<~EXPORT
-          #{csv_header}
-          parent_project,parent/parent_project,,
-          sub_group_project,parent/sub_lvl_1/sub_group_project,,
-          sub_sub_group_project,parent/sub_lvl_1/sub_lvl_2/sub_sub_group_project,,
+            #{csv_header}
+            parent_project,parent/parent_project,,
+            sub_group_project,parent/sub_lvl_1/sub_group_project,,
+            sub_sub_group_project,parent/sub_lvl_1/sub_lvl_2/sub_sub_group_project,,
           EXPORT
 
           expect(service.execute.payload).to eq export
@@ -73,10 +73,10 @@ RSpec.describe ComplianceManagement::ProjectFrameworks::ExportService, feature_c
 
         it 'exports a CSV payload with frameworks' do
           export = <<~EXPORT
-          #{csv_header}
-          parent_project,parent/parent_project,FedRamp,false
-          sub_group_project,parent/sub_lvl_1/sub_group_project,GDPR,true
-          sub_sub_group_project,parent/sub_lvl_1/sub_lvl_2/sub_sub_group_project,,
+            #{csv_header}
+            parent_project,parent/parent_project,FedRamp,false
+            sub_group_project,parent/sub_lvl_1/sub_group_project,GDPR,true
+            sub_sub_group_project,parent/sub_lvl_1/sub_lvl_2/sub_sub_group_project,,
           EXPORT
 
           expect(service.execute.payload).to eq export

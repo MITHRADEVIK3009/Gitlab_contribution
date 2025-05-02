@@ -32,8 +32,8 @@ RSpec.describe SystemNotes::EscalationsService, feature_category: :incident_mana
 
     subject do
       described_class
-      .new(noteable: noteable, container: project)
-      .start_escalation(escalation_policy, user)
+        .new(noteable: noteable, container: project)
+        .start_escalation(escalation_policy, user)
     end
 
     it_behaves_like 'a system note' do

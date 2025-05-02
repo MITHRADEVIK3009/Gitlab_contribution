@@ -84,9 +84,9 @@ module Projects
       # rubocop: disable CodeReuse/ActiveRecord
       def user_readable_project_ids
         project_ids = (available_project_keys + available_public_keys)
-          .flat_map { |deploy_key| deploy_key.deploy_keys_projects.map(&:project_id) }
-          .compact
-          .uniq
+                      .flat_map { |deploy_key| deploy_key.deploy_keys_projects.map(&:project_id) }
+                      .compact
+                      .uniq
 
         current_user.authorized_projects(Gitlab::Access::GUEST).id_in(project_ids).pluck(:id)
       end

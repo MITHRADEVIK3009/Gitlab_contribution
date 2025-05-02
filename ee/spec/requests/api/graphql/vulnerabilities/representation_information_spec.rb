@@ -26,17 +26,17 @@ RSpec.describe 'Query.vulnerabilities.representationInformation', feature_catego
 
   let_it_be(:vulnerabilities_query) do
     <<~QUERY
-    {
-      project(fullPath: "#{project.full_path}") {
-        vulnerabilities {
-          nodes {
-            representationInformation {
-              resolvedInCommitSha
+      {
+        project(fullPath: "#{project.full_path}") {
+          vulnerabilities {
+            nodes {
+              representationInformation {
+                resolvedInCommitSha
+              }
             }
           }
         }
       }
-    }
     QUERY
   end
 

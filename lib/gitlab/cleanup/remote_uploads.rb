@@ -49,8 +49,8 @@ module Gitlab
           remote_files.reject! { |file| file.key.match(/#{lost_dir_match}/) }
           file_paths = remote_files.map(&:key)
           tracked_paths = Upload
-            .where(store: ObjectStorage::Store::REMOTE, path: file_paths)
-            .pluck(:path)
+                          .where(store: ObjectStorage::Store::REMOTE, path: file_paths)
+                          .pluck(:path)
 
           remote_files.reject! { |file| tracked_paths.include?(file.key) }
           remote_files.each do |file|

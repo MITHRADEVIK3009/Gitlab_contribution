@@ -406,7 +406,7 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
 
         it 'updates email domain allowlist for the group' do
           expect { subject }.to change { group.reload.allowed_email_domains_list }
-          .to("example.com,example.org")
+            .to("example.com,example.org")
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['allowed_email_domains_list']).to eq("example.com,example.org")
         end

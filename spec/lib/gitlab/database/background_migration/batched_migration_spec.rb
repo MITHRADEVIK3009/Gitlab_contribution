@@ -706,7 +706,7 @@ RSpec.describe Gitlab::Database::BackgroundMigration::BatchedMigration, type: :m
 
       before do
         expect(migration).to receive_message_chain(:batched_jobs, :successful_in_execution_order, :reverse_order, :limit, :with_preloads)
-                               .and_return(jobs)
+          .and_return(jobs)
       end
 
       def mock_efficiencies(*effs)

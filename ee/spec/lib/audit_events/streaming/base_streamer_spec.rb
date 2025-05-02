@@ -99,8 +99,8 @@ RSpec.describe AuditEvents::Streaming::BaseStreamer, feature_category: :audit_ev
     context 'when destination category is valid' do
       it 'streams to destination', :aggregate_failures do
         expect(AuditEvents::Streaming::Destinations::HttpStreamDestination)
-           .to receive(:new)
-           .with(event_type, audit_event, destination)
+          .to receive(:new)
+          .with(event_type, audit_event, destination)
         expect(http_streamer).to receive(:stream)
 
         stream_to_destination

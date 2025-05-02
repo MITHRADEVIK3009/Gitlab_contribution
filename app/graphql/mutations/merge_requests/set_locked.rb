@@ -9,7 +9,7 @@ module Mutations
         GraphQL::Types::Boolean,
         required: true,
         description: <<~DESC
-                 Whether or not to lock the merge request.
+          Whether or not to lock the merge request.
         DESC
 
       def resolve(project_path:, iid:, locked:)

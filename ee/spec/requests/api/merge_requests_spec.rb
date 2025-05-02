@@ -143,8 +143,8 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                           .with(user, :create_merge_request_in, project)
-                           .and_return(true)
+          .with(user, :create_merge_request_in, project)
+          .and_return(true)
       end
 
       it 'returns success response', :aggregate_failures do
@@ -175,8 +175,8 @@ RSpec.describe API::MergeRequests, feature_category: :source_code_management do
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                            .with(user, :create_merge_request_in, project)
-                            .and_return(false)
+          .with(user, :create_merge_request_in, project)
+          .and_return(false)
       end
 
       it 'does not create merge request', :aggregate_failures do

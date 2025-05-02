@@ -24,12 +24,12 @@ RSpec.describe 'Creating the container registry protection rule', :aggregate_fai
   let(:mutation) do
     graphql_mutation(:create_container_protection_repository_rule, input,
       <<~QUERY
-      containerProtectionRepositoryRule {
-        id
-        repositoryPathPattern
-      }
-      clientMutationId
-      errors
+        containerProtectionRepositoryRule {
+          id
+          repositoryPathPattern
+        }
+        clientMutationId
+        errors
       QUERY
     )
   end

@@ -70,7 +70,9 @@ RSpec.describe Security::ScanResultPolicies::ApprovalRules::CreateService, featu
     context 'when there are approval actions' do
       it 'creates scan result policy read and approval rule' do
         expect { execute_service }.to change { project.scan_result_policy_reads.count }.by(1)
-          .and change { project.approval_rules.count }.by(1)
+                                                                                       .and change {
+                                                                                              project.approval_rules.count
+                                                                                            }.by(1)
       end
 
       context 'when rule type is license_finding' do
@@ -89,8 +91,12 @@ RSpec.describe Security::ScanResultPolicies::ApprovalRules::CreateService, featu
 
         it 'creates scan result policy read, software license policies and approval rule' do
           expect { execute_service }.to change { project.scan_result_policy_reads.count }.by(1)
-            .and change { project.software_license_policies.count }.by(1)
-            .and change { project.approval_rules.count }.by(1)
+                                                                                         .and change {
+                                                                                                project.software_license_policies.count
+                                                                                              }.by(1)
+                                                                                               .and change {
+                                                                                                      project.approval_rules.count
+                                                                                                    }.by(1)
         end
       end
     end

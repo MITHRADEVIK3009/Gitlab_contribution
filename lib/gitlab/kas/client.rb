@@ -39,9 +39,9 @@ module Gitlab
         request = Gitlab::Agent::AgentTracker::Rpc::GetConnectedAgentsByAgentIDsRequest.new(agent_ids: agent_ids)
 
         stub_for(:agent_tracker)
-         .get_connected_agents_by_agent_i_ds(request, metadata: metadata)
-         .agents
-         .to_a
+          .get_connected_agents_by_agent_i_ds(request, metadata: metadata)
+          .agents
+          .to_a
       end
 
       def list_agent_config_files(project:)
@@ -173,7 +173,7 @@ module Gitlab
       def gitaly_info(project)
         gitaly_features = Feature::Gitaly.server_feature_flags
         connection_data = Gitlab::GitalyClient.connection_data(project.repository_storage)
-          .merge(features: gitaly_features)
+                                              .merge(features: gitaly_features)
 
         Gitlab::Agent::Entity::GitalyInfo.new(connection_data)
       end

@@ -73,14 +73,14 @@ RSpec.describe PagesDomain, feature_category: :pages do
       before do
         allow(pages_domain.project)
           .to receive(:can_create_custom_domains?)
-                .and_return(true)
+          .and_return(true)
       end
 
       context 'when project is set to use pages https only' do
         before do
           allow(pages_domain.project)
             .to receive(:pages_https_only?)
-                  .and_return(true)
+            .and_return(true)
         end
 
         where(:certificate, :key, :auto_ssl_enabled, :errors_on) do

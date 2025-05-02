@@ -249,7 +249,7 @@ RSpec.describe Gitlab::ImportExport::Project::ObjectBuilder do
     context 'when the "committer" object is present' do
       it 'uses this object as the committer' do
         user = MergeRequest::DiffCommitUser
-          .find_or_create('Alice', 'alice@example.com')
+               .find_or_create('Alice', 'alice@example.com')
 
         commit = described_class.build(
           MergeRequestDiffCommit,
@@ -286,7 +286,7 @@ RSpec.describe Gitlab::ImportExport::Project::ObjectBuilder do
     context 'when the "commit_author" object is present' do
       it 'uses this object as the author' do
         user = MergeRequest::DiffCommitUser
-          .find_or_create('Alice', 'alice@example.com')
+               .find_or_create('Alice', 'alice@example.com')
 
         commit = described_class.build(
           MergeRequestDiffCommit,
@@ -325,11 +325,11 @@ RSpec.describe Gitlab::ImportExport::Project::ObjectBuilder do
     context 'when the user already exists' do
       it 'returns the existing user' do
         user = MergeRequest::DiffCommitUser
-          .find_or_create('Alice', 'alice@example.com')
+               .find_or_create('Alice', 'alice@example.com')
 
         found = described_class
-          .new(MergeRequestDiffCommit, {})
-          .send(:find_or_create_diff_commit_user, user.name, user.email)
+                .new(MergeRequestDiffCommit, {})
+                .send(:find_or_create_diff_commit_user, user.name, user.email)
 
         expect(found).to eq(user)
       end
@@ -338,8 +338,8 @@ RSpec.describe Gitlab::ImportExport::Project::ObjectBuilder do
     context 'when the user does not exist' do
       it 'creates the user' do
         found = described_class
-          .new(MergeRequestDiffCommit, {})
-          .send(:find_or_create_diff_commit_user, 'Alice', 'alice@example.com')
+                .new(MergeRequestDiffCommit, {})
+                .send(:find_or_create_diff_commit_user, 'Alice', 'alice@example.com')
 
         expect(found.name).to eq('Alice')
         expect(found.email).to eq('alice@example.com')

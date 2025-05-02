@@ -68,7 +68,7 @@ module Gitlab
 
           def prometheus_alert_db_indicators_settings
             @prometheus_alert_db_indicators_settings ||= Gitlab::CurrentSettings
-              .prometheus_alert_db_indicators_settings&.with_indifferent_access
+                                                         .prometheus_alert_db_indicators_settings&.with_indifferent_access
           end
 
           def client

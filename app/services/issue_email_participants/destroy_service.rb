@@ -20,9 +20,9 @@ module IssueEmailParticipants
 
     def remove_participants(emails_to_remove)
       participants = target
-        .issue_email_participants
-        .with_emails(emails_to_remove)
-        .load # to avoid additional query
+                     .issue_email_participants
+                     .with_emails(emails_to_remove)
+                     .load # to avoid additional query
 
       emails = participants.map(&:email)
       return [] if emails.empty?

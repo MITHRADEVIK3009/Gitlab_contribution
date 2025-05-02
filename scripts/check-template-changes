@@ -33,12 +33,12 @@ def repo_details
     lines = head_commit.split("\n")
 
     repository = lines
-      .find { |line| line.start_with?('Template repository: ') }
-      .rpartition(' ').last
+                 .find { |line| line.start_with?('Template repository: ') }
+                 .rpartition(' ').last
 
     commit_sha = lines
-      .find { |line| line.start_with?('Commit SHA: ') }
-      .rpartition(' ').last
+                 .find { |line| line.start_with?('Commit SHA: ') }
+                 .rpartition(' ').last
 
     [repository, commit_sha]
   end

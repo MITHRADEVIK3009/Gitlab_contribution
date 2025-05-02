@@ -80,11 +80,11 @@ RSpec.describe BulkImports::EntityWorker, feature_category: :importers do
 
       expect(BulkImports::PipelineWorker)
         .to receive(:perform_async)
-          .with(
-            pipeline_tracker_2.id,
-            pipeline_tracker_2.stage,
-            entity.id
-          )
+        .with(
+          pipeline_tracker_2.id,
+          pipeline_tracker_2.stage,
+          entity.id
+        )
 
       expect(described_class).to receive(:perform_in).with(described_class::PERFORM_DELAY, entity.id)
 

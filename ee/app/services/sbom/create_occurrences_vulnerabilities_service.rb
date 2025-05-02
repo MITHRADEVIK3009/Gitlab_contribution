@@ -35,14 +35,14 @@ module Sbom
     def fetch_occurrence_data
       cte_sql = "WITH cte (uuid, package_manager, component_name, version, project_id) AS (#{cte_values})"
       select_sql = Sbom::Occurrence
-        .joins('INNER JOIN cte
+                   .joins('INNER JOIN cte
           ON cte.package_manager = sbom_occurrences.package_manager
           AND cte.component_name = sbom_occurrences.component_name
           AND cte.project_id = sbom_occurrences.project_id')
-        .joins('INNER JOIN sbom_component_versions
+                   .joins('INNER JOIN sbom_component_versions
           ON sbom_component_versions.id = sbom_occurrences.component_version_id
           AND cte.version = sbom_component_versions.version')
-        .select('cte.uuid', 'cte.project_id', 'sbom_occurrences.id').to_sql
+                   .select('cte.uuid', 'cte.project_id', 'sbom_occurrences.id').to_sql
 
       full_query = [cte_sql, select_sql].join("\n")
 

@@ -85,10 +85,10 @@ class Namespace::RootStorageStatistics < ApplicationRecord
 
   def attributes_from_project_statistics
     from_project_statistics
-    .take
-    .attributes
-    .slice(*STATISTICS_ATTRIBUTES)
-    .with_indifferent_access
+      .take
+      .attributes
+      .slice(*STATISTICS_ATTRIBUTES)
+      .with_indifferent_access
   end
 
   def from_project_statistics
@@ -111,9 +111,9 @@ class Namespace::RootStorageStatistics < ApplicationRecord
     return {} unless namespace.user_namespace?
 
     from_personal_snippets
-    .take
-    .slice(SNIPPETS_SIZE_STAT_NAME)
-    .with_indifferent_access
+      .take
+      .slice(SNIPPETS_SIZE_STAT_NAME)
+      .with_indifferent_access
   end
 
   def from_personal_snippets
@@ -142,11 +142,11 @@ class Namespace::RootStorageStatistics < ApplicationRecord
     return {} unless namespace.group_namespace?
 
     from_namespace_statistics
-    .take
-    .slice(
-      *self.class.namespace_statistics_attributes
-    )
-    .with_indifferent_access
+      .take
+      .slice(
+        *self.class.namespace_statistics_attributes
+      )
+      .with_indifferent_access
   end
 end
 

@@ -306,7 +306,7 @@ RSpec.describe Issues::CloneService, feature_category: :team_planning do
           # but since the entire spec run takes place in a transaction, we never
           # actually get to the `after_commit` hook that queues these jobs.
           expect { clone_service.execute(old_issue, new_project) }
-          .not_to raise_error # Sidekiq::Worker::EnqueueFromTransactionError
+            .not_to raise_error # Sidekiq::Worker::EnqueueFromTransactionError
         end
       end
 
@@ -351,8 +351,8 @@ RSpec.describe Issues::CloneService, feature_category: :team_planning do
 
         it 'calls CopyDesignCollection::QueueService' do
           expect(DesignManagement::CopyDesignCollection::QueueService).to receive(:new)
-                                                                            .with(user, old_issue, kind_of(Issue))
-                                                                            .and_call_original
+            .with(user, old_issue, kind_of(Issue))
+            .and_call_original
 
           subject
         end

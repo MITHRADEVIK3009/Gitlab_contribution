@@ -309,7 +309,7 @@ module Gitlab
 
         def sampler
           @sampler ||= ::Gitlab::Database::LoadBalancing::ServiceDiscovery::Sampler
-            .new(max_replica_pools: @max_replica_pools)
+                       .new(max_replica_pools: @max_replica_pools)
         end
 
         def disconnect_old_hosts(hosts)

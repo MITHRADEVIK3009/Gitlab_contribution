@@ -25,7 +25,7 @@ module Resolvers
           association_name = "last_#{args[:key]}_deployment".to_sym
 
           Preloaders::Environments::DeploymentPreloader.new(environments)
-            .execute_with_union(association_name, {})
+                                                       .execute_with_union(association_name, {})
 
           environments.each do |environment|
             loader.call(environment, environment.public_send(association_name)) # rubocop:disable GitlabSecurity/PublicSend

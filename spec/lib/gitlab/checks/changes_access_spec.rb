@@ -254,7 +254,7 @@ RSpec.describe Gitlab::Checks::ChangesAccess, feature_category: :source_code_man
         # Commits are wrapped in a Gitlab::Lazy and thus need to be resolved
         # first such that we can directly compare types.
         actual_accesses = subject.single_change_accesses
-          .each { |access| access.instance_variable_set(:@commits, access.commits.to_a) }
+                                 .each { |access| access.instance_variable_set(:@commits, access.commits.to_a) }
 
         expect(actual_accesses).to match_array(expected_accesses)
       end

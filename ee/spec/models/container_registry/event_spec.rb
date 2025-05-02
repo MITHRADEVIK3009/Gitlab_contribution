@@ -123,8 +123,8 @@ RSpec.describe ContainerRegistry::Event do
         shared_examples 'publishing event' do
           it 'publishes an event' do
             expect { handle! }
-                .to publish_event(::ContainerRegistry::ImagePushedEvent)
-                .with(event_data)
+              .to publish_event(::ContainerRegistry::ImagePushedEvent)
+              .with(event_data)
           end
         end
 

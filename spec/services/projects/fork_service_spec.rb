@@ -397,10 +397,10 @@ RSpec.describe Projects::ForkService, feature_category: :source_code_management 
           allow(Gitlab::GitalyClient).to receive(:filesystem_id).with('test_second_storage').and_return(SecureRandom.uuid)
           stub_storage_settings('test_second_storage' => {})
           allow_any_instance_of(Gitlab::Git::Repository).to receive(:create_repository)
-                                                              .and_return(true)
+            .and_return(true)
           allow_any_instance_of(Gitlab::Git::Repository).to receive(:replicate)
           allow_any_instance_of(Gitlab::Git::Repository).to receive(:checksum)
-                                                              .and_return(::Gitlab::Git::SHA1_BLANK_SHA)
+            .and_return(::Gitlab::Git::SHA1_BLANK_SHA)
           allow_next_instance_of(Gitlab::Git::ObjectPool) do |object_pool|
             allow(object_pool).to receive(:link)
           end
@@ -422,9 +422,9 @@ RSpec.describe Projects::ForkService, feature_category: :source_code_management 
 
           fork_after_move = fork_after_move_response[:project]
           pool_repository_before_move = PoolRepository.joins(:shard)
-                                          .find_by(source_project: project, shards: { name: 'default' })
+                                                      .find_by(source_project: project, shards: { name: 'default' })
           pool_repository_after_move = PoolRepository.joins(:shard)
-                                         .find_by(source_project: project, shards: { name: 'test_second_storage' })
+                                                     .find_by(source_project: project, shards: { name: 'test_second_storage' })
 
           expect(fork_before_move.pool_repository).to eq(pool_repository_before_move)
           expect(fork_after_move.pool_repository).to eq(pool_repository_after_move)

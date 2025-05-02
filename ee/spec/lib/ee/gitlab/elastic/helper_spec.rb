@@ -89,7 +89,7 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
 
     it 'prioritizes creds in arguments over those in url' do
       settings = described_class
-        .connection_settings(uri: "http://elastic:password@localhost:9200", user: "myuser", password: "p@ssword")
+                 .connection_settings(uri: "http://elastic:password@localhost:9200", user: "myuser", password: "p@ssword")
 
       expect(settings).to eq({
         scheme: "http",
@@ -174,7 +174,7 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
 
       expect { helper.create_migrations_index }
         .to change { helper.migrations_index_exists? }
-              .from(false).to(true)
+        .from(false).to(true)
 
       # cleanup to not pollute other tests
       helper.delete_migrations_index
@@ -257,7 +257,7 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
     it 'deletes the migrations index' do
       expect { helper.delete_migrations_index }
         .to change { helper.migrations_index_exists? }
-              .from(true).to(false)
+        .from(true).to(false)
     end
   end
 

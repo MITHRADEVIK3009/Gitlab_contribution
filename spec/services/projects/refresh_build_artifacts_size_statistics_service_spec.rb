@@ -59,7 +59,7 @@ RSpec.describe Projects::RefreshBuildArtifactsSizeStatisticsService, :clean_gitl
     it 'updates the last_job_artifact_id to the ID of the last artifact from the project' do
       expect { service.execute }
         .to change { refresh.reload.last_job_artifact_id_on_refresh_start.to_i }
-              .to(project.job_artifacts.last.id)
+        .to(project.job_artifacts.last.id)
     end
 
     it 'requeues the refresh job' do

@@ -230,8 +230,8 @@ class Projects::IssuesController < Projects::ApplicationController
 
   def related_branches
     @related_branches = ::Issues::RelatedBranchesService
-      .new(container: project, current_user: current_user)
-      .execute(issue)
+                        .new(container: project, current_user: current_user)
+                        .execute(issue)
 
     respond_to do |format|
       format.json do

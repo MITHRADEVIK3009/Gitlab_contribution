@@ -50,8 +50,8 @@ module Mutations
           direction ||= :inbound
 
           result = ::Ci::JobTokenScope::AddProjectService
-            .new(project, current_user)
-            .execute(target_project, direction: direction)
+                   .new(project, current_user)
+                   .execute(target_project, direction: direction)
 
           if result.success?
             {

@@ -79,14 +79,14 @@ module MergeRequests
 
     def save_prompt_message(user, role, resource, content, thread)
       prompt_message = ::Gitlab::Llm::ChatMessage
-        .new(
-          ai_action: 'chat',
-          user: user,
-          content: content,
-          role: role,
-          context: ::Gitlab::Llm::AiMessageContext.new(resource: resource),
-          thread: thread
-        )
+                       .new(
+                         ai_action: 'chat',
+                         user: user,
+                         content: content,
+                         role: role,
+                         context: ::Gitlab::Llm::AiMessageContext.new(resource: resource),
+                         thread: thread
+                       )
 
       prompt_message.save!
       prompt_message

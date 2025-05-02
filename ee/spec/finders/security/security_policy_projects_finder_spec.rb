@@ -104,8 +104,8 @@ RSpec.describe Security::SecurityPolicyProjectsFinder, "#execute", feature_categ
         before do
           expect_next_instance_of(described_class) do |service|
             allow(service).to receive(:global_matching_projects) \
-                                .and_return(Project.none)
-                                .once
+              .and_return(Project.none)
+              .once
           end
         end
 

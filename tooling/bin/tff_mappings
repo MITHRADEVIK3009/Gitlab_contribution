@@ -71,8 +71,8 @@ module Tooling
         files = `git ls-files -z`.split("\0")
       else
         pattern = argv
-          .map { |arg| File.directory?(arg) ? "#{arg.delete_suffix('/')}/**/*" : arg }
-          .join(",")
+                  .map { |arg| File.directory?(arg) ? "#{arg.delete_suffix('/')}/**/*" : arg }
+                  .join(",")
         files = Dir.glob("{#{pattern}}").reject { |file| File.directory?(file) }
       end
 

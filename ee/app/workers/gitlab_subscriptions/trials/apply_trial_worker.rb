@@ -18,7 +18,7 @@ module GitlabSubscriptions
 
       def perform(current_user_id, trial_user_information)
         service = GitlabSubscriptions::Trials::ApplyTrialService
-                    .new(uid: current_user_id, trial_user_information: trial_user_information.deep_symbolize_keys)
+                  .new(uid: current_user_id, trial_user_information: trial_user_information.deep_symbolize_keys)
         result = service.execute
 
         return if result.success?

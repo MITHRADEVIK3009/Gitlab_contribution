@@ -48,14 +48,14 @@ module Gitlab
 
           def create_template_yml(project)
             template_content = <<~YAML
-            spec:
-              inputs:
-                stage:
-                  default: test
-            ---
-            component-job:
-              script: echo job 1
-              stage: $[[ inputs.stage ]]
+              spec:
+                inputs:
+                  stage:
+                    default: test
+              ---
+              component-job:
+                script: echo job 1
+                stage: $[[ inputs.stage ]]
             YAML
 
             project.repository.create_dir(

@@ -378,8 +378,8 @@ module API
         }
 
         result = ::Commits::CherryPickService
-          .new(user_project, current_user, commit_params)
-          .execute
+                 .new(user_project, current_user, commit_params)
+                 .execute
 
         if result[:status] == :success
           if params[:dry_run]
@@ -431,8 +431,8 @@ module API
         }
 
         result = ::Commits::RevertService
-          .new(user_project, current_user, commit_params)
-          .execute
+                 .new(user_project, current_user, commit_params)
+                 .execute
 
         if result[:status] == :success
           if params[:dry_run]

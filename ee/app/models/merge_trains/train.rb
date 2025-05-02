@@ -12,16 +12,16 @@ module MergeTrains
 
     def self.all_for_project(project)
       MergeTrains::Car
-      .active
-      .where(target_project: project)
-      .select('DISTINCT ON (target_branch) *')
-      .map(&:train)
+        .active
+        .where(target_project: project)
+        .select('DISTINCT ON (target_branch) *')
+        .map(&:train)
     end
 
     # Consider moving to finder
     def self.all_for(project, status: nil, target_branch: [])
       cars = MergeTrains::Car
-                 .where(target_project: project)
+             .where(target_project: project)
       cars = cars.where(target_branch: target_branch) if target_branch.present?
 
       case status
@@ -75,10 +75,10 @@ module MergeTrains
 
     def sha_exists_in_history?(newrev, limit: 20)
       MergeRequest.where(id: completed_cars(limit: limit).select(:merge_request_id))
-        .where(
-          'merge_commit_sha = ? OR in_progress_merge_commit_sha = ? OR squash_commit_sha = ? OR merged_commit_sha = ?',
-          newrev, newrev, newrev, newrev)
-        .exists?
+                  .where(
+                    'merge_commit_sha = ? OR in_progress_merge_commit_sha = ? OR squash_commit_sha = ? OR merged_commit_sha = ?',
+                    newrev, newrev, newrev, newrev)
+                  .exists?
     end
 
     def all_cars(limit: nil)

@@ -249,8 +249,8 @@ RSpec.describe 'Query.ciConfig', feature_category: :continuous_integration do
     let(:project_files) do
       {
         'other_file.yml' => <<~YAML
-        build:
-          script: build
+          build:
+            script: build
         YAML
       }
     end
@@ -380,8 +380,8 @@ RSpec.describe 'Query.ciConfig', feature_category: :continuous_integration do
     let(:project_files) do
       {
         'other_file.yml' => <<~YAML
-        build:
-          script: build
+          build:
+            script: build
         YAML
       }
     end
@@ -389,8 +389,8 @@ RSpec.describe 'Query.ciConfig', feature_category: :continuous_integration do
     let(:other_project_files) do
       {
         'other_project_file.yml' => <<~YAML,
-        other_project_test:
-          script: other_project_test
+          other_project_test:
+            script: other_project_test
         YAML
         'templates/my_component.yml' => "my-job:\n  script: echo"
       }

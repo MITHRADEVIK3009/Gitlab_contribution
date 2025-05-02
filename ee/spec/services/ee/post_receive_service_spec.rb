@@ -81,10 +81,10 @@ RSpec.describe PostReceiveService, :geo, feature_category: :team_planning do
 
       it 'includes a message advising a redirection occurred' do
         redirect_message = <<~STR
-        This request to a Geo secondary node will be forwarded to the
-        Geo primary node:
+          This request to a Geo secondary node will be forwarded to the
+          Geo primary node:
 
-          http://primary.example.com/#{project.full_path}.git
+            http://primary.example.com/#{project.full_path}.git
         STR
 
         expect(subject).to include({

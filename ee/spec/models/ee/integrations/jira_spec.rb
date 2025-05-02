@@ -293,10 +293,10 @@ RSpec.describe Integrations::Jira, feature_category: :integrations do
             allow(jira_integration.data_fields).to receive(:deployment_server?).and_return(true)
 
             WebMock.stub_request(:get, %r{api/2/project/GL})
-              .with(basic_auth: %w[gitlab_jira_username gitlab_jira_password])
-              .to_return(body: project_info_result.to_json, headers: headers)
+                   .with(basic_auth: %w[gitlab_jira_username gitlab_jira_password])
+                   .to_return(body: project_info_result.to_json, headers: headers)
             WebMock.stub_request(:get, %r{api/2/issuetype\z})
-              .to_return(body: issue_types_response.to_json, headers: headers)
+                   .to_return(body: issue_types_response.to_json, headers: headers)
           end
 
           it { is_expected.to eq(success: true, result: { jira: true }, data: { issuetypes: [{ description: "A task that needs to be done.", id: "10003", name: "Task" }, { description: "Created by Jira Software - do not edit or delete. Issue type for a user story.", id: "10002", name: "Story" }, { description: "A problem which impairs or prevents the functions of the product.", id: "10004", name: "Bug" }, { description: "Created by Jira Software - do not edit or delete. Issue type for a big user story that needs to be broken down.", id: "10001", name: "Epic" }] }) }
@@ -317,7 +317,7 @@ RSpec.describe Integrations::Jira, feature_category: :integrations do
     context 'when there is no issues in Jira API' do
       before do
         WebMock.stub_request(:post, 'http://jira.example.com/rest/api/2/issue')
-          .with(basic_auth: %w[gitlab_jira_username gitlab_jira_password]).to_return(body: issue_info.to_json)
+               .with(basic_auth: %w[gitlab_jira_username gitlab_jira_password]).to_return(body: issue_info.to_json)
       end
 
       it 'creates issue in Jira API' do

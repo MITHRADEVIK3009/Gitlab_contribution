@@ -45,8 +45,8 @@ RSpec.describe TodoService, feature_category: :notifications do
       it 'creates todos for users mentioned' do
         if todos_for.count > 0
           params = todo_params
-            .merge(user: todos_for)
-            .reverse_merge(target: target, project: nil, group: group, author: author, state: :pending)
+                   .merge(user: todos_for)
+                   .reverse_merge(target: target, project: nil, group: group, author: author, state: :pending)
 
           expect { execute }
             .to change { Todo.where(params).count }.from(0).to(todos_for.count)
@@ -57,7 +57,7 @@ RSpec.describe TodoService, feature_category: :notifications do
         execute
 
         params = todo_params
-          .reverse_merge(target: target, project: nil, group: group, author: author, state: :pending)
+                 .reverse_merge(target: target, project: nil, group: group, author: author, state: :pending)
 
         todos_not_for.each_with_index do |user, index|
           expect(Todo.where(params.merge(user: user)).count)

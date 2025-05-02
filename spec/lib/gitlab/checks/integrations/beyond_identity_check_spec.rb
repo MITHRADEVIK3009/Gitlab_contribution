@@ -126,8 +126,8 @@ RSpec.describe Gitlab::Checks::Integrations::BeyondIdentityCheck, feature_catego
           it 'raises an error without calling integrations' do
             expect(GpgKeys::ValidateIntegrationsService).not_to receive(:new)
             expect { check.validate! }
-            .to raise_error(::Gitlab::GitAccess::ForbiddenError,
-              'GPG Key used to sign commit f0a5ed60d24c98ec6d00ac010c1f3f01ee0a8373 is not verified')
+              .to raise_error(::Gitlab::GitAccess::ForbiddenError,
+                'GPG Key used to sign commit f0a5ed60d24c98ec6d00ac010c1f3f01ee0a8373 is not verified')
           end
 
           context 'and the key is added again' do
@@ -163,8 +163,8 @@ RSpec.describe Gitlab::Checks::Integrations::BeyondIdentityCheck, feature_catego
 
               it 'raises an error' do
                 expect { check.validate! }
-                .to raise_error(::Gitlab::GitAccess::ForbiddenError,
-                  'GPG Key used to sign commit f0a5ed60d24c98ec6d00ac010c1f3f01ee0a8373 is not verified')
+                  .to raise_error(::Gitlab::GitAccess::ForbiddenError,
+                    'GPG Key used to sign commit f0a5ed60d24c98ec6d00ac010c1f3f01ee0a8373 is not verified')
                 expect(gpg_key.reload.externally_verified).to eq(false)
               end
             end

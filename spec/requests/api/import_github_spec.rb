@@ -72,7 +72,7 @@ RSpec.describe API::ImportGithub, feature_category: :importers do
     it 'returns 201 response when the project is imported successfully from GHE' do
       allow(Gitlab::LegacyGithubImport::ProjectCreator)
         .to receive(:new).with(provider_repo, provider_repo[:name], user.namespace, user, type: provider, **access_params)
-          .and_return(double(execute: project))
+                         .and_return(double(execute: project))
 
       post api("/import/github", user), params: {
         target_namespace: user.namespace_path,
@@ -102,7 +102,7 @@ RSpec.describe API::ImportGithub, feature_category: :importers do
       it 'returns 400 response' do
         allow(Gitlab::LegacyGithubImport::ProjectCreator)
           .to receive(:new).with(provider_repo, provider_repo[:name], user.namespace, user, type: provider, **access_params)
-            .and_return(double(execute: project))
+                           .and_return(double(execute: project))
 
         post api("/import/github", user), params: {
           target_namespace: '',

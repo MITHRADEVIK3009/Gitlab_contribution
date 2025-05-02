@@ -40,7 +40,7 @@ RSpec.describe WorkItems::DataSync::Widgets::CrmContacts, feature_category: :tea
 
             target_work_item.issue_customer_relations_contacts.each do |target_issue_contact|
               word_item_contact = work_item.issue_customer_relations_contacts
-                .find_by(contact_id: target_issue_contact.contact_id)
+                                           .find_by(contact_id: target_issue_contact.contact_id)
 
               expect(target_issue_contact.created_at).to eq(word_item_contact.created_at)
               expect(target_issue_contact.updated_at).to eq(word_item_contact.updated_at)

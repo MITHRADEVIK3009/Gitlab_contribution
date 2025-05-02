@@ -35,7 +35,7 @@ module API
           authorize! :read_pipeline_schedule, user_project
 
           schedules = ::Ci::PipelineSchedulesFinder.new(user_project).execute(scope: params[:scope])
-            .preload([:owner, :inputs])
+                                                   .preload([:owner, :inputs])
           present paginate(schedules), with: Entities::Ci::PipelineSchedule
         end
         # rubocop: enable CodeReuse/ActiveRecord
@@ -101,8 +101,8 @@ module API
           end
 
           response = ::Ci::PipelineSchedules::CreateService
-            .new(user_project, current_user, schedule_params)
-            .execute
+                     .new(user_project, current_user, schedule_params)
+                     .execute
 
           pipeline_schedule = response.payload
 
@@ -147,8 +147,8 @@ module API
           end
 
           response = ::Ci::PipelineSchedules::UpdateService
-            .new(pipeline_schedule, current_user, schedule_params)
-            .execute
+                     .new(pipeline_schedule, current_user, schedule_params)
+                     .execute
 
           if response.success?
             present pipeline_schedule, with: Entities::Ci::PipelineScheduleDetails
@@ -216,8 +216,8 @@ module API
           authorize! :play_pipeline_schedule, pipeline_schedule
 
           job_id = ::Ci::PipelineSchedules::PlayService
-          .new(pipeline_schedule.project, current_user)
-          .execute(pipeline_schedule)
+                   .new(pipeline_schedule.project, current_user)
+                   .execute(pipeline_schedule)
 
           if job_id
             created!
@@ -247,8 +247,8 @@ module API
           authorize! :update_pipeline_schedule, pipeline_schedule
 
           response = ::Ci::PipelineSchedules::VariablesCreateService
-            .new(pipeline_schedule, current_user, declared_params(include_missing: false))
-            .execute
+                     .new(pipeline_schedule, current_user, declared_params(include_missing: false))
+                     .execute
 
           variable = response.payload
 
@@ -280,8 +280,8 @@ module API
           authorize! :update_pipeline_schedule, pipeline_schedule
 
           response = ::Ci::PipelineSchedules::VariablesUpdateService
-            .new(pipeline_schedule_variable, current_user, declared_params(include_missing: false))
-            .execute
+                     .new(pipeline_schedule_variable, current_user, declared_params(include_missing: false))
+                     .execute
 
           if response.success?
             present pipeline_schedule_variable, with: Entities::Ci::Variable
@@ -316,13 +316,13 @@ module API
         def pipeline_schedule
           @pipeline_schedule ||=
             user_project
-              .pipeline_schedules
-              .preload(:owner)
-              .find_by(id: params.delete(:pipeline_schedule_id)).tap do |pipeline_schedule|
-                unless can?(current_user, :read_pipeline_schedule, pipeline_schedule)
-                  not_found!('Pipeline Schedule')
-                end
+            .pipeline_schedules
+            .preload(:owner)
+            .find_by(id: params.delete(:pipeline_schedule_id)).tap do |pipeline_schedule|
+              unless can?(current_user, :read_pipeline_schedule, pipeline_schedule)
+                not_found!('Pipeline Schedule')
               end
+            end
         end
         # rubocop: enable CodeReuse/ActiveRecord
 

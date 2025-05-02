@@ -106,8 +106,8 @@ class GenerateRspecPipeline
       all_remaining_rspec_files = all_rspec_files.dup
       TEST_LEVELS.each_with_object(Hash.new { |h, k| h[k] = {} }) do |test_level, memo|
         memo[test_level][:files] = all_remaining_rspec_files
-          .grep(test_level_service.regexp(test_level, true))
-          .tap { |files| files.each { |file| all_remaining_rspec_files.delete(file) } }
+                                   .grep(test_level_service.regexp(test_level, true))
+                                   .tap { |files| files.each { |file| all_remaining_rspec_files.delete(file) } }
         memo[test_level][:parallelization] = optimal_nodes_count(test_level, memo[test_level][:files])
       end
     end
@@ -153,8 +153,15 @@ class GenerateRspecPipeline
         remaining_knapsack_report = knapsack_report.dup
         TEST_LEVELS.each_with_object({}) do |test_level, memo|
           matching_data_per_test_level = remaining_knapsack_report
-            .select { |test_file, _| test_file.match?(test_level_service.regexp(test_level, true)) }
-            .tap { |test_data| test_data.each { |file, _| remaining_knapsack_report.delete(file) } }
+                                         .select do |test_file, _|
+            test_file.match?(test_level_service.regexp(
+              test_level, true))
+          end
+                                         .tap do |test_data|
+            test_data.each do |file, _|
+              remaining_knapsack_report.delete(file)
+            end
+          end
 
           memo[test_level] =
             if matching_data_per_test_level.empty?

@@ -142,7 +142,7 @@ module Sbom
 
     scope :filter_by_search_with_component_and_group, ->(search, component_id, group) do
       relation = for_namespace_and_descendants(group)
-        .where(component_version_id: component_id)
+                 .where(component_version_id: component_id)
 
       if search.present?
         relation.where('input_file_path ILIKE ?', "%#{sanitize_sql_like(search.to_s)}%") # rubocop:disable GitlabSecurity/SqlInjection -- This cop is a false positive as we are using parameterization via ?
@@ -155,7 +155,7 @@ module Sbom
     scope :with_licenses, -> do
       columns = LICENSE_COLUMNS.map { |column| "#{column} TEXT" }.join(", ")
       sbom_licenses = Arel.sql(<<~SQL.squish)
-      LEFT JOIN LATERAL jsonb_to_recordset(sbom_occurrences.licenses) AS sbom_licenses(#{columns}) ON TRUE
+        LEFT JOIN LATERAL jsonb_to_recordset(sbom_occurrences.licenses) AS sbom_licenses(#{columns}) ON TRUE
       SQL
       joins(sbom_licenses)
         .where("licenses != '[]'")
@@ -201,7 +201,7 @@ module Sbom
     end
     scope :filter_by_vulnerability_id, ->(vulnerability_id) do
       joins(:occurrences_vulnerabilities)
-      .where(occurrences_vulnerabilities: { vulnerability_id: vulnerability_id })
+        .where(occurrences_vulnerabilities: { vulnerability_id: vulnerability_id })
     end
 
     def self.arel_grouping_by_traversal_ids_and_id
@@ -259,9 +259,9 @@ module Sbom
 
     def database_serialized_traversal_ids
       self.class.attribute_types['traversal_ids']
-                .serialize(traversal_ids)
-                .then { |serialized_array| self.class.connection.quote(serialized_array) }
-                .then { |quoted_array| Arel::Nodes::SqlLiteral.new(quoted_array) }
+          .serialize(traversal_ids)
+          .then { |serialized_array| self.class.connection.quote(serialized_array) }
+          .then { |quoted_array| Arel::Nodes::SqlLiteral.new(quoted_array) }
     end
 
     # rubocop:disable Performance/AncestorsInclude -- ancestors here isn't hierarchy related but a model attribute

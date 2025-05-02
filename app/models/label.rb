@@ -104,8 +104,8 @@ class Label < ApplicationRecord
     priorities = LabelPriority.arel_table
 
     label_priorities = labels.join(priorities, Arel::Nodes::OuterJoin)
-                              .on(labels[:id].eq(priorities[:label_id]).and(priorities[:project_id].eq(project.id)))
-                              .join_sources
+                             .on(labels[:id].eq(priorities[:label_id]).and(priorities[:project_id].eq(project.id)))
+                             .join_sources
 
     joins(label_priorities).where(priorities[:priority].eq(nil))
   end
@@ -115,8 +115,8 @@ class Label < ApplicationRecord
     priorities = LabelPriority.arel_table
 
     label_priorities = labels.join(priorities, Arel::Nodes::OuterJoin)
-                              .on(labels[:id].eq(priorities[:label_id]))
-                              .join_sources
+                             .on(labels[:id].eq(priorities[:label_id]))
+                             .join_sources
 
     joins(label_priorities)
   end

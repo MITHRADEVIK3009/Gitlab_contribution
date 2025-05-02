@@ -11,32 +11,32 @@ module EE
 
     def project_groups
       groups = ::Autocomplete::ProjectInvitedGroupsFinder
-        .new(current_user, params)
-        .execute
+               .new(current_user, params)
+               .execute
 
       render json: ::Autocomplete::GroupSerializer.new.represent(groups)
     end
 
     def group_subgroups
       groups = ::Autocomplete::GroupSubgroupsFinder
-        .new(current_user, params)
-        .execute
+               .new(current_user, params)
+               .execute
 
       render json: ::Autocomplete::GroupSerializer.new.represent(groups)
     end
 
     def project_routes
       routes = ::Autocomplete::RoutesFinder::ProjectsOnly
-                 .new(current_user, params)
-                 .execute
+               .new(current_user, params)
+               .execute
 
       render json: RouteSerializer.new.represent(routes)
     end
 
     def namespace_routes
       routes = ::Autocomplete::RoutesFinder::NamespacesOnly
-                 .new(current_user, params)
-                 .execute
+               .new(current_user, params)
+               .execute
 
       render json: RouteSerializer.new.represent(routes)
     end

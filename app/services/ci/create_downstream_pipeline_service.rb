@@ -37,8 +37,8 @@ module Ci
         pipeline_params.fetch(:target_revision))
 
       downstream_pipeline = service
-        .execute(pipeline_params.fetch(:source), **pipeline_params[:execute_params])
-        .payload
+                            .execute(pipeline_params.fetch(:source), **pipeline_params[:execute_params])
+                            .payload
 
       log_downstream_pipeline_creation(downstream_pipeline)
       log_audit_event(downstream_pipeline)

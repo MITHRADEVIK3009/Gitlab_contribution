@@ -123,14 +123,14 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state, featur
 
         it 'tracks the event' do
           expect { subject }
-          .to trigger_internal_events('commit_change_to_ciconfigfile')
-          .with(category: 'Git::BranchHooksService', user: commit_author, project: project)
-          .and increment_usage_metrics(
-            'redis_hll_counters.pipeline_authoring.o_pipeline_authoring_unique_users_committing_ciconfigfile_weekly',
-            'redis_hll_counters.pipeline_authoring.o_pipeline_authoring_unique_users_committing_ciconfigfile_monthly',
-            'redis_hll_counters.pipeline_authoring.pipeline_authoring_total_unique_counts_weekly',
-            'redis_hll_counters.pipeline_authoring.pipeline_authoring_total_unique_counts_monthly'
-          )
+            .to trigger_internal_events('commit_change_to_ciconfigfile')
+            .with(category: 'Git::BranchHooksService', user: commit_author, project: project)
+            .and increment_usage_metrics(
+              'redis_hll_counters.pipeline_authoring.o_pipeline_authoring_unique_users_committing_ciconfigfile_weekly',
+              'redis_hll_counters.pipeline_authoring.o_pipeline_authoring_unique_users_committing_ciconfigfile_monthly',
+              'redis_hll_counters.pipeline_authoring.pipeline_authoring_total_unique_counts_weekly',
+              'redis_hll_counters.pipeline_authoring.pipeline_authoring_total_unique_counts_monthly'
+            )
         end
 
         context 'when the branch is not the main branch' do
@@ -138,7 +138,7 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state, featur
 
           it 'does not track the event' do
             expect { subject }
-            .not_to trigger_internal_events('commit_change_to_ciconfigfile')
+              .not_to trigger_internal_events('commit_change_to_ciconfigfile')
           end
         end
 
@@ -149,7 +149,7 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state, featur
 
           it 'does not track the event' do
             expect { subject }
-            .not_to trigger_internal_events('commit_change_to_ciconfigfile')
+              .not_to trigger_internal_events('commit_change_to_ciconfigfile')
           end
         end
       end

@@ -15,19 +15,19 @@ module RemoteDevelopment
 
           result =
             initial_result
-              .and_then(AgentValidator.method(:validate))
-              .and_then(DevfileFetcher.method(:fetch))
-              # NOTE: DevfileValidator is called before DevfileFlattener to ensure a sanitized devfile is flattened.
-              .and_then(DevfileValidator.method(:validate))
-              .and_then(DevfileFlattener.method(:flatten))
-              # NOTE: DevfileValidator is called after DevfileFlattener again to validate the flattened devfile.
-              .and_then(DevfileValidator.method(:validate))
-              .map(VolumeDefiner.method(:define))
-              .map(ToolsInjectorComponentInserter.method(:insert))
-              .map(MainComponentUpdater.method(:update))
-              .map(ProjectClonerComponentInserter.method(:insert))
-              .map(VolumeComponentInserter.method(:insert))
-              .and_then(Creator.method(:create))
+            .and_then(AgentValidator.method(:validate))
+            .and_then(DevfileFetcher.method(:fetch))
+            # NOTE: DevfileValidator is called before DevfileFlattener to ensure a sanitized devfile is flattened.
+            .and_then(DevfileValidator.method(:validate))
+            .and_then(DevfileFlattener.method(:flatten))
+            # NOTE: DevfileValidator is called after DevfileFlattener again to validate the flattened devfile.
+            .and_then(DevfileValidator.method(:validate))
+            .map(VolumeDefiner.method(:define))
+            .map(ToolsInjectorComponentInserter.method(:insert))
+            .map(MainComponentUpdater.method(:update))
+            .map(ProjectClonerComponentInserter.method(:insert))
+            .map(VolumeComponentInserter.method(:insert))
+            .and_then(Creator.method(:create))
 
           # rubocop:disable Lint/DuplicateBranch -- Rubocop doesn't know the branches are different due to destructuring
           case result

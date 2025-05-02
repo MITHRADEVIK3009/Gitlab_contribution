@@ -991,14 +991,14 @@ class NotificationService
                ).execute(include_relations: [:direct, :inherited])
              when Project
                MembersFinder
-                 .new(
-                   resource,
-                   bot_user,
-                   params: {
-                     owners_and_maintainers: true,
-                     active_without_invites_and_requests: true
-                   }
-                 ).execute(include_relations: [:direct, :inherited])
+             .new(
+               resource,
+               bot_user,
+               params: {
+                 owners_and_maintainers: true,
+                 active_without_invites_and_requests: true
+               }
+             ).execute(include_relations: [:direct, :inherited])
              else
                raise ArgumentError, "#{bot_user} is not connected to a Group or Project"
              end

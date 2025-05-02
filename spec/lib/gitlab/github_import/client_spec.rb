@@ -143,7 +143,7 @@ RSpec.describe Gitlab::GithubImport::Client, feature_category: :importers do
     it 'returns the branches' do
       expect(client)
         .to receive(:each_object)
-          .with(:branches, 'foo/bar')
+        .with(:branches, 'foo/bar')
 
       client.branches('foo/bar')
     end
@@ -153,7 +153,7 @@ RSpec.describe Gitlab::GithubImport::Client, feature_category: :importers do
     it 'returns the collaborators' do
       expect(client)
         .to receive(:each_object)
-          .with(:collaborators, 'foo/bar')
+        .with(:collaborators, 'foo/bar')
 
       client.collaborators('foo/bar')
     end

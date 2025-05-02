@@ -48,13 +48,13 @@ module Epics
 
     def create_params(epic)
       ALLOWED_PARAMS.index_with { |attr| epic[attr] }
-        .merge(work_item_type: WorkItems::Type.default_by_type(:epic), namespace_id: group.id)
+                    .merge(work_item_type: WorkItems::Type.default_by_type(:epic), namespace_id: group.id)
     end
 
     def update_params(epic)
       filtered_attributes = changed_attributes(epic)
-        .intersection(ALLOWED_PARAMS + %i[title_html description_html])
-        .index_with { |attr| epic[attr] }
+                            .intersection(ALLOWED_PARAMS + %i[title_html description_html])
+                            .index_with { |attr| epic[attr] }
 
       filtered_attributes.merge(
         { updated_by: epic.updated_by, updated_at: epic.updated_at, skip_description_version: true }

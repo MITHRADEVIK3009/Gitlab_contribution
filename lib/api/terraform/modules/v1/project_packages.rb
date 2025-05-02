@@ -30,9 +30,9 @@ module API
               end
 
               package = ::Packages::TerraformModule::PackagesFinder
-                .new(authorized_user_project, finder_params)
-                .execute
-                .first
+                        .new(authorized_user_project, finder_params)
+                        .execute
+                        .first
 
               not_found! unless package
 
@@ -173,8 +173,8 @@ module API
                     }
 
                     result = ::Packages::TerraformModule::CreatePackageService
-                      .new(authorized_user_project, current_user, create_package_file_params)
-                      .execute
+                             .new(authorized_user_project, current_user, create_package_file_params)
+                             .execute
 
                     render_api_error!(result.message, result.reason) if result.error?
 

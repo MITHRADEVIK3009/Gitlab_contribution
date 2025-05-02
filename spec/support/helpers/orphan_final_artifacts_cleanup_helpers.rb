@@ -9,11 +9,11 @@ module OrphanFinalArtifactsCleanupHelpers
            end
 
     fog_connection.directories.new(key: remote_directory)
-      .files
-      .create( # rubocop:disable Rails/SaveBang -- not the AR method
-        key: path_with_bucket_prefix(path),
-        body: 'content'
-      )
+                  .files
+                  .create( # rubocop:disable Rails/SaveBang -- not the AR method
+                    key: path_with_bucket_prefix(path),
+                    body: 'content'
+                  )
   end
 
   def build_dummy_deleted_final_object

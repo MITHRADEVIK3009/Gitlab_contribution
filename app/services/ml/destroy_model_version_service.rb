@@ -10,8 +10,8 @@ module Ml
     def execute
       if model_version.package.present?
         result = ::Packages::MarkPackageForDestructionService
-                   .new(container: model_version.package, current_user: @user)
-                   .execute
+                 .new(container: model_version.package, current_user: @user)
+                 .execute
 
         return ServiceResponse.error(message: result.message, payload: payload) unless result.success?
       end

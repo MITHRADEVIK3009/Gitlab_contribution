@@ -361,7 +361,7 @@ RSpec.describe GitlabSubscription, :saas, feature_category: :subscription_manage
         expect do
           gitlab_subscription.refresh_seat_attributes
         end.to change(gitlab_subscription, :seats_in_use).from(0).to(1)
-          .and not_change(gitlab_subscription, :max_seats_used)
+                                                         .and not_change(gitlab_subscription, :max_seats_used)
           .and not_change(gitlab_subscription, :seats_owed)
       end
     end
@@ -373,8 +373,8 @@ RSpec.describe GitlabSubscription, :saas, feature_category: :subscription_manage
         expect do
           gitlab_subscription.refresh_seat_attributes
         end.to change(gitlab_subscription, :seats_in_use).from(0).to(4)
-          .and change(gitlab_subscription, :max_seats_used).from(2).to(4)
-          .and change(gitlab_subscription, :seats_owed).from(0).to(1)
+                                                         .and change(gitlab_subscription, :max_seats_used).from(2).to(4)
+                                                                                                          .and change(gitlab_subscription, :seats_owed).from(0).to(1)
       end
     end
 
@@ -385,8 +385,8 @@ RSpec.describe GitlabSubscription, :saas, feature_category: :subscription_manage
         expect do
           gitlab_subscription.refresh_seat_attributes(reset_max: true)
         end.to change(gitlab_subscription, :seats_in_use).from(0).to(1)
-          .and change(gitlab_subscription, :max_seats_used).from(2).to(1)
-          .and not_change(gitlab_subscription, :seats_owed)
+                                                         .and change(gitlab_subscription, :max_seats_used).from(2).to(1)
+                                                                                                          .and not_change(gitlab_subscription, :seats_owed)
       end
     end
   end
@@ -741,8 +741,8 @@ RSpec.describe GitlabSubscription, :saas, feature_category: :subscription_manage
           expect do
             gitlab_subscription.update!(start_date: new_start, end_date: new_end)
           end.to change(gitlab_subscription, :max_seats_used).from(42).to(1)
-            .and change(gitlab_subscription, :seats_owed).from(29).to(0)
-            .and change(gitlab_subscription, :seats_in_use).from(20).to(1)
+                                                             .and change(gitlab_subscription, :seats_owed).from(29).to(0)
+                                                                                                          .and change(gitlab_subscription, :seats_in_use).from(20).to(1)
 
           expect(gitlab_subscription.max_seats_used_changed_at).to be_like_time(Time.current)
         end
@@ -795,7 +795,7 @@ RSpec.describe GitlabSubscription, :saas, feature_category: :subscription_manage
           expect do
             gitlab_subscription.update!(start_date: new_start_date)
           end.to change(gitlab_subscription, :start_date).to(new_start_date)
-            .and not_change(gitlab_subscription, :max_seats_used)
+                                                         .and not_change(gitlab_subscription, :max_seats_used)
             .and not_change(gitlab_subscription, :max_seats_used_changed_at)
             .and not_change(gitlab_subscription, :seats_owed)
         end
@@ -873,7 +873,7 @@ RSpec.describe GitlabSubscription, :saas, feature_category: :subscription_manage
           expect do
             trial_subscription.update!(trial: false)
           end.to change(trial_subscription, :max_seats_used).from(10).to(1)
-            .and not_change(trial_subscription, :seats_owed)
+                                                            .and not_change(trial_subscription, :seats_owed)
             .and not_change(trial_subscription, :seats_in_use)
 
           expect(trial_subscription.max_seats_used_changed_at).to be_like_time(Time.current)
@@ -978,8 +978,8 @@ RSpec.describe GitlabSubscription, :saas, feature_category: :subscription_manage
             expect do
               gitlab_subscription.update!(hosted_plan: premium_plan)
             end.to change(gitlab_subscription, :max_seats_used).from(42).to(1)
-              .and change(gitlab_subscription, :seats_owed).from(29).to(0)
-              .and change(gitlab_subscription, :seats_in_use).from(20).to(1)
+                                                               .and change(gitlab_subscription, :seats_owed).from(29).to(0)
+                                                                                                            .and change(gitlab_subscription, :seats_in_use).from(20).to(1)
           end
         end
       end
@@ -993,8 +993,8 @@ RSpec.describe GitlabSubscription, :saas, feature_category: :subscription_manage
           expect do
             gitlab_subscription.update!(hosted_plan: ultimate_plan)
           end.to change(gitlab_subscription, :max_seats_used).from(42).to(1)
-              .and change(gitlab_subscription, :seats_owed).from(29).to(0)
-              .and change(gitlab_subscription, :seats_in_use).from(20).to(1)
+                                                             .and change(gitlab_subscription, :seats_owed).from(29).to(0)
+                                                                                                          .and change(gitlab_subscription, :seats_in_use).from(20).to(1)
         end
       end
     end

@@ -30,14 +30,14 @@ class GetTestOnOmnibusJob
 
   def execute
     package_and_test_bridge = client
-      .pipeline_bridges(project, pipeline_id, per_page: 100)
-      .auto_paginate
-      .find { |job| job.name.include?('test-on-omnibus-ee') }
+                              .pipeline_bridges(project, pipeline_id, per_page: 100)
+                              .auto_paginate
+                              .find { |job| job.name.include?('test-on-omnibus-ee') }
 
     return if package_and_test_bridge&.downstream_pipeline.nil?
 
     package_and_test_pipeline = client
-      .pipeline(project, package_and_test_bridge.downstream_pipeline.id)
+                                .pipeline(project, package_and_test_bridge.downstream_pipeline.id)
 
     return if package_and_test_pipeline.nil?
 

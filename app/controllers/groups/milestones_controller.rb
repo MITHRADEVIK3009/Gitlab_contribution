@@ -100,14 +100,14 @@ class Groups::MilestonesController < Groups::ApplicationController
 
   def milestone_params
     params.require(:milestone)
-    .permit(
-      :description,
-      :due_date,
-      :lock_version,
-      :start_date,
-      :state_event,
-      :title
-    )
+          .permit(
+            :description,
+            :due_date,
+            :lock_version,
+            :start_date,
+            :state_event,
+            :title
+          )
   end
 
   def milestones

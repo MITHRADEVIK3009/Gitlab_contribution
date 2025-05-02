@@ -34,7 +34,7 @@ RSpec.describe Pages::ResetPagesDefaultDomainRedirectWorker, feature_category: :
 
       expect { use_event }
         .to change { project.reload.project_setting.pages_primary_domain }
-              .from(primary_domain_url_with_scheme).to(nil)
+        .from(primary_domain_url_with_scheme).to(nil)
     end
   end
 

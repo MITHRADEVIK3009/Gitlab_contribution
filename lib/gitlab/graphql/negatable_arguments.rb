@@ -44,8 +44,8 @@ module Gitlab
         argument param_key, definer.negated_params_type,
           required: false,
           description: <<~MD
-                     List of negated arguments.
-                     Warning: this argument is experimental and a subject to change in future.
+            List of negated arguments.
+            Warning: this argument is experimental and a subject to change in future.
           MD
       end
     end

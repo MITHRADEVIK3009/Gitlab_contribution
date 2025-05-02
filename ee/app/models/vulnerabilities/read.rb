@@ -300,9 +300,9 @@ module Vulnerabilities
 
     def database_serialized_traversal_ids
       self.class.attribute_types['traversal_ids']
-                .serialize(traversal_ids)
-                .then { |serialized_array| self.class.connection.quote(serialized_array) }
-                .then { |quoted_array| Arel::Nodes::SqlLiteral.new(quoted_array) }
+          .serialize(traversal_ids)
+          .then { |serialized_array| self.class.connection.quote(serialized_array) }
+          .then { |quoted_array| Arel::Nodes::SqlLiteral.new(quoted_array) }
     end
 
     def set_default_values

@@ -80,7 +80,7 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
 
     allow(Ability).to receive(:allowed?)
                   .with(user, :read_dora4_analytics, anything)
-                  .and_return(false)
+      .and_return(false)
   end
 
   shared_examples_for 'a valid visualization' do
@@ -93,7 +93,7 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
     before do
       allow(Ability).to receive(:allowed?)
                     .with(user, :read_enterprise_ai_analytics, anything)
-                    .and_return(true)
+        .and_return(true)
       allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(true)
     end
 
@@ -106,9 +106,9 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
     before do
       allow(Ability).to receive(:allowed?)
                     .with(user, :read_enterprise_ai_analytics, anything)
-                    .and_return(true)
-                    .with(user, :read_dora4_analytics, anything)
-                    .and_return(true)
+        .and_return(true)
+        .with(user, :read_dora4_analytics, anything)
+        .and_return(true)
     end
 
     it 'includes built in visualizations for DORA metrics dashboard' do
@@ -410,10 +410,10 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
 
   context 'when the visualization has syntax errors' do
     let_it_be(:invalid_yaml) do
-      <<-YAML
----
-invalid yaml here not good
-other: okay1111
+      <<~YAML
+        ---
+        invalid yaml here not good
+        other: okay1111
       YAML
     end
 

@@ -78,7 +78,7 @@ RSpec.describe Integrations::Campfire, feature_category: :integrations do
 
       expect(WebMock).to have_requested(:get, stubbed_hostname(@rooms_url)).once
       expect(WebMock).to have_requested(:post, stubbed_hostname(speak_url))
-                           .with(body: /#{project.path}.*#{@sample_data[:before]}.*#{@sample_data[:after]}/).once
+        .with(body: /#{project.path}.*#{@sample_data[:before]}.*#{@sample_data[:after]}/).once
     end
 
     it "calls Campfire API to get a list of rooms but shouldn't speak in a room" do

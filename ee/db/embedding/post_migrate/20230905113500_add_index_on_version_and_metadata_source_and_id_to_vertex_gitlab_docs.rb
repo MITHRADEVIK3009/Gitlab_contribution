@@ -10,9 +10,9 @@ class AddIndexOnVersionAndMetadataSourceAndIdToVertexGitlabDocs < Gitlab::Databa
 
     disable_statement_timeout do
       execute <<~SQL
-      CREATE INDEX CONCURRENTLY #{INDEX_NAME}
-      ON vertex_gitlab_docs
-      USING BTREE (version, (metadata->>'source'), id)
+        CREATE INDEX CONCURRENTLY #{INDEX_NAME}
+        ON vertex_gitlab_docs
+        USING BTREE (version, (metadata->>'source'), id)
       SQL
     end
   end

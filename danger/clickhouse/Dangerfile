@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
 CH_MESSAGE = <<~MSG
-This merge request requires a ClickHouse review. To make sure these
-changes are reviewed, take the following steps:
+  This merge request requires a ClickHouse review. To make sure these
+  changes are reviewed, take the following steps:
 
-1. Ensure the merge request has ~clickhouse and ~"clickhouse::review pending" labels.
-1. Assign and mention a ClickHouse reviewer.
+  1. Ensure the merge request has ~clickhouse and ~"clickhouse::review pending" labels.
+  1. Assign and mention a ClickHouse reviewer.
 MSG
 
 CH_UNREVIEWED_LABEL = 'clickhouse::review pending'

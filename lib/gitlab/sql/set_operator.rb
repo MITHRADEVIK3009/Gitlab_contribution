@@ -80,9 +80,9 @@ module Gitlab
           end
 
           exception_text = <<~EOF
-          Relations with uneven select values were passed. The UNION query could break when the underlying table changes (add or remove columns).
+            Relations with uneven select values were passed. The UNION query could break when the underlying table changes (add or remove columns).
 
-          #{relation_select_sizes.join("\n")}
+            #{relation_select_sizes.join("\n")}
           EOF
 
           raise(exception_text)

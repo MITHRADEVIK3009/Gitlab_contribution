@@ -30,8 +30,8 @@ RSpec.describe GenerateMessageToRunE2ePipeline, feature_category: :tooling do
 
   before do
     allow(Gitlab).to receive(:client)
-                       .with(endpoint: options[:endpoint], private_token: options[:api_token])
-                       .and_return(client)
+      .with(endpoint: options[:endpoint], private_token: options[:api_token])
+      .and_return(client)
   end
 
   subject { described_class.new(options) }
@@ -56,8 +56,8 @@ RSpec.describe GenerateMessageToRunE2ePipeline, feature_category: :tooling do
       )
 
       allow(CommitMergeRequests).to receive(:new)
-                                      .with(options.merge(sha: ENV['CI_MERGE_REQUEST_SOURCE_BRANCH_SHA']))
-                                      .and_return(merge_request)
+        .with(options.merge(sha: ENV['CI_MERGE_REQUEST_SOURCE_BRANCH_SHA']))
+        .and_return(merge_request)
     end
 
     context 'when there are qa_test_folders' do
@@ -71,13 +71,13 @@ RSpec.describe GenerateMessageToRunE2ePipeline, feature_category: :tooling do
           allow(subject).to receive(:content).and_return(note_content)
 
           allow(client).to receive(:create_merge_request_comment)
-                             .with(options[:project], '123', note_content)
+            .with(options[:project], '123', note_content)
         end
 
         it 'adds a new note' do
           expect(CreateMergeRequestNote).to receive(:new)
-                                              .with(options.merge(merge_request: commit_merge_request))
-                                              .and_return(merge_request_note_client)
+            .with(options.merge(merge_request: commit_merge_request))
+            .and_return(merge_request_note_client)
 
           expect(merge_request_note_client).to receive(:execute).with(note_content)
 
@@ -182,8 +182,8 @@ RSpec.describe GenerateMessageToRunE2ePipeline, feature_category: :tooling do
     before do
       allow(client)
         .to receive(:merge_request_comments)
-              .with(any_args)
-              .and_return(double(auto_paginate: mr_comments_response))
+        .with(any_args)
+        .and_return(double(auto_paginate: mr_comments_response))
       allow(subject).to receive(:merge_request).and_return(double(:merge_request, id: 2, iid: 123))
     end
 
@@ -221,22 +221,22 @@ RSpec.describe GenerateMessageToRunE2ePipeline, feature_category: :tooling do
 
     let(:expected_content) do
       <<~MARKDOWN
-      <!-- Run e2e warning begin -->
-      @#{author_username} Some end-to-end (E2E) tests should run based on the stage label.
+        <!-- Run e2e warning begin -->
+        @#{author_username} Some end-to-end (E2E) tests should run based on the stage label.
 
-      Please start the `manual:e2e-test-pipeline-generate` job in the `prepare` stage and wait for the tests in the `follow-up:e2e:test-on-omnibus-ee` pipeline
-      to pass **before merging this MR**. Do not use **Auto-merge**, unless these tests have already completed successfully, because a failure in these tests do not block the auto-merge.
-      (E2E tests are computationally intensive and don't run automatically for every push/rebase, so we ask you to run this job manually at least once.)
+        Please start the `manual:e2e-test-pipeline-generate` job in the `prepare` stage and wait for the tests in the `follow-up:e2e:test-on-omnibus-ee` pipeline
+        to pass **before merging this MR**. Do not use **Auto-merge**, unless these tests have already completed successfully, because a failure in these tests do not block the auto-merge.
+        (E2E tests are computationally intensive and don't run automatically for every push/rebase, so we ask you to run this job manually at least once.)
 
-      To run all E2E tests, apply the ~"pipeline:run-all-e2e" label and run a new pipeline.
+        To run all E2E tests, apply the ~"pipeline:run-all-e2e" label and run a new pipeline.
 
-      E2E test jobs are allowed to fail due to [flakiness](https://handbook.gitlab.com/handbook/engineering/infrastructure-platforms/developer-experience/dashboards/).
-      See current failures at the latest [pipeline triage issue](https://gitlab.com/gitlab-org/quality/pipeline-triage/-/issues).
+        E2E test jobs are allowed to fail due to [flakiness](https://handbook.gitlab.com/handbook/engineering/infrastructure-platforms/developer-experience/dashboards/).
+        See current failures at the latest [pipeline triage issue](https://gitlab.com/gitlab-org/quality/pipeline-triage/-/issues).
 
-      Once done, apply the ✅ emoji on this comment.
+        Once done, apply the ✅ emoji on this comment.
 
-      **Team members only:** for any questions or help, reach out on the internal `#s_developer_experience` Slack channel.
-      <!-- Run e2e warning end -->
+        **Team members only:** for any questions or help, reach out on the internal `#s_developer_experience` Slack channel.
+        <!-- Run e2e warning end -->
       MARKDOWN
     end
 

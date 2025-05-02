@@ -57,8 +57,8 @@ module RSpec
 
       if RSpec::PublishedGitlabEventStoreEvents.on(@matcher_execution_context).present?
         <<~MESSAGE
-        #{message}, but only the following events were published:
-        #{published_events_description}
+          #{message}, but only the following events were published:
+          #{published_events_description}
         MESSAGE
       else
         "#{message}, but no events were published."

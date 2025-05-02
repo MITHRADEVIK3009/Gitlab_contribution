@@ -13,11 +13,11 @@ module Gitlab
 
       def message
         <<~MESSAGE
-        #{container.class.model_name.human} '#{redirected_path}' was moved to '#{container.full_path}'.
+          #{container.class.model_name.human} '#{redirected_path}' was moved to '#{container.full_path}'.
 
-        Please update your Git remote:
+          Please update your Git remote:
 
-          git remote set-url origin #{url_to_repo}
+            git remote set-url origin #{url_to_repo}
         MESSAGE
       end
 

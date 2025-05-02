@@ -25,9 +25,9 @@ module Gitlab
               entry_class_name = entry_class.name.demodulize.underscore
 
               factory = ::Gitlab::Config::Entry::Factory.new(entry_class)
-                .value(config.nil? ? {} : config)
-                .with(key: name, parent: self, description: "#{name} #{entry_class_name} definition") # rubocop:disable CodeReuse/ActiveRecord
-                .metadata(composable_metadata.merge(name: name))
+                                                        .value(config.nil? ? {} : config)
+                                                        .with(key: name, parent: self, description: "#{name} #{entry_class_name} definition") # rubocop:disable CodeReuse/ActiveRecord
+                                                        .metadata(composable_metadata.merge(name: name))
 
               @entries[name] = factory.create!
             end

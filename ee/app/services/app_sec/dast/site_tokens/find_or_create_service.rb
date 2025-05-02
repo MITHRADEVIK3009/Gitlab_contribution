@@ -46,8 +46,8 @@ module AppSec
           url_base = DastSiteValidation.get_normalized_url_base(params[:target_url])
 
           DastSiteValidationsFinder.new(project_id: project.id, url_base: url_base)
-            .execute
-            .first
+                                   .execute
+                                   .first
         end
       end
     end

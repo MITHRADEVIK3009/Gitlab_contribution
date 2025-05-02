@@ -80,8 +80,8 @@ module Security
         optional_approvals_sorted_list = optional_approval_reports.sort.join(',')
 
         <<~MARKDOWN
-        <!-- violated_reports: #{reports.sort.join(',')} -->
-        #{"<!-- optional_approvals: #{optional_approvals_sorted_list} -->" if optional_approval_reports.any?}
+          <!-- violated_reports: #{reports.sort.join(',')} -->
+          #{"<!-- optional_approvals: #{optional_approvals_sorted_list} -->" if optional_approval_reports.any?}
         MARKDOWN
       end
 
@@ -111,31 +111,31 @@ module Security
 
       def summary
         <<~MARKDOWN
-        #{reports_header}
-        #{merge_request.author.name}, this merge request has policy violations and errors.
-        #{blocking_violations? ? "**To unblock this merge request, fix these items:**\n" : ''}
-        #{violation_summary}
-        #{
-          if blocking_violations?
-            "If you think these items shouldn't be violations, ask eligible approvers of each policy to approve this merge request."
-          else
-            'Consider including optional reviewers based on the policy rules in the MR widget.'
-          end
-        }
-        #{
-          if details.fail_open_policies.any?
-            "\nThe following policies enforced on your project were skipped because they are configured to fail open: " \
-              "#{details.fail_open_policies.join(', ')}.\n\n#{array_to_list(details.fail_open_messages)}"
-          end
-        }
+          #{reports_header}
+          #{merge_request.author.name}, this merge request has policy violations and errors.
+          #{blocking_violations? ? "**To unblock this merge request, fix these items:**\n" : ''}
+          #{violation_summary}
+          #{
+            if blocking_violations?
+              "If you think these items shouldn't be violations, ask eligible approvers of each policy to approve this merge request."
+            else
+              'Consider including optional reviewers based on the policy rules in the MR widget.'
+            end
+          }
+          #{
+            if details.fail_open_policies.any?
+              "\nThe following policies enforced on your project were skipped because they are configured to fail open: " \
+                "#{details.fail_open_policies.join(', ')}.\n\n#{array_to_list(details.fail_open_messages)}"
+            end
+          }
 
-        #{
-          if [newly_introduced_violations, previously_existing_violations, any_merge_request_commits].any?(&:present?)
-            blocking_violations? ? VIOLATIONS_BLOCKING_TITLE : VIOLATIONS_DETECTED_TITLE
-          else
-            ''
-          end
-        }
+          #{
+            if [newly_introduced_violations, previously_existing_violations, any_merge_request_commits].any?(&:present?)
+              blocking_violations? ? VIOLATIONS_BLOCKING_TITLE : VIOLATIONS_DETECTED_TITLE
+            else
+              ''
+            end
+          }
         MARKDOWN
       end
 
@@ -181,11 +181,11 @@ module Security
         return if list.empty?
 
         <<~MARKDOWN
-        ---
+          ---
 
-        #{title}:
+          #{title}:
 
-        #{violations_list(list)}
+          #{violations_list(list)}
         MARKDOWN
       end
 
@@ -199,9 +199,9 @@ module Security
         return if list.empty?
 
         <<~MARKDOWN
-        :warning: **Out-of-policy licenses:**
+          :warning: **Out-of-policy licenses:**
 
-        #{violations_list(list)}
+          #{violations_list(list)}
         MARKDOWN
       end
 
@@ -229,11 +229,11 @@ module Security
         return if list.empty?
 
         <<~MARKDOWN
-        ---
+          ---
 
-        Unsigned commits:
+          Unsigned commits:
 
-        #{violations_list(list)}
+          #{violations_list(list)}
         MARKDOWN
       end
       strong_memoize_attr :any_merge_request_commits
@@ -250,9 +250,9 @@ module Security
         return if errors.blank?
 
         <<~MARKDOWN
-        :exclamation: **Errors**
+          :exclamation: **Errors**
 
-        #{errors.map { |error| "- #{error.message}" }.join("\n")}
+          #{errors.map { |error| "- #{error.message}" }.join("\n")}
         MARKDOWN
       end
 
@@ -260,11 +260,11 @@ module Security
         return unless Feature.enabled?(:security_policy_approval_warn_mode, project) && details.warn_mode_policies.any?
 
         <<~MARKDOWN
-        :information: **Additional information**
+          :information: **Additional information**
 
-        Review the following policies to understand requirements and identify policy owners for support:
+          Review the following policies to understand requirements and identify policy owners for support:
 
-        #{details.warn_mode_policies.map { |policy| "- [#{policy.name}](#{policy.edit_path})" }.join("\n")}
+          #{details.warn_mode_policies.map { |policy| "- [#{policy.name}](#{policy.edit_path})" }.join("\n")}
         MARKDOWN
       end
 
@@ -274,9 +274,9 @@ module Security
 
         render_title = pipelines.many? # rubocop:disable CodeReuse/ActiveRecord -- pipelines is an array
         <<~MARKDOWN
-        :information_source: **Comparison pipelines**
+          :information_source: **Comparison pipelines**
 
-        #{pipelines.map { |pipeline| build_comparison_pipelines_info(pipeline, render_title) }.join("\n")}
+          #{pipelines.map { |pipeline| build_comparison_pipelines_info(pipeline, render_title) }.join("\n")}
         MARKDOWN
       end
 
@@ -286,8 +286,8 @@ module Security
         target_pipeline_links = pipeline.target.map(&pipeline_to_link)
 
         info = <<~MARKDOWN
-        - Target branch (`#{merge_request.target_branch}`): #{target_pipeline_links.join(', ').presence || 'None'}
-        - Source branch (`#{merge_request.source_branch}`): #{source_pipeline_links.join(', ').presence || 'None'}
+          - Target branch (`#{merge_request.target_branch}`): #{target_pipeline_links.join(', ').presence || 'None'}
+          - Source branch (`#{merge_request.source_branch}`): #{source_pipeline_links.join(', ').presence || 'None'}
         MARKDOWN
 
         [(pipeline.report_type.humanize if render_title), info].compact.join("\n")

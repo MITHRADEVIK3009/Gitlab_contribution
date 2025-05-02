@@ -656,7 +656,7 @@ module Gitlab
 
         def build_set_statements(column_names, unique_key)
           column_names.reject { |name| unique_key.include?(name) }
-            .map { |name| "#{connection.quote_column_name(name)} = NEW.#{connection.quote_column_name(name)}" }
+                      .map { |name| "#{connection.quote_column_name(name)} = NEW.#{connection.quote_column_name(name)}" }
         end
 
         def create_sync_trigger(table_name, trigger_name, function_name)

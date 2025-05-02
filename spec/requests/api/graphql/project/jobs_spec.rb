@@ -16,15 +16,15 @@ RSpec.describe 'Query.project.jobs', feature_category: :continuous_integration d
 
   let(:query) do
     <<~QUERY
-    {
-      project(fullPath: "#{project.full_path}") {
-        jobs {
-          nodes {
-            name
+      {
+        project(fullPath: "#{project.full_path}") {
+          jobs {
+            nodes {
+              name
+            }
           }
         }
       }
-    }
     QUERY
   end
 

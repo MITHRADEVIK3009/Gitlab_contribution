@@ -55,10 +55,10 @@ namespace :dev do
     # development environment.
     unless Rails.env.production?
       cmd = <<~SQL
-      SELECT pg_terminate_backend(pg_stat_activity.pid)
-      FROM pg_stat_activity
-      WHERE datname = current_database()
-        AND pid <> pg_backend_pid();
+        SELECT pg_terminate_backend(pg_stat_activity.pid)
+        FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND pid <> pg_backend_pid();
       SQL
 
       Gitlab::Database::EachDatabase.each_connection(include_shared: false) do |connection|

@@ -18,10 +18,10 @@ module Gitlab
             .having('count(*) > 1')
             .each do |dup|
               ids = base_relation
-                .select(:id)
-                .where(issue_id: dup.issue_id, link: dup.link)
-                .order(:created_at)
-                .pluck(:id)
+                    .select(:id)
+                    .where(issue_id: dup.issue_id, link: dup.link)
+                    .order(:created_at)
+                    .pluck(:id)
 
               first = ids.shift # We take the first record created as the correct one and mark the others as duplicates
               base_relation.where(id: ids).update_all(is_unique: false)

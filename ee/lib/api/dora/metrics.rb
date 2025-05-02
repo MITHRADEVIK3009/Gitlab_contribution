@@ -38,8 +38,8 @@ module API
           params[:metrics] = [params[:metric]] if params[:metric]
 
           result = ::Dora::AggregateMetricsService
-            .new(container: container, current_user: current_user, params: params)
-            .execute
+                   .new(container: container, current_user: current_user, params: params)
+                   .execute
 
           return render_api_error!(result[:message], result[:http_status]) unless result[:status] == :success
 

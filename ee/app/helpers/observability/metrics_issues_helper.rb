@@ -23,9 +23,9 @@ module Observability
 
       if params['imageSnapshotUrl'].present?
         description += <<~TEXT
-            | Snapshot |
-            | ------ |
-            | ![metric_snapshot](#{params['imageSnapshotUrl']}) |
+          | Snapshot |
+          | ------ |
+          | ![metric_snapshot](#{params['imageSnapshotUrl']}) |
         TEXT
       end
 

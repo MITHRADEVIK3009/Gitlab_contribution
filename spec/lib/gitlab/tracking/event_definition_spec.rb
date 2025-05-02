@@ -39,9 +39,9 @@ RSpec.describe Gitlab::Tracking::EventDefinition, feature_category: :service_pin
 
   it 'has no duplicated actions in InternalEventTracking events', :aggregate_failures do
     definitions_by_action = described_class
-                              .definitions
-                              .select(&:internal_events?)
-                              .group_by(&:action)
+                            .definitions
+                            .select(&:internal_events?)
+                            .group_by(&:action)
 
     definitions_by_action.each do |action, definitions|
       expect(definitions.size).to eq(1),
@@ -51,8 +51,8 @@ RSpec.describe Gitlab::Tracking::EventDefinition, feature_category: :service_pin
 
   it 'only has internal events without category', :aggregate_failures do
     internal_events = described_class
-      .definitions
-      .select(&:internal_events?)
+                      .definitions
+                      .select(&:internal_events?)
 
     internal_events.each do |event|
       expect(event.category).to be_nil,
@@ -62,11 +62,11 @@ RSpec.describe Gitlab::Tracking::EventDefinition, feature_category: :service_pin
 
   it 'has event definitions for all events used in Internal Events metric definitions', :aggregate_failures do
     from_metric_definitions = Gitlab::Usage::MetricDefinition.not_removed
-      .values
-      .select(&:internal_events?)
-      .flat_map { |m| m.events&.keys }
-      .compact
-      .uniq
+                                                             .values
+                                                             .select(&:internal_events?)
+                                                             .flat_map { |m| m.events&.keys }
+                                                             .compact
+                                                             .uniq
 
     event_names = described_class.definitions.map(&:action)
 

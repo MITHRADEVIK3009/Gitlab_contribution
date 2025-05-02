@@ -222,7 +222,7 @@ RSpec.describe Gitlab::GitalyClient::BlobService do
     it 'sends a list all blobs message' do
       expect_next_instance_of(Gitaly::BlobService::Stub) do |service|
         expect(service).to receive(:list_all_blobs)
-        .with(gitaly_request_with_params(expected_params), kind_of(Hash))
+          .with(gitaly_request_with_params(expected_params), kind_of(Hash))
       end
 
       subject
@@ -241,16 +241,16 @@ RSpec.describe Gitlab::GitalyClient::BlobService do
     it 'sends a list all blobs message' do
       expect_next_instance_of(Gitaly::BlobService::Stub) do |service|
         expect(service).to receive(:list_all_blobs)
-        .with(gitaly_request_with_params(expected_params), kind_of(Hash)).and_return(
-          [
-            Gitaly::ListBlobsResponse.new(
-              blobs: [
-                Gitaly::ListBlobsResponse::Blob.new(oid: '678909', size: 114857600, data: "0x01"),
-                Gitaly::ListBlobsResponse::Blob.new(oid: '678910', size: 2, data: "0x02"),
-                Gitaly::ListBlobsResponse::Blob.new(size: 114857600, data: ""),
-                Gitaly::ListBlobsResponse::Blob.new(oid: '678910', data: "0x03")
-              ])
-          ])
+          .with(gitaly_request_with_params(expected_params), kind_of(Hash)).and_return(
+            [
+              Gitaly::ListBlobsResponse.new(
+                blobs: [
+                  Gitaly::ListBlobsResponse::Blob.new(oid: '678909', size: 114857600, data: "0x01"),
+                  Gitaly::ListBlobsResponse::Blob.new(oid: '678910', size: 2, data: "0x02"),
+                  Gitaly::ListBlobsResponse::Blob.new(size: 114857600, data: ""),
+                  Gitaly::ListBlobsResponse::Blob.new(oid: '678910', data: "0x03")
+                ])
+            ])
       end
 
       blobs = subject.to_a

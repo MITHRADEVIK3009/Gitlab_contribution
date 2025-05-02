@@ -70,11 +70,11 @@ module SortingPreference
   # :issues_sort => 'issue_sort'
   def remember_sorting_key(field = sorting_field)
     @remember_sorting_key ||= field
-      .to_s
-      .split('_')[0..-2]
-      .map(&:singularize)
-      .join('')
-      .concat('_sort')
+                              .to_s
+                              .split('_')[0..-2]
+                              .map(&:singularize)
+                              .join('')
+                              .concat('_sort')
   end
 
   # Update old values to the actual ones.

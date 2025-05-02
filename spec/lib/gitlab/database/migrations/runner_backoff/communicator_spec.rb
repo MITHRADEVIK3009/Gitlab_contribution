@@ -71,11 +71,12 @@ RSpec.describe Gitlab::Database::Migrations::RunnerBackoff::Communicator, :clean
 
       it 'logs messages around execution' do
         expect(logger).to receive(:info).ordered
-          .with({ class: 'TestClass', message: 'Executing migration with Runner backoff' })
+                                        .with({ class: 'TestClass',
+message: 'Executing migration with Runner backoff' })
         expect(logger).to receive(:info).ordered
-          .with({ class: 'TestClass', message: 'Runner backoff key is set' })
+                                        .with({ class: 'TestClass', message: 'Runner backoff key is set' })
         expect(logger).to receive(:info).ordered
-          .with({ class: 'TestClass', message: 'Runner backoff key was removed' })
+                                        .with({ class: 'TestClass', message: 'Runner backoff key was removed' })
 
         communicator.execute_with_lock
       end

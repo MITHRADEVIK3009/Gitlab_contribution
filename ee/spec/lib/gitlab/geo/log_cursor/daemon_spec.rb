@@ -216,7 +216,7 @@ RSpec.describe Gitlab::Geo::LogCursor::Daemon, :clean_gitlab_redis_shared_state,
 
       before do
         allow(daemon).to receive(:event_klass_for).with(event_log.event)
-          .and_raise(NoMethodError.new(error_message))
+                                                  .and_raise(NoMethodError.new(error_message))
         allow(Gitlab::Geo::LogCursor::Logger).to receive(:new).and_return(logger)
         allow(daemon).to receive(:correlation_id).and_return('test-correlation-id')
       end

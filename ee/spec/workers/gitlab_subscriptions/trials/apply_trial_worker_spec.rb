@@ -54,8 +54,8 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyTrialWorker, type: :worker, fea
         before do
           allow(GitlabSubscriptions::Trials::ApplyTrialService)
             .to receive(:new)
-                  .with(uid: user.id, trial_user_information: trial_user_information.deep_symbolize_keys)
-                  .and_return(service)
+            .with(uid: user.id, trial_user_information: trial_user_information.deep_symbolize_keys)
+            .and_return(service)
         end
 
         it 'executes apply trial and has an error' do

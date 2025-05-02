@@ -153,7 +153,7 @@ RSpec.describe ClickHouse::QueryBuilder, feature_category: :database do
 
     it 'builds correct select query with multiple fields' do
       expected_sql = <<~SQL.chomp
-         SELECT "test_table"."column1", "test_table"."column2" FROM "test_table"
+        SELECT "test_table"."column1", "test_table"."column2" FROM "test_table"
       SQL
 
       sql = builder.select(:column1, :column2).to_sql
@@ -163,7 +163,7 @@ RSpec.describe ClickHouse::QueryBuilder, feature_category: :database do
 
     it 'adds new fields on multiple calls without duplicating' do
       expected_sql = <<~SQL.chomp
-          SELECT "test_table"."column1", "test_table"."column2" FROM "test_table"
+        SELECT "test_table"."column1", "test_table"."column2" FROM "test_table"
       SQL
 
       sql = builder.select(:column1).select(:column2).select(:column1).to_sql
@@ -177,8 +177,8 @@ RSpec.describe ClickHouse::QueryBuilder, feature_category: :database do
   describe '#order' do
     it 'builds correct order query with direction :desc' do
       expected_sql = <<~SQL.lines(chomp: true).join(' ')
-          SELECT * FROM "test_table"
-          ORDER BY "test_table"."column1" DESC
+        SELECT * FROM "test_table"
+        ORDER BY "test_table"."column1" DESC
       SQL
 
       sql = builder.order(:column1, :desc).to_sql
@@ -233,8 +233,8 @@ RSpec.describe ClickHouse::QueryBuilder, feature_category: :database do
   describe '#limit' do
     it 'builds correct limit query' do
       expected_sql = <<~SQL.lines(chomp: true).join(' ')
-          SELECT * FROM "test_table"
-          LIMIT 10
+        SELECT * FROM "test_table"
+        LIMIT 10
       SQL
 
       sql = builder.limit(10).to_sql
@@ -257,8 +257,8 @@ RSpec.describe ClickHouse::QueryBuilder, feature_category: :database do
   describe '#offset' do
     it 'builds correct offset query' do
       expected_sql = <<~SQL.lines(chomp: true).join(' ')
-          SELECT * FROM "test_table"
-          OFFSET 5
+        SELECT * FROM "test_table"
+        OFFSET 5
       SQL
 
       sql = builder.offset(5).to_sql
@@ -334,24 +334,24 @@ RSpec.describe ClickHouse::QueryBuilder, feature_category: :database do
   describe 'method chaining', :freeze_time do
     it 'builds correct SQL query when methods are chained' do
       expected_sql = <<~SQL.lines(chomp: true).join(' ')
-          SELECT "test_table"."column1", "test_table"."column2"
-          FROM "test_table"
-          WHERE "test_table"."column1" = 'value1'
-          AND "test_table"."column2" = 'value2'
-          AND "test_table"."created_at" <= '#{Date.today}'
-          ORDER BY "test_table"."column1" DESC
-          LIMIT 10
-          OFFSET 5
+        SELECT "test_table"."column1", "test_table"."column2"
+        FROM "test_table"
+        WHERE "test_table"."column1" = 'value1'
+        AND "test_table"."column2" = 'value2'
+        AND "test_table"."created_at" <= '#{Date.today}'
+        ORDER BY "test_table"."column1" DESC
+        LIMIT 10
+        OFFSET 5
       SQL
 
       sql = builder
-              .select(:column1, :column2)
-              .where(column1: 'value1', column2: 'value2')
-              .where(builder.table[:created_at].lteq(Date.today))
-              .order(:column1, 'desc')
-              .limit(10)
-              .offset(5)
-              .to_sql
+            .select(:column1, :column2)
+            .where(column1: 'value1', column2: 'value2')
+            .where(builder.table[:created_at].lteq(Date.today))
+            .order(:column1, 'desc')
+            .limit(10)
+            .offset(5)
+            .to_sql
 
       expect(sql).to eq(expected_sql)
     end

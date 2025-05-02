@@ -102,19 +102,19 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
       let(:widgets_response) { mutation_response['workItem']['widgets'] }
       let(:fields) do
         <<~FIELDS
-        workItem {
-          widgets {
-            type
-            ... on WorkItemWidgetDescription {
-              description
-              lastEditedAt
-              lastEditedBy {
-                id
+          workItem {
+            widgets {
+              type
+              ... on WorkItemWidgetDescription {
+                description
+                lastEditedAt
+                lastEditedBy {
+                  id
+                }
               }
             }
           }
-        }
-        errors
+          errors
         FIELDS
       end
 
@@ -137,24 +137,24 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
       let(:widgets_response) { mutation_response['workItem']['widgets'] }
       let(:fields) do
         <<~FIELDS
-        workItem {
-          widgets {
-            type
-            ... on WorkItemWidgetHierarchy {
-              parent {
-                id
-              }
-              children {
-                edges {
-                  node {
-                    id
+          workItem {
+            widgets {
+              type
+              ... on WorkItemWidgetHierarchy {
+                parent {
+                  id
+                }
+                children {
+                  edges {
+                    node {
+                      id
+                    }
                   }
                 }
               }
             }
           }
-        }
-        errors
+          errors
         FIELDS
       end
 
@@ -257,17 +257,17 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
       let(:widgets_response) { mutation_response['workItem']['widgets'] }
       let(:fields) do
         <<~FIELDS
-        workItem {
-          widgets {
-            type
-            ... on WorkItemWidgetMilestone {
-              milestone {
-                id
+          workItem {
+            widgets {
+              type
+              ... on WorkItemWidgetMilestone {
+                milestone {
+                  id
+                }
               }
             }
           }
-        }
-        errors
+          errors
         FIELDS
       end
 
@@ -421,20 +421,20 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
 
       let(:fields) do
         <<~FIELDS
-        workItem {
-          widgets {
-            type
-            ... on WorkItemWidgetLinkedItems {
-              linkedItems {
-                nodes {
-                  linkType
-                  workItem { id }
+          workItem {
+            widgets {
+              type
+              ... on WorkItemWidgetLinkedItems {
+                linkedItems {
+                  nodes {
+                    linkType
+                    workItem { id }
+                  }
                 }
               }
             }
           }
-        }
-        errors
+          errors
         FIELDS
       end
 
@@ -718,7 +718,7 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
 
       before do
         WorkItems::Type.default_by_type(:task).widget_definitions
-          .find_by_widget_type(:time_tracking).update!(disabled: true)
+                       .find_by_widget_type(:time_tracking).update!(disabled: true)
       end
 
       it 'ignores the quick action' do
@@ -865,8 +865,10 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
         expect do
           post_graphql_mutation(mutation, current_user: current_user)
         end.to change { discussion_note1.reload.resolved? }.from(false).to(true)
-          .and(change { discussion_note1.reload.resolved? }.from(false).to(true))
-          .and(change { WorkItem.count }.by(1))
+                                                           .and(change {
+                                                                  discussion_note1.reload.resolved?
+                                                                }.from(false).to(true))
+                                                           .and(change { WorkItem.count }.by(1))
       end
 
       context 'when user cannot resolve discussions' do
@@ -897,10 +899,16 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
         expect do
           post_graphql_mutation(mutation, current_user: current_user)
         end.to change { discussion_note1.reload.resolved? }.from(false).to(true)
-          .and(change { discussion_reply1.reload.resolved? }.from(false).to(true))
-          .and(not_change { discussion_note2.reload.resolved? }.from(false))
-          .and(not_change { discussion_reply2.reload.resolved? }.from(false))
-          .and(change { WorkItem.count }.by(1))
+                                                           .and(change {
+                                                                  discussion_reply1.reload.resolved?
+                                                                }.from(false).to(true))
+                                                           .and(not_change {
+                                                                  discussion_note2.reload.resolved?
+                                                                }.from(false))
+                                                           .and(not_change {
+                                                                  discussion_reply2.reload.resolved?
+                                                                }.from(false))
+                                                           .and(change { WorkItem.count }.by(1))
       end
     end
   end

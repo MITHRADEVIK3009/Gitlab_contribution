@@ -111,9 +111,9 @@ module Packages
         rules_cte_package_type = "#{cte_name}.#{connection.quote_column_name('package_type')}"
 
         protection_rule_exsits_subquery = select(1)
-          .where("#{rules_cte_project_id} = project_id")
-          .where(arel_table[:package_type].eq(Arel.sql(rules_cte_package_type)))
-          .where("#{rules_cte_package_name} ILIKE #{::Gitlab::SQL::Glob.to_like('package_name_pattern')}")
+                                          .where("#{rules_cte_project_id} = project_id")
+                                          .where(arel_table[:package_type].eq(Arel.sql(rules_cte_package_type)))
+                                          .where("#{rules_cte_package_name} ILIKE #{::Gitlab::SQL::Glob.to_like('package_name_pattern')}")
 
         query = select(
           rules_cte_project_id,

@@ -199,8 +199,8 @@ RSpec.describe PipelineDetailsEntity, feature_category: :continuous_integration 
         expect(subject[:triggered].first[:project]).not_to be_nil
 
         source_jobs = subject[:triggered]
-          .index_by { |pipeline| pipeline[:id] }
-          .transform_values { |pipeline| pipeline.fetch(:source_job) }
+                      .index_by { |pipeline| pipeline[:id] }
+                      .transform_values { |pipeline| pipeline.fetch(:source_job) }
 
         expect(source_jobs[cross_project_pipeline.id][:name]).to eq('cross-project')
         expect(source_jobs[child_pipeline.id][:name]).to eq('child')

@@ -44,7 +44,7 @@ RSpec.describe Namespaces::Storage::NamespaceLimit::EmailNotificationService,
               limit: limit.megabytes,
               usage_ratio: usage_ratio
             })
-            .and_return(action_mailer)
+                                                           .and_return(action_mailer)
           expect(action_mailer).to receive(:deliver_later)
 
           described_class.execute(group)
@@ -80,7 +80,7 @@ RSpec.describe Namespaces::Storage::NamespaceLimit::EmailNotificationService,
               limit: limit.megabytes,
               usage_ratio: usage_ratio
             })
-            .and_return(action_mailer)
+                                                          .and_return(action_mailer)
           expect(action_mailer).to receive(:deliver_later)
 
           described_class.execute(group)
@@ -157,7 +157,7 @@ RSpec.describe Namespaces::Storage::NamespaceLimit::EmailNotificationService,
             limit: 100.megabytes,
             usage_ratio: 2.0
           })
-          .and_return(action_mailer)
+                                                         .and_return(action_mailer)
         expect(action_mailer).to receive(:deliver_later)
 
         described_class.execute(group)
@@ -225,7 +225,7 @@ RSpec.describe Namespaces::Storage::NamespaceLimit::EmailNotificationService,
               limit: 100.megabytes,
               usage_ratio: 0.85
             })
-            .and_return(action_mailer)
+                                                          .and_return(action_mailer)
           expect(action_mailer).to receive(:deliver_later)
 
           described_class.execute(namespace)
@@ -242,7 +242,7 @@ RSpec.describe Namespaces::Storage::NamespaceLimit::EmailNotificationService,
               limit: 100.megabytes,
               usage_ratio: 5.50
             })
-            .and_return(action_mailer)
+                                                           .and_return(action_mailer)
           expect(action_mailer).to receive(:deliver_later)
 
           described_class.execute(namespace)

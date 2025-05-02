@@ -422,10 +422,10 @@ RSpec.describe 'Login', :with_current_organization, :clean_gitlab_redis_sessions
       context 'when authn_context is worth two factors' do
         let(:mock_saml_response) do
           File.read('spec/fixtures/authentication/saml_response.xml')
-            .gsub(
-              'urn:oasis:names:tc:SAML:2.0:ac:classes:Password',
-              'urn:oasis:names:tc:SAML:2.0:ac:classes:SecondFactorOTPSMS'
-            )
+              .gsub(
+                'urn:oasis:names:tc:SAML:2.0:ac:classes:Password',
+                'urn:oasis:names:tc:SAML:2.0:ac:classes:SecondFactorOTPSMS'
+              )
         end
 
         it 'signs user in without prompting for second factor' do
@@ -1083,7 +1083,7 @@ RSpec.describe 'Login', :with_current_organization, :clean_gitlab_redis_sessions
 
       it 'asks the user to accept the terms before setting an email' do
         expect(authentication_metrics)
-        .to increment(:user_authenticated_counter)
+          .to increment(:user_authenticated_counter)
 
         gitlab_sign_in_via('saml', user, 'my-uid')
 

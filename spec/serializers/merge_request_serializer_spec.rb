@@ -8,8 +8,8 @@ RSpec.describe MergeRequestSerializer, feature_category: :code_review_workflow d
 
   let(:json_entity) do
     described_class.new(current_user: user)
-      .represent(resource, serializer: serializer)
-      .with_indifferent_access
+                   .represent(resource, serializer: serializer)
+                   .with_indifferent_access
   end
 
   context 'widget merge request serialization' do

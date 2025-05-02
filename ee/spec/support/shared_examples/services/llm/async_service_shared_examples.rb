@@ -11,10 +11,10 @@ RSpec.shared_examples 'schedules completion worker' do
   it 'asynchronously with correct params' do
     expect(::Llm::CompletionWorker)
       .to receive(:perform_for)
-            .with(
-              an_object_having_attributes(user: user, resource: resource, ai_action: action_name, request_id: 'uuid'),
-              hash_including(**expected_options)
-            )
+      .with(
+        an_object_having_attributes(user: user, resource: resource, ai_action: action_name, request_id: 'uuid'),
+        hash_including(**expected_options)
+      )
 
     expect(subject.execute).to be_success
   end

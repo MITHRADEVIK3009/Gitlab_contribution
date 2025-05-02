@@ -607,10 +607,10 @@ RSpec.describe Gitlab::Geo, :geo, :request_store, feature_category: :geo_replica
     it 'returns a message as a string' do
       url = 'ssh://git@primary.com/namespace/repo.git'
       message = <<~STR
-      This request to a Geo secondary node will be forwarded to the
-      Geo primary node:
+        This request to a Geo secondary node will be forwarded to the
+        Geo primary node:
 
-        #{url}
+          #{url}
       STR
 
       expect(described_class.interacting_with_primary_message(url)).to eq(message)
@@ -621,10 +621,10 @@ RSpec.describe Gitlab::Geo, :geo, :request_store, feature_category: :geo_replica
     it 'returns a message as a string' do
       url = 'http://primary.com/namespace/repo.git'
       message = <<~STR
-      This request to a Geo secondary node will be forwarded to the
-      Geo primary node:
+        This request to a Geo secondary node will be forwarded to the
+        Geo primary node:
 
-        #{url}
+          #{url}
       STR
 
       expect(described_class.interacting_with_primary_message(url)).to eq(message)

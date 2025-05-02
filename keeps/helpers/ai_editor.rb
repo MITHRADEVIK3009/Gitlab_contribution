@@ -22,9 +22,9 @@ module Keeps
 
       def ask_for_and_apply_patch(user_message, file)
         user_message += <<~MARKDOWN
-        <source_code>
-        #{File.read(file)}
-        </source_code>
+          <source_code>
+          #{File.read(file)}
+          </source_code>
         MARKDOWN
 
         puts user_message

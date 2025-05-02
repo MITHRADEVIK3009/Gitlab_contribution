@@ -176,7 +176,7 @@ module EE
         positions = ::Boards::EpicBoardPosition.arel_table
 
         epic_positions = epics.join(positions, Arel::Nodes::OuterJoin)
-          .on(epics[:id].eq(positions[:epic_id]).and(positions[:epic_board_id].eq(board_id)))
+                              .on(epics[:id].eq(positions[:epic_id]).and(positions[:epic_board_id].eq(board_id)))
 
         joins(epic_positions.join_sources)
       end
@@ -381,10 +381,10 @@ module EE
         end
 
         records = self.id_in(epic_ids)
-          .left_joins(epic_issues: :issue)
-          .group("epics.id", "epics.iid", "epics.parent_id", "epics.state_id", "issues.state_id")
-          .select(columns)
-          .limit(limit)
+                      .left_joins(epic_issues: :issue)
+                      .group("epics.id", "epics.iid", "epics.parent_id", "epics.state_id", "issues.state_id")
+                      .select(columns)
+                      .limit(limit)
 
         records.map { |record| record.attributes.with_indifferent_access }
       end
@@ -632,15 +632,15 @@ module EE
           'related_epic_links.updated_at as related_epic_link_updated_at'])
 
       target_epics = select_for_related_epics
-        .joins("INNER JOIN related_epic_links ON related_epic_links.target_id = epics.id")
-        .where(related_epic_links: { source_id: id })
+                     .joins("INNER JOIN related_epic_links ON related_epic_links.target_id = epics.id")
+                     .where(related_epic_links: { source_id: id })
 
       source_epics = select_for_related_epics
-        .joins("INNER JOIN related_epic_links ON related_epic_links.source_id = epics.id")
-        .where(related_epic_links: { target_id: id })
+                     .joins("INNER JOIN related_epic_links ON related_epic_links.source_id = epics.id")
+                     .where(related_epic_links: { target_id: id })
 
       ::Epic.from_union([target_epics, source_epics])
-        .reorder('related_epic_link_id')
+            .reorder('related_epic_link_id')
     end
 
     def related_epics(current_user, preload: nil)
@@ -693,13 +693,13 @@ module EE
 
     def issues_weight_and_count
       state_sums = issues
-        .select(
-          'issues.state_id AS issues_state_id',
-          'SUM(COALESCE(issues.weight, 0)) AS issues_weight_sum',
-          'COUNT(issues.id) AS issues_count'
-        )
-        .reorder(nil)
-        .group("issues.state_id")
+                   .select(
+                     'issues.state_id AS issues_state_id',
+                     'SUM(COALESCE(issues.weight, 0)) AS issues_weight_sum',
+                     'COUNT(issues.id) AS issues_count'
+                   )
+                   .reorder(nil)
+                   .group("issues.state_id")
 
       by_state = state_sums.each_with_object({}) do |state_sum, result|
         key = ::Issue.available_states.key(state_sum.issues_state_id)

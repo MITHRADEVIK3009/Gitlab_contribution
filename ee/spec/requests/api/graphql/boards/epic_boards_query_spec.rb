@@ -56,9 +56,9 @@ RSpec.describe 'get list of epic boards', feature_category: :portfolio_managemen
 
       let(:epic_board_fields) do
         <<~QUERY
-        hideBacklogList
-        hideClosedList
-        displayColors
+          hideBacklogList
+          hideClosedList
+          displayColors
         QUERY
       end
 

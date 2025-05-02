@@ -7,7 +7,7 @@ RSpec.describe 'shared/issuable/_sidebar.html.haml' do
 
   subject(:rendered) do
     render 'shared/issuable/sidebar', issuable_sidebar: IssueSerializer.new(current_user: user)
-      .represent(issuable, serializer: 'sidebar'), assignees: []
+                                                                       .represent(issuable, serializer: 'sidebar'), assignees: []
   end
 
   context 'project in a group' do

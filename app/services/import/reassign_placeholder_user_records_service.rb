@@ -228,14 +228,14 @@ module Import
 
     def existing_project_membership(project)
       MembersFinder.new(project, reassigned_by_user)
-        .execute(include_relations: PROJECT_FINDER_MEMBER_RELATIONS)
-        .find_by_user_id(import_source_user.reassign_to_user_id)
+                   .execute(include_relations: PROJECT_FINDER_MEMBER_RELATIONS)
+                   .find_by_user_id(import_source_user.reassign_to_user_id)
     end
 
     def existing_group_membership(group)
       GroupMembersFinder.new(group, reassigned_by_user)
-        .execute(include_relations: GROUP_FINDER_MEMBER_RELATIONS)
-        .find_by_user_id(import_source_user.reassign_to_user_id)
+                        .execute(include_relations: GROUP_FINDER_MEMBER_RELATIONS)
+                        .find_by_user_id(import_source_user.reassign_to_user_id)
     end
 
     def delete_placeholder_memberships

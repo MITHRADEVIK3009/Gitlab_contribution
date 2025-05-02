@@ -160,7 +160,7 @@ RSpec.describe Integrations::Github, feature_category: :integrations do
       expect(notifier).to receive(:notify)
       expect(notifier).to receive(:last_client_response)
       expect(Integrations::Github::StatusNotifier).to receive(:new).with(token, remote_repo_path, anything)
-                                                            .and_return(notifier)
+                                                                   .and_return(notifier)
 
       subject.execute(pipeline_sample_data)
     end
@@ -244,7 +244,7 @@ RSpec.describe Integrations::Github, feature_category: :integrations do
         allow(notifier).to receive(:notify)
         allow(notifier).to receive(:last_client_response)
         expect(Integrations::Github::StatusNotifier).to receive(:new).with(anything, anything, api_endpoint: api_url)
-                                                              .and_return(notifier)
+                                                                     .and_return(notifier)
 
         subject.execute(pipeline_sample_data)
       end

@@ -23,9 +23,9 @@ RSpec.describe RuboCop::Cop::Performance::ARCountEach do
     context 'when the same object uses count and each' do
       it 'flags it as an offense' do
         expect_offense <<~SOURCE
-        show(@users.count)
-             ^^^^^^^^^^^^ If @users is AR relation, avoid `@users.count ...; @users.each... `, this will trigger two queries. Use `@users.load.size ...; @users.each... ` instead. If @users is an array, try to use @users.size.
-        @users.each { |user| display(user) }
+          show(@users.count)
+               ^^^^^^^^^^^^ If @users is AR relation, avoid `@users.count ...; @users.each... `, this will trigger two queries. Use `@users.load.size ...; @users.each... ` instead. If @users is an array, try to use @users.size.
+          @users.each { |user| display(user) }
         SOURCE
       end
     end
@@ -33,8 +33,8 @@ RSpec.describe RuboCop::Cop::Performance::ARCountEach do
     context 'when different object uses count and each' do
       it 'does not flag it as an offense' do
         expect_no_offenses <<~SOURCE
-        show(@emails.count)
-        @users.each { |user| display(user) }
+          show(@emails.count)
+          @users.each { |user| display(user) }
         SOURCE
       end
     end

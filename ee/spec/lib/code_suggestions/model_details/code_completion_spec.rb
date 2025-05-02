@@ -88,7 +88,7 @@ RSpec.describe CodeSuggestions::ModelDetails::CodeCompletion, feature_category: 
       before do
         feature_setting_double = instance_double(::Ai::FeatureSetting, self_hosted?: true)
         allow(::Ai::FeatureSetting).to receive(:find_by_feature).with('code_completions')
-          .and_return(feature_setting_double)
+                                                                .and_return(feature_setting_double)
       end
 
       it 'returns the self-hosted model' do

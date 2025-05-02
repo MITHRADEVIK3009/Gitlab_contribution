@@ -443,9 +443,9 @@ module Gitlab
             to = options[:to]
 
             right_count = gitaly_commit_client
-              .commit_count("#{from}..#{to}", options)
+                          .commit_count("#{from}..#{to}", options)
             left_count = gitaly_commit_client
-              .commit_count("#{to}..#{from}", options)
+                         .commit_count("#{to}..#{from}", options)
 
             [left_count, right_count]
           else
@@ -470,7 +470,7 @@ module Gitlab
 
             wrapped_gitaly_errors do
               gitaly_repository_client.raw_changes_between(old_rev, new_rev)
-                .each_with_object([]) do |msg, arr|
+                                      .each_with_object([]) do |msg, arr|
                 msg.raw_changes.each { |change| arr << ::Gitlab::Git::RawDiffChange.new(change) }
               end
             end
@@ -1287,8 +1287,8 @@ module Gitlab
         qualified_branch_names = branch_names.map { |b| "refs/heads/#{b}" }
 
         gitaly_ref_client.merged_branches(qualified_branch_names)
-          .reject { |b| b.target == root_sha }
-          .map(&:name)
+                         .reject { |b| b.target == root_sha }
+                         .map(&:name)
       end
 
       def process_count_commits_options(options)

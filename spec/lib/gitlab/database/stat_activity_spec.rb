@@ -53,10 +53,10 @@ RSpec.describe Gitlab::Database::StatActivity,
       Gitlab::Redis::SharedState.with do |r|
         hash = r.hgetall(hash_key)
         expect(Gitlab::Json.parse(hash['gitlabhq_test']).pluck('payload'))
-            .to match_array([{ 'WorkerA' => { 'active' => 10 }, 'WorkerB' => { 'active' => 10, 'idle' => 10 } }])
+          .to match_array([{ 'WorkerA' => { 'active' => 10 }, 'WorkerB' => { 'active' => 10, 'idle' => 10 } }])
 
         expect(Gitlab::Json.parse(hash['gitlabhq_test_ci']).pluck('payload'))
-            .to eq([{ 'WorkerA' => { 'active' => 10 } }])
+          .to eq([{ 'WorkerA' => { 'active' => 10 } }])
       end
     end
 
@@ -72,13 +72,13 @@ RSpec.describe Gitlab::Database::StatActivity,
           hash = r.hgetall(hash_key)
 
           expect(Gitlab::Json.parse(hash['gitlabhq_test']).pluck('payload'))
-              .to match_array([
-                { 'WorkerA' => { 'active' => 10 }, 'WorkerB' => { 'active' => 10, 'idle' => 10 } },
-                { 'WorkerA' => { 'active' => 20 }, 'WorkerB' => { 'active' => 20, 'idle' => 20 } }
+            .to match_array([
+              { 'WorkerA' => { 'active' => 10 }, 'WorkerB' => { 'active' => 10, 'idle' => 10 } },
+              { 'WorkerA' => { 'active' => 20 }, 'WorkerB' => { 'active' => 20, 'idle' => 20 } }
               ])
 
           expect(Gitlab::Json.parse(hash['gitlabhq_test_ci']).pluck('payload'))
-              .to match_array([{ 'WorkerA' => { 'active' => 10 } }, { 'WorkerA' => { 'active' => 20 } }])
+            .to match_array([{ 'WorkerA' => { 'active' => 10 } }, { 'WorkerA' => { 'active' => 20 } }])
         end
       end
 
@@ -91,10 +91,10 @@ RSpec.describe Gitlab::Database::StatActivity,
           hash = r.hgetall(hash_key)
 
           expect(Gitlab::Json.parse(hash['gitlabhq_test']).pluck('payload'))
-              .to match_array([{ 'WorkerA' => { 'active' => 20 }, 'WorkerB' => { 'active' => 20, 'idle' => 20 } }])
+            .to match_array([{ 'WorkerA' => { 'active' => 20 }, 'WorkerB' => { 'active' => 20, 'idle' => 20 } }])
 
           expect(Gitlab::Json.parse(hash['gitlabhq_test_ci']).pluck('payload'))
-              .to match_array([{ 'WorkerA' => { 'active' => 20 } }])
+            .to match_array([{ 'WorkerA' => { 'active' => 20 } }])
         end
       end
     end

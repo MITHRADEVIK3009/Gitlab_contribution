@@ -14,6 +14,6 @@ class Dashboard::LabelsController < Dashboard::ApplicationController
     finder_params = { project_ids: projects.select(:id) }
 
     LabelsFinder.new(current_user, finder_params).execute
-      .select('DISTINCT ON (labels.title) labels.*')
+                .select('DISTINCT ON (labels.title) labels.*')
   end
 end

@@ -60,8 +60,8 @@ module Ci
 
         outdated_runner_versions.each_batch(of: VERSION_BATCH_SIZE) do |version_batch|
           updated = version_batch
-            .select { |runner_version| versions_from_runners.include?(runner_version['version']) }
-            .filter_map { |runner_version| runner_version_with_updated_status(runner_version) }
+                    .select { |runner_version| versions_from_runners.include?(runner_version['version']) }
+                    .filter_map { |runner_version| runner_version_with_updated_status(runner_version) }
 
           if updated.any?
             total_updated += Ci::RunnerVersion.upsert_all(updated, unique_by: :version).count

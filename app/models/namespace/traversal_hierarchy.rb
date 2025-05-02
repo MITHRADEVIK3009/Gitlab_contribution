@@ -69,14 +69,14 @@ class Namespace
                        end
 
         <<~SQL
-        WITH RECURSIVE cte(id, traversal_ids, cycle) AS (
-          VALUES(#{node_id}::bigint, ARRAY[#{ancestor_ids}]::bigint[], false)
-        UNION ALL
-          SELECT n.id, cte.traversal_ids || n.id::bigint, n.id = ANY(cte.traversal_ids)
-          FROM namespaces n, cte
-          WHERE n.parent_id = cte.id AND NOT cycle
-        )
-        SELECT id, traversal_ids FROM cte
+          WITH RECURSIVE cte(id, traversal_ids, cycle) AS (
+            VALUES(#{node_id}::bigint, ARRAY[#{ancestor_ids}]::bigint[], false)
+          UNION ALL
+            SELECT n.id, cte.traversal_ids || n.id::bigint, n.id = ANY(cte.traversal_ids)
+            FROM namespaces n, cte
+            WHERE n.parent_id = cte.id AND NOT cycle
+          )
+          SELECT id, traversal_ids FROM cte
         SQL
       end
       # rubocop:enable Cop/AvoidBecomes

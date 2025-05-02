@@ -12,7 +12,7 @@ class ResourceMilestoneEventFinder
   # @return ResourceMilestoneEvent::ActiveRecord_AssociationRelation
   def execute
     eventable.resource_milestone_events.include_relations
-      .where(milestone_id: readable_milestone_ids) # rubocop: disable CodeReuse/ActiveRecord
+             .where(milestone_id: readable_milestone_ids) # rubocop: disable CodeReuse/ActiveRecord
   end
 
   private
@@ -30,7 +30,7 @@ class ResourceMilestoneEventFinder
   # rubocop: disable CodeReuse/ActiveRecord
   def events_milestones
     @events_milestones ||= Milestone.where(id: unique_milestone_ids_from_events)
-                             .includes(:project, :group)
+                                    .includes(:project, :group)
   end
   # rubocop: enable CodeReuse/ActiveRecord
 

@@ -49,7 +49,7 @@ RSpec.describe Peek::Views::RedisDetailed, :request_store do
     Gitlab::Instrumentation::Redis::SharedState.detail_store << { commands: commands, duration: 1.second }
 
     expect(subject.results[:details].first)
-        .to include({ commands: [[:auth, "<redacted>"]], cmd: 'auth <redacted>', duration: 1000 })
+      .to include({ commands: [[:auth, "<redacted>"]], cmd: 'auth <redacted>', duration: 1000 })
 
     expect(commands).to eq([[:auth, 'test']])
   end

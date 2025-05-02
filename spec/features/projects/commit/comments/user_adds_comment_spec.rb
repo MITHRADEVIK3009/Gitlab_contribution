@@ -64,7 +64,7 @@ RSpec.describe "User adds a comment on a commit", :js, feature_category: :source
           click_diff_line(sample_commit.line_code)
 
           expect(page).to have_css(".js-temp-notes-holder form.new-note")
-                    .and have_css(".js-close-discussion-note-form", text: "Cancel")
+            .and have_css(".js-close-discussion-note-form", text: "Cancel")
 
           # The `Cancel` button closes the current form. The page should not have any open forms after that.
           find(".js-close-discussion-note-form").click
@@ -86,7 +86,7 @@ RSpec.describe "User adds a comment on a commit", :js, feature_category: :source
           click_diff_line(sample_commit.del_line_code)
 
           expect(page).to have_field("note[note]", with: "#{comment_text} :smile:")
-                    .and have_field("note[note]", with: "")
+            .and have_field("note[note]", with: "")
 
           # Test Preview feature for both forms.
           page.within("form[data-line-code='#{sample_commit.line_code}']") do
@@ -100,9 +100,9 @@ RSpec.describe "User adds a comment on a commit", :js, feature_category: :source
           end
 
           expect(page).to have_css(".js-md-preview", visible: true, count: 2)
-                    .and have_content(comment_text)
-                    .and have_content(another_comment_text)
-                    .and have_xpath("//gl-emoji[@data-name='smile']")
+            .and have_content(comment_text)
+            .and have_content(another_comment_text)
+            .and have_xpath("//gl-emoji[@data-name='smile']")
 
           # Test UI elements, then submit.
           page.within("form[data-line-code='#{sample_commit.line_code}']") do

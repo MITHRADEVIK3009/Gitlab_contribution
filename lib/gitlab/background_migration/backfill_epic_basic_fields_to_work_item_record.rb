@@ -113,9 +113,9 @@ module Gitlab
 
       def build_work_items(epic_work_item_type_id, epics_batch, epics_with_synced_work_item: false)
         updated_by_user_ids = Users.joins("INNER JOIN epics ON epics.updated_by_id = users.id")
-                                .where(epics: { id: epics_batch })
-                                .select("epics.id AS epic_id, users.id AS updated_by_id").to_a
-                                .to_h { |record| [record.epic_id, record.updated_by_id] }
+                                   .where(epics: { id: epics_batch })
+                                   .select("epics.id AS epic_id, users.id AS updated_by_id").to_a
+                                   .to_h { |record| [record.epic_id, record.updated_by_id] }
 
         epics_batch.flat_map do |epic|
           attributes = {}

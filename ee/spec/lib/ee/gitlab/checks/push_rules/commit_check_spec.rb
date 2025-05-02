@@ -451,7 +451,7 @@ RSpec.describe EE::Gitlab::Checks::PushRules::CommitCheck, feature_category: :so
 
         it 'does not raise errors for a merge commit' do
           expect(subject).to receive(:committer_check).once
-                                     .and_call_original
+                                                      .and_call_original
 
           expect { subject.validate! }.not_to raise_error
         end

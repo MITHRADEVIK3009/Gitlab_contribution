@@ -64,7 +64,7 @@ module HasEnvironmentScope
       # the exact matched name, and put * last, and everything else in the
       # middle. So the order should be: D < C < B
       relation = where(where, values)
-        .order(Arel.sql(sanitized_order_sql)) # `order` cannot escape for us!
+                 .order(Arel.sql(sanitized_order_sql)) # `order` cannot escape for us!
 
       relation = relation.limit(1) if relevant_only
 

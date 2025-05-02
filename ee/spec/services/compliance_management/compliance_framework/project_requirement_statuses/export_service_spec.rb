@@ -73,8 +73,8 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectRequirementStat
         finder = instance_double(ComplianceManagement::ComplianceFramework::ProjectRequirementStatusFinder)
         allow(ComplianceManagement::ComplianceFramework::ProjectRequirementStatusFinder)
           .to receive(:new)
-                .with(group, user)
-                .and_return(finder)
+          .with(group, user)
+          .and_return(finder)
         allow(finder).to receive(:execute).and_return([status1, status2])
       end
 
@@ -131,8 +131,8 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectRequirementStat
           finder = instance_double(ComplianceManagement::ComplianceFramework::ProjectRequirementStatusFinder)
           allow(ComplianceManagement::ComplianceFramework::ProjectRequirementStatusFinder)
             .to receive(:new)
-                  .with(group, user)
-                  .and_return(finder)
+            .with(group, user)
+            .and_return(finder)
           allow(finder).to receive(:execute).and_return([])
         end
 

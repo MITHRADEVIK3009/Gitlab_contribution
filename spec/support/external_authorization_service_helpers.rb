@@ -12,7 +12,7 @@ module ExternalAuthorizationServiceHelpers
   def external_service_set_access(allowed, user, project)
     enable_external_authorization_service_check
     classification_label = ::Gitlab::CurrentSettings.current_application_settings
-                             .external_authorization_service_default_label
+                                                    .external_authorization_service_default_label
 
     # Reload the project so cached licensed features are reloaded
     if project
@@ -21,8 +21,8 @@ module ExternalAuthorizationServiceHelpers
 
     allow(::Gitlab::ExternalAuthorization)
       .to receive(:access_allowed?)
-            .with(user, classification_label, any_args)
-            .and_return(allowed)
+      .with(user, classification_label, any_args)
+      .and_return(allowed)
   end
 
   def external_service_allow_access(user, project = nil)

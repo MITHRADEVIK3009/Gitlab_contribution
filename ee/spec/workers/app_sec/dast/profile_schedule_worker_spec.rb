@@ -128,7 +128,7 @@ RSpec.describe AppSec::Dast::ProfileScheduleWorker, feature_category: :dynamic_a
         it 'succeeds and logs the error' do
           expect(logger)
             .to receive(:info)
-                  .with(a_hash_including('message' => error_message))
+            .with(a_hash_including('message' => error_message))
 
           subject
         end

@@ -228,7 +228,7 @@ RSpec.describe Gitlab::GithubImport::Importer::SingleEndpointIssueEventsImporter
       shared_examples 'saves event' do
         it 'saves event' do
           expect(Gitlab::GithubImport::Representation::IssueEvent).to receive(:from_api_response).with(issue_event.to_h)
-            .and_call_original
+                                                                                                 .and_call_original
 
           expect_next_instance_of(Gitlab::GithubImport::EventsCache) do |events_cache|
             expect(events_cache).to receive(:add).with(
@@ -322,7 +322,9 @@ RSpec.describe Gitlab::GithubImport::Importer::SingleEndpointIssueEventsImporter
 
     it 'enqueues importer worker and replay worker' do
       expect { subject.execute }.to change { Gitlab::GithubImport::ReplayEventsWorker.jobs.size }.by(1)
-      .and change { Gitlab::GithubImport::ImportIssueEventWorker.jobs.size }.by(1)
+                                                                                                 .and change {
+                                                                                                        Gitlab::GithubImport::ImportIssueEventWorker.jobs.size
+                                                                                                      }.by(1)
     end
 
     it 'returns job waiter with the correct remaining jobs count' do

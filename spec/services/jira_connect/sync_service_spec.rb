@@ -52,8 +52,8 @@ RSpec.describe JiraConnect::SyncService, feature_category: :integrations do
       expect_log(:info, { status: 'success' })
 
       amount = ActiveRecord::QueryRecorder
-        .new { info[:merge_requests].flat_map(&:merge_request_reviewers).map(&:reviewer) }
-        .count
+               .new { info[:merge_requests].flat_map(&:merge_request_reviewers).map(&:reviewer) }
+               .count
 
       expect(amount).to be_zero
 

@@ -430,83 +430,83 @@ RSpec.describe RuboCop::Cop::Graphql::Descriptions do
   describe 'autocorrecting "this" to "the"' do
     it 'autocorrects if "this" is found' do
       expect_offense(<<~TYPE)
-          module Types
-            class FakeType < BaseObject
-              field :a_thing,
-              ^^^^^^^^^^^^^^^ #{described_class::MSG_CONTAINS_THIS}
-                GraphQL::Types::String,
-                null: false,
-                description: 'Description of this thing.'
-            end
+        module Types
+          class FakeType < BaseObject
+            field :a_thing,
+            ^^^^^^^^^^^^^^^ #{described_class::MSG_CONTAINS_THIS}
+              GraphQL::Types::String,
+              null: false,
+              description: 'Description of this thing.'
           end
+        end
       TYPE
 
       expect_correction(<<~TYPE)
-          module Types
-            class FakeType < BaseObject
-              field :a_thing,
-                GraphQL::Types::String,
-                null: false,
-                description: 'Description of the thing.'
-            end
+        module Types
+          class FakeType < BaseObject
+            field :a_thing,
+              GraphQL::Types::String,
+              null: false,
+              description: 'Description of the thing.'
           end
+        end
       TYPE
     end
 
     it 'does not autocorrect if "this" is not found' do
       expect_no_offenses(<<~TYPE)
-          module Types
-            class FakeType < BaseObject
-              field :a_thing,
-                GraphQL::Types::String,
-                null: false,
-                description: 'Description of the thing.'
-            end
+        module Types
+          class FakeType < BaseObject
+            field :a_thing,
+              GraphQL::Types::String,
+              null: false,
+              description: 'Description of the thing.'
           end
+        end
       TYPE
     end
 
     it 'autocorrects a heredoc if "this" is found' do
       expect_offense(<<~TYPE)
-          module Types
-            class FakeType < BaseObject
-              field :a_thing,
-              ^^^^^^^^^^^^^^^ #{described_class::MSG_CONTAINS_THIS}
-                GraphQL::Types::String,
-                null: false,
-                description: <<~DESC
-                  Description of this thing.
-                DESC
-            end
+        module Types
+          class FakeType < BaseObject
+            field :a_thing,
+            ^^^^^^^^^^^^^^^ #{described_class::MSG_CONTAINS_THIS}
+              GraphQL::Types::String,
+              null: false,
+              description: <<~DESC
+                Description of this thing.
+              DESC
           end
+        end
       TYPE
 
       expect_correction(<<~TYPE)
-          module Types
-            class FakeType < BaseObject
-              field :a_thing,
-                GraphQL::Types::String,
-                null: false,
-                description: <<~DESC
-                  Description of the thing.
-                DESC
-            end
+        module Types
+          class FakeType < BaseObject
+            field :a_thing,
+              GraphQL::Types::String,
+              null: false,
+              description: <<~DESC
+                Description of the thing.
+              DESC
           end
+        end
       TYPE
     end
 
     it 'does not autocorrect a heredoc if "this" is not found' do
       expect_no_offenses(<<~TYPE)
-          module Types
-            class FakeType < BaseObject
-              field :a_thing,
-                GraphQL::Types::String,
-                null: false,
-                description: <<~DESC
-                  Description of the thing.
-                DESC
-            end
+        module Types
+          class FakeType < BaseObject
+            field :a_thing,
+              GraphQL::Types::String,
+              null: false,
+              description: <<~DESC
+                Description of the thing.
+              DESC
           end
+        end
       TYPE
     end
   end

@@ -20,66 +20,66 @@ RSpec.describe GenerateRspecPipeline, :silence_stdout, feature_category: :toolin
     let(:pipeline_template) { Tempfile.new(['pipeline_template', '.yml.erb']) }
     let(:pipeline_template_content) do
       <<~YAML
-      <% if test_suite_prefix.nil? && rspec_files_per_test_level[:migration][:files].size > 0 %>
-      rspec migration:
-      <% if rspec_files_per_test_level[:migration][:parallelization] > 1 %>
-        parallel: <%= rspec_files_per_test_level[:migration][:parallelization] %>
-      <% end %>
-      <% end %>
-      <% if test_suite_prefix.nil? && rspec_files_per_test_level[:background_migration][:files].size > 0 %>
-      rspec background_migration:
-      <% if rspec_files_per_test_level[:background_migration][:parallelization] > 1 %>
-        parallel: <%= rspec_files_per_test_level[:background_migration][:parallelization] %>
-      <% end %>
-      <% end %>
-      <% if test_suite_prefix.nil? && rspec_files_per_test_level[:unit][:files].size > 0 %>
-      rspec unit:
-      <% if rspec_files_per_test_level[:unit][:parallelization] > 1 %>
-        parallel: <%= rspec_files_per_test_level[:unit][:parallelization] %>
-      <% end %>
-      <% end %>
-      <% if test_suite_prefix.nil? && rspec_files_per_test_level[:integration][:files].size > 0 %>
-      rspec integration:
-      <% if rspec_files_per_test_level[:integration][:parallelization] > 1 %>
-        parallel: <%= rspec_files_per_test_level[:integration][:parallelization] %>
-      <% end %>
-      <% end %>
-      <% if test_suite_prefix.nil? && rspec_files_per_test_level[:system][:files].size > 0 %>
-      rspec system:
-      <% if rspec_files_per_test_level[:system][:parallelization] > 1 %>
-        parallel: <%= rspec_files_per_test_level[:system][:parallelization] %>
-      <% end %>
-      <% end %>
-      <% if test_suite_prefix == 'ee/' && rspec_files_per_test_level[:system][:files].size > 0 %>
-      rspec-ee system:
-      <% if rspec_files_per_test_level[:system][:parallelization] > 1 %>
-        parallel: <%= rspec_files_per_test_level[:system][:parallelization] %>
-      <% end %>
-      <% end %>
+        <% if test_suite_prefix.nil? && rspec_files_per_test_level[:migration][:files].size > 0 %>
+        rspec migration:
+        <% if rspec_files_per_test_level[:migration][:parallelization] > 1 %>
+          parallel: <%= rspec_files_per_test_level[:migration][:parallelization] %>
+        <% end %>
+        <% end %>
+        <% if test_suite_prefix.nil? && rspec_files_per_test_level[:background_migration][:files].size > 0 %>
+        rspec background_migration:
+        <% if rspec_files_per_test_level[:background_migration][:parallelization] > 1 %>
+          parallel: <%= rspec_files_per_test_level[:background_migration][:parallelization] %>
+        <% end %>
+        <% end %>
+        <% if test_suite_prefix.nil? && rspec_files_per_test_level[:unit][:files].size > 0 %>
+        rspec unit:
+        <% if rspec_files_per_test_level[:unit][:parallelization] > 1 %>
+          parallel: <%= rspec_files_per_test_level[:unit][:parallelization] %>
+        <% end %>
+        <% end %>
+        <% if test_suite_prefix.nil? && rspec_files_per_test_level[:integration][:files].size > 0 %>
+        rspec integration:
+        <% if rspec_files_per_test_level[:integration][:parallelization] > 1 %>
+          parallel: <%= rspec_files_per_test_level[:integration][:parallelization] %>
+        <% end %>
+        <% end %>
+        <% if test_suite_prefix.nil? && rspec_files_per_test_level[:system][:files].size > 0 %>
+        rspec system:
+        <% if rspec_files_per_test_level[:system][:parallelization] > 1 %>
+          parallel: <%= rspec_files_per_test_level[:system][:parallelization] %>
+        <% end %>
+        <% end %>
+        <% if test_suite_prefix == 'ee/' && rspec_files_per_test_level[:system][:files].size > 0 %>
+        rspec-ee system:
+        <% if rspec_files_per_test_level[:system][:parallelization] > 1 %>
+          parallel: <%= rspec_files_per_test_level[:system][:parallelization] %>
+        <% end %>
+        <% end %>
       YAML
     end
 
     let(:knapsack_report) { Tempfile.new(['knapsack_report', '.json']) }
     let(:knapsack_report_content) do
       <<~JSON
-      {
-        "spec/migrations/a_spec.rb": 620.3,
-        "spec/migrations/b_spec.rb": 610.1,
-        "spec/migrations/c_spec.rb": 20.1,
-        "spec/migrations/d_spec.rb": 20.1,
-        "spec/migrations/e_spec.rb": 20.1,
-        "spec/migrations/f_spec.rb": 20.1,
-        "spec/migrations/g_spec.rb": 20.1,
-        "spec/lib/gitlab/background_migration/a_spec.rb": 60.5,
-        "spec/lib/gitlab/background_migration/b_spec.rb": 180.3,
-        "spec/models/a_spec.rb": 360.2,
-        "spec/models/b_spec.rb": 180.6,
-        "spec/controllers/a_spec.rb": 60.2,
-        "spec/controllers/ab_spec.rb": 180.4,
-        "spec/features/a_spec.rb": 360.1,
-        "spec/features/b_spec.rb": 180.5,
-        "ee/spec/features/a_spec.rb": 180.5
-      }
+        {
+          "spec/migrations/a_spec.rb": 620.3,
+          "spec/migrations/b_spec.rb": 610.1,
+          "spec/migrations/c_spec.rb": 20.1,
+          "spec/migrations/d_spec.rb": 20.1,
+          "spec/migrations/e_spec.rb": 20.1,
+          "spec/migrations/f_spec.rb": 20.1,
+          "spec/migrations/g_spec.rb": 20.1,
+          "spec/lib/gitlab/background_migration/a_spec.rb": 60.5,
+          "spec/lib/gitlab/background_migration/b_spec.rb": 180.3,
+          "spec/models/a_spec.rb": 360.2,
+          "spec/models/b_spec.rb": 180.6,
+          "spec/controllers/a_spec.rb": 60.2,
+          "spec/controllers/ab_spec.rb": 180.4,
+          "spec/features/a_spec.rb": 360.1,
+          "spec/features/b_spec.rb": 180.5,
+          "ee/spec/features/a_spec.rb": 180.5
+        }
       JSON
     end
 
@@ -226,14 +226,14 @@ RSpec.describe GenerateRspecPipeline, :silence_stdout, feature_category: :toolin
     describe 'job_tags option' do
       let(:pipeline_template_content) do
         <<~YAML
-        default:
-          image: $DEFAULT_CI_IMAGE
-          <%- if job_tags.any? -%>
-          tags:
-            <%- job_tags.each do |job_tag| -%>
-            - <%= job_tag %>
+          default:
+            image: $DEFAULT_CI_IMAGE
+            <%- if job_tags.any? -%>
+            tags:
+              <%- job_tags.each do |job_tag| -%>
+              - <%= job_tag %>
+              <%- end -%>
             <%- end -%>
-          <%- end -%>
         YAML
       end
 
@@ -253,8 +253,8 @@ RSpec.describe GenerateRspecPipeline, :silence_stdout, feature_category: :toolin
           expect(File.read("#{pipeline_template.path}.yml"))
             .to eq(
               <<~YAML.chomp
-                    default:
-                      image: $DEFAULT_CI_IMAGE
+                default:
+                  image: $DEFAULT_CI_IMAGE
               YAML
             )
         end
@@ -276,11 +276,11 @@ RSpec.describe GenerateRspecPipeline, :silence_stdout, feature_category: :toolin
             expect(File.read("#{pipeline_template.path}.yml"))
               .to eq(
                 <<~YAML.chomp
-                      default:
-                        image: $DEFAULT_CI_IMAGE
-                        tags:
-                          - foo
-                          - bar
+                  default:
+                    image: $DEFAULT_CI_IMAGE
+                    tags:
+                      - foo
+                      - bar
                 YAML
               )
           end
@@ -293,8 +293,8 @@ RSpec.describe GenerateRspecPipeline, :silence_stdout, feature_category: :toolin
             expect(File.read("#{pipeline_template.path}.yml"))
               .to eq(
                 <<~YAML.chomp
-                      default:
-                        image: $DEFAULT_CI_IMAGE
+                  default:
+                    image: $DEFAULT_CI_IMAGE
                 YAML
               )
           end

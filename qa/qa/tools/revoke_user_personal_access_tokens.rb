@@ -76,14 +76,14 @@ module QA
         end
 
         tokens = filtered_tokens
-          .map do |token|
-            {
-              id: token[:id],
-              name: token[:name],
-              created_at: token[:created_at],
-              active: token[:active]
-            }
-          end
+                 .map do |token|
+          {
+            id: token[:id],
+            name: token[:name],
+            created_at: token[:created_at],
+            active: token[:active]
+          }
+        end
         fetched_tokens.concat(tokens)
 
         fetched_tokens

@@ -35,9 +35,9 @@ module Ci
       return unless status_groups.intersect?(STATUS_GROUPS)
 
       query = query
-        .select(:status, query.count_pipelines_function.as('count'))
-        .by_status(selected_statuses)
-        .group_by_status
+              .select(:status, query.count_pipelines_function.as('count'))
+              .by_status(selected_statuses)
+              .group_by_status
 
       result_by_status = ::ClickHouse::Client.select(query, :main).map(&:values).to_h
       result_by_status.each_pair { |status, count| result[STATUS_TO_STATUS_GROUP[status]] += count }

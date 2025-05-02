@@ -53,7 +53,7 @@ RSpec.describe Resolvers::EpicsResolver, feature_category: :portfolio_management
 
         it 'finds multiple epics with iids' do
           expect(resolve_epics(iids: [epic1.iid, epic2.iid]))
-              .to contain_exactly(epic1, epic2)
+            .to contain_exactly(epic1, epic2)
         end
 
         it 'increases the complexity based on child_complexity and number of iids' do

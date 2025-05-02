@@ -46,10 +46,10 @@ module Gitlab
         def help_footer
           message = @project ? project_info : ''
           message += <<~MESSAGE
-             *Documentation*
+            *Documentation*
 
-             For more information about GitLab chatops, refer to its
-             documentation: https://docs.gitlab.com/ee/ci/chatops/.
+            For more information about GitLab chatops, refer to its
+            documentation: https://docs.gitlab.com/ee/ci/chatops/.
           MESSAGE
 
           message
@@ -67,13 +67,13 @@ module Gitlab
 
         def full_commands_message(trigger)
           list = @commands
-            .map do |command|
-              if command < Gitlab::SlashCommands::IncidentManagement::IncidentCommand
-                "#{trigger} #{command.help_message}"
-              else
-                "#{trigger} [project name or alias] #{command.help_message}"
-              end
+                 .map do |command|
+            if command < Gitlab::SlashCommands::IncidentManagement::IncidentCommand
+              "#{trigger} #{command.help_message}"
+            else
+              "#{trigger} [project name or alias] #{command.help_message}"
             end
+          end
             .join("\n")
 
           <<~MESSAGE

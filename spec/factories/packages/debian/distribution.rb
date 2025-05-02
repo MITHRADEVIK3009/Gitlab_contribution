@@ -17,10 +17,10 @@ FactoryBot.define do
     trait(:with_file) do
       file_signature do
         <<~FILESIGNATURE
-        -----BEGIN PGP SIGNATURE-----
+          -----BEGIN PGP SIGNATURE-----
 
-        ABC
-        -----BEGIN PGP SIGNATURE-----
+          ABC
+          -----BEGIN PGP SIGNATURE-----
         FILESIGNATURE
       end
 

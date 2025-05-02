@@ -26,8 +26,8 @@ RSpec.describe Cli, feature_category: :service_ping do
         errors = schema.validate(attributes).to_a
 
         error_message = <<~TEXT
-        Unexpected validation errors in: #{filepath}
-        #{errors.map { |e| JSONSchemer::Errors.pretty(e) }.join("\n")}
+          Unexpected validation errors in: #{filepath}
+          #{errors.map { |e| JSONSchemer::Errors.pretty(e) }.join("\n")}
         TEXT
 
         if attributes['introduced_by_url'] == 'TODO'

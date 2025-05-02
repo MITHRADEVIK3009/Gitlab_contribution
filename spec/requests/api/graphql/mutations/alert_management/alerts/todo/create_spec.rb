@@ -17,13 +17,13 @@ RSpec.describe 'Creating a todo for the alert', feature_category: :incident_mana
     }
     graphql_mutation(:alert_todo_create, variables) do
       <<~QL
-         clientMutationId
-         errors
-         todo {
-           author {
-             username
-           }
-         }
+        clientMutationId
+        errors
+        todo {
+          author {
+            username
+          }
+        }
       QL
     end
   end

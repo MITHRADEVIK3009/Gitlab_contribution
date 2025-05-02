@@ -12,33 +12,33 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :dynamic_application
 
   let(:dast_variables) do
     dast_site_profile.ci_variables
-      .concat(dast_scanner_profile.ci_variables(dast_site_profile: dast_site_profile))
-      .to_runner_variables
+                     .concat(dast_scanner_profile.ci_variables(dast_site_profile: dast_site_profile))
+                     .to_runner_variables
   end
 
   let(:dast_secret_variables) do
     dast_site_profile.secret_ci_variables(user)
-      .to_runner_variables
+                     .to_runner_variables
   end
 
   let(:config) do
     <<~EOY
-    include:
-      - template: Security/DAST.gitlab-ci.yml
-    stages:
-      - build
-      - dast
-    build:
-      stage: build
-      dast_configuration:
-        site_profile: #{dast_site_profile.name}
-        scanner_profile: #{dast_scanner_profile.name}
-      script:
-        - env
-    dast:
-      dast_configuration:
-        site_profile: #{dast_site_profile.name}
-        scanner_profile: #{dast_scanner_profile.name}
+      include:
+        - template: Security/DAST.gitlab-ci.yml
+      stages:
+        - build
+        - dast
+      build:
+        stage: build
+        dast_configuration:
+          site_profile: #{dast_site_profile.name}
+          scanner_profile: #{dast_scanner_profile.name}
+        script:
+          - env
+      dast:
+        dast_configuration:
+          site_profile: #{dast_site_profile.name}
+          scanner_profile: #{dast_scanner_profile.name}
     EOY
   end
 
@@ -47,9 +47,9 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :dynamic_application
 
   let(:build_variables) do
     subject.builds
-      .find_by(name: 'build')
-      .variables
-      .to_runner_variables
+           .find_by(name: 'build')
+           .variables
+           .to_runner_variables
   end
 
   let(:service) { described_class.new(project, user, ref: 'refs/heads/master') }
@@ -140,31 +140,31 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :dynamic_application
     it_behaves_like 'pipelines are created without N+1 SQL queries' do
       let_it_be(:config1) do
         <<~YAML
-        include:
-          - template: Security/DAST.gitlab-ci.yml
-        stages:
-          - dast
-        dast:
-          dast_configuration:
-            site_profile: #{dast_site_profile.name}
-            scanner_profile: #{dast_scanner_profile.name}
+          include:
+            - template: Security/DAST.gitlab-ci.yml
+          stages:
+            - dast
+          dast:
+            dast_configuration:
+              site_profile: #{dast_site_profile.name}
+              scanner_profile: #{dast_scanner_profile.name}
         YAML
       end
 
       let_it_be(:config2) do
         <<~YAML
-        include:
-          - template: Security/DAST.gitlab-ci.yml
-        stages:
-          - dast
-        dast:
-          dast_configuration:
-            site_profile: #{dast_site_profile.name}
-            scanner_profile: #{dast_scanner_profile.name}
-        dast2:
-          stage: dast
-          script:
-            - exit 0
+          include:
+            - template: Security/DAST.gitlab-ci.yml
+          stages:
+            - dast
+          dast:
+            dast_configuration:
+              site_profile: #{dast_site_profile.name}
+              scanner_profile: #{dast_scanner_profile.name}
+          dast2:
+            stage: dast
+            script:
+              - exit 0
         YAML
       end
 
@@ -184,35 +184,35 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :dynamic_application
     it_behaves_like 'pipelines are created without N+1 SQL queries' do
       let_it_be(:config1) do
         <<~YAML
-        include:
-          - template: Security/DAST.gitlab-ci.yml
-        stages:
-          - dast
-        dast:
-          dast_configuration:
-            site_profile: #{dast_site_profile.name}
-            scanner_profile: #{dast_scanner_profile.name}
+          include:
+            - template: Security/DAST.gitlab-ci.yml
+          stages:
+            - dast
+          dast:
+            dast_configuration:
+              site_profile: #{dast_site_profile.name}
+              scanner_profile: #{dast_scanner_profile.name}
         YAML
       end
 
       let_it_be(:config2) do
         <<~YAML
-        stages:
-          - dast
-        dast:
-          stage: dast
-          dast_configuration:
-            site_profile: #{dast_site_profile.name}
-            scanner_profile: #{dast_scanner_profile.name}
-          script:
-            - exit 0
-        dast2:
-          stage: dast
-          dast_configuration:
-            site_profile: #{another_dast_site_profile.name}
-            scanner_profile: #{another_dast_scanner_profile.name}
-          script:
-            - exit 0
+          stages:
+            - dast
+          dast:
+            stage: dast
+            dast_configuration:
+              site_profile: #{dast_site_profile.name}
+              scanner_profile: #{dast_scanner_profile.name}
+            script:
+              - exit 0
+          dast2:
+            stage: dast
+            dast_configuration:
+              site_profile: #{another_dast_site_profile.name}
+              scanner_profile: #{another_dast_scanner_profile.name}
+            script:
+              - exit 0
         YAML
       end
 

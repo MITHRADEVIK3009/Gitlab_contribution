@@ -14,8 +14,8 @@ RSpec.describe CycleAnalytics::ProjectLevelStageAdapter, type: :model do
 
   let(:stage) do
     params = Gitlab::Analytics::CycleAnalytics::DefaultStages
-      .find_by_name!(stage_name)
-      .merge(namespace: project.project_namespace)
+             .find_by_name!(stage_name)
+             .merge(namespace: project.project_namespace)
 
     Analytics::CycleAnalytics::Stage.new(params)
   end

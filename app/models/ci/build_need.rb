@@ -25,7 +25,7 @@ module Ci
 
     scope :scoped_build, -> {
       where(arel_table[:build_id].eq(Ci::Build.arel_table[:id]))
-      .where(arel_table[:partition_id].eq(Ci::Build.arel_table[:partition_id]))
+        .where(arel_table[:partition_id].eq(Ci::Build.arel_table[:partition_id]))
     }
     scope :artifacts, -> { where(artifacts: true) }
 

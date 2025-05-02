@@ -26,7 +26,7 @@ module Sbom
 
     def any_pipeline_has_sbom_reports?
       root_pipeline.builds_in_self_and_project_descendants
-        .with_artifacts(::Ci::JobArtifact.of_report_type(:sbom)).any?
+                   .with_artifacts(::Ci::JobArtifact.of_report_type(:sbom)).any?
     end
 
     def root_pipeline

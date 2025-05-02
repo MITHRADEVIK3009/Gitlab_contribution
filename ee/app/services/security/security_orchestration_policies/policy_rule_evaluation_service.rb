@@ -149,7 +149,7 @@ module Security
 
       def active_scan_execution_policy_scans
         active_scans_for_ref = project.all_security_orchestration_policy_configurations
-        .flat_map do |configuration|
+                                      .flat_map do |configuration|
           configuration.active_pipeline_policies_for_project(merge_request.source_branch_ref, project)
                        .flat_map { |policy| policy[:actions] }
         end

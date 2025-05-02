@@ -112,7 +112,7 @@ RSpec.describe API::Ci::Runner, :clean_gitlab_redis_shared_state, feature_catego
 
             expect(response).to have_gitlab_http_status(:no_content)
           end.to change { runner.runner_managers.count }.from(1).to(0)
-            .and not_change { ::Ci::Runner.count }.from(1)
+                                                        .and not_change { ::Ci::Runner.count }.from(1)
         end
 
         it_behaves_like '412 response' do

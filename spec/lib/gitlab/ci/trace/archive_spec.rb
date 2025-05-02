@@ -34,8 +34,8 @@ RSpec.describe Gitlab::Ci::Trace::Archive, feature_category: :scalability do
             subject.execute!(stream)
 
             expect(metrics)
-            .not_to have_received(:increment_error_counter)
-            .with(error_reason: :archive_invalid_checksum)
+              .not_to have_received(:increment_error_counter)
+              .with(error_reason: :archive_invalid_checksum)
           end
 
           it 'deletes trace metadata record' do

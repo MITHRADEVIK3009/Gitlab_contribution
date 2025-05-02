@@ -31,7 +31,7 @@ module Geo
 
       def restart_redis_cursor(...)
         ::Geo::BulkMarkVerificationPendingService.new(...)
-             .set_bulk_mark_update_cursor(INITIAL_REDIS_CURSOR)
+                                                 .set_bulk_mark_update_cursor(INITIAL_REDIS_CURSOR)
       end
     end
 
@@ -45,9 +45,9 @@ module Geo
     # @return [Integer] The number of remaining batches of registry rows that need to be marked as pending to verify
     def remaining_work_count(...)
       @remaining_work_count ||= ::Geo::BulkMarkVerificationPendingService.new(...)
-         .remaining_batches_to_bulk_mark_update(
-           max_batch_count: max_running_jobs
-         )
+                                                                         .remaining_batches_to_bulk_mark_update(
+                                                                           max_batch_count: max_running_jobs
+                                                                         )
     end
 
     def max_running_jobs

@@ -11,7 +11,7 @@ module GitlabSettings
 
   def self.load(source = nil, section = nil, &block)
     ::GitlabSettings::Settings
-    .new(source, section)
-    .extend(Module.new(&block))
+      .new(source, section)
+      .extend(Module.new(&block))
   end
 end

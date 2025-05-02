@@ -106,10 +106,10 @@ class Groups::EpicsController < Groups::ApplicationController
 
   def render_as_work_item
     @work_item = ::WorkItems::WorkItemsFinder
-      .new(current_user, group_id: group.id)
-      .execute
-      .with_work_item_type
-      .find_by_iid(epic.iid)
+                 .new(current_user, group_id: group.id)
+                 .execute
+                 .with_work_item_type
+                 .find_by_iid(epic.iid)
 
     if Feature.enabled?(:work_item_epics_list, @group) && epic_work_items_enabled?
       render 'work_items_index'

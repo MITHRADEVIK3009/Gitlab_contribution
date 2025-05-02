@@ -7,14 +7,14 @@ module Gitlab
         attr_reader :connection, :name, :output
 
         QUERY = <<~SQL
-         SELECT name AS key,
-         setting AS value
-        FROM pg_settings
-        WHERE name IN ('server_version', 'data_directory', 'rds.extensions',
-          'cloudsql.iam_authentication', 'azure.extensions')
-        OR name LIKE 'alloydb%'
-        UNION ALL
-        SELECT 'System information', version();
+           SELECT name AS key,
+           setting AS value
+          FROM pg_settings
+          WHERE name IN ('server_version', 'data_directory', 'rds.extensions',
+            'cloudsql.iam_authentication', 'azure.extensions')
+          OR name LIKE 'alloydb%'
+          UNION ALL
+          SELECT 'System information', version();
         SQL
 
         def run

@@ -36,7 +36,7 @@ module PackageMetadata
 
         def existing_licenses
           PackageMetadata::License.with_spdx_identifiers(spdx_identifiers)
-            .to_h { |license| [license.spdx_identifier, license.id] }
+                                  .to_h { |license| [license.spdx_identifier, license.id] }
         end
 
         def new_licenses

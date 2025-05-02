@@ -172,7 +172,7 @@ RSpec.describe Gitlab::Ci::Variables::Builder::Group, feature_category: :ci_vari
           it 'returns all variables belonging to the group and parent groups' do
             expected_array1 = Gitlab::Ci::Variables::Collection.new(
               [protected_variable_item, variable_item])
-            .to_runner_variables
+                                                               .to_runner_variables
 
             expected_array2 = Gitlab::Ci::Variables::Collection.new(
               [variable_child_1, variable_child_2, variable_child_3]

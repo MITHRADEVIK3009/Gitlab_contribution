@@ -31,8 +31,8 @@ module Ml
     scope :including_project, -> { includes(:project) }
     scope :with_version_count, -> {
       version_counts = Ml::ModelVersion
-                         .select(:model_id, 'COUNT(*) as count')
-                         .group(:model_id)
+                       .select(:model_id, 'COUNT(*) as count')
+                       .group(:model_id)
 
       joins("LEFT OUTER JOIN (#{version_counts.to_sql}) as version_counts ON version_counts.model_id = ml_models.id")
         .select('ml_models.*, COALESCE(version_counts.count, 0) as version_count')

@@ -9,16 +9,16 @@ RSpec.describe GroupAccessTokenEntity do
 
   let(:expected_revoke_path) do
     Gitlab::Routing.url_helpers
-      .revoke_group_settings_access_token_path(
-        { id: token,
-          group_id: group.full_path })
+                   .revoke_group_settings_access_token_path(
+                     { id: token,
+                       group_id: group.full_path })
   end
 
   let(:expected_rotate_path) do
     Gitlab::Routing.url_helpers
-      .rotate_group_settings_access_token_path(
-        { id: token,
-          group_id: group.full_path })
+                   .rotate_group_settings_access_token_path(
+                     { id: token,
+                       group_id: group.full_path })
   end
 
   subject(:json) {  described_class.new(token, group: group).as_json }

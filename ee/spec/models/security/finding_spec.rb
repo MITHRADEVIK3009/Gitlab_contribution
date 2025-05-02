@@ -22,9 +22,9 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
 
     it do
       is_expected.to have_many(:feedbacks)
-                  .with_primary_key('uuid')
-                  .class_name('Vulnerabilities::Feedback')
-                  .with_foreign_key('finding_uuid')
+        .with_primary_key('uuid')
+        .class_name('Vulnerabilities::Feedback')
+        .with_foreign_key('finding_uuid')
     end
   end
 

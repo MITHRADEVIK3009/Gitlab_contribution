@@ -3,7 +3,7 @@
 RSpec::Matchers.define :disallow_request do
   match do |middleware|
     alert = middleware.env['rack.session'].to_hash
-      .dig('flash', 'flashes', 'alert')
+                      .dig('flash', 'flashes', 'alert')
 
     alert&.include?('You cannot perform write operations')
   end

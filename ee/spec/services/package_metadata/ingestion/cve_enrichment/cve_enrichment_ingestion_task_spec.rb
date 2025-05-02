@@ -31,11 +31,11 @@ RSpec.describe PackageMetadata::Ingestion::CveEnrichment::CveEnrichmentIngestion
 
       it 'updates existing CVE enrichments' do
         expect { execute }.to change { existing_cve_enrichment.reload.epss_score }
-                                .from(old_epss_score)
-                                .to(new_epss_score)
-                                .and change { existing_cve_enrichment.reload.is_known_exploit }
-                                       .from(default_is_known_exploit)
-                                       .to(new_is_known_exploit)
+          .from(old_epss_score)
+          .to(new_epss_score)
+          .and change { existing_cve_enrichment.reload.is_known_exploit }
+          .from(default_is_known_exploit)
+          .to(new_is_known_exploit)
       end
 
       it 'correctly stores the data for new and updated CVE enrichments' do
@@ -68,15 +68,15 @@ RSpec.describe PackageMetadata::Ingestion::CveEnrichment::CveEnrichmentIngestion
       it 'logs invalid CVE enrichments as an error' do
         expect(Gitlab::ErrorTracking)
           .to receive(:track_exception)
-                .with(
-                  an_instance_of(described_class::Error),
-                  hash_including(
-                    cve: 'invalid',
-                    epss_score: invalid_cve_enrichment.epss_score,
-                    is_known_exploit: invalid_cve_enrichment.is_known_exploit,
-                    errors: { cve: ["is invalid"] }
-                  )
-                )
+          .with(
+            an_instance_of(described_class::Error),
+            hash_including(
+              cve: 'invalid',
+              epss_score: invalid_cve_enrichment.epss_score,
+              is_known_exploit: invalid_cve_enrichment.is_known_exploit,
+              errors: { cve: ["is invalid"] }
+            )
+          )
         execute
       end
     end

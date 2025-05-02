@@ -226,9 +226,9 @@ RSpec.describe ::Search::Elastic::ClusterReindexingService, :elastic, :clean_git
       context 'when documents count does not match' do
         before do
           allow(helper).to receive(:documents_count).with(index_name: subtask.index_name_from, refresh: anything)
-            .and_return(subtask.reload.documents_count)
+                                                    .and_return(subtask.reload.documents_count)
           allow(helper).to receive(:documents_count).with(index_name: subtask.index_name_to, refresh: anything)
-            .and_return(subtask.reload.documents_count * 2)
+                                                    .and_return(subtask.reload.documents_count * 2)
           allow(helper).to receive(:get_settings).with(index_name: subtask.index_name_from)
         end
 
@@ -402,11 +402,11 @@ RSpec.describe ::Search::Elastic::ClusterReindexingService, :elastic, :clean_git
       with_them do
         before do
           allow(helper).to receive(:documents_count).with(index_name: subtask.index_name_from, refresh: anything)
-            .and_return(subtask.reload.documents_count)
+                                                    .and_return(subtask.reload.documents_count)
           allow(helper).to receive(:documents_count).with(index_name: subtask.index_name_to, refresh: anything)
-            .and_return(subtask.reload.documents_count)
+                                                    .and_return(subtask.reload.documents_count)
           allow(helper).to receive(:get_settings).with(index_name: subtask.index_name_from)
-            .and_return(current_settings.with_indifferent_access)
+                                                 .and_return(current_settings.with_indifferent_access)
         end
 
         it 'launches all state steps' do

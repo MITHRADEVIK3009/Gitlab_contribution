@@ -38,12 +38,12 @@ module Gitlab
       # new one.
       def missing_work_item_parent_links(sub_batch)
         missing_parent_links = EpicIssues
-            .select('issues.id as issue_id', 'epics.issue_id as work_item_parent_id, epic_issues.relative_position')
-            .joins("JOIN issues ON (issues.id = epic_issues.issue_id)")
-            .joins('JOIN epics ON (epic_issues.epic_id = epics.id)')
-            .joins("LEFT JOIN work_item_parent_links ON (epic_issues.issue_id = work_item_parent_links.work_item_id)")
-            .where(epic_id: sub_batch.select(:id))
-            .where(work_item_parent_links: { id: nil })
+                               .select('issues.id as issue_id', 'epics.issue_id as work_item_parent_id, epic_issues.relative_position')
+                               .joins("JOIN issues ON (issues.id = epic_issues.issue_id)")
+                               .joins('JOIN epics ON (epic_issues.epic_id = epics.id)')
+                               .joins("LEFT JOIN work_item_parent_links ON (epic_issues.issue_id = work_item_parent_links.work_item_id)")
+                               .where(epic_id: sub_batch.select(:id))
+                               .where(work_item_parent_links: { id: nil })
 
         missing_parent_links.map do |record|
           {
@@ -59,10 +59,10 @@ module Gitlab
       # epic_issue record. We need to join issues as only epic <> issue relationships are affected.
       def orphaned_work_item_parent_links(sub_batch)
         WorkItemParentLinks.where(work_item_parent_id: sub_batch.select(:issue_id))
-          .joins("LEFT JOIN epic_issues ON (work_item_parent_links.work_item_id = epic_issues.issue_id)")
-          .joins('JOIN issues ON (work_item_parent_links.work_item_id = issues.id)')
-          .where(epic_issues: { id: nil })
-          .where(issues: { work_item_type_id: issue_work_item_type_id })
+                           .joins("LEFT JOIN epic_issues ON (work_item_parent_links.work_item_id = epic_issues.issue_id)")
+                           .joins('JOIN issues ON (work_item_parent_links.work_item_id = issues.id)')
+                           .where(epic_issues: { id: nil })
+                           .where(issues: { work_item_type_id: issue_work_item_type_id })
       end
 
       def issue_work_item_type_id

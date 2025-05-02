@@ -57,8 +57,8 @@ RSpec.describe ComplianceManagement::Violations::ExportService, feature_category
           expected_row = "hey,info,approved_by_merge_request_author,#{merge_request_url},#{violator.id},#{merge_time}"
 
           export = <<~EXPORT
-          #{csv_header}
-          #{expected_row}
+            #{csv_header}
+            #{expected_row}
           EXPORT
 
           expect(service.execute.payload).to eq export

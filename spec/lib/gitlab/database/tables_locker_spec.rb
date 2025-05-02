@@ -40,33 +40,33 @@ RSpec.describe Gitlab::Database::TablesLocker, :suppress_gitlab_schemas_validate
     SQL
 
     ::Gitlab::Database.database_base_models_with_gitlab_shared.values
-      .map(&:connection)
-      .each do |conn|
-        conn.execute(create_partition_sql)
-        conn.execute(
-          "DROP TABLE IF EXISTS #{Gitlab::Database::DYNAMIC_PARTITIONS_SCHEMA}._test_gitlab_main_part_202201"
-        )
-        conn.execute(create_detached_partition_sql)
+                      .map(&:connection)
+                      .each do |conn|
+      conn.execute(create_partition_sql)
+      conn.execute(
+        "DROP TABLE IF EXISTS #{Gitlab::Database::DYNAMIC_PARTITIONS_SCHEMA}._test_gitlab_main_part_202201"
+      )
+      conn.execute(create_detached_partition_sql)
 
-        Gitlab::Database::SharedModel.using_connection(conn) do
-          Postgresql::DetachedPartition.delete_all
-          Postgresql::DetachedPartition.create!(
-            table_name: '_test_gitlab_main_part_20220101',
-            drop_after: Time.current
-          )
-        end
+      Gitlab::Database::SharedModel.using_connection(conn) do
+        Postgresql::DetachedPartition.delete_all
+        Postgresql::DetachedPartition.create!(
+          table_name: '_test_gitlab_main_part_20220101',
+          drop_after: Time.current
+        )
       end
+    end
   end
 
   after(:all) do
     ::Gitlab::Database.database_base_models_with_gitlab_shared.values
-      .map(&:connection)
-      .each do |conn|
-        conn.execute(
-          "DROP TABLE IF EXISTS #{Gitlab::Database::DYNAMIC_PARTITIONS_SCHEMA}._test_gitlab_main_part_202201"
-        )
-        Gitlab::Database::SharedModel.using_connection(conn) { Postgresql::DetachedPartition.delete_all }
-      end
+                      .map(&:connection)
+                      .each do |conn|
+      conn.execute(
+        "DROP TABLE IF EXISTS #{Gitlab::Database::DYNAMIC_PARTITIONS_SCHEMA}._test_gitlab_main_part_202201"
+      )
+      Gitlab::Database::SharedModel.using_connection(conn) { Postgresql::DetachedPartition.delete_all }
+    end
   end
 
   shared_examples "lock tables" do |gitlab_schema, database_name|

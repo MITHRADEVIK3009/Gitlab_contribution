@@ -37,12 +37,12 @@ RSpec.describe Gitlab::Tracking::IncidentManagement do
 
           it 'matches' do
             expect(::Gitlab::Tracking)
-            .to receive(:event)
-            .with(
-              anything,
-              "#{enabled}_issue_template_on_alerts",
-              anything
-            )
+              .to receive(:event)
+              .with(
+                anything,
+                "#{enabled}_issue_template_on_alerts",
+                anything
+              )
           end
         end
 

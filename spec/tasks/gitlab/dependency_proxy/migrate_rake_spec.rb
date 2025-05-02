@@ -34,7 +34,9 @@ RSpec.describe 'gitlab:dependency_proxy namespace rake task', :silence_stdout do
 
       it 'migrates local file to object storage' do
         expect { dependency_proxy_migrate }.to change { blob.reload.file_store }.from(local).to(remote)
-          .and change { manifest.reload.file_store }.from(local).to(remote)
+                                                                                .and change {
+                                                                                       manifest.reload.file_store
+                                                                                     }.from(local).to(remote)
       end
     end
 

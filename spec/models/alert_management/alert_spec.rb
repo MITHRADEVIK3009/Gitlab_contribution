@@ -20,7 +20,7 @@ RSpec.describe AlertManagement::Alert, feature_category: :incident_management do
 
     it do
       is_expected.to have_many(:user_mentions).class_name('AlertManagement::AlertUserMention')
-        .with_foreign_key(:alert_management_alert_id).inverse_of(:alert)
+                                              .with_foreign_key(:alert_management_alert_id).inverse_of(:alert)
     end
   end
 

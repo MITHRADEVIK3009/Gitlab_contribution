@@ -163,9 +163,9 @@ RSpec.describe Security::OverrideUuidsService, feature_category: :vulnerability_
           it 'overrides finding uuid based on the matching scope_offset signature' do
             expect { test_data[:service].execute }
               .to change { test_data[:report_finding].uuid }
-                  .from(matching_report_finding_uuid_3).to(vulnerability_finding_uuid_3)
+              .from(matching_report_finding_uuid_3).to(vulnerability_finding_uuid_3)
               .and change { test_data[:report_finding].overridden_uuid }
-                  .from(nil).to(matching_report_finding_uuid_3)
+              .from(nil).to(matching_report_finding_uuid_3)
           end
         end
 
@@ -177,9 +177,9 @@ RSpec.describe Security::OverrideUuidsService, feature_category: :vulnerability_
           it 'overrides finding uuid based on the matching scope_offset signature' do
             expect { test_data[:service].execute }
               .to change { test_data[:report_finding].uuid }
-                  .from(matching_report_finding_uuid_3).to(vulnerability_finding_uuid_3)
+              .from(matching_report_finding_uuid_3).to(vulnerability_finding_uuid_3)
               .and change { test_data[:report_finding].overridden_uuid }
-                  .from(nil).to(matching_report_finding_uuid_3)
+              .from(nil).to(matching_report_finding_uuid_3)
           end
         end
       end
@@ -275,13 +275,13 @@ RSpec.describe Security::OverrideUuidsService, feature_category: :vulnerability_
           it 'overrides uuid based on the matching signature' do
             expect { test_data[:service].execute }
               .to change { test_data[:report_4].uuid }
-                  .from(test_data[:report_4].uuid).to(test_data[:vuln_4].uuid)
+              .from(test_data[:report_4].uuid).to(test_data[:vuln_4].uuid)
               .and change { test_data[:report_4].overridden_uuid }
-                  .from(nil).to(test_data[:report_4].uuid)
+              .from(nil).to(test_data[:report_4].uuid)
               .and change { test_data[:report_5].uuid }
-                  .from(test_data[:report_5].uuid).to(test_data[:vuln_5].uuid)
+              .from(test_data[:report_5].uuid).to(test_data[:vuln_5].uuid)
               .and change { test_data[:report_5].overridden_uuid }
-                  .from(nil).to(test_data[:report_5].uuid)
+              .from(nil).to(test_data[:report_5].uuid)
           end
         end
 
@@ -293,13 +293,13 @@ RSpec.describe Security::OverrideUuidsService, feature_category: :vulnerability_
           it 'overrides uuid based on the matching signature' do
             expect { test_data[:service].execute }
               .to change { test_data[:report_4].uuid }
-                  .from(test_data[:report_4].uuid).to(test_data[:vuln_4].uuid)
+              .from(test_data[:report_4].uuid).to(test_data[:vuln_4].uuid)
               .and change { test_data[:report_4].overridden_uuid }
-                  .from(nil).to(test_data[:report_4].uuid)
+              .from(nil).to(test_data[:report_4].uuid)
               .and change { test_data[:report_5].uuid }
-                  .from(test_data[:report_5].uuid).to(test_data[:vuln_5].uuid)
+              .from(test_data[:report_5].uuid).to(test_data[:vuln_5].uuid)
               .and change { test_data[:report_5].overridden_uuid }
-                  .from(nil).to(test_data[:report_5].uuid)
+              .from(nil).to(test_data[:report_5].uuid)
           end
         end
       end

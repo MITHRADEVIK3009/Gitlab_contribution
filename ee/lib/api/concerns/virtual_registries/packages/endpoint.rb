@@ -36,7 +36,7 @@ module API
                   workhorse_upload_url(**action_params.slice(:url, :upstream))
                 when :download_file
                   extra_response_headers = download_file_extra_response_headers(action_params: action_params)
-                    .merge(EXTRA_RESPONSE_HEADERS)
+                                           .merge(EXTRA_RESPONSE_HEADERS)
                   present_carrierwave_file!(
                     action_params[:file],
                     supports_direct_download: false,

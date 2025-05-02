@@ -334,10 +334,10 @@ RSpec.describe Gitlab::Ci::Config::External::File::Remote, feature_category: :pi
     context 'when it has `include` with rules:exists' do
       let(:remote_file_content) do
         <<~HEREDOC
-        include:
-          - local: another-file.yml
-            rules:
-              - exists: [Dockerfile]
+          include:
+            - local: another-file.yml
+              rules:
+                - exists: [Dockerfile]
         HEREDOC
       end
 
@@ -356,14 +356,14 @@ RSpec.describe Gitlab::Ci::Config::External::File::Remote, feature_category: :pi
 
       let(:remote_file_content) do
         <<~YAML
-        spec:
-          inputs:
-            include:
-        ---
-        include:
-          - local: $[[ inputs.include ]]
-            rules:
-              - exists: [Dockerfile]
+          spec:
+            inputs:
+              include:
+          ---
+          include:
+            - local: $[[ inputs.include ]]
+              rules:
+                - exists: [Dockerfile]
         YAML
       end
 

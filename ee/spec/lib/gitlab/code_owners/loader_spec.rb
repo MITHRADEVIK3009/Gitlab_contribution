@@ -177,11 +177,11 @@ RSpec.describe Gitlab::CodeOwners::Loader, feature_category: :source_code_manage
     context "when codeowners_content contains sections" do
       let(:codeowner_content) do
         <<~CODEOWNERS
-        [Documentation]
-        docs/* @documentation-owner
-        docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
-        [Testing]
-        spec/* @test-owner @test-group @test-group/nested-group
+          [Documentation]
+          docs/* @documentation-owner
+          docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
+          [Testing]
+          spec/* @test-owner @test-group @test-group/nested-group
         CODEOWNERS
       end
 
@@ -215,11 +215,11 @@ RSpec.describe Gitlab::CodeOwners::Loader, feature_category: :source_code_manage
     context 'when CODEOWNERS contains sections' do
       let(:codeowner_content) do
         <<~CODEOWNERS
-        [Documentation]
-        docs/* @documentation-owner
-        docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
-        [Testing]
-        spec/* @test-owner @test-group @test-group/nested-group
+          [Documentation]
+          docs/* @documentation-owner
+          docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
+          [Testing]
+          spec/* @test-owner @test-group @test-group/nested-group
         CODEOWNERS
       end
 
@@ -312,11 +312,11 @@ RSpec.describe Gitlab::CodeOwners::Loader, feature_category: :source_code_manage
     context 'when file has linting error' do
       let(:codeowner_content) do
         <<~CODEOWNERS
-        [Documentation]
-        docs/*
-        docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
-        [Testing
-        spec/* @test-owner @test-group @test-group/nested-group
+          [Documentation]
+          docs/*
+          docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
+          [Testing
+          spec/* @test-owner @test-group @test-group/nested-group
         CODEOWNERS
       end
 

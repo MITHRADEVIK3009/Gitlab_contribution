@@ -20,8 +20,8 @@ module Gitlab
 
       def update_occurrence_component_name(batch)
         occurrences = batch
-          .joins("INNER JOIN sbom_components ON sbom_occurrences.component_id = sbom_components.id")
-          .where("sbom_components.purl_type = 8 AND sbom_occurrences.component_name LIKE '%.%'")
+                      .joins("INNER JOIN sbom_components ON sbom_occurrences.component_id = sbom_components.id")
+                      .where("sbom_components.purl_type = 8 AND sbom_occurrences.component_name LIKE '%.%'")
 
         return if occurrences.blank?
 

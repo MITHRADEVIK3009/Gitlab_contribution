@@ -85,9 +85,9 @@ RSpec.describe PackageMetadata::SyncConfiguration, feature_category: :software_c
       with_them do
         before do
           allow(File).to receive(:exist?).with(described_class::LICENSES_PATH)
-            .and_return(filepath_exists)
+                                         .and_return(filepath_exists)
           allow(File).to receive(:exist?).with(described_class::OLD_LICENSES_PATH)
-            .and_return(old_filepath_exists)
+                                         .and_return(old_filepath_exists)
         end
 
         it { is_expected.to match_array([expected_storage_type, expected_base_uri]) }
@@ -105,7 +105,7 @@ RSpec.describe PackageMetadata::SyncConfiguration, feature_category: :software_c
       with_them do
         before do
           allow(File).to receive(:exist?).with(described_class::ADVISORIES_PATH)
-            .and_return(filepath_exists)
+                                         .and_return(filepath_exists)
         end
 
         it { is_expected.to match_array([expected_storage_type, expected_base_uri]) }
@@ -123,7 +123,7 @@ RSpec.describe PackageMetadata::SyncConfiguration, feature_category: :software_c
       with_them do
         before do
           allow(File).to receive(:exist?).with(described_class::CVE_ENRICHMENT_PATH)
-            .and_return(filepath_exists)
+                                         .and_return(filepath_exists)
         end
 
         it { is_expected.to match_array([expected_storage_type, expected_base_uri]) }

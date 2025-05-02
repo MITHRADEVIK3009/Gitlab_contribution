@@ -27,7 +27,7 @@ RSpec.describe Gitlab::Llm::Chain::Concerns::ReaderTooling, feature_category: :d
         tool = dummy_tool_class.new(context: context, options: {})
 
         allow(tool).to receive(:provider_prompt_class)
-                           .and_return(::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic)
+          .and_return(::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic)
         stub_const("::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic::MAX_CHARACTERS", 4)
 
         expect(Gitlab::Llm::Chain::Answer).to receive(:track_event)

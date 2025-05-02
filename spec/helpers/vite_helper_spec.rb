@@ -55,8 +55,8 @@ RSpec.describe ViteHelper, feature_category: :tooling do
         allow(helper).to receive(:vite_enabled?).and_return(true)
 
         allow(ViteRuby.instance.manifest).to receive(:path_for)
-                                               .with("stylesheets/styles.#{path}.scss", type: :stylesheet)
-                                               .and_return("/vite-dev/stylesheets/styles.#{path}.scss.css")
+          .with("stylesheets/styles.#{path}.scss", type: :stylesheet)
+          .and_return("/vite-dev/stylesheets/styles.#{path}.scss.css")
       end
 
       it 'uses vite_stylesheet_tag' do
@@ -84,8 +84,8 @@ RSpec.describe ViteHelper, feature_category: :tooling do
       before do
         allow(helper).to receive(:vite_enabled?).and_return(true)
         allow(ViteRuby.instance.manifest).to receive(:path_for)
-                                               .with("stylesheets/styles.#{path}.scss")
-                                               .and_return(out_path)
+          .with("stylesheets/styles.#{path}.scss")
+          .and_return(out_path)
       end
 
       it 'uses vite_asset_path' do

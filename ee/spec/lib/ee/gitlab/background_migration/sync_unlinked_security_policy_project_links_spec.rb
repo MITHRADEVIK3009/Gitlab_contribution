@@ -115,7 +115,9 @@ RSpec.describe Gitlab::BackgroundMigration::SyncUnlinkedSecurityPolicyProjectLin
 
       it 'creates policy and rule project links' do
         expect { perform_migration }.to change { security_policy_project_links.count }.by(2)
-          .and change { approval_policy_rule_project_links.count }.by(4)
+                                                                                      .and change {
+                                                                                             approval_policy_rule_project_links.count
+                                                                                           }.by(4)
 
         expect(security_policy_project_links.where(security_policy_id: policy.id, project_id: project.id)).to exist
         expect(security_policy_project_links.where(security_policy_id: policy.id, project_id: project_2.id)).to exist
@@ -142,7 +144,9 @@ RSpec.describe Gitlab::BackgroundMigration::SyncUnlinkedSecurityPolicyProjectLin
 
         it 'creates only the missing links' do
           expect { perform_migration }.to change { security_policy_project_links.count }.by(1)
-          .and change { approval_policy_rule_project_links.count }.by(2)
+                                                                                        .and change {
+                                                                                               approval_policy_rule_project_links.count
+                                                                                             }.by(2)
 
           expect(security_policy_project_links.where(security_policy_id: policy.id, project_id: project.id)).to exist
 

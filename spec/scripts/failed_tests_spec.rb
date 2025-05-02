@@ -57,7 +57,7 @@ RSpec.describe FailedTests do
         expect(File).to receive(:open)
           .with(File.join(described_class::DEFAULT_OPTIONS[:output_directory], "rspec_failed_tests.txt"), 'w').once
         expect(File).to receive(:open)
-        .with(File.join(described_class::DEFAULT_OPTIONS[:output_directory], "rspec_ee_failed_tests.txt"), 'w').once
+          .with(File.join(described_class::DEFAULT_OPTIONS[:output_directory], "rspec_ee_failed_tests.txt"), 'w').once
 
         subject.output_failed_tests
       end

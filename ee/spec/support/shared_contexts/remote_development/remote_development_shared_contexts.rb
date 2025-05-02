@@ -59,7 +59,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
     # rubocop:disable Layout/LineLength -- Keep the individual 'in' cases on single lines for readability
     spec_replicas =
       if [states_module::STOPPED, states_module::STOPPING]
-           .include?(current_actual_state)
+         .include?(current_actual_state)
         0
       else
         1

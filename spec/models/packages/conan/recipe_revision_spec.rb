@@ -14,12 +14,12 @@ RSpec.describe Packages::Conan::RecipeRevision, type: :model, feature_category: 
 
     it 'has many conan_package_references' do
       is_expected.to have_many(:conan_package_references).inverse_of(:recipe_revision)
-        .class_name('Packages::Conan::PackageReference')
+                                                         .class_name('Packages::Conan::PackageReference')
     end
 
     it 'has many file_metadata' do
       is_expected.to have_many(:file_metadata).inverse_of(:recipe_revision)
-        .class_name('Packages::Conan::FileMetadatum')
+                                              .class_name('Packages::Conan::FileMetadatum')
     end
   end
 

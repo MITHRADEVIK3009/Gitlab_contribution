@@ -35,11 +35,11 @@ RSpec.describe Namespaces::Storage::RepositoryLimit::EmailNotificationService,
 
       it 'sends an out of storage storage notifiction' do
         expect(mailer).to receive(:notify_out_of_storage)
-        .with(
-          project_name: project.name,
-          recipients: [owner.email]
-        )
-        .and_return(action_mailer)
+          .with(
+            project_name: project.name,
+            recipients: [owner.email]
+          )
+          .and_return(action_mailer)
         expect(action_mailer).to receive(:deliver_later)
 
         described_class.execute(project)
@@ -118,11 +118,11 @@ RSpec.describe Namespaces::Storage::RepositoryLimit::EmailNotificationService,
 
           it 'sends an approaching storage limit notifiction' do
             expect(mailer).to receive(:notify_limit_warning)
-            .with(
-              project_name: project.name,
-              recipients: [owner.email]
-            )
-            .and_return(action_mailer)
+              .with(
+                project_name: project.name,
+                recipients: [owner.email]
+              )
+              .and_return(action_mailer)
             expect(action_mailer).to receive(:deliver_later)
 
             described_class.execute(project)

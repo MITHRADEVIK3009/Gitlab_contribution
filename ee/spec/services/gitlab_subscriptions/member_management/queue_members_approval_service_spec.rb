@@ -121,7 +121,7 @@ RSpec.describe GitlabSubscriptions::MemberManagement::QueueMembersApprovalServic
       context 'when RecordInvalid is raised' do
         before do
           allow(::GitlabSubscriptions::MemberManagement::MemberApproval).to receive(:create_or_update_pending_approval)
-                                              .and_raise(ActiveRecord::RecordInvalid)
+            .and_raise(ActiveRecord::RecordInvalid)
         end
 
         it_behaves_like 'it returns error'
@@ -130,7 +130,7 @@ RSpec.describe GitlabSubscriptions::MemberManagement::QueueMembersApprovalServic
       context 'when RecordNotUnique is raised' do
         before do
           allow(::GitlabSubscriptions::MemberManagement::MemberApproval).to receive(:create_or_update_pending_approval)
-                                              .and_raise(ActiveRecord::RecordNotUnique)
+            .and_raise(ActiveRecord::RecordNotUnique)
         end
 
         it_behaves_like 'it returns error'

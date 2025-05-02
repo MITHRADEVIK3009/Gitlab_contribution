@@ -53,7 +53,7 @@ RSpec.describe 'Checking a self-hosted model connection', feature_category: :"se
       before do
         allow_next_instance_of(Gitlab::Llm::AiGateway::CodeSuggestionsClient) do |client|
           allow(client).to receive(:test_model_connection)
-                             .with(any_args).and_return(error_message)
+            .with(any_args).and_return(error_message)
         end
       end
 
@@ -70,7 +70,7 @@ RSpec.describe 'Checking a self-hosted model connection', feature_category: :"se
       before do
         allow_next_instance_of(Gitlab::Llm::AiGateway::CodeSuggestionsClient) do |client|
           allow(client).to receive(:test_model_connection)
-                             .with(any_args).and_return(nil)
+            .with(any_args).and_return(nil)
         end
       end
 

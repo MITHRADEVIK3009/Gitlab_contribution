@@ -11,9 +11,9 @@ RSpec.describe PersonalAccessToken, feature_category: :system_access do
     it do
       is_expected
         .to have_one(:workspace)
-              .class_name('RemoteDevelopment::Workspace')
-              .inverse_of(:personal_access_token)
-              .with_foreign_key(:personal_access_token_id)
+        .class_name('RemoteDevelopment::Workspace')
+        .inverse_of(:personal_access_token)
+        .with_foreign_key(:personal_access_token_id)
     end
 
     it 'has a bidirectional relationship with a workspace' do

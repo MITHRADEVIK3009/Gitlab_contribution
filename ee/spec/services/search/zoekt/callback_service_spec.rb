@@ -67,12 +67,24 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
         it 'updates the task state, zoekt_repository data' do
           freeze_time do
             expect { execute }.to change { index_zoekt_task.reload.state }.to('done')
-              .and change { index_zoekt_task.zoekt_repository.indexed_at }.to(Time.current)
-                .and change { index_zoekt_task.zoekt_repository.state }.to('ready')
-                  .and change { index_zoekt_task.zoekt_repository.index_file_count }.to(1)
-                    .and change { index_zoekt_task.zoekt_repository.size_bytes }.to(582790)
-                      .and change { index_zoekt_task.zoekt_repository.retries_left }.from(2).to(10)
-                        .and change { index_zoekt_task.zoekt_repository.zoekt_index.last_indexed_at }.to(Time.current)
+                                                                          .and change {
+                                                                                 index_zoekt_task.zoekt_repository.indexed_at
+                                                                               }.to(Time.current)
+                                                                                .and change {
+                                                                                       index_zoekt_task.zoekt_repository.state
+                                                                                     }.to('ready')
+                                                                                      .and change {
+                                                                                             index_zoekt_task.zoekt_repository.index_file_count
+                                                                                           }.to(1)
+                                                                                            .and change {
+                                                                                                   index_zoekt_task.zoekt_repository.size_bytes
+                                                                                                 }.to(582790)
+                                                                                                  .and change {
+                                                                                                         index_zoekt_task.zoekt_repository.retries_left
+                                                                                                       }.from(2).to(10)
+                                                                                                                .and change {
+                                                                                                                       index_zoekt_task.zoekt_repository.zoekt_index.last_indexed_at
+                                                                                                                     }.to(Time.current)
           end
         end
 
@@ -158,7 +170,7 @@ RSpec.describe Search::Zoekt::CallbackService, feature_category: :global_search 
 
         it 'updates the task state to failed' do
           expect { execute }.to change { zoekt_task.reload.retries_left }.from(1).to(0)
-            .and change { zoekt_task.state }.to('failed')
+                                                                         .and change { zoekt_task.state }.to('failed')
         end
 
         it 'publishes a TaskFailed event with zoekt_repository_id' do

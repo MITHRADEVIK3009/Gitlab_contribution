@@ -39,8 +39,8 @@ module QA
               # so we only check the json file is there
               evidences: release[:evidences].map do |evidence|
                            evidence
-                            .except(:collected_at, :sha)
-                            .merge({ filepath: evidence[:filepath].split("/-/").last.gsub(/\d+\.json/, "*.json") })
+                             .except(:collected_at, :sha)
+                             .merge({ filepath: evidence[:filepath].split("/-/").last.gsub(/\d+\.json/, "*.json") })
                          end
             }
           )

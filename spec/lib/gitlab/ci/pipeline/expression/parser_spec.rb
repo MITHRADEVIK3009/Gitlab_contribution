@@ -59,14 +59,14 @@ RSpec.describe Gitlab::Ci::Pipeline::Expression::Parser do
     context 'when an operator has no left side' do
       it 'raises an OperatorError' do
         expect { described_class.seed('== "123"').tree }
-            .to raise_error Gitlab::Ci::Pipeline::Expression::Lexeme::Operator::OperatorError
+          .to raise_error Gitlab::Ci::Pipeline::Expression::Lexeme::Operator::OperatorError
       end
     end
 
     context 'when an operator has no right side' do
       it 'raises an OperatorError' do
         expect { described_class.seed('$VAR ==').tree }
-            .to raise_error Gitlab::Ci::Pipeline::Expression::Lexeme::Operator::OperatorError
+          .to raise_error Gitlab::Ci::Pipeline::Expression::Lexeme::Operator::OperatorError
       end
     end
 

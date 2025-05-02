@@ -174,8 +174,8 @@ module EE
         root_group,
         project: target_project
       )
-        .require_password_to_approve
-        .value
+                                                                  .require_password_to_approve
+                                                                  .value
     end
 
     def expose_mr_status_checks?

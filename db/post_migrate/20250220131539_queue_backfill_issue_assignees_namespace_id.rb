@@ -12,8 +12,8 @@ class QueueBackfillIssueAssigneesNamespaceId < Gitlab::Database::Migration[2.2]
 
   def up
     (max_id, max_order) = define_batchable_model('issue_assignees')
-                            .order(issue_id: :desc, user_id: :desc)
-                            .pick(:issue_id, :user_id)
+                          .order(issue_id: :desc, user_id: :desc)
+                          .pick(:issue_id, :user_id)
 
     max_id ||= 0
     max_order ||= 0

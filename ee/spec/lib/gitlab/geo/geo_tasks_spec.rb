@@ -366,7 +366,7 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
 
     before do
       allow(Gitlab::Redis::Queues).to receive(:instances)
-                                        .and_return({ main: Gitlab::Redis::Queues })
+        .and_return({ main: Gitlab::Redis::Queues })
       allow(Gitlab::Redis::Queues).to receive(:sidekiq_redis)
       allow(Sidekiq::Client).to receive(:via).and_yield
     end

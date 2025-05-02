@@ -60,8 +60,8 @@ RSpec.describe AttachCustomLfkTriggerToCiPipelinesPartitions, feature_category: 
     before do
       connection.execute("DROP TABLE IF EXISTS #{dynamic_partitions_schema}.#{new_partition} CASCADE")
       connection.execute(<<~SQL)
-          CREATE TABLE #{dynamic_partitions_schema}.#{new_partition} PARTITION OF p_ci_pipelines
-          FOR VALUES IN (99)
+        CREATE TABLE #{dynamic_partitions_schema}.#{new_partition} PARTITION OF p_ci_pipelines
+        FOR VALUES IN (99)
       SQL
     end
 

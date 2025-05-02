@@ -19,7 +19,7 @@ module Import
     # @return [Array]
     def placeholder_user_references(import_type, import_uid, limit = 100)
       user_references = ::Import::PlaceholderReferences::Store.new(import_source: import_type, import_uid: import_uid)
-        .get(limit)
+                                                              .get(limit)
 
       user_references.map do |item|
         item = Import::SourceUserPlaceholderReference.from_serialized(item)

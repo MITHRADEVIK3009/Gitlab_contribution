@@ -19,7 +19,7 @@ RSpec.describe WorkItems::Callbacks::AwardEmoji, feature_category: :team_plannin
   describe '#before_update' do
     subject(:before_update) do
       described_class.new(issuable: work_item, current_user: current_user, params: params)
-        .before_update
+                     .before_update
     end
 
     context 'when awarding an emoji' do

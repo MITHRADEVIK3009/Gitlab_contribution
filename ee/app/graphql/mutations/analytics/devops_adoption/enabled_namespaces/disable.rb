@@ -19,7 +19,7 @@ module Mutations
 
             with_authorization_handler do
               service = ::Analytics::DevopsAdoption::EnabledNamespaces::BulkDeleteService
-                .new(enabled_namespaces: enabled_namespaces, current_user: current_user)
+                        .new(enabled_namespaces: enabled_namespaces, current_user: current_user)
 
               response = service.execute
 

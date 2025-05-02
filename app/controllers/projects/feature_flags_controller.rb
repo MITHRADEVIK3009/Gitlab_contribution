@@ -15,10 +15,10 @@ class Projects::FeatureFlagsController < Projects::ApplicationController
 
   def index
     @feature_flags = FeatureFlagsFinder
-      .new(project, current_user, scope: params[:scope])
-      .execute
-      .page(params[:page])
-      .per(30)
+                     .new(project, current_user, scope: params[:scope])
+                     .execute
+                     .page(params[:page])
+                     .per(30)
 
     respond_to do |format|
       format.html

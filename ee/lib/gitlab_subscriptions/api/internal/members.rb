@@ -21,8 +21,8 @@ module GitlabSubscriptions
               end
               get ":id/owners" do
                 owners = GroupMembersFinder.new(@namespace, params: { access_levels: ::Gitlab::Access::OWNER })
-                  .execute(include_relations: [:direct])
-                  .preload_users
+                                           .execute(include_relations: [:direct])
+                                           .preload_users
 
                 present paginate(owners), with: Entities::Internal::Member, namespace: @namespace
               end

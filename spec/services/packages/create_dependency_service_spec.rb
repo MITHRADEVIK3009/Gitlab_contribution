@@ -14,7 +14,7 @@ RSpec.describe Packages::CreateDependencyService, feature_category: :package_reg
         Gitlab::Json.parse(fixture_file(json_file)
                 .gsub('@root/npm-test', package_name)
                 .gsub('1.0.1', version))
-                .with_indifferent_access
+                    .with_indifferent_access
       end
 
       let(:package_version) { params[:versions].each_key.first }
@@ -27,9 +27,9 @@ RSpec.describe Packages::CreateDependencyService, feature_category: :package_reg
 
       it 'creates dependencies and links' do
         expect(Packages::Dependency)
-            .to receive(:ids_for_package_project_id_names_and_version_patterns)
-            .once
-            .and_call_original
+          .to receive(:ids_for_package_project_id_names_and_version_patterns)
+          .once
+          .and_call_original
 
         expect { subject }
           .to change { Packages::Dependency.count }.by(1)
@@ -124,9 +124,9 @@ RSpec.describe Packages::CreateDependencyService, feature_category: :package_reg
 
         it 'creates dependencies and links' do
           expect(Packages::Dependency)
-              .to receive(:ids_for_package_project_id_names_and_version_patterns)
-              .once
-              .and_call_original
+            .to receive(:ids_for_package_project_id_names_and_version_patterns)
+            .once
+            .and_call_original
 
           expect { subject }
             .to change { Packages::Dependency.count }.by(1)

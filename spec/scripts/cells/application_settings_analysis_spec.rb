@@ -94,24 +94,24 @@ RSpec.describe ApplicationSettingsAnalysis, feature_category: :tooling do
       let(:ee_attribute) { 'future_subscriptions' } # use this field since it's an actual JSONB field
       let(:fake_application_setting_file) do
         <<~CLASS
-        class ApplicationSetting < ApplicationRecord
-          encrypts :#{attribute}
-        end
+          class ApplicationSetting < ApplicationRecord
+            encrypts :#{attribute}
+          end
         CLASS
       end
 
       let(:fake_ee_application_setting_file) do
         <<~MODULE
-        module EE
-          module ApplicationSetting
-            extend ActiveSupport::Concern
-            extend ::Gitlab::Utils::Override
+          module EE
+            module ApplicationSetting
+              extend ActiveSupport::Concern
+              extend ::Gitlab::Utils::Override
 
-            prepended do
-              encrypts :#{ee_attribute}
+              prepended do
+                encrypts :#{ee_attribute}
+              end
             end
           end
-        end
         MODULE
       end
 
@@ -138,7 +138,7 @@ RSpec.describe ApplicationSettingsAnalysis, feature_category: :tooling do
       it 'returns encrypted attribute columns from db/structure.sql' do
         setting = attributes.find { |attr| attr.column == 'encrypted_external_auth_client_key' }
         encryption_iv_column = attributes
-          .find { |attr| attr.column == 'encrypted_external_auth_client_key_iv' }
+                               .find { |attr| attr.column == 'encrypted_external_auth_client_key_iv' }
 
         expect(setting.attr).to eq('external_auth_client_key') # `encrypted_` prefix is removed
         expect(setting.encrypted).to be(true)

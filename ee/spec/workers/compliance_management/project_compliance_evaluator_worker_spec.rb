@@ -67,26 +67,26 @@ RSpec.describe ComplianceManagement::ProjectComplianceEvaluatorWorker, feature_c
 
       allow(ComplianceManagement::ComplianceRequirements::ExpressionEvaluator)
         .to receive(:new)
-              .with(control, project, approval_settings_project1)
-              .and_return(evaluator)
+        .with(control, project, approval_settings_project1)
+        .and_return(evaluator)
       allow(ComplianceManagement::ComplianceFramework::ComplianceRequirements::TriggerExternalControlService)
         .to receive(:new)
-              .with(project, external_control)
-              .and_return(external_control_service)
+        .with(project, external_control)
+        .and_return(external_control_service)
       allow(ComplianceManagement::ComplianceRequirements::ExpressionEvaluator)
         .to receive(:new)
-              .with(control, project2, approval_settings_project2)
-              .and_return(evaluator)
+        .with(control, project2, approval_settings_project2)
+        .and_return(evaluator)
       allow(ComplianceManagement::ComplianceFramework::ComplianceRequirements::TriggerExternalControlService)
         .to receive(:new)
-              .with(project2, external_control)
-              .and_return(external_control_service)
+        .with(project2, external_control)
+        .and_return(external_control_service)
       allow(evaluator).to receive(:evaluate).and_return(true)
       allow(external_control_service).to receive(:execute).and_return(ServiceResponse.success)
 
       allow(ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::UpdateStatusService)
         .to receive(:new)
-              .and_return(status_service)
+        .and_return(status_service)
       allow(status_service).to receive(:execute)
     end
 
@@ -139,16 +139,16 @@ RSpec.describe ComplianceManagement::ProjectComplianceEvaluatorWorker, feature_c
       it 'evaluates each control for each project' do
         expect(ComplianceManagement::ComplianceRequirements::ExpressionEvaluator)
           .to receive(:new)
-                .with(control, project, approval_settings_project1)
-                .once
+          .with(control, project, approval_settings_project1)
+          .once
 
         expect(ComplianceManagement::ComplianceFramework::ComplianceRequirements::TriggerExternalControlService)
           .to receive(:new).with(project, external_control).once
 
         expect(ComplianceManagement::ComplianceRequirements::ExpressionEvaluator)
           .to receive(:new)
-                .with(control, project2, approval_settings_project2)
-                .once
+          .with(control, project2, approval_settings_project2)
+          .once
 
         expect(ComplianceManagement::ComplianceFramework::ComplianceRequirements::TriggerExternalControlService)
           .to receive(:new).with(project2, external_control).once
@@ -182,23 +182,23 @@ RSpec.describe ComplianceManagement::ProjectComplianceEvaluatorWorker, feature_c
       it 'updates the status for each control-project pair' do
         expect(ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::UpdateStatusService)
           .to receive(:new)
-                .with(
-                  current_user: an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
-                  control: control,
-                  project: project,
-                  status_value: 'pass'
-                )
-                .once
+          .with(
+            current_user: an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
+            control: control,
+            project: project,
+            status_value: 'pass'
+          )
+          .once
 
         expect(ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::UpdateStatusService)
           .to receive(:new)
-                .with(
-                  current_user: an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
-                  control: control,
-                  project: project2,
-                  status_value: 'pass'
-                )
-                .once
+          .with(
+            current_user: an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
+            control: control,
+            project: project2,
+            status_value: 'pass'
+          )
+          .once
 
         expect(status_service).to receive(:execute).twice
 
@@ -223,23 +223,23 @@ RSpec.describe ComplianceManagement::ProjectComplianceEvaluatorWorker, feature_c
       it 'updates the status with "fail"' do
         expect(ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::UpdateStatusService)
           .to receive(:new)
-                .with(
-                  current_user: an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
-                  control: control,
-                  project: project,
-                  status_value: 'fail'
-                )
-                .once
+          .with(
+            current_user: an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
+            control: control,
+            project: project,
+            status_value: 'fail'
+          )
+          .once
 
         expect(ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::UpdateStatusService)
           .to receive(:new)
-                .with(
-                  current_user: an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
-                  control: control,
-                  project: project2,
-                  status_value: 'fail'
-                )
-                .once
+          .with(
+            current_user: an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
+            control: control,
+            project: project2,
+            status_value: 'fail'
+          )
+          .once
 
         perform
       end
@@ -344,12 +344,12 @@ RSpec.describe ComplianceManagement::ProjectComplianceEvaluatorWorker, feature_c
 
         allow(ComplianceManagement::ComplianceRequirements::ExpressionEvaluator)
           .to receive(:new)
-                .with(control, project, approval_settings_project1)
-                .and_return(first_evaluator)
+          .with(control, project, approval_settings_project1)
+          .and_return(first_evaluator)
         allow(ComplianceManagement::ComplianceRequirements::ExpressionEvaluator)
           .to receive(:new)
-                .with(control, project2, approval_settings_project2)
-                .and_return(second_evaluator)
+          .with(control, project2, approval_settings_project2)
+          .and_return(second_evaluator)
 
         allow(first_evaluator).to receive(:evaluate).and_return(true)
         allow(second_evaluator).to receive(:evaluate).and_raise(evaluation_error)
@@ -381,13 +381,13 @@ RSpec.describe ComplianceManagement::ProjectComplianceEvaluatorWorker, feature_c
       it 'only updates statuses for successful evaluations' do
         expect(ComplianceManagement::ComplianceFramework::ComplianceRequirementsControls::UpdateStatusService)
           .to receive(:new)
-                .with(
-                  current_user: an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
-                  control: control,
-                  project: project,
-                  status_value: 'pass'
-                )
-                .once
+          .with(
+            current_user: an_instance_of(Gitlab::Audit::UnauthenticatedAuthor),
+            control: control,
+            project: project,
+            status_value: 'pass'
+          )
+          .once
 
         expect(status_service).to receive(:execute).once
 

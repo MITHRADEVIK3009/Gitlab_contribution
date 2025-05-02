@@ -12,8 +12,8 @@ module ContentSecurityPolicyHelpers
         expect(controller).to receive(:current_content_security_policy).at_least(:once).and_return(csp)
       else
         expect(controller)
-        .to receive(:current_content_security_policy).exactly(times).times
-        .and_return(csp)
+          .to receive(:current_content_security_policy).exactly(times).times
+                                                       .and_return(csp)
       end
     end
   end
@@ -30,9 +30,9 @@ module ContentSecurityPolicyHelpers
     # Transform "default-src foo bar; connect-src foo bar; script-src ..."
     # into array of values for a single directive based on the given key
     csp.split(';')
-      .map(&:strip)
-      .find { |entry| entry.starts_with?(key) }
-      .split(' ')
-      .drop(1)
+       .map(&:strip)
+       .find { |entry| entry.starts_with?(key) }
+       .split(' ')
+       .drop(1)
   end
 end

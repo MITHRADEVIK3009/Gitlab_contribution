@@ -35,7 +35,7 @@ RSpec.describe Gitlab::Auth::GroupSaml::DuoAddOnAssignmentUpdater, feature_categ
       it 'schedules assignment creation and adds the seat' do
         expect { execute }
           .to change { user.assigned_add_ons.for_active_add_on_purchase_ids(add_on_purchase.id).count }
-                .from(0).to(1)
+          .from(0).to(1)
       end
     end
 
@@ -43,7 +43,7 @@ RSpec.describe Gitlab::Auth::GroupSaml::DuoAddOnAssignmentUpdater, feature_categ
       it 'schedules assignment destruction and removes the seat' do
         expect { execute }
           .to change { user.assigned_add_ons.for_active_add_on_purchase_ids(add_on_purchase.id).count }
-                .from(1).to(0)
+          .from(1).to(0)
       end
     end
 
@@ -98,7 +98,7 @@ RSpec.describe Gitlab::Auth::GroupSaml::DuoAddOnAssignmentUpdater, feature_categ
       it 'creates assignment when user is in any Duo group' do
         expect { execute }
           .to change { user.assigned_add_ons.for_active_add_on_purchase_ids(add_on_purchase.id).count }
-                .from(0).to(1)
+          .from(0).to(1)
       end
     end
 

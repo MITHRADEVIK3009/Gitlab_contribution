@@ -107,8 +107,8 @@ module Gitlab
 
         def clean_variables(variables)
           filtered = ActiveSupport::ParameterFilter
-            .new(::Gitlab::Graphql::QueryAnalyzers::AST::LoggerAnalyzer::FILTER_PARAMETERS)
-            .filter(variables)
+                     .new(::Gitlab::Graphql::QueryAnalyzers::AST::LoggerAnalyzer::FILTER_PARAMETERS)
+                     .filter(variables)
 
           filtered&.to_s
         end

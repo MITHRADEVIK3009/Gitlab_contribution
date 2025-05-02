@@ -279,7 +279,7 @@ RSpec.describe Issuable::BulkUpdateService, feature_category: :team_planning do
 
   def bulk_update(issuables, extra_params = {})
     bulk_update_params = extra_params
-                           .reverse_merge(issuable_ids: Array(issuables).map(&:id).join(','))
+                         .reverse_merge(issuable_ids: Array(issuables).map(&:id).join(','))
 
     type = Array(issuables).first.model_name.param_key
     Issuable::BulkUpdateService.new(parent, user, bulk_update_params).execute(type)

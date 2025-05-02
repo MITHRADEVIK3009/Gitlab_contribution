@@ -120,7 +120,7 @@ RSpec.shared_examples 'note handler shared examples' do |forwardable|
       it 'only executes the commands that the user can perform' do
         expect { receiver.execute }
           .to change { noteable.notes.user.count }.by(1)
-                .and change { user.todos_pending_count }.from(0).to(1)
+                                                  .and change { user.todos_pending_count }.from(0).to(1)
 
         expect(noteable.reload).to be_open
       end
@@ -136,7 +136,7 @@ RSpec.shared_examples 'note handler shared examples' do |forwardable|
 
         expect { receiver.execute }
           .to change { noteable.notes.user.count }.by(1)
-                .and change { user.todos_pending_count }.from(0).to(1)
+                                                  .and change { user.todos_pending_count }.from(0).to(1)
 
         expect(noteable.reload).to be_closed
       end
@@ -171,20 +171,20 @@ RSpec.shared_examples 'note handler shared examples' do |forwardable|
     it 'adds all attachments' do
       expect_next_instance_of(Gitlab::Email::AttachmentUploader) do |uploader|
         expect(uploader).to receive(:execute)
-                            .with(
-                              upload_parent: project,
-                              uploader_class: FileUploader,
-                              author: user
-                            )
-                            .and_return(
-                              [
-                                {
-                                  url: 'uploads/image.png',
-                                  alt: 'image',
-                                  markdown: markdown
-                                }
-                              ]
-                            )
+          .with(
+            upload_parent: project,
+            uploader_class: FileUploader,
+            author: user
+          )
+          .and_return(
+            [
+              {
+                url: 'uploads/image.png',
+                alt: 'image',
+                markdown: markdown
+              }
+            ]
+          )
       end
 
       receiver.execute

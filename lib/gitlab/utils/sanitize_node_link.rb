@@ -39,9 +39,9 @@ module Gitlab
         return false unless scheme
 
         scheme = scheme
-          .strip
-          .downcase
-          .gsub(/[^A-Za-z\+\.\-]+/, '')
+                 .strip
+                 .downcase
+                 .gsub(/[^A-Za-z\+\.\-]+/, '')
 
         UNSAFE_PROTOCOLS.none?(scheme)
       end

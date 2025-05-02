@@ -273,9 +273,9 @@ RSpec.describe Backup::Targets::Repositories, feature_category: :backup_restore 
 
       it 'displays operation status', :sidekiq_might_not_need_inline do
         expect(::Backup::Restore::PoolRepositories).to receive(:reinitialize_pools!)
-                                                         .and_yield(mock_scheduled)
-                                                         .and_yield(mock_skipped)
-                                                         .and_yield(mock_failed)
+          .and_yield(mock_scheduled)
+          .and_yield(mock_skipped)
+          .and_yield(mock_failed)
 
         logger = repositories.send(:logger)
 

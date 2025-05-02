@@ -59,7 +59,7 @@ module MergeTrains
         checkout_sha: merge_status[:commit_id],
         target_sha: merge_status[:target_id],
         source_sha: merge_status[:source_id])
-        .execute(:merge_request_event, merge_request: merge_request)
+                                            .execute(:merge_request_event, merge_request: merge_request)
 
       return error(response.message) if response.error? && !response.payload.persisted?
 

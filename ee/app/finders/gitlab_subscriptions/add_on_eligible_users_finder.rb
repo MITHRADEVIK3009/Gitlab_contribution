@@ -16,14 +16,14 @@ module GitlabSubscriptions
       return User.none unless GitlabSubscriptions::AddOn::DUO_ADD_ONS.include?(add_on_type) && group.root?
 
       members = Member
-                  .with(group_namespaces_cte.to_arel) # rubocop:disable CodeReuse/ActiveRecord
-                  .with(base_ancestors_cte.to_arel) # rubocop:disable CodeReuse/ActiveRecord
-                  .with(namespace_ban_cte.to_arel) # rubocop:disable CodeReuse/ActiveRecord
-                  .from_union(member_relations)
+                .with(group_namespaces_cte.to_arel) # rubocop:disable CodeReuse/ActiveRecord
+                .with(base_ancestors_cte.to_arel) # rubocop:disable CodeReuse/ActiveRecord
+                .with(namespace_ban_cte.to_arel) # rubocop:disable CodeReuse/ActiveRecord
+                .from_union(member_relations)
 
       users = User
-                .id_in(members.select(:user_id))
-                .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/426357")
+              .id_in(members.select(:user_id))
+              .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/426357")
 
       users = filter_assigned_users(users) if valid_filter_criteria?
 

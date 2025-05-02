@@ -256,8 +256,8 @@ RSpec.describe User, feature_category: :user_profile do
 
     it do
       is_expected.to have_many(:assigned_abuse_reports).class_name('AbuseReport')
-        .through(:admin_abuse_report_assignees)
-        .source(:abuse_report)
+                                                       .through(:admin_abuse_report_assignees)
+                                                       .source(:abuse_report)
     end
 
     it do
@@ -266,12 +266,12 @@ RSpec.describe User, feature_category: :user_profile do
 
     it do
       is_expected.to have_many(:organizations)
-                       .through(:organization_users).class_name('Organizations::Organization').inverse_of(:users)
+        .through(:organization_users).class_name('Organizations::Organization').inverse_of(:users)
     end
 
     it do
       is_expected.to have_many(:owned_organizations)
-                      .through(:organization_users).class_name('Organizations::Organization')
+        .through(:organization_users).class_name('Organizations::Organization')
     end
 
     it do
@@ -2478,7 +2478,7 @@ RSpec.describe User, feature_category: :user_profile do
         stub_application_setting(can_create_group: true)
 
         expect { user.update!(external: false) }.to change { user.can_create_group }.from(false).to(true)
-          .and change { user.projects_limit }.to(Gitlab::CurrentSettings.default_projects_limit)
+                                                                                    .and change { user.projects_limit }.to(Gitlab::CurrentSettings.default_projects_limit)
       end
     end
 
@@ -2493,7 +2493,7 @@ RSpec.describe User, feature_category: :user_profile do
 
       it 'ensures correct rights and limits for user' do
         expect { user.update!(external: true) }.to change { user.can_create_group }.to(false)
-          .and change { user.projects_limit }.to(0)
+                                                                                   .and change { user.projects_limit }.to(0)
       end
     end
   end
@@ -3222,7 +3222,7 @@ RSpec.describe User, feature_category: :user_profile do
             .to change { todo_users.map(&:todos_pending_count).uniq }.from([1]).to([0])
 
           expect { user.unban }
-          .to change { todo_users.map(&:todos_pending_count).uniq }.from([0]).to([1])
+            .to change { todo_users.map(&:todos_pending_count).uniq }.from([0]).to([1])
         end
       end
 
@@ -5968,7 +5968,7 @@ RSpec.describe User, feature_category: :user_profile do
 
     it 'returns the projects when using an ActiveRecord relation' do
       projects = user
-        .projects_with_reporter_access_limited_to(Project.select(:id))
+                 .projects_with_reporter_access_limited_to(Project.select(:id))
 
       expect(projects).to eq([project1])
     end

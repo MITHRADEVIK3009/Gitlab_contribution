@@ -8,9 +8,9 @@ module QA
 
     it 'retries until the service is ready' do
       expect(subject).to receive(:get)
-                           .and_raise(StandardError)
-                           .and_raise(StandardError)
-                           .and_return(200)
+        .and_raise(StandardError)
+        .and_raise(StandardError)
+        .and_return(200)
 
       expect { subject.wait_for_ready }.not_to raise_error
     end

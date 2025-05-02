@@ -311,7 +311,7 @@ RSpec.describe API::ErrorTracking::ProjectSettings, feature_category: :observabi
               allow_next_instance_of(::Projects::Operations::UpdateService) do |service|
                 allow(service)
                   .to receive(:execute)
-                        .and_return({ status: :error, message: 'An error occurred', http_status: :forbidden })
+                  .and_return({ status: :error, message: 'An error occurred', http_status: :forbidden })
               end
             end
 

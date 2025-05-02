@@ -34,8 +34,8 @@ RSpec.describe ::Gitlab::Middleware::PathTraversalCheck, feature_category: :shar
       it 'does not log or reject the request' do
         expect(::Gitlab::PathTraversal)
           .to receive(:path_traversal?)
-                .with(decoded_fullpath, match_new_line: false)
-                .and_call_original
+          .with(decoded_fullpath, match_new_line: false)
+          .and_call_original
         expect(::Gitlab::AppLogger).not_to receive(:warn)
         expect(::Gitlab::Instrumentation::Middleware::PathTraversalCheck)
           .to receive(:duration=).with(an_instance_of(Float))
@@ -53,17 +53,17 @@ RSpec.describe ::Gitlab::Middleware::PathTraversalCheck, feature_category: :shar
       it 'logs and rejects the request' do
         expect(::Gitlab::PathTraversal)
           .to receive(:path_traversal?)
-                .with(decoded_fullpath, match_new_line: false)
-                .and_call_original
+          .with(decoded_fullpath, match_new_line: false)
+          .and_call_original
         expect(::Gitlab::AppLogger)
           .to receive(:warn)
-                .with(hash_including(
-                  class_name: described_class.name,
-                  message: described_class::PATH_TRAVERSAL_MESSAGE,
-                  fullpath: fullpath,
-                  method: method.upcase,
-                  request_rejected: true
-                )).and_call_original
+          .with(hash_including(
+            class_name: described_class.name,
+            message: described_class::PATH_TRAVERSAL_MESSAGE,
+            fullpath: fullpath,
+            method: method.upcase,
+            request_rejected: true
+          )).and_call_original
         expect(::Gitlab::Instrumentation::Middleware::PathTraversalCheck)
           .to receive(:duration=).with(an_instance_of(Float))
         expect(::Gitlab::Metrics::Middleware::PathTraversalCheck)

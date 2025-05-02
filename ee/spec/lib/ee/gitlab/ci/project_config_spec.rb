@@ -181,7 +181,7 @@ RSpec.describe Gitlab::Ci::ProjectConfig, feature_category: :pipeline_compositio
 
     before do
       allow(project).to receive(:all_security_orchestration_policy_configurations)
-                          .and_return([security_policy_configuration])
+        .and_return([security_policy_configuration])
 
       allow(security_policy_configuration).to receive(:active_scan_execution_policies).and_return([policy])
     end

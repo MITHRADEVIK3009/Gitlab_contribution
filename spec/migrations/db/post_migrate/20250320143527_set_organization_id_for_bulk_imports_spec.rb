@@ -27,7 +27,9 @@ RSpec.describe SetOrganizationIdForBulkImports, migration: :gitlab_main, feature
   describe '#up' do
     it 'updates all bulk_imports that do not have the organization_id set' do
       expect { migrate! }.to change { bulk_import_without_organization.reload.organization_id }.from(nil).to(1)
-        .and not_change { bulk_import_with_organization.reload.organization_id }
+                                                                                               .and not_change {
+                                                                                                      bulk_import_with_organization.reload.organization_id
+                                                                                                    }
     end
   end
 end

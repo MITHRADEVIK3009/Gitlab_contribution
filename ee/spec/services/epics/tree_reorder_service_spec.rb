@@ -276,9 +276,9 @@ RSpec.describe Epics::TreeReorderService, feature_category: :portfolio_managemen
 
                   it 'sets a new work item parent' do
                     expect { reorder }.to change { moving_epic_issue.reload.epic }.from(old_parent).to(new_parent)
-                    .and change {
-                           moving_parent_link.reload.work_item_parent
-                         }.from(old_parent.work_item).to(new_parent.work_item)
+                                                                                  .and change {
+                                                                                         moving_parent_link.reload.work_item_parent
+                                                                                       }.from(old_parent.work_item).to(new_parent.work_item)
 
                     expect(moving_epic_issue.relative_position).to eq(moving_parent_link.relative_position)
 
@@ -336,7 +336,9 @@ RSpec.describe Epics::TreeReorderService, feature_category: :portfolio_managemen
 
                     it 'updates the work item parent and sets it after the adjacent item', :aggregate_failures do
                       expect { reorder }.to change { moving_epic_issue.reload.epic }.from(old_parent).to(new_parent)
-                        .and change { work_item_2.reload.work_item_parent }
+                                                                                    .and change {
+                                                                                           work_item_2.reload.work_item_parent
+                                                                                         }
                         .from(old_parent.work_item).to(new_parent.work_item)
 
                       expect(epic_issue2.reload.relative_position).to be > epic_issue1.reload.relative_position
@@ -351,8 +353,10 @@ RSpec.describe Epics::TreeReorderService, feature_category: :portfolio_managemen
 
                     it 'updates the work item parent and sets it before the adjacent item' do
                       expect { reorder }.to change { moving_epic_issue.reload.epic }.from(old_parent).to(new_parent)
-                        .and change { work_item_2.reload.work_item_parent }
-                          .from(old_parent.work_item).to(new_parent.work_item)
+                                                                                    .and change {
+                                                                                           work_item_2.reload.work_item_parent
+                                                                                         }
+                        .from(old_parent.work_item).to(new_parent.work_item)
 
                       expect(parent_link2.reload.relative_position).to be < parent_link1.reload.relative_position
                       expect(parent_link2.relative_position).to eq(epic_issue2.reload.relative_position)
@@ -686,7 +690,9 @@ RSpec.describe Epics::TreeReorderService, feature_category: :portfolio_managemen
 
                         it 'updates the work item parent and sets it after the adjacent item', :aggregate_failures do
                           expect { reorder }.to change { moving_epic.reload.parent }.from(old_parent).to(new_parent)
-                            .and change { moving_epic.work_item.reload.work_item_parent }
+                                                                                    .and change {
+                                                                                           moving_epic.work_item.reload.work_item_parent
+                                                                                         }
                             .from(old_parent.work_item).to(new_parent.work_item)
 
                           expect(adjacent_epic.reload.relative_position).to be < moving_epic.reload.relative_position
@@ -705,7 +711,9 @@ RSpec.describe Epics::TreeReorderService, feature_category: :portfolio_managemen
 
                         it 'updates the work item parent and sets it before the adjacent item', :aggregate_failures do
                           expect { reorder }.to change { moving_epic.reload.parent }.from(old_parent).to(new_parent)
-                            .and change { moving_epic.work_item.reload.work_item_parent }
+                                                                                    .and change {
+                                                                                           moving_epic.work_item.reload.work_item_parent
+                                                                                         }
                             .from(old_parent.work_item).to(new_parent.work_item)
 
                           expect(adjacent_epic.reload.relative_position).to be > moving_epic.reload.relative_position

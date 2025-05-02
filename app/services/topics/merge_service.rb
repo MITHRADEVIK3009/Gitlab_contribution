@@ -42,11 +42,11 @@ module Topics
     # rubocop: disable CodeReuse/ActiveRecord
     def move_project_topics
       project_ids_for_projects_currently_using_source_and_target = ::Projects::ProjectTopic
-        .where(topic_id: target_topic).select(:project_id)
+                                                                   .where(topic_id: target_topic).select(:project_id)
       # Only update for projects that exclusively use the source topic
       ::Projects::ProjectTopic.where(topic_id: source_topic.id)
-        .where.not(project_id: project_ids_for_projects_currently_using_source_and_target)
-        .update_all(topic_id: target_topic.id)
+                              .where.not(project_id: project_ids_for_projects_currently_using_source_and_target)
+                              .update_all(topic_id: target_topic.id)
 
       # Delete source topic for projects that were using source and target
       ::Projects::ProjectTopic.where(topic_id: source_topic.id).delete_all
@@ -69,7 +69,7 @@ module Topics
 
     def non_private_projects_count(topic_id)
       ::Projects::ProjectTopic.joins(:project).where(topic_id: topic_id).where('projects.visibility_level in (10, 20)')
-        .count
+                              .count
     end
     # rubocop: enable CodeReuse/ActiveRecord
   end

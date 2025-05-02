@@ -26,7 +26,7 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :groups_and_projects d
 
         before do
           allow(helper).to receive(:custom_role_for_group_link_enabled?).with(group)
-            .and_return(custom_role_for_group_link_enabled)
+                                                                        .and_return(custom_role_for_group_link_enabled)
         end
 
         context 'when `custom_role_for_group_link_enabled` is false' do
@@ -47,7 +47,7 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :groups_and_projects d
 
         before do
           allow(helper).to receive(:custom_role_for_project_link_enabled?).with(project)
-            .and_return(custom_role_for_project_link_enabled)
+                                                                          .and_return(custom_role_for_project_link_enabled)
         end
 
         context 'when `custom_role_for_project_link_enabled` is false' do
@@ -217,7 +217,7 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :groups_and_projects d
     describe 'including the manage_member_roles_path' do
       before do
         allow(helper).to receive(:manage_member_roles_path).with(project)
-          .and_return(admin_application_settings_roles_and_permissions_path)
+                                                           .and_return(admin_application_settings_roles_and_permissions_path)
       end
 
       it 'does not include users limit notification data' do

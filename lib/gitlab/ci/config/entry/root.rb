@@ -105,9 +105,9 @@ module Gitlab
           def compose_jobs!
             factory = logger.instrument(:config_root_compose_jobs_factory, once: true) do
               ::Gitlab::Config::Entry::Factory.new(Entry::Jobs)
-                .value(jobs_config)
-                .with(key: :jobs, parent: self,
-                  description: 'Jobs definition for this pipeline')
+                                              .value(jobs_config)
+                                              .with(key: :jobs, parent: self,
+                                                description: 'Jobs definition for this pipeline')
             end
 
             @entries[:jobs] = logger.instrument(:config_root_compose_jobs_create, once: true) do
@@ -120,8 +120,8 @@ module Gitlab
             return unless @config.is_a?(Hash)
 
             @jobs_config = @config
-              .except(*self.class.reserved_nodes_names)
-              .select do |name, config|
+                           .except(*self.class.reserved_nodes_names)
+                           .select do |name, config|
               Entry::Jobs.find_type(name, config).present? || ALLOWED_KEYS.exclude?(name)
             end
 

@@ -42,7 +42,7 @@ module Vulnerabilities
           collection = include_subgroups ? vulnerable.all_projects : vulnerable.projects
           collection = collection.non_archived
           ::Vulnerabilities::Statistic.for_project([collection].reduce(&:or))
-            .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/503387')
+                                      .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/503387')
         end
         # rubocop:enable Gitlab/AvoidGitlabInstanceChecks
       end

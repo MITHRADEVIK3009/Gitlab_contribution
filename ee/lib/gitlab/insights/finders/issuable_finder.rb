@@ -50,8 +50,8 @@ module Gitlab
           return unless entity_args
 
           relation = finder
-            .new(current_user, finder_args)
-            .execute.with_api_entity_associations
+                     .new(current_user, finder_args)
+                     .execute.with_api_entity_associations
           relation = relation.including_metrics if period_field == :merged_at
           relation = relation.preload(:labels) if query.key?(:collection_labels) # rubocop:disable CodeReuse/ActiveRecord
 

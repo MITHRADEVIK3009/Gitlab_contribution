@@ -75,7 +75,7 @@ module Gitlab
 
         def batch_insert_namespaces(project_ids)
           projects = IsolatedModels::Project.where(id: project_ids)
-            .select("projects.id, projects.name, projects.path, projects.namespace_id, projects.visibility_level, shared_runners_enabled, '#{PROJECT_NAMESPACE_STI_NAME}', now(), now()")
+                                            .select("projects.id, projects.name, projects.path, projects.namespace_id, projects.visibility_level, shared_runners_enabled, '#{PROJECT_NAMESPACE_STI_NAME}', now(), now()")
 
           ApplicationRecord.connection.execute <<~SQL
             INSERT INTO namespaces (tmp_project_id, name, path, parent_id, visibility_level, shared_runners_enabled, type, created_at, updated_at)
@@ -86,8 +86,8 @@ module Gitlab
 
         def batch_update_projects(project_ids)
           projects = IsolatedModels::Project.where(id: project_ids)
-                       .joins("INNER JOIN namespaces ON projects.id = namespaces.tmp_project_id")
-                       .select("namespaces.id, namespaces.tmp_project_id")
+                                            .joins("INNER JOIN namespaces ON projects.id = namespaces.tmp_project_id")
+                                            .select("namespaces.id, namespaces.tmp_project_id")
 
           ApplicationRecord.connection.execute <<~SQL
             WITH cte(project_namespace_id, project_id) AS MATERIALIZED (
@@ -102,8 +102,8 @@ module Gitlab
 
         def batch_update_project_namespaces_traversal_ids(project_ids)
           namespaces = Namespace.where(tmp_project_id: project_ids)
-                         .joins("INNER JOIN namespaces n2 ON namespaces.parent_id = n2.id")
-                         .select("namespaces.id as project_namespace_id, n2.traversal_ids")
+                                .joins("INNER JOIN namespaces n2 ON namespaces.parent_id = n2.id")
+                                .select("namespaces.id as project_namespace_id, n2.traversal_ids")
 
           # some customers have namespaces.id column type as bigint, which makes array_append(integer[], bigint) to fail
           # so we just explicitly cast arguments to compatible types

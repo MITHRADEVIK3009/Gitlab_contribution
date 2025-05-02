@@ -19,7 +19,7 @@ RSpec.describe Search::Zoekt::IndexMarkedAsToDeleteEventWorker, :zoekt_settings_
         expect do
           consume_event(subscriber: described_class, event: event)
         end.to change { repo_ready.reload.state }.from("ready").to("pending_deletion")
-          .and not_change { repo_pending_deletion.reload.state }
+                                                 .and not_change { repo_pending_deletion.reload.state }
       end
 
       it 'does not destroy the index' do
@@ -42,7 +42,7 @@ RSpec.describe Search::Zoekt::IndexMarkedAsToDeleteEventWorker, :zoekt_settings_
         expect do
           consume_event(subscriber: described_class, event: event)
         end.to change { repo_ready.reload.state }.from('ready').to('pending_deletion')
-          .and not_change { repo_2.reload.state }
+                                                 .and not_change { repo_2.reload.state }
       end
 
       it 'processes in repositories batches', :freeze_time do
@@ -59,9 +59,9 @@ RSpec.describe Search::Zoekt::IndexMarkedAsToDeleteEventWorker, :zoekt_settings_
 
         batch_double = instance_double(ActiveRecord::Relation, update_all: 2)
         allow(stubbed_repositories).to receive(:each_batch).with(of: repo_batch_size, column: :project_id)
-          .and_yield(batch_double).and_yield(batch_double)
+                                                           .and_yield(batch_double).and_yield(batch_double)
         expect(batch_double).to receive(:update_all).with(state: :pending_deletion, updated_at: Time.current)
-          .twice.and_return(2)
+                                                    .twice.and_return(2)
 
         expect_next_instance_of(described_class) do |instance|
           expect(instance).to receive(:log_extra_metadata_on_done).with(:indices_destroyed_count, 0)

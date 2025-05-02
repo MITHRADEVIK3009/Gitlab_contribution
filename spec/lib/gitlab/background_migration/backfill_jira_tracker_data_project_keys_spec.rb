@@ -30,8 +30,8 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillJiraTrackerDataProjectKeys, 
 
   it 'updates project_keys values only for integrations with project_key and without project_keys' do
     expect { perform_migration }.to not_change { integration1.reload.project_keys }
-                              .and not_change { integration2.reload.project_keys }
-                              .and not_change { integration3.reload.project_keys }
-                              .and change { integration4.reload.project_keys }.to(['GTL'])
+      .and not_change { integration2.reload.project_keys }
+      .and not_change { integration3.reload.project_keys }
+      .and change { integration4.reload.project_keys }.to(['GTL'])
   end
 end

@@ -33,8 +33,8 @@ module API
         authorize_organization_creation!
 
         response = ::Organizations::CreateService
-          .new(current_user: current_user, params: declared_params(include_missing: false))
-          .execute
+                   .new(current_user: current_user, params: declared_params(include_missing: false))
+                   .execute
 
         if response.success?
           present response[:organization], with: Entities::Organizations::Organization

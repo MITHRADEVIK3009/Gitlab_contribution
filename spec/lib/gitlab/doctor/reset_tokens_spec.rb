@@ -46,7 +46,9 @@ RSpec.describe Gitlab::Doctor::ResetTokens, feature_category: :fleet_visibility 
     expect(logger).to receive(:debug).with("> Fix Project[#{broken_project.id}].runners_token")
 
     expect { run! }.to change { broken_project.reload.runners_token_encrypted }.from('aaa')
-      .and not_change { functional_project.reload.runners_token_encrypted }
+                                                                               .and not_change {
+                                                                                      functional_project.reload.runners_token_encrypted
+                                                                                    }
     expect { broken_project.runners_token }.not_to raise_error
   end
 
@@ -62,7 +64,9 @@ RSpec.describe Gitlab::Doctor::ResetTokens, feature_category: :fleet_visibility 
     expect(logger).to receive(:debug).with("> Fix Group[#{broken_group.id}].runners_token")
 
     expect { run! }.to change { broken_group.reload.runners_token_encrypted }.from('aaa')
-      .and not_change { functional_group.reload.runners_token_encrypted }
+                                                                             .and not_change {
+                                                                                    functional_group.reload.runners_token_encrypted
+                                                                                  }
 
     expect { broken_group.runners_token }.not_to raise_error
   end
@@ -133,6 +137,8 @@ RSpec.describe Gitlab::Doctor::ResetTokens, feature_category: :fleet_visibility 
     expect(Project).to receive(:find_each).and_return([broken_project, project_with_cipher_error].each)
 
     expect { run! }.to not_change { broken_project.reload.runners_token_encrypted }.from('aaa')
-      .and change { project_with_cipher_error.reload.runners_token_encrypted }
+                                                                                   .and change {
+                                                                                          project_with_cipher_error.reload.runners_token_encrypted
+                                                                                        }
   end
 end

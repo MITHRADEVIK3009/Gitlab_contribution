@@ -39,18 +39,18 @@ module QA
           api_post_to(
             api_get_path,
             <<~GQL
-                query {
-                  issue(id: "gid://gitlab/Issue/#{issue.id}") {
-                    designCollection {
-                      design(filename: "#{filename}") {
-                        id
-                        fullPath
-                        image
-                        filename
-                      }
+              query {
+                issue(id: "gid://gitlab/Issue/#{issue.id}") {
+                  designCollection {
+                    design(filename: "#{filename}") {
+                      id
+                      fullPath
+                      image
+                      filename
                     }
                   }
                 }
+              }
             GQL
           )
         )

@@ -54,7 +54,7 @@ RSpec.describe API::ImportBitbucketServer, :with_current_organization, feature_c
       it 'returns 201 response when the project is imported successfully' do
         allow(Gitlab::BitbucketServerImport::ProjectCreator)
           .to receive(:new).with(project_key, repo_slug, anything, repo_slug, user.namespace, user, anything, timeout_strategy)
-            .and_return(double(execute: project))
+                           .and_return(double(execute: project))
 
         post api("/import/bitbucket_server", user), params: {
           bitbucket_server_url: base_uri,
@@ -88,8 +88,8 @@ RSpec.describe API::ImportBitbucketServer, :with_current_organization, feature_c
 
       it 'returns 201 response when the project is imported successfully with a new project name' do
         allow(Gitlab::BitbucketServerImport::ProjectCreator)
-        .to receive(:new).with(project_key, repo_slug, anything, project.name, user.namespace, user, anything, 'pessimistic')
-        .and_return(double(execute: project))
+          .to receive(:new).with(project_key, repo_slug, anything, project.name, user.namespace, user, anything, 'pessimistic')
+                           .and_return(double(execute: project))
 
         post api("/import/bitbucket_server", user), params: {
           bitbucket_server_url: base_uri,
@@ -125,12 +125,12 @@ RSpec.describe API::ImportBitbucketServer, :with_current_organization, feature_c
 
       it 'returns 400 response due to a blocked URL' do
         allow(Gitlab::BitbucketServerImport::ProjectCreator)
-        .to receive(:new).with(project_key, repo_slug, anything, project.name, user.namespace, user, anything, timeout_strategy)
-        .and_return(double(execute: project))
+          .to receive(:new).with(project_key, repo_slug, anything, project.name, user.namespace, user, anything, timeout_strategy)
+                           .and_return(double(execute: project))
 
         allow(Gitlab::HTTP_V2::UrlBlocker)
-        .to receive(:blocked_url?)
-        .and_return(true)
+          .to receive(:blocked_url?)
+          .and_return(true)
         post api("/import/bitbucket_server", user), params: {
           bitbucket_server_url: base_uri,
           bitbucket_server_username: user,
@@ -179,8 +179,8 @@ RSpec.describe API::ImportBitbucketServer, :with_current_organization, feature_c
 
       it 'returns 201 response when the project is imported successfully to a new namespace' do
         allow(Gitlab::BitbucketServerImport::ProjectCreator)
-        .to receive(:new).with(project_key, repo_slug, anything, repo_slug, an_instance_of(Group), user, anything, timeout_strategy)
-        .and_return(double(execute: create(:project, name: repo_slug)))
+          .to receive(:new).with(project_key, repo_slug, anything, repo_slug, an_instance_of(Group), user, anything, timeout_strategy)
+                           .and_return(double(execute: create(:project, name: repo_slug)))
 
         post api("/import/bitbucket_server", user), params: {
           bitbucket_server_url: base_uri,
@@ -215,8 +215,8 @@ RSpec.describe API::ImportBitbucketServer, :with_current_organization, feature_c
 
       it 'returns 401 response when user can not create projects in the chosen namespace' do
         allow(Gitlab::BitbucketServerImport::ProjectCreator)
-        .to receive(:new).with(project_key, repo_slug, anything, repo_slug, an_instance_of(Group), user, anything, timeout_strategy)
-        .and_return(double(execute: build(:project)))
+          .to receive(:new).with(project_key, repo_slug, anything, repo_slug, an_instance_of(Group), user, anything, timeout_strategy)
+                           .and_return(double(execute: build(:project)))
 
         other_namespace = create(:group, :private, name: 'private-group')
 

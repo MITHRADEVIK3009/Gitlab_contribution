@@ -13,23 +13,23 @@ module Analytics
         return hash_record.id if hash_record
 
         casted_organization_id = Arel::Nodes
-          .build_quoted(organization_id, arel_table[:organization_id])
-          .to_sql
+                                 .build_quoted(organization_id, arel_table[:organization_id])
+                                 .to_sql
 
         casted_hash_code = Arel::Nodes
-          .build_quoted(hash, arel_table[:hash_sha256])
-          .to_sql
+                           .build_quoted(hash, arel_table[:hash_sha256])
+                           .to_sql
 
         # Atomic, safe insert without retrying
         query = <<~SQL
-        WITH insert_cte AS MATERIALIZED (
-          INSERT INTO #{quoted_table_name} (organization_id, hash_sha256) VALUES (#{casted_organization_id}, #{casted_hash_code}) ON CONFLICT DO NOTHING RETURNING ID
-        )
-        SELECT ids.id FROM (
-          (SELECT id FROM #{quoted_table_name} WHERE organization_id=#{casted_organization_id} AND hash_sha256=#{casted_hash_code} LIMIT 1)
-            UNION ALL
-          (SELECT id FROM insert_cte LIMIT 1)
-        ) AS ids LIMIT 1
+          WITH insert_cte AS MATERIALIZED (
+            INSERT INTO #{quoted_table_name} (organization_id, hash_sha256) VALUES (#{casted_organization_id}, #{casted_hash_code}) ON CONFLICT DO NOTHING RETURNING ID
+          )
+          SELECT ids.id FROM (
+            (SELECT id FROM #{quoted_table_name} WHERE organization_id=#{casted_organization_id} AND hash_sha256=#{casted_hash_code} LIMIT 1)
+              UNION ALL
+            (SELECT id FROM insert_cte LIMIT 1)
+          ) AS ids LIMIT 1
         SQL
 
         connection.execute(query).first['id']

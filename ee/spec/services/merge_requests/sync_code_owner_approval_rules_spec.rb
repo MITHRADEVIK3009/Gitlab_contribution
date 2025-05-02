@@ -56,7 +56,7 @@ RSpec.describe MergeRequests::SyncCodeOwnerApprovalRules, feature_category: :cod
     before do
       allow(Gitlab::CodeOwners)
         .to receive(:entries_for_merge_request).with(merge_request, merge_request_diff: nil)
-              .and_return(entries)
+                                               .and_return(entries)
     end
 
     it 'creates rules for code owner entries that do not have a rule' do

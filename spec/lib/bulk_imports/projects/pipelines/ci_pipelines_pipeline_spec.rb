@@ -255,7 +255,7 @@ RSpec.describe BulkImports::Projects::Pipelines::CiPipelinesPipeline, feature_ca
             }
           ]
         }.merge(ci_pipeline_attributes)
-        .deep_stringify_keys
+          .deep_stringify_keys
       end
 
       it 'imports ci pipelines and map user references to placeholder users', :aggregate_failures do

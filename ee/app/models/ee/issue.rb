@@ -82,9 +82,9 @@ module EE
       scope :without_iteration_title, ->(iteration_title) { left_outer_joins(:iteration).where('sprints.title IS DISTINCT FROM ?', iteration_title) }
       scope :on_status_page, -> do
         joins(project: :status_page_setting)
-        .where(status_page_settings: { enabled: true })
-        .joins(:status_page_published_incident)
-        .public_only
+          .where(status_page_settings: { enabled: true })
+          .joins(:status_page_published_incident)
+          .public_only
       end
       scope :counts_by_health_status, -> { reorder(nil).group(:health_status).count }
       scope :with_health_status, ->(status) { where(health_status: status) }
@@ -333,11 +333,11 @@ module EE
 
     def related_feature_flags(current_user, preload: nil)
       feature_flags = ::Operations::FeatureFlag
-        .select('operations_feature_flags.*, operations_feature_flags_issues.id AS link_id')
-        .joins(:feature_flag_issues)
-        .where(operations_feature_flags_issues: { issue_id: id })
-        .order('operations_feature_flags_issues.id ASC')
-        .includes(preload)
+                      .select('operations_feature_flags.*, operations_feature_flags_issues.id AS link_id')
+                      .joins(:feature_flag_issues)
+                      .where(operations_feature_flags_issues: { issue_id: id })
+                      .order('operations_feature_flags_issues.id ASC')
+                      .includes(preload)
 
       cross_project_filter = ->(feature_flags) { feature_flags.where(project: project) }
       Ability.feature_flags_readable_by_user(feature_flags,

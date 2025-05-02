@@ -57,8 +57,8 @@ module GitlabSubscriptions
 
     def self.create_from_change(change_type, attrs)
       create_attrs = attrs
-        .slice(*TRACKED_ATTRIBUTES)
-        .merge(change_type: change_type)
+                     .slice(*TRACKED_ATTRIBUTES)
+                     .merge(change_type: change_type)
 
       PREFIXED_ATTRIBUTES.each do |attr_name|
         create_attrs["gitlab_subscription_#{attr_name}"] = attrs[attr_name]

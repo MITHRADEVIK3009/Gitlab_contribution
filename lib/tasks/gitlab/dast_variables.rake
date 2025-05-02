@@ -25,8 +25,8 @@ namespace :gitlab do
 
       unless doc == renderer.contents
         raise <<~ERROR_MESSAGE.strip
-        DAST variables documentation is outdated!
-        Please update it by running `bundle exec rake gitlab:dast_variables:compile_docs`.
+          DAST variables documentation is outdated!
+          Please update it by running `bundle exec rake gitlab:dast_variables:compile_docs`.
         ERROR_MESSAGE
       end
 

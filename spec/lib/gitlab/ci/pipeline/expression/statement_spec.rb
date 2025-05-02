@@ -5,11 +5,11 @@ require 'spec_helper'
 RSpec.describe Gitlab::Ci::Pipeline::Expression::Statement do
   let(:variables) do
     Gitlab::Ci::Variables::Collection.new
-      .append(key: 'PRESENT_VARIABLE', value: 'my variable')
-      .append(key: 'PATH_VARIABLE', value: 'a/path/variable/value')
-      .append(key: 'FULL_PATH_VARIABLE', value: '/a/full/path/variable/value')
-      .append(key: 'EMPTY_VARIABLE', value: '')
-      .to_hash
+                                     .append(key: 'PRESENT_VARIABLE', value: 'my variable')
+                                     .append(key: 'PATH_VARIABLE', value: 'a/path/variable/value')
+                                     .append(key: 'FULL_PATH_VARIABLE', value: '/a/full/path/variable/value')
+                                     .append(key: 'EMPTY_VARIABLE', value: '')
+                                     .to_hash
   end
 
   subject(:statement) do
@@ -173,10 +173,10 @@ RSpec.describe Gitlab::Ci::Pipeline::Expression::Statement do
     context 'when variables have patterns' do
       let(:variables) do
         Gitlab::Ci::Variables::Collection.new
-          .append(key: 'teststring', value: 'abcde')
-          .append(key: 'pattern1', value: '/^ab.*/')
-          .append(key: 'pattern2', value: '/^at.*/')
-          .to_hash
+                                         .append(key: 'teststring', value: 'abcde')
+                                         .append(key: 'pattern1', value: '/^ab.*/')
+                                         .append(key: 'pattern2', value: '/^at.*/')
+                                         .to_hash
       end
 
       where(:expression, :result) do

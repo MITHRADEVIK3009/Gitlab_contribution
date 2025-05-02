@@ -462,8 +462,8 @@ module Trigger
     # @return [Hash]
     def cng_versions
       @cng_versions ||= YAML
-        .safe_load(downstream_client.file_contents(downstream_project_path, "ci_files/variables.yml", ref))
-        .fetch("variables")
+                        .safe_load(downstream_client.file_contents(downstream_project_path, "ci_files/variables.yml", ref))
+                        .fetch("variables")
     end
 
     # Environment variables required for container version fetching
@@ -595,14 +595,14 @@ module Trigger
     end
 
     SUCCESS_MESSAGE = <<~MSG
-    => You should now be able to preview your changes under the following URL:
+      => You should now be able to preview your changes under the following URL:
 
-    %<app_url>s
+      %<app_url>s
 
-    => For more information, see the documentation
-    => https://docs.gitlab.com/ee/development/documentation/review_apps.html
+      => For more information, see the documentation
+      => https://docs.gitlab.com/ee/development/documentation/review_apps.html
 
-    => If something doesn't work, drop a line in the #docs chat channel.
+      => If something doesn't work, drop a line in the #docs chat channel.
     MSG
 
     def deploy!
@@ -697,10 +697,10 @@ module Trigger
 
       # Look for an existing note
       db_testing_notes = com_gitlab_client
-        .merge_request_notes(project_path, merge_request_id)
-        .auto_paginate.select do |note|
-          note.body.include?(IDENTIFIABLE_NOTE_TAG)
-        end
+                         .merge_request_notes(project_path, merge_request_id)
+                         .auto_paginate.select do |note|
+        note.body.include?(IDENTIFIABLE_NOTE_TAG)
+      end
 
       return unless db_testing_notes.empty?
 

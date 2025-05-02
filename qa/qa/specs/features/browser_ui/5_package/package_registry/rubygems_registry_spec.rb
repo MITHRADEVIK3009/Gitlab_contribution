@@ -50,11 +50,11 @@ module QA
             action: 'create',
             file_path: 'lib/hello_gem.rb',
             content: <<~RUBY
-                class HelloWorld
-                  def self.hi
-                    puts "Hello world!"
-                  end
+              class HelloWorld
+                def self.hi
+                  puts "Hello world!"
                 end
+              end
             RUBY
           },
           {

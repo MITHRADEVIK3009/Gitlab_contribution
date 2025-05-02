@@ -48,7 +48,7 @@ RSpec.describe Repositories::ProjectPushRulesChangesAuditor, feature_category: :
 
       it 'streams correct audit event', :aggregate_failures do
         expect(AuditEvents::AuditEventStreamingWorker).to receive(:perform_async)
-                                                            .with(event_name, anything, anything)
+          .with(event_name, anything, anything)
         subject.execute
       end
     end

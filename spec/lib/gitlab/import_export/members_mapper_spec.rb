@@ -85,19 +85,19 @@ RSpec.describe Gitlab::ImportExport::MembersMapper do
       it 'maps created_by_id to user on new instance' do
         expect(member_class)
           .to receive(:create)
-            .once
-            .with(hash_including('user_id' => user2.id, 'created_by_id' => nil))
-            .and_call_original
+          .once
+          .with(hash_including('user_id' => user2.id, 'created_by_id' => nil))
+          .and_call_original
         expect(member_class)
           .to receive(:create)
-            .once
-            .with(hash_including('invite_email' => 'invite@test.com', 'created_by_id' => nil))
-            .and_call_original
+          .once
+          .with(hash_including('invite_email' => 'invite@test.com', 'created_by_id' => nil))
+          .and_call_original
         expect(member_class)
           .to receive(:create)
-            .once
-            .with(hash_including('invite_email' => 'invite2@test.com', 'created_by_id' => nil))
-            .and_call_original
+          .once
+          .with(hash_including('invite_email' => 'invite2@test.com', 'created_by_id' => nil))
+          .and_call_original
 
         members_mapper.map
       end
@@ -105,14 +105,14 @@ RSpec.describe Gitlab::ImportExport::MembersMapper do
       it 'replaced user_id with user_id from new instance' do
         expect(member_class)
           .to receive(:create)
-            .once
-            .with(hash_including('user_id' => user2.id))
-            .and_call_original
+          .once
+          .with(hash_including('user_id' => user2.id))
+          .and_call_original
         expect(member_class)
           .to receive(:create)
-            .twice
-            .with(hash_excluding('user_id'))
-            .and_call_original
+          .twice
+          .with(hash_excluding('user_id'))
+          .and_call_original
 
         members_mapper.map
       end

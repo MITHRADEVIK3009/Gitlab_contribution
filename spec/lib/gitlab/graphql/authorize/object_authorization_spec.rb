@@ -67,7 +67,7 @@ RSpec.describe ::Gitlab::Graphql::Authorize::ObjectAuthorization do
 
       it 'returns false' do
         expect(scope_validator).to receive(:valid_for?).with([:api, :read_api])
-          .and_return(false)
+                                                       .and_return(false)
 
         expect(authorization).not_to be_ok(object, user, scope_validator: scope_validator)
       end

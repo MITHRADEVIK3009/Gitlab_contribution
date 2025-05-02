@@ -57,8 +57,8 @@ module Repositories
 
     def download_objects!
       existing_oids = project.lfs_objects
-        .for_oids(objects_oids)
-        .index_by(&:oid)
+                             .for_oids(objects_oids)
+                             .index_by(&:oid)
 
       guest_can_download = ::Users::Anonymous.can?(:download_code, project)
 

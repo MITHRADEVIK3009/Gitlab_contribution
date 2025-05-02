@@ -24,9 +24,9 @@ class Packages::Dependency < ApplicationRecord
       where_statement = Array.new(tuples.size, NAME_VERSION_PATTERN_TUPLE_MATCHING)
                              .join(' OR ')
       ids = where(where_statement, *tuples.flatten)
-              .where(project_id: project_id)
-              .limit(max_rows_limit + 1)
-              .pluck(:id)
+            .where(project_id: project_id)
+            .limit(max_rows_limit + 1)
+            .pluck(:id)
       matched_ids.concat(ids)
 
       raise ArgumentError, 'Too many Dependencies selected' if matched_ids.size > max_rows_limit

@@ -38,8 +38,8 @@ RSpec.describe "User browses files", :js, feature_category: :source_code_managem
 
     it "shows files from a repository" do
       expect(page).to have_content("VERSION")
-                 .and have_content(".gitignore")
-                 .and have_content("LICENSE")
+        .and have_content(".gitignore")
+        .and have_content("LICENSE")
     end
 
     it "shows the `Browse Directory` link" do
@@ -383,16 +383,16 @@ RSpec.describe "User browses files", :js, feature_category: :source_code_managem
       click_link("Blame")
 
       expect(page).to have_content("*.rb")
-                 .and have_content("Dmitriy Zaporozhets")
-                 .and have_content("Initial commit")
-                 .and have_content("Ignore DS files")
+        .and have_content("Dmitriy Zaporozhets")
+        .and have_content("Initial commit")
+        .and have_content("Ignore DS files")
 
       previous_commit_link = find('.tr', text: "Ignore DS files").find("[aria-label='View blame prior to this change']")
       previous_commit_link.click
 
       expect(page).to have_content("*.rb")
-                 .and have_content("Dmitriy Zaporozhets")
-                 .and have_content("Initial commit")
+        .and have_content("Dmitriy Zaporozhets")
+        .and have_content("Initial commit")
 
       expect(page).not_to have_content("Ignore DS files")
     end

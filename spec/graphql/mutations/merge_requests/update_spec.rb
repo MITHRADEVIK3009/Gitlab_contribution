@@ -68,9 +68,9 @@ RSpec.describe Mutations::MergeRequests::Update, feature_category: :team_plannin
 
           it 'raises an argument error and changes are not applied' do
             expect { mutation.ready?(time_estimate: time_estimate) }
-            .to raise_error(Gitlab::Graphql::Errors::ArgumentError,
-              'timeEstimate must be greater than or equal to zero. ' \
-              'Remember that every new timeEstimate overwrites the previous value.')
+              .to raise_error(Gitlab::Graphql::Errors::ArgumentError,
+                'timeEstimate must be greater than or equal to zero. ' \
+                'Remember that every new timeEstimate overwrites the previous value.')
             expect { subject }.not_to change { merge_request.time_estimate }
           end
         end

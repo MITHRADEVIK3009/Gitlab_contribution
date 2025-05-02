@@ -27,7 +27,7 @@ module EE
 
       allow(EE::Gitlab::Auth::Ldap::Group)
         .to receive(:find_by_cn)
-          .with(cn, kind_of(::Gitlab::Auth::Ldap::Adapter)).and_return(return_value)
+        .with(cn, kind_of(::Gitlab::Auth::Ldap::Adapter)).and_return(return_value)
     end
 
     def unstub_ldap_group_find_by_cn

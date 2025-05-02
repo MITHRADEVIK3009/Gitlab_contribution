@@ -63,7 +63,7 @@ RSpec.describe Analytics::MergeRequestMetricsRefresh, feature_category: :devops_
     it 'schedules CodeReviewMetricsWorker with params' do
       expect(Analytics::CodeReviewMetricsWorker)
         .to receive(:perform_async)
-              .with('MyTestClass', merge_request.id, force: true)
+        .with('MyTestClass', merge_request.id, force: true)
 
       subject.execute_async(force: true)
     end

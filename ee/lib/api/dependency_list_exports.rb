@@ -77,8 +77,8 @@ module API
         params[:export_type] = :csv
 
         result = ::Dependencies::CreateExportService
-          .new(organization, current_user, params)
-          .execute
+                 .new(organization, current_user, params)
+                 .execute
 
         present_created_export(result)
       end

@@ -25,8 +25,8 @@ module Gitlab
         def restore
           # consume_relation returns a list of [relation, index]
           @group_members = @relation_reader
-            .consume_relation(@importable_path, 'members')
-            .map(&:first)
+                           .consume_relation(@importable_path, 'members')
+                           .map(&:first)
 
           return unless members_mapper.map
 

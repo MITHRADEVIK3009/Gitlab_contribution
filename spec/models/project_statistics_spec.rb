@@ -456,7 +456,7 @@ RSpec.describe ProjectStatistics, feature_category: :source_code_management do
 
       it 'schedules a namespace aggregation worker' do
         expect(Namespaces::ScheduleAggregationWorker).to receive(:perform_async)
-         .with(statistics.project.namespace.id)
+          .with(statistics.project.namespace.id)
 
         described_class.increment_statistic(project, stat, increment)
       end
@@ -553,7 +553,7 @@ RSpec.describe ProjectStatistics, feature_category: :source_code_management do
       it 'increases the statistic by that amount' do
         expect { described_class.bulk_increment_statistic(project, stat, increments) }
           .to change { statistics.reload.send(stat) || 0 }
-                .by(total_amount)
+          .by(total_amount)
       end
 
       it 'does not increase the storage size by that amount' do
@@ -563,7 +563,7 @@ RSpec.describe ProjectStatistics, feature_category: :source_code_management do
 
       it 'schedules a namespace aggregation worker' do
         expect(Namespaces::ScheduleAggregationWorker).to receive(:perform_async)
-                                                           .with(statistics.project.namespace.id)
+          .with(statistics.project.namespace.id)
 
         described_class.bulk_increment_statistic(project, stat, increments)
       end
@@ -594,8 +594,8 @@ RSpec.describe ProjectStatistics, feature_category: :source_code_management do
       it 'schedules a worker to update the statistic and storage_size async', :sidekiq_inline do
         expect(FlushCounterIncrementsWorker)
           .to receive(:perform_in)
-                .with(Gitlab::Counters::BufferedCounter::WORKER_DELAY, described_class.name, statistics.id, stat.to_s)
-                .and_call_original
+          .with(Gitlab::Counters::BufferedCounter::WORKER_DELAY, described_class.name, statistics.id, stat.to_s)
+          .and_call_original
 
         expect { described_class.bulk_increment_statistic(project, stat, increments) }
           .to change { statistics.reload.send(stat) }.by(total_amount)

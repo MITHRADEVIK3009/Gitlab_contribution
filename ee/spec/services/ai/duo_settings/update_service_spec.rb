@@ -14,7 +14,9 @@ RSpec.describe Ai::DuoSettings::UpdateService, feature_category: :"self-hosted_m
     context 'when update succeeds' do
       it 'returns a success response' do
         expect { service_result }.to change { duo_settings.reload.ai_gateway_url }.to("http://new-ai-gateway-url")
-          .and change { duo_settings.reload.duo_nano_features_enabled }.to(true)
+                                                                                  .and change {
+                                                                                         duo_settings.reload.duo_nano_features_enabled
+                                                                                       }.to(true)
 
         expect(service_result).to be_success
         expect(service_result.payload).to eq(duo_settings)

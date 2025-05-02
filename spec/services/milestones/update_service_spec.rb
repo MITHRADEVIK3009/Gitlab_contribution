@@ -13,11 +13,11 @@ RSpec.describe Milestones::UpdateService, feature_category: :team_planning do
     specify do
       expect { update_milestone.execute(milestone) }
         .to publish_event(Milestones::MilestoneUpdatedEvent)
-          .with({
-            id: milestone.id,
-            project_id: milestone.project_id,
-            updated_attributes: attributes
-          }.compact_blank)
+        .with({
+          id: milestone.id,
+          project_id: milestone.project_id,
+          updated_attributes: attributes
+        }.compact_blank)
     end
   end
 

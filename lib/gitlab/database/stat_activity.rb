@@ -116,8 +116,8 @@ module Gitlab
 
             # get a map of { endpoints -> { state -> count } }
             payload = inner
-              .group_by { |c| c['endpoint'] }
-              .transform_values do |value|
+                      .group_by { |c| c['endpoint'] }
+                      .transform_values do |value|
               value.to_h { |tup| [tup['state'], tup['count']] }
             end
 

@@ -506,7 +506,7 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
             user
           ) do |service|
             expect(service).to receive(:execute).with(target_group)
-              .and_return(instance_double('ServiceResponse', success?: true))
+                                                .and_return(instance_double('ServiceResponse', success?: true))
           end
 
           subject
@@ -523,10 +523,10 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
               user
             ) do |service|
               expect(service).to receive(:execute).with(target_group)
-                .and_return(instance_double('ServiceResponse',
-                  success?: false,
-                  reason: nil,
-                  message: 'Failed to remove'))
+                                                  .and_return(instance_double('ServiceResponse',
+                                                    success?: false,
+                                                    reason: nil,
+                                                    message: 'Failed to remove'))
             end
 
             subject
@@ -756,7 +756,7 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
             user
           ) do |service|
             expect(service).to receive(:execute).with(target_project, :inbound)
-              .and_return(instance_double('ServiceResponse', success?: true))
+                                                .and_return(instance_double('ServiceResponse', success?: true))
           end
 
           subject
@@ -773,10 +773,10 @@ RSpec.describe API::ProjectJobTokenScope, feature_category: :secrets_management 
               user
             ) do |service|
               expect(service).to receive(:execute).with(target_project, :inbound)
-                .and_return(instance_double('ServiceResponse',
-                  success?: false,
-                  reason: nil,
-                  message: 'Failed to remove'))
+                                                  .and_return(instance_double('ServiceResponse',
+                                                    success?: false,
+                                                    reason: nil,
+                                                    message: 'Failed to remove'))
             end
 
             subject

@@ -10,7 +10,7 @@ RSpec.describe Onboarding::CreateIterableTriggerService, feature_category: :onbo
       before do
         allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_iterable)
                                                  .with(params)
-                                                 .and_return(response)
+          .and_return(response)
       end
 
       context 'when successful' do

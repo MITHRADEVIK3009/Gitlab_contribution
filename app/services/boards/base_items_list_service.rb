@@ -18,9 +18,9 @@ module Boards
       columns = fields.values_at(*keys)
 
       results = item_model
-        .where(id: collection_ids)
-        .pluck(*columns)
-        .flatten
+                .where(id: collection_ids)
+                .pluck(*columns)
+                .flatten
 
       Hash[keys.zip(results)]
     end

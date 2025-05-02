@@ -18,9 +18,9 @@ module Packages
       # will not be re-used elsewhere
       # rubocop: disable CodeReuse/ActiveRecord
       query = Packages::Package.id_in(@package_ids)
-                .select('build_infos.*')
-                .from([Packages::Package.arel_table, lateral_query.arel.lateral.as('build_infos')])
-                .order('build_infos.id DESC')
+                               .select('build_infos.*')
+                               .from([Packages::Package.arel_table, lateral_query.arel.lateral.as('build_infos')])
+                               .order('build_infos.id DESC')
 
       # We manually select build_infos fields from the lateral query.
       # Thus, we need to instruct ActiveRecord that returned rows are
@@ -38,11 +38,11 @@ module Packages
       # will not be re-used elsewhere
       # rubocop: disable CodeReuse/ActiveRecord
       where_condition = Packages::BuildInfo.arel_table[:package_id]
-                          .eq(Arel.sql("#{Packages::Package.table_name}.id"))
+                                           .eq(Arel.sql("#{Packages::Package.table_name}.id"))
       build_infos = ::Packages::BuildInfo.without_empty_pipelines
-                      .where(where_condition)
-                      .order(id: order_direction)
-                      .limit(max_rows_per_package_id)
+                                         .where(where_condition)
+                                         .order(id: order_direction)
+                                         .limit(max_rows_per_package_id)
       # rubocop: enable CodeReuse/ActiveRecord
       apply_cursor(build_infos)
     end

@@ -54,7 +54,7 @@ module WorkItems
 
         def transformed_error_message(result)
           ::Gitlab::WorkItems::IssuableLinks::ErrorMessage.new(target_type: 'epic', container_type: 'group')
-            .for_http_status(result[:http_status])
+                                                          .for_http_status(result[:http_status])
         end
 
         attr_reader :legacy_epic, :user, :params

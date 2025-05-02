@@ -102,7 +102,7 @@ class CommitStatus < Ci::ApplicationRecord
 
   scope :scoped_pipeline, -> do
     where(arel_table[:commit_id].eq(Ci::Pipeline.arel_table[:id]))
-    .where(arel_table[:partition_id].eq(Ci::Pipeline.arel_table[:partition_id]))
+      .where(arel_table[:partition_id].eq(Ci::Pipeline.arel_table[:partition_id]))
   end
 
   scope :match_id_and_lock_version, ->(items) do
@@ -199,7 +199,7 @@ class CommitStatus < Ci::ApplicationRecord
 
     before_transition any => :failed do |commit_status, transition|
       reason = ::Gitlab::Ci::Build::Status::Reason
-        .fabricate(commit_status, transition.args.first)
+               .fabricate(commit_status, transition.args.first)
 
       commit_status.failure_reason = reason.failure_reason_enum
       commit_status.allow_failure = true if reason.force_allow_failure?

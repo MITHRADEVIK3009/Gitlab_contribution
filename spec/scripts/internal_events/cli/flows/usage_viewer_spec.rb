@@ -14,99 +14,99 @@ RSpec.describe 'InternalEventsCli::Flows::UsageViewer', :aggregate_failures, fea
 
   let(:expected_example_prompt) do
     <<~TEXT.chomp
-    Select one: Select a use-case to view examples for: (Press ↑/↓ arrow to move, Enter to select and letters to filter)
-    ‣ 1. ruby/rails
-      2. rspec
-      3. javascript (vue)
-      4. javascript (plain)
-      5. vue template
-      6. haml
-      7. Manual testing in GDK
-      8. Data verification in Tableau
-      9. View examples for a different event
-      10. Exit
+      Select one: Select a use-case to view examples for: (Press ↑/↓ arrow to move, Enter to select and letters to filter)
+      ‣ 1. ruby/rails
+        2. rspec
+        3. javascript (vue)
+        4. javascript (plain)
+        5. vue template
+        6. haml
+        7. Manual testing in GDK
+        8. Data verification in Tableau
+        9. View examples for a different event
+        10. Exit
     TEXT
   end
 
   context 'for an event with identifiers and metrics' do
     let(:expected_rails_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RAILS
+        --------------------------------------------------
+        # RAILS
 
-      include Gitlab::InternalEventsTracking
+        include Gitlab::InternalEventsTracking
 
-      track_internal_event(
-        'internal_events_cli_used',
-        project: project,
-        user: user
-      )
+        track_internal_event(
+          'internal_events_cli_used',
+          project: project,
+          user: user
+        )
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_rspec_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RSPEC -- COMPOSABLE MATCHERS (recommended)
+        --------------------------------------------------
+        # RSPEC -- COMPOSABLE MATCHERS (recommended)
 
-      it "triggers an internal event" do
-        expect { subject }.to trigger_internal_events('internal_events_cli_used').with(
-          project: project,
-          user: user
-        ).and increment_usage_metrics(
-          'redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly'
-        )
-      end
+        it "triggers an internal event" do
+          expect { subject }.to trigger_internal_events('internal_events_cli_used').with(
+            project: project,
+            user: user
+          ).and increment_usage_metrics(
+            'redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly'
+          )
+        end
 
-      --------------------------------------------------
-      # RSPEC -- SHARED EXAMPLE GROUP
+        --------------------------------------------------
+        # RSPEC -- SHARED EXAMPLE GROUP
 
-      it_behaves_like 'internal event tracking' do
-        let(:event) { 'internal_events_cli_used' }
-        let(:category) { described_class.name }
-        let(:project) { create(:project) }
-        let(:user) { create(:user) }
-      end
+        it_behaves_like 'internal event tracking' do
+          let(:event) { 'internal_events_cli_used' }
+          let(:category) { described_class.name }
+          let(:project) { create(:project) }
+          let(:user) { create(:user) }
+        end
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_gdk_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RAILS CONSOLE -- generate service ping payload, including most recent usage data
+        --------------------------------------------------
+        # RAILS CONSOLE -- generate service ping payload, including most recent usage data
 
-      require_relative 'spec/support/helpers/service_ping_helpers.rb'
+        require_relative 'spec/support/helpers/service_ping_helpers.rb'
 
-      # Get current value of a metric
-      ServicePingHelpers.get_current_usage_metric_value('redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly')
+        # Get current value of a metric
+        ServicePingHelpers.get_current_usage_metric_value('redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly')
 
-      # View entire service ping payload
-      ServicePingHelpers.get_current_service_ping_payload
-      --------------------------------------------------
+        # View entire service ping payload
+        ServicePingHelpers.get_current_service_ping_payload
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_tableau_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # GROUP DASHBOARDS -- view all service ping metrics for a specific group
+        --------------------------------------------------
+        # GROUP DASHBOARDS -- view all service ping metrics for a specific group
 
-      analytics_instrumentation: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricExplorationbyGroup?Group%20Name=analytics_instrumentation&Stage%20Name=monitor
+        analytics_instrumentation: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricExplorationbyGroup?Group%20Name=analytics_instrumentation&Stage%20Name=monitor
 
-      --------------------------------------------------
-      # METRIC TRENDS -- view data for a service ping metric for internal_events_cli_used
+        --------------------------------------------------
+        # METRIC TRENDS -- view data for a service ping metric for internal_events_cli_used
 
-      redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricTrend?Metrics%20Path=redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly
+        redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricTrend?Metrics%20Path=redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly
 
-      --------------------------------------------------
-      Note: The metric dashboard links can also be accessed from https://metrics.gitlab.com/
+        --------------------------------------------------
+        Note: The metric dashboard links can also be accessed from https://metrics.gitlab.com/
 
-      Not what you're looking for? Check this doc:
-        - https://docs.gitlab.com/ee/development/internal_analytics/#data-discovery
+        Not what you're looking for? Check this doc:
+          - https://docs.gitlab.com/ee/development/internal_analytics/#data-discovery
       TEXT
     end
 
@@ -147,85 +147,85 @@ RSpec.describe 'InternalEventsCli::Flows::UsageViewer', :aggregate_failures, fea
   context 'for an event with multiple metrics' do
     let(:expected_rails_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RAILS
+        --------------------------------------------------
+        # RAILS
 
-      include Gitlab::InternalEventsTracking
+        include Gitlab::InternalEventsTracking
 
-      track_internal_event(
-        'internal_events_cli_used',
-        project: project,
-        user: user
-      )
+        track_internal_event(
+          'internal_events_cli_used',
+          project: project,
+          user: user
+        )
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_rspec_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RSPEC -- COMPOSABLE MATCHERS (recommended)
+        --------------------------------------------------
+        # RSPEC -- COMPOSABLE MATCHERS (recommended)
 
-      it "triggers an internal event" do
-        expect { subject }.to trigger_internal_events('internal_events_cli_used').with(
-          project: project,
-          user: user
-        ).and increment_usage_metrics(
-          'redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_monthly',
-          'redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly'
-        )
-      end
+        it "triggers an internal event" do
+          expect { subject }.to trigger_internal_events('internal_events_cli_used').with(
+            project: project,
+            user: user
+          ).and increment_usage_metrics(
+            'redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_monthly',
+            'redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly'
+          )
+        end
 
-      --------------------------------------------------
-      # RSPEC -- SHARED EXAMPLE GROUP
+        --------------------------------------------------
+        # RSPEC -- SHARED EXAMPLE GROUP
 
-      it_behaves_like 'internal event tracking' do
-        let(:event) { 'internal_events_cli_used' }
-        let(:category) { described_class.name }
-        let(:project) { create(:project) }
-        let(:user) { create(:user) }
-      end
+        it_behaves_like 'internal event tracking' do
+          let(:event) { 'internal_events_cli_used' }
+          let(:category) { described_class.name }
+          let(:project) { create(:project) }
+          let(:user) { create(:user) }
+        end
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_gdk_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RAILS CONSOLE -- generate service ping payload, including most recent usage data
+        --------------------------------------------------
+        # RAILS CONSOLE -- generate service ping payload, including most recent usage data
 
-      require_relative 'spec/support/helpers/service_ping_helpers.rb'
+        require_relative 'spec/support/helpers/service_ping_helpers.rb'
 
-      # Get current value of a metric
-      ServicePingHelpers.get_current_usage_metric_value('redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_monthly')
-      ServicePingHelpers.get_current_usage_metric_value('redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly')
+        # Get current value of a metric
+        ServicePingHelpers.get_current_usage_metric_value('redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_monthly')
+        ServicePingHelpers.get_current_usage_metric_value('redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly')
 
-      # View entire service ping payload
-      ServicePingHelpers.get_current_service_ping_payload
-      --------------------------------------------------
+        # View entire service ping payload
+        ServicePingHelpers.get_current_service_ping_payload
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_tableau_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # GROUP DASHBOARDS -- view all service ping metrics for a specific group
+        --------------------------------------------------
+        # GROUP DASHBOARDS -- view all service ping metrics for a specific group
 
-      analytics_instrumentation: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricExplorationbyGroup?Group%20Name=analytics_instrumentation&Stage%20Name=monitor
+        analytics_instrumentation: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricExplorationbyGroup?Group%20Name=analytics_instrumentation&Stage%20Name=monitor
 
-      --------------------------------------------------
-      # METRIC TRENDS -- view data for a service ping metric for internal_events_cli_used
+        --------------------------------------------------
+        # METRIC TRENDS -- view data for a service ping metric for internal_events_cli_used
 
-      redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_monthly: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricTrend?Metrics%20Path=redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_monthly
-      redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricTrend?Metrics%20Path=redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly
+        redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_monthly: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricTrend?Metrics%20Path=redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_monthly
+        redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricTrend?Metrics%20Path=redis_hll_counters.count_distinct_user_id_from_internal_events_cli_used_weekly
 
-      --------------------------------------------------
-      Note: The metric dashboard links can also be accessed from https://metrics.gitlab.com/
+        --------------------------------------------------
+        Note: The metric dashboard links can also be accessed from https://metrics.gitlab.com/
 
-      Not what you're looking for? Check this doc:
-        - https://docs.gitlab.com/ee/development/internal_analytics/#data-discovery
+        Not what you're looking for? Check this doc:
+          - https://docs.gitlab.com/ee/development/internal_analytics/#data-discovery
       TEXT
     end
 
@@ -266,192 +266,192 @@ RSpec.describe 'InternalEventsCli::Flows::UsageViewer', :aggregate_failures, fea
   context 'for an event without identifiers' do
     let(:expected_rails_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RAILS
+        --------------------------------------------------
+        # RAILS
 
-      include Gitlab::InternalEventsTracking
+        include Gitlab::InternalEventsTracking
 
-      track_internal_event('internal_events_cli_opened')
+        track_internal_event('internal_events_cli_opened')
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_rspec_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RSPEC -- COMPOSABLE MATCHERS (recommended)
+        --------------------------------------------------
+        # RSPEC -- COMPOSABLE MATCHERS (recommended)
 
-      it "triggers an internal event" do
-        expect { subject }.to trigger_internal_events('internal_events_cli_opened')
-      end
+        it "triggers an internal event" do
+          expect { subject }.to trigger_internal_events('internal_events_cli_opened')
+        end
 
-      --------------------------------------------------
-      # RSPEC -- SHARED EXAMPLE GROUP
+        --------------------------------------------------
+        # RSPEC -- SHARED EXAMPLE GROUP
 
-      it_behaves_like 'internal event tracking' do
-        let(:event) { 'internal_events_cli_opened' }
-        let(:category) { described_class.name }
-      end
+        it_behaves_like 'internal event tracking' do
+          let(:event) { 'internal_events_cli_opened' }
+          let(:category) { described_class.name }
+        end
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_vue_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      // VUE
+        --------------------------------------------------
+        // VUE
 
-      <script>
-      import { InternalEvents } from '~/tracking';
-      import { GlButton } from '@gitlab/ui';
+        <script>
+        import { InternalEvents } from '~/tracking';
+        import { GlButton } from '@gitlab/ui';
 
-      const trackingMixin = InternalEvents.mixin();
+        const trackingMixin = InternalEvents.mixin();
 
-      export default {
-        mixins: [trackingMixin],
-        components: { GlButton },
-        methods: {
-          performAction() {
-            this.trackEvent('internal_events_cli_opened');
+        export default {
+          mixins: [trackingMixin],
+          components: { GlButton },
+          methods: {
+            performAction() {
+              this.trackEvent('internal_events_cli_opened');
+            },
           },
-        },
-      };
-      </script>
+        };
+        </script>
 
-      <template>
-        <gl-button @click=performAction>Click Me</gl-button>
-      </template>
+        <template>
+          <gl-button @click=performAction>Click Me</gl-button>
+        </template>
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_js_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      // FRONTEND -- RAW JAVASCRIPT
+        --------------------------------------------------
+        // FRONTEND -- RAW JAVASCRIPT
 
-      import { InternalEvents } from '~/tracking';
+        import { InternalEvents } from '~/tracking';
 
-      export const performAction = () => {
-        InternalEvents.trackEvent('internal_events_cli_opened');
+        export const performAction = () => {
+          InternalEvents.trackEvent('internal_events_cli_opened');
 
-        return true;
-      };
+          return true;
+        };
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_vue_template_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      // VUE TEMPLATE -- ON-CLICK
+        --------------------------------------------------
+        // VUE TEMPLATE -- ON-CLICK
 
-      <script>
-      import { GlButton } from '@gitlab/ui';
+        <script>
+        import { GlButton } from '@gitlab/ui';
 
-      export default {
-        components: { GlButton }
-      };
-      </script>
+        export default {
+          components: { GlButton }
+        };
+        </script>
 
-      <template>
-        <gl-button data-event-tracking="internal_events_cli_opened">
-          Click Me
-        </gl-button>
-      </template>
+        <template>
+          <gl-button data-event-tracking="internal_events_cli_opened">
+            Click Me
+          </gl-button>
+        </template>
 
-      --------------------------------------------------
-      // VUE TEMPLATE -- ON-LOAD
+        --------------------------------------------------
+        // VUE TEMPLATE -- ON-LOAD
 
-      <script>
-      import { GlButton } from '@gitlab/ui';
+        <script>
+        import { GlButton } from '@gitlab/ui';
 
-      export default {
-        components: { GlButton }
-      };
-      </script>
+        export default {
+          components: { GlButton }
+        };
+        </script>
 
-      <template>
-        <gl-button data-event-tracking-load="internal_events_cli_opened">
-          Click Me
-        </gl-button>
-      </template>
+        <template>
+          <gl-button data-event-tracking-load="internal_events_cli_opened">
+            Click Me
+          </gl-button>
+        </template>
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_haml_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # HAML -- ON-CLICK
+        --------------------------------------------------
+        # HAML -- ON-CLICK
 
-      .inline-block{ data: { event_tracking: 'internal_events_cli_opened' } }
-        = _('Important Text')
+        .inline-block{ data: { event_tracking: 'internal_events_cli_opened' } }
+          = _('Important Text')
 
-      --------------------------------------------------
-      # HAML -- COMPONENT ON-CLICK
+        --------------------------------------------------
+        # HAML -- COMPONENT ON-CLICK
 
-      = render Pajamas::ButtonComponent.new(button_options: { data: { event_tracking: 'internal_events_cli_opened' } })
+        = render Pajamas::ButtonComponent.new(button_options: { data: { event_tracking: 'internal_events_cli_opened' } })
 
-      --------------------------------------------------
-      # HAML -- COMPONENT ON-LOAD
+        --------------------------------------------------
+        # HAML -- COMPONENT ON-LOAD
 
-      = render Pajamas::ButtonComponent.new(button_options: { data: { event_tracking_load: true, event_tracking: 'internal_events_cli_opened' } })
+        = render Pajamas::ButtonComponent.new(button_options: { data: { event_tracking_load: true, event_tracking: 'internal_events_cli_opened' } })
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_gdk_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # TERMINAL -- monitor events & changes to service ping metrics as they occur
+        --------------------------------------------------
+        # TERMINAL -- monitor events & changes to service ping metrics as they occur
 
-      1. From `gitlab/` directory, run the monitor script:
+        1. From `gitlab/` directory, run the monitor script:
 
-      bin/rails runner scripts/internal_events/monitor.rb internal_events_cli_opened
+        bin/rails runner scripts/internal_events/monitor.rb internal_events_cli_opened
 
-      2. View metric updates within the terminal
+        2. View metric updates within the terminal
 
-      3. [Optional] Configure gdk with snowplow micro to see individual events: https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/snowplow_micro.md
+        3. [Optional] Configure gdk with snowplow micro to see individual events: https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/snowplow_micro.md
 
-      --------------------------------------------------
-      # RAILS CONSOLE -- generate service ping payload, including most recent usage data
+        --------------------------------------------------
+        # RAILS CONSOLE -- generate service ping payload, including most recent usage data
 
-      require_relative 'spec/support/helpers/service_ping_helpers.rb'
+        require_relative 'spec/support/helpers/service_ping_helpers.rb'
 
-      # Get current value of a metric
-      # Warning: There are no metrics for internal_events_cli_opened yet. When there are, replace <key_path> below.
-      ServicePingHelpers.get_current_usage_metric_value(<key_path>)
+        # Get current value of a metric
+        # Warning: There are no metrics for internal_events_cli_opened yet. When there are, replace <key_path> below.
+        ServicePingHelpers.get_current_usage_metric_value(<key_path>)
 
-      # View entire service ping payload
-      ServicePingHelpers.get_current_service_ping_payload
-      --------------------------------------------------
-      Need to test something else? Check these docs:
-      - https://docs.gitlab.com/ee/development/internal_analytics/internal_event_instrumentation/local_setup_and_debugging.html
-      - https://docs.gitlab.com/ee/development/internal_analytics/service_ping/troubleshooting.html
-      - https://docs.gitlab.com/ee/development/internal_analytics/review_guidelines.html
+        # View entire service ping payload
+        ServicePingHelpers.get_current_service_ping_payload
+        --------------------------------------------------
+        Need to test something else? Check these docs:
+        - https://docs.gitlab.com/ee/development/internal_analytics/internal_event_instrumentation/local_setup_and_debugging.html
+        - https://docs.gitlab.com/ee/development/internal_analytics/service_ping/troubleshooting.html
+        - https://docs.gitlab.com/ee/development/internal_analytics/review_guidelines.html
       TEXT
     end
 
     let(:expected_tableau_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # GROUP DASHBOARDS -- view all service ping metrics for a specific group
+        --------------------------------------------------
+        # GROUP DASHBOARDS -- view all service ping metrics for a specific group
 
-      # Warning: There are no metrics for internal_events_cli_opened yet.
-      analytics_instrumentation: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricExplorationbyGroup?Group%20Name=analytics_instrumentation&Stage%20Name=monitor
+        # Warning: There are no metrics for internal_events_cli_opened yet.
+        analytics_instrumentation: https://10az.online.tableau.com/#/site/gitlab/views/PDServicePingExplorationDashboard/MetricExplorationbyGroup?Group%20Name=analytics_instrumentation&Stage%20Name=monitor
 
-      --------------------------------------------------
-      Note: The metric dashboard links can also be accessed from https://metrics.gitlab.com/
+        --------------------------------------------------
+        Note: The metric dashboard links can also be accessed from https://metrics.gitlab.com/
 
-      Not what you're looking for? Check this doc:
-        - https://docs.gitlab.com/ee/development/internal_analytics/#data-discovery
+        Not what you're looking for? Check this doc:
+          - https://docs.gitlab.com/ee/development/internal_analytics/#data-discovery
       TEXT
     end
 
@@ -502,31 +502,31 @@ RSpec.describe 'InternalEventsCli::Flows::UsageViewer', :aggregate_failures, fea
   context 'when viewing examples for multiple events' do
     let(:expected_event1_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RAILS
+        --------------------------------------------------
+        # RAILS
 
-      include Gitlab::InternalEventsTracking
+        include Gitlab::InternalEventsTracking
 
-      track_internal_event(
-        'internal_events_cli_used',
-        project: project,
-        user: user
-      )
+        track_internal_event(
+          'internal_events_cli_used',
+          project: project,
+          user: user
+        )
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_event2_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RAILS
+        --------------------------------------------------
+        # RAILS
 
-      include Gitlab::InternalEventsTracking
+        include Gitlab::InternalEventsTracking
 
-      track_internal_event('internal_events_cli_opened')
+        track_internal_event('internal_events_cli_opened')
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
@@ -565,194 +565,194 @@ RSpec.describe 'InternalEventsCli::Flows::UsageViewer', :aggregate_failures, fea
 
     let(:expected_rails_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RAILS
+        --------------------------------------------------
+        # RAILS
 
-      include Gitlab::InternalEventsTracking
+        include Gitlab::InternalEventsTracking
 
-      track_internal_event(
-        'internal_events_cli_used',
-        project: project,
-        user: user,
-        additional_properties: {
-          label: 'string', # TODO
-          value: 72, # Time the CLI ran before closing (seconds)
-          custom_key: custom_value # The extra custom property name
-        }
-      )
+        track_internal_event(
+          'internal_events_cli_used',
+          project: project,
+          user: user,
+          additional_properties: {
+            label: 'string', # TODO
+            value: 72, # Time the CLI ran before closing (seconds)
+            custom_key: custom_value # The extra custom property name
+          }
+        )
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_rspec_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # RSPEC -- COMPOSABLE MATCHERS (recommended)
+        --------------------------------------------------
+        # RSPEC -- COMPOSABLE MATCHERS (recommended)
 
-      it "triggers an internal event" do
-        expect { subject }.to trigger_internal_events('internal_events_cli_used').with(
-          project: project,
-          user: user,
-          additional_properties: {
-            label: 'string',
-            value: 72,
-            custom_key: custom_value
-          }
-        )
-      end
-
-      --------------------------------------------------
-      # RSPEC -- SHARED EXAMPLE GROUP
-
-      it_behaves_like 'internal event tracking' do
-        let(:event) { 'internal_events_cli_used' }
-        let(:category) { described_class.name }
-        let(:project) { create(:project) }
-        let(:user) { create(:user) }
-        let(:additional_properties) do
-          {
-            label: 'string',
-            value: 72,
-            custom_key: custom_value
-          }
+        it "triggers an internal event" do
+          expect { subject }.to trigger_internal_events('internal_events_cli_used').with(
+            project: project,
+            user: user,
+            additional_properties: {
+              label: 'string',
+              value: 72,
+              custom_key: custom_value
+            }
+          )
         end
-      end
 
-      --------------------------------------------------
+        --------------------------------------------------
+        # RSPEC -- SHARED EXAMPLE GROUP
+
+        it_behaves_like 'internal event tracking' do
+          let(:event) { 'internal_events_cli_used' }
+          let(:category) { described_class.name }
+          let(:project) { create(:project) }
+          let(:user) { create(:user) }
+          let(:additional_properties) do
+            {
+              label: 'string',
+              value: 72,
+              custom_key: custom_value
+            }
+          end
+        end
+
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_vue_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      // VUE
+        --------------------------------------------------
+        // VUE
 
-      <script>
-      import { InternalEvents } from '~/tracking';
-      import { GlButton } from '@gitlab/ui';
+        <script>
+        import { InternalEvents } from '~/tracking';
+        import { GlButton } from '@gitlab/ui';
 
-      const trackingMixin = InternalEvents.mixin();
+        const trackingMixin = InternalEvents.mixin();
 
-      export default {
-        mixins: [trackingMixin],
-        components: { GlButton },
-        methods: {
-          performAction() {
-            this.trackEvent(
-              'internal_events_cli_used',
-              {
-                label: 'string', // TODO
-                value: 72, // Time the CLI ran before closing (seconds)
-                custom_key: custom_value, // The extra custom property name
-              },
-            );
+        export default {
+          mixins: [trackingMixin],
+          components: { GlButton },
+          methods: {
+            performAction() {
+              this.trackEvent(
+                'internal_events_cli_used',
+                {
+                  label: 'string', // TODO
+                  value: 72, // Time the CLI ran before closing (seconds)
+                  custom_key: custom_value, // The extra custom property name
+                },
+              );
+            },
           },
-        },
-      };
-      </script>
+        };
+        </script>
 
-      <template>
-        <gl-button @click=performAction>Click Me</gl-button>
-      </template>
+        <template>
+          <gl-button @click=performAction>Click Me</gl-button>
+        </template>
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_js_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      // FRONTEND -- RAW JAVASCRIPT
+        --------------------------------------------------
+        // FRONTEND -- RAW JAVASCRIPT
 
-      import { InternalEvents } from '~/tracking';
+        import { InternalEvents } from '~/tracking';
 
-      export const performAction = () => {
-        InternalEvents.trackEvent(
-          'internal_events_cli_used',
-          {
-            label: 'string', // TODO
-            value: 72, // Time the CLI ran before closing (seconds)
-            custom_key: custom_value, // The extra custom property name
-          },
-        );
+        export const performAction = () => {
+          InternalEvents.trackEvent(
+            'internal_events_cli_used',
+            {
+              label: 'string', // TODO
+              value: 72, // Time the CLI ran before closing (seconds)
+              custom_key: custom_value, // The extra custom property name
+            },
+          );
 
-        return true;
-      };
+          return true;
+        };
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_vue_template_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      // VUE TEMPLATE -- ON-CLICK
+        --------------------------------------------------
+        // VUE TEMPLATE -- ON-CLICK
 
-      <script>
-      import { GlButton } from '@gitlab/ui';
+        <script>
+        import { GlButton } from '@gitlab/ui';
 
-      export default {
-        components: { GlButton }
-      };
-      </script>
+        export default {
+          components: { GlButton }
+        };
+        </script>
 
-      <template>
-        <gl-button
-          data-event-tracking="internal_events_cli_used"
-          data-event-label="string"
-          data-event-value=72
-          data-event-custom_key=custom_value
-        >
-          Click Me
-        </gl-button>
-      </template>
+        <template>
+          <gl-button
+            data-event-tracking="internal_events_cli_used"
+            data-event-label="string"
+            data-event-value=72
+            data-event-custom_key=custom_value
+          >
+            Click Me
+          </gl-button>
+        </template>
 
-      --------------------------------------------------
-      // VUE TEMPLATE -- ON-LOAD
+        --------------------------------------------------
+        // VUE TEMPLATE -- ON-LOAD
 
-      <script>
-      import { GlButton } from '@gitlab/ui';
+        <script>
+        import { GlButton } from '@gitlab/ui';
 
-      export default {
-        components: { GlButton }
-      };
-      </script>
+        export default {
+          components: { GlButton }
+        };
+        </script>
 
-      <template>
-        <gl-button
-          data-event-tracking-load="internal_events_cli_used"
-          data-event-label="string"
-          data-event-value=72
-          data-event-custom_key=custom_value
-        >
-          Click Me
-        </gl-button>
-      </template>
+        <template>
+          <gl-button
+            data-event-tracking-load="internal_events_cli_used"
+            data-event-label="string"
+            data-event-value=72
+            data-event-custom_key=custom_value
+          >
+            Click Me
+          </gl-button>
+        </template>
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 
     let(:expected_haml_example) do
       <<~TEXT.chomp
-      --------------------------------------------------
-      # HAML -- ON-CLICK
+        --------------------------------------------------
+        # HAML -- ON-CLICK
 
-      .inline-block{ data: { event_tracking: 'internal_events_cli_used', event_label: 'string', event_value: 72, event_custom_key: custom_value } }
-        = _('Important Text')
+        .inline-block{ data: { event_tracking: 'internal_events_cli_used', event_label: 'string', event_value: 72, event_custom_key: custom_value } }
+          = _('Important Text')
 
-      --------------------------------------------------
-      # HAML -- COMPONENT ON-CLICK
+        --------------------------------------------------
+        # HAML -- COMPONENT ON-CLICK
 
-      = render Pajamas::ButtonComponent.new(button_options: { data: { event_tracking: 'internal_events_cli_used', event_label: 'string', event_value: 72, event_custom_key: custom_value } })
+        = render Pajamas::ButtonComponent.new(button_options: { data: { event_tracking: 'internal_events_cli_used', event_label: 'string', event_value: 72, event_custom_key: custom_value } })
 
-      --------------------------------------------------
-      # HAML -- COMPONENT ON-LOAD
+        --------------------------------------------------
+        # HAML -- COMPONENT ON-LOAD
 
-      = render Pajamas::ButtonComponent.new(button_options: { data: { event_tracking_load: true, event_tracking: 'internal_events_cli_used', event_label: 'string', event_value: 72, event_custom_key: custom_value } })
+        = render Pajamas::ButtonComponent.new(button_options: { data: { event_tracking_load: true, event_tracking: 'internal_events_cli_used', event_label: 'string', event_value: 72, event_custom_key: custom_value } })
 
-      --------------------------------------------------
+        --------------------------------------------------
       TEXT
     end
 

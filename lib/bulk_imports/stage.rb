@@ -13,8 +13,8 @@ module BulkImports
 
     def pipelines
       @pipelines ||= config
-        .values
-        .sort_by { |entry| entry[:stage] }
+                     .values
+                     .sort_by { |entry| entry[:stage] }
     end
 
     private

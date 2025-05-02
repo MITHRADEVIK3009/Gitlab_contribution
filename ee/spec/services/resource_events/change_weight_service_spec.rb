@@ -37,7 +37,7 @@ RSpec.describe ResourceEvents::ChangeWeightService, feature_category: :team_plan
     context 'when resource is an issuable' do
       it 'tracks issue usage data counters' do
         expect(Gitlab::UsageDataCounters::IssueActivityUniqueCounter).to receive(:track_issue_weight_changed_action)
-                                                                           .with(author: user, project: issue.project)
+          .with(author: user, project: issue.project)
 
         subject
       end

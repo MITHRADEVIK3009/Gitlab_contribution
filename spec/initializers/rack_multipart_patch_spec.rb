@@ -4,19 +4,19 @@ require 'spec_helper'
 
 RSpec.describe Rack::Multipart do # rubocop:disable RSpec/SpecFilePathFormat
   def multipart_fixture(name, length, boundary = "AaB03x")
-    data = <<EOF
---#{boundary}\r
-content-disposition: form-data; name="reply"\r
-\r
-yes\r
---#{boundary}\r
-content-disposition: form-data; name="fileupload"; filename="dj.jpg"\r
-Content-Type: image/jpeg\r
-Content-Transfer-Encoding: base64\r
-\r
-/9j/4AAQSkZJRgABAQAAAQABAAD//gA+Q1JFQVRPUjogZ2QtanBlZyB2MS4wICh1c2luZyBJSkcg\r
---#{boundary}--\r
-EOF
+    data = <<~EOF
+      --#{boundary}\r
+      content-disposition: form-data; name="reply"\r
+      \r
+      yes\r
+      --#{boundary}\r
+      content-disposition: form-data; name="fileupload"; filename="dj.jpg"\r
+      Content-Type: image/jpeg\r
+      Content-Transfer-Encoding: base64\r
+      \r
+      /9j/4AAQSkZJRgABAQAAAQABAAD//gA+Q1JFQVRPUjogZ2QtanBlZyB2MS4wICh1c2luZyBJSkcg\r
+      --#{boundary}--\r
+    EOF
 
     type = %(multipart/form-data; boundary=#{boundary})
 

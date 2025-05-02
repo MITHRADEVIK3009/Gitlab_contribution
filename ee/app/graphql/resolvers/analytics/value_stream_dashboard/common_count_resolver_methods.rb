@@ -48,12 +48,12 @@ module Resolvers
 
           def contributor_count_data(timeframe)
             service_response = ::Analytics::ValueStreamDashboard::ContributorCountService
-              .new(
-                namespace: namespace,
-                current_user: current_user,
-                from: timeframe[:start],
-                to: timeframe[:end]
-              ).execute
+                               .new(
+                                 namespace: namespace,
+                                 current_user: current_user,
+                                 from: timeframe[:start],
+                                 to: timeframe[:end]
+                               ).execute
 
             if service_response.error?
               raise GraphQL::ExecutionError,

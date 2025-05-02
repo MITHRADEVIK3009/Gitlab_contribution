@@ -43,9 +43,9 @@ module Security
 
     def groups_within_container_hierarchy(include_inaccessible)
       relation = container
-                   .root_ancestor
-                   .self_and_descendants
-                   .by_ids_or_paths(group_ids, group_paths)
+                 .root_ancestor
+                 .self_and_descendants
+                 .by_ids_or_paths(group_ids, group_paths)
 
       return relation if include_inaccessible
 

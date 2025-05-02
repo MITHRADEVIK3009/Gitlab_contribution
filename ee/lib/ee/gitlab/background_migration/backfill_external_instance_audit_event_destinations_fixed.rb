@@ -66,8 +66,8 @@ module EE
 
         def create_streaming_destination(legacy_destination)
           encrypted_token, encrypted_iv = AuditEventsExternalAuditEventDestination
-            .where(id: legacy_destination.id)
-            .pick(:encrypted_verification_token, :encrypted_verification_token_iv)
+                                          .where(id: legacy_destination.id)
+                                          .pick(:encrypted_verification_token, :encrypted_verification_token_iv)
 
           return unless encrypted_token.present?
 

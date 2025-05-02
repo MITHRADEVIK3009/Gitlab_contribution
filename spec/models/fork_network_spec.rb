@@ -26,7 +26,7 @@ RSpec.describe ForkNetwork, feature_category: :source_code_management do
       create(:project)
 
       expect(network.find_forks_in(Project.all))
-               .to contain_exactly(another_project, root_project)
+        .to contain_exactly(another_project, root_project)
     end
   end
 

@@ -321,7 +321,7 @@ RSpec.describe API::MergeRequestApprovals, :aggregate_failures, feature_category
           expect do
             post api(path, current_user, admin_mode: true), params: params
           end.to change { any_approver_rule.reload.approvals_required }.from(1).to(5)
-                   .and change { custom_rule.reload.approvals_required }.by(0)
+                                                                       .and change { custom_rule.reload.approvals_required }.by(0)
 
           expect(response).to have_gitlab_http_status(:created)
           expect(json_response['approvals_required']).to eq(5)

@@ -195,7 +195,7 @@ RSpec.shared_examples 'a repository replicator' do
         expect(sync_service).to receive(:execute)
         expect(::Geo::FrameworkRepositorySyncService)
           .to receive(:new).with(replicator)
-                .and_return(sync_service)
+                           .and_return(sync_service)
 
         replicator.consume(::Geo::ReplicatorEvents::EVENT_UPDATED)
       end
@@ -224,7 +224,7 @@ RSpec.shared_examples 'a repository replicator' do
         expect do
           replicator.consume(::Geo::ReplicatorEvents::EVENT_UPDATED)
         end.to change { registry.reload.pending? }.from(false).to(true)
-          .and change { registry.reload.last_synced_at }.to(nil)
+                                                  .and change { registry.reload.last_synced_at }.to(nil)
       end
     end
   end
@@ -239,7 +239,7 @@ RSpec.shared_examples 'a repository replicator' do
 
       expect(Geo::RepositoryRegistryRemovalService)
         .to receive(:new).with(replicator, {})
-              .and_return(sync_service)
+                         .and_return(sync_service)
 
       replicator.consume(::Geo::ReplicatorEvents::EVENT_DELETED)
     end

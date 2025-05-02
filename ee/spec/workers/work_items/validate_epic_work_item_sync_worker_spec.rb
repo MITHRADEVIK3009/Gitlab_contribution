@@ -62,13 +62,13 @@ RSpec.describe WorkItems::ValidateEpicWorkItemSyncWorker, feature_category: :tea
         it 'tracks an internal event' do
           expect { consume_event(subscriber: described_class, event: event) }
             .to trigger_internal_events('epic_sync_mismatch_base_attributes')
-              .with({ namespace_id: group.id })
+            .with({ namespace_id: group.id })
             .and trigger_internal_events('epic_sync_mismatch_related_links')
-              .with({ namespace_id: group.id })
+            .with({ namespace_id: group.id })
             .and trigger_internal_events('epic_sync_mismatch_issue_hierarchy')
-              .with({ namespace_id: group.id })
+            .with({ namespace_id: group.id })
             .and trigger_internal_events('epic_sync_mismatch_epic_hierarchy')
-              .with({ namespace_id: group.id })
+            .with({ namespace_id: group.id })
             .and increment_usage_metrics(
               'counts.epic_sync_mismatch.base_attributes',
               'counts.epic_sync_mismatch.related_links',

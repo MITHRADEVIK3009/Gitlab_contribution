@@ -181,9 +181,9 @@ RSpec.describe Gitlab::X509::Signature, feature_category: :source_code_managemen
         before do
           store = OpenSSL::X509::Store.new
           allow(OpenSSL::X509::Store).to receive(:new)
-              .and_return(
-                store
-              )
+            .and_return(
+              store
+            )
         end
 
         it 'returns an unverified signature' do
@@ -455,9 +455,9 @@ RSpec.describe Gitlab::X509::Signature, feature_category: :source_code_managemen
         before do
           store = OpenSSL::X509::Store.new
           allow(OpenSSL::X509::Store).to receive(:new)
-              .and_return(
-                store
-              )
+            .and_return(
+              store
+            )
         end
 
         it 'returns an unverified signature' do

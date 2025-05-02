@@ -119,7 +119,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
 
     it 'calls the AI Gateway streaming endpoint and yields response without stripping it' do
       expect(ai_client).to receive(:stream).with(url: url, body: body).and_yield(response)
-        .and_return(response)
+                                           .and_return(response)
 
       expect { |b| instance.request(prompt, &b) }.to yield_with_args(response)
     end

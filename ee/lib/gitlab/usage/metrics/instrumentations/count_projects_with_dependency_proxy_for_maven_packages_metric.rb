@@ -9,7 +9,7 @@ module Gitlab
 
           relation do
             ::DependencyProxy::Packages::Setting.enabled
-              .where.not(maven_external_registry_url: nil)
+                                                .where.not(maven_external_registry_url: nil)
           end
         end
       end

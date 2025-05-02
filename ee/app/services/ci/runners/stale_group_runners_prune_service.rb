@@ -29,8 +29,8 @@ module Ci
           ::Gitlab::GroupPlansPreloader.new.preload(selected_namespaces)
 
           selected_namespace_ids = selected_namespaces
-            .filter { |namespace| namespace.licensed_feature_available?(:stale_runner_cleanup_for_namespace) }
-            .map(&:id)
+                                   .filter { |namespace| namespace.licensed_feature_available?(:stale_runner_cleanup_for_namespace) }
+                                   .map(&:id)
 
           total_count += stale_runners(selected_namespace_ids).delete_all
         end

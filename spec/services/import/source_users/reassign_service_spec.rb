@@ -118,16 +118,16 @@ RSpec.describe Import::SourceUsers::ReassignService, feature_category: :importer
         it 'assigns the user' do
           expect(Notify).to receive_message_chain(:import_source_user_reassign, :deliver_later)
           expect { result }
-          .to trigger_internal_events('propose_placeholder_user_reassignment')
-          .with(
-            namespace: import_source_user.namespace,
-            user: current_user,
-            additional_properties: {
-              label: Gitlab::GlobalAnonymousId.user_id(import_source_user.placeholder_user),
-              property: Gitlab::GlobalAnonymousId.user_id(assignee_user),
-              import_type: import_source_user.import_type
-            }
-          )
+            .to trigger_internal_events('propose_placeholder_user_reassignment')
+            .with(
+              namespace: import_source_user.namespace,
+              user: current_user,
+              additional_properties: {
+                label: Gitlab::GlobalAnonymousId.user_id(import_source_user.placeholder_user),
+                property: Gitlab::GlobalAnonymousId.user_id(assignee_user),
+                import_type: import_source_user.import_type
+              }
+            )
 
           expect(result).to be_success
         end

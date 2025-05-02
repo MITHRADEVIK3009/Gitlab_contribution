@@ -7,18 +7,18 @@ RSpec.describe 'Query.project_member_role', feature_category: :system_access do
 
   let(:member_roles_query) do
     <<~QUERY
-    query {
-      project(fullPath: "#{project.full_path}") {
-        id
-        name
-        memberRoles {
-          nodes {
-            id
-            name
+      query {
+        project(fullPath: "#{project.full_path}") {
+          id
+          name
+          memberRoles {
+            nodes {
+              id
+              name
+            }
           }
         }
       }
-    }
     QUERY
   end
 

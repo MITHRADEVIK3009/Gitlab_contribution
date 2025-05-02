@@ -14,7 +14,7 @@ class UpdateWeightWidgetDefinitions < Gitlab::Database::Migration[2.2]
     work_item_widget_definitions.reset_column_information
 
     work_item_widget_definitions.where(widget_type: WEIGHT_WIDGET_TYPE_ENUM)
-      .update_all(widget_options: { 'editable' => true, 'rollup' => false })
+                                .update_all(widget_options: { 'editable' => true, 'rollup' => false })
 
     return unless epic_type
 
@@ -36,7 +36,7 @@ class UpdateWeightWidgetDefinitions < Gitlab::Database::Migration[2.2]
     end
 
     work_item_widget_definitions.where(widget_type: WEIGHT_WIDGET_TYPE_ENUM)
-      .update_all(widget_options: nil)
+                                .update_all(widget_options: nil)
   end
 
   private

@@ -126,26 +126,26 @@ RSpec.describe ServiceDesk::CustomEmailVerifications::UpdateService, feature_cat
         let(:verification_token) { 'ZROT4ZZXA-Y6' }
         let(:shared_email_raw) do
           <<~EMAIL
-          From: Flight Support <custom-support-email@example.com>
-          Subject: Verify custom email address custom-support-email@example.com for Flight
-          Auto-Submitted: no
+            From: Flight Support <custom-support-email@example.com>
+            Subject: Verify custom email address custom-support-email@example.com for Flight
+            Auto-Submitted: no
 
 
-          This email is auto-generated. It verifies the ownership of the entered Service Desk custom email address and
-          correct functionality of email forwarding.
+            This email is auto-generated. It verifies the ownership of the entered Service Desk custom email address and
+            correct functionality of email forwarding.
 
-          Verification token: #{verification_token}
-          --
+            Verification token: #{verification_token}
+            --
 
-          You're receiving this email because of your account on 127.0.0.1.
+            You're receiving this email because of your account on 127.0.0.1.
           EMAIL
         end
 
         let(:email_raw) do
           <<~EMAIL
-          Delivered-To: #{service_desk_address}
-          To: #{verification_address}
-          #{shared_email_raw}
+            Delivered-To: #{service_desk_address}
+            To: #{verification_address}
+            #{shared_email_raw}
           EMAIL
         end
 
@@ -198,10 +198,10 @@ RSpec.describe ServiceDesk::CustomEmailVerifications::UpdateService, feature_cat
           context 'when multiple Delivered-To headers are present' do
             let(:email_raw) do
               <<~EMAIL
-              Delivered-To: other@example.com
-              Delivered-To: #{service_desk_address}
-              To: #{verification_address}
-              #{shared_email_raw}
+                Delivered-To: other@example.com
+                Delivered-To: #{service_desk_address}
+                To: #{verification_address}
+                #{shared_email_raw}
               EMAIL
             end
 
@@ -213,8 +213,8 @@ RSpec.describe ServiceDesk::CustomEmailVerifications::UpdateService, feature_cat
             # to an external email address using a transport rule
             let(:email_raw) do
               <<~EMAIL
-              To: #{service_desk_address}, #{verification_address}
-              #{shared_email_raw}
+                To: #{service_desk_address}, #{verification_address}
+                #{shared_email_raw}
               EMAIL
             end
 

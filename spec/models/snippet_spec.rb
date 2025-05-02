@@ -282,7 +282,7 @@ RSpec.describe Snippet, feature_category: :source_code_management do
     context 'when a visibility level is provided' do
       it 'returns snippets with the given visibility' do
         snippets = described_class
-          .with_optional_visibility(Gitlab::VisibilityLevel::PUBLIC)
+                   .with_optional_visibility(Gitlab::VisibilityLevel::PUBLIC)
 
         expect(snippets).to eq([public_snippet])
       end

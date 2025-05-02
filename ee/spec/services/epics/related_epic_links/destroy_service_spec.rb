@@ -35,7 +35,9 @@ RSpec.describe Epics::RelatedEpicLinks::DestroyService, feature_category: :portf
       context 'when epic is the source' do
         it 'removes the epic and the work item relation and does not create system notes' do
           expect { subject }.to change { issuable_link.class.count }.by(-1)
-          .and change { WorkItems::RelatedWorkItemLink.count }.by(-1)
+                                                                    .and change {
+                                                                           WorkItems::RelatedWorkItemLink.count
+                                                                         }.by(-1)
 
           expect(source.reload.work_item.notes).to be_empty
           expect(target.reload.work_item.notes).to be_empty
@@ -49,7 +51,9 @@ RSpec.describe Epics::RelatedEpicLinks::DestroyService, feature_category: :portf
 
         it 'removes the epic and the work item relation and does not create system notes' do
           expect { subject }.to change { issuable_link.class.count }.by(-1)
-          .and change { WorkItems::RelatedWorkItemLink.count }.by(-1)
+                                                                    .and change {
+                                                                           WorkItems::RelatedWorkItemLink.count
+                                                                         }.by(-1)
 
           expect(source.reload.work_item.notes).to be_empty
           expect(target.reload.work_item.notes).to be_empty

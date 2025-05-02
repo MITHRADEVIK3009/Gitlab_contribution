@@ -410,9 +410,9 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
 
               expect_next_instance_of(Ci::CreatePipelineService, project, current_user, ref: branch) do |pipeline_service|
                 expect(pipeline_service).to receive(:execute)
-                                              .with(:security_orchestration_policy,
-                                                content: a_string_including(expected_content),
-                                                variables_attributes: [], ignore_skip_ci: true).and_call_original
+                  .with(:security_orchestration_policy,
+                    content: a_string_including(expected_content),
+                    variables_attributes: [], ignore_skip_ci: true).and_call_original
               end
 
               expect(status).to be(:error)

@@ -632,8 +632,8 @@ class User < ApplicationRecord
   scope :deactivated, -> { with_state(:deactivated).non_internal }
   scope :without_projects, -> do
     joins('LEFT JOIN project_authorizations ON users.id = project_authorizations.user_id')
-    .where(project_authorizations: { user_id: nil })
-    .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422045')
+      .where(project_authorizations: { user_id: nil })
+      .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422045')
   end
   scope :by_username, ->(usernames) { iwhere(username: Array(usernames).map(&:to_s)) }
   scope :by_name, ->(names) { iwhere(name: Array(names)) }
@@ -697,8 +697,8 @@ class User < ApplicationRecord
   # regular users this may lead to memory allocation issues
   scope :with_personal_access_tokens_and_resources, -> do
     includes(:personal_access_tokens)
-    .includes(:groups)
-    .includes(:projects)
+      .includes(:groups)
+      .includes(:projects)
   end
 
   scope :left_join_user_detail, -> { left_joins(:user_detail) }
@@ -1038,10 +1038,10 @@ class User < ApplicationRecord
       end
 
       matched_by_email_user_id = email_table
-        .project(email_table[:user_id])
-        .where(email_table_matched_by_email)
-        .where(email_table[:confirmed_at].not_eq(nil))
-        .take(1) # at most 1 record as there is a unique constraint
+                                 .project(email_table[:user_id])
+                                 .where(email_table_matched_by_email)
+                                 .where(email_table[:confirmed_at].not_eq(nil))
+                                 .take(1) # at most 1 record as there is a unique constraint
 
       where(
         matched_by_email
@@ -1380,8 +1380,8 @@ class User < ApplicationRecord
 
       groups_from_authorized_projects = Group.id_in(authorized_projects.select(:namespace_id)).self_and_ancestors
       groups_from_shares = Group.joins(:shared_with_group_links)
-                             .where(group_group_links: { shared_with_group_id: Group.from(direct_groups_cte_alias) })
-                             .self_and_descendants
+                                .where(group_group_links: { shared_with_group_id: Group.from(direct_groups_cte_alias) })
+                                .self_and_descendants
 
       Group
         .with(direct_groups_cte.to_arel)
@@ -1422,8 +1422,8 @@ class User < ApplicationRecord
 
   def source_groups_of_two_factor_authentication_requirement
     Gitlab::ObjectHierarchy.new(expanded_groups_requiring_two_factor_authentication)
-      .all_objects
-      .where(id: groups)
+                           .all_objects
+                           .where(id: groups)
   end
 
   def direct_groups_with_route
@@ -1451,7 +1451,7 @@ class User < ApplicationRecord
 
     if min_access_level
       projects = projects
-        .where('project_authorizations.access_level >= ?', min_access_level)
+                 .where('project_authorizations.access_level >= ?', min_access_level)
     end
 
     projects
@@ -1470,8 +1470,8 @@ class User < ApplicationRecord
   # `Project.where('EXISTS(?)', user.authorizations_for_projects)`
   def authorizations_for_projects(min_access_level: nil, related_project_column: 'projects.id')
     authorizations = project_authorizations
-                      .select(1)
-                      .where("project_authorizations.project_id = #{related_project_column}")
+                     .select(1)
+                     .where("project_authorizations.project_id = #{related_project_column}")
 
     return authorizations unless min_access_level.present?
 
@@ -1748,10 +1748,10 @@ class User < ApplicationRecord
   def solo_owned_groups
     # For each owned group, count the owners found in self and ancestors.
     counts = GroupMember
-      .from('unnest(namespaces.traversal_ids) AS ancestors(ancestor_id), members')
-      .where('members.source_id = ancestors.ancestor_id')
-      .all_by_access_level(GroupMember::OWNER)
-      .having('count(members.user_id) = 1')
+             .from('unnest(namespaces.traversal_ids) AS ancestors(ancestor_id), members')
+             .where('members.source_id = ancestors.ancestor_id')
+             .all_by_access_level(GroupMember::OWNER)
+             .having('count(members.user_id) = 1')
 
     Group
       .from(owned_groups, :namespaces)
@@ -1763,13 +1763,13 @@ class User < ApplicationRecord
     ownerships_cte = Gitlab::SQL::CTE.new(:ownerships, organization_users.owners, materialized: false)
 
     owned_orgs_from_cte = Organizations::Organization
-      .joins('INNER JOIN ownerships ON ownerships.organization_id = organizations.id')
+                          .joins('INNER JOIN ownerships ON ownerships.organization_id = organizations.id')
 
     counts = Organizations::OrganizationUser
-      .owners
-      .where('organization_users.organization_id = organizations.id')
-      .group(:organization_id)
-      .having('count(organization_users.user_id) = 1')
+             .owners
+             .where('organization_users.organization_id = organizations.id')
+             .group(:organization_id)
+             .having('count(organization_users.user_id) = 1')
 
     Organizations::Organization
       .with(ownerships_cte.to_arel)
@@ -1978,7 +1978,7 @@ class User < ApplicationRecord
   def toggle_star(project)
     UsersStarProject.transaction do
       user_star_project = users_star_projects
-          .where(project: project, user: self).lock(true).first
+                          .where(project: project, user: self).lock(true).first
 
       if user_star_project
         user_star_project.destroy
@@ -2069,10 +2069,10 @@ class User < ApplicationRecord
   # hand, using a subquery means we can get the exact same data in about 40 ms.
   def contributed_projects
     events = Event.select(:project_id)
-      .contributions.where(author_id: self)
-      .created_after(Time.current - 1.year)
-      .distinct
-      .reorder(nil)
+                  .contributions.where(author_id: self)
+                  .created_after(Time.current - 1.year)
+                  .distinct
+                  .reorder(nil)
 
     Project.where(id: events).not_aimed_for_deletion
   end
@@ -2101,9 +2101,9 @@ class User < ApplicationRecord
 
   def ci_owned_runners
     @ci_owned_runners ||= Ci::Runner
-        .from_union([ci_owned_project_runners_from_project_members,
-          ci_owned_project_runners_from_group_members,
-          ci_owned_group_runners])
+                          .from_union([ci_owned_project_runners_from_project_members,
+                            ci_owned_project_runners_from_group_members,
+                            ci_owned_group_runners])
   end
 
   def owns_runner?(runner)
@@ -2690,7 +2690,7 @@ class User < ApplicationRecord
       # If we're here it means we're trying to create a NotificationSetting for a group that doesn't have one.
       # Find the closest parent with a notification_setting that's not Global level, or that has an email set.
       ancestor_ns = source.notification_settings(hierarchy_order: :asc).where(user: self)
-                      .find_by('level != ? OR notification_email IS NOT NULL', NotificationSetting.levels[:global])
+                          .find_by('level != ? OR notification_email IS NOT NULL', NotificationSetting.levels[:global])
       # Use it to seed the settings
       ns.assign_attributes(ancestor_ns&.slice(*NotificationSetting.allowed_fields))
       ns.source = source
@@ -2934,8 +2934,8 @@ class User < ApplicationRecord
     search_members = group_members.where('access_level >= ?', level)
 
     traversal_ids = Group.joins(:all_group_members)
-      .merge(search_members)
-      .shortest_traversal_ids_prefixes
+                         .merge(search_members)
+                         .shortest_traversal_ids_prefixes
 
     Ci::NamespaceMirror.contains_traversal_ids(traversal_ids)
   end

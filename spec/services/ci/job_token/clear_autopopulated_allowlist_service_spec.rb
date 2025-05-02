@@ -30,7 +30,9 @@ RSpec.describe Ci::JobToken::ClearAutopopulatedAllowlistService, feature_categor
       expect do
         service.execute
       end.to change { Ci::JobToken::GroupScopeLink.autopopulated.count }.by(-1)
-        .and not_change { Ci::JobToken::ProjectScopeLink.autopopulated.count }
+                                                                        .and not_change {
+                                                                               Ci::JobToken::ProjectScopeLink.autopopulated.count
+                                                                             }
     end
 
     it 'deletes autopopulated project scope links' do
@@ -73,7 +75,9 @@ RSpec.describe Ci::JobToken::ClearAutopopulatedAllowlistService, feature_categor
       expect do
         service.execute
       end.to change { Ci::JobToken::GroupScopeLink.autopopulated.count }.by(-1)
-        .and change { Ci::JobToken::ProjectScopeLink.autopopulated.count }.by(-1)
+                                                                        .and change {
+                                                                               Ci::JobToken::ProjectScopeLink.autopopulated.count
+                                                                             }.by(-1)
     end
   end
 end

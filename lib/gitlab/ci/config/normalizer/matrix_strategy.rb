@@ -50,9 +50,9 @@ module Gitlab
 
           def name
             vars = variables
-              .values
-              .compact
-              .join(', ')
+                   .values
+                   .compact
+                   .join(', ')
 
             "#{job_name}: [#{vars}]"
           end

@@ -358,14 +358,14 @@ RSpec.describe Gitlab::QuickActions::Extractor, feature_category: :team_planning
 
     it 'limits to passed commands when they are passed' do
       msg = <<~MSG.strip
-      Hello, we should only extract the commands passed
-      /reopen
-      /label hello world
-      /power
+        Hello, we should only extract the commands passed
+        /reopen
+        /label hello world
+        /power
       MSG
       expected_msg = <<~EXPECTED.strip
-      Hello, we should only extract the commands passed
-      /power
+        Hello, we should only extract the commands passed
+        /power
       EXPECTED
       expected_commands = [['reopen'], ['label', 'hello world']]
 

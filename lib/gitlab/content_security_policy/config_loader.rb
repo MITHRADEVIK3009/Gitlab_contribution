@@ -191,9 +191,9 @@ module Gitlab
       def initialize(csp_directives)
         # Using <default_value> falls back to the default values.
         @merged_csp_directives = csp_directives
-          .reject { |_, value| value == DEFAULT_FALLBACK_VALUE }
-          .with_indifferent_access
-          .reverse_merge(ConfigLoader.default_directives)
+                                 .reject { |_, value| value == DEFAULT_FALLBACK_VALUE }
+                                 .with_indifferent_access
+                                 .reverse_merge(ConfigLoader.default_directives)
       end
 
       def load(policy)

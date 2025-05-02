@@ -158,8 +158,8 @@ module Gitlab
       version:, repo:, package_name:, package_file:, package_checksums_sha256:,
       target_path:)
       project_path = repo
-        .delete_prefix('https://gitlab.com/')
-        .delete_suffix('.git')
+                     .delete_prefix('https://gitlab.com/')
+                     .delete_suffix('.git')
 
       uri = URI(
         format('https://gitlab.com/api/v4/projects/%{path}/packages/generic/%{name}/%{version}/%{file}',

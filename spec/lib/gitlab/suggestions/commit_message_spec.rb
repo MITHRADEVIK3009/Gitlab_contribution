@@ -146,13 +146,13 @@ RSpec.describe Gitlab::Suggestions::CommitMessage, feature_category: :code_revie
         let(:suggestion_author) { suggestion_set.authors.first }
         let(:message) do
           <<~MESSAGE
-          ***
-          %{branch_name} %{files_count} %{file_paths}
-          %{project_name} %{project_path} %{user_full_name}
-          %{username} %{suggestions_count}
+            ***
+            %{branch_name} %{files_count} %{file_paths}
+            %{project_name} %{project_path} %{user_full_name}
+            %{username} %{suggestions_count}
 
-          %{co_authored_by}
-          ***
+            %{co_authored_by}
+            ***
           MESSAGE
         end
 
@@ -161,14 +161,14 @@ RSpec.describe Gitlab::Suggestions::CommitMessage, feature_category: :code_revie
                   .new(user, suggestion_set)
                   .message).to eq(
                     <<~MESSAGE
-                  ***
-                  master 2 files/ruby/popen.rb, files/ruby/regex.rb
-                  Project_1 project-1 Test User
-                  test.user 3
+                      ***
+                      master 2 files/ruby/popen.rb, files/ruby/regex.rb
+                      Project_1 project-1 Test User
+                      test.user 3
 
-                  Co-authored-by: #{first_author.name} <#{first_author.email}>
-                  Co-authored-by: #{second_author.name} <#{second_author.commit_email}>
-                  ***
+                      Co-authored-by: #{first_author.name} <#{first_author.email}>
+                      Co-authored-by: #{second_author.name} <#{second_author.commit_email}>
+                      ***
                     MESSAGE
                   )
         end
@@ -181,14 +181,14 @@ RSpec.describe Gitlab::Suggestions::CommitMessage, feature_category: :code_revie
                     .new(user, suggestion_set)
                     .message).to eq(
                       <<~MESSAGE
-                      ***
-                      master 2 files/ruby/popen.rb, files/ruby/regex.rb
-                      Project_1 project-1 Test User
-                      test.user 3
+                        ***
+                        master 2 files/ruby/popen.rb, files/ruby/regex.rb
+                        Project_1 project-1 Test User
+                        test.user 3
 
-                      Co-authored-by: #{first_author.name} <#{first_author.email}>
-                      Co-authored-by: #{second_author.name} <#{second_author.commit_email}>
-                      ***
+                        Co-authored-by: #{first_author.name} <#{first_author.email}>
+                        Co-authored-by: #{second_author.name} <#{second_author.commit_email}>
+                        ***
                       MESSAGE
                     )
           end

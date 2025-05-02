@@ -17,12 +17,12 @@ module Geo
         @output_stream.puts ""
 
         counts = @replicator_class
-          .registry_class
-          .failed
-          .group(:last_sync_failure)
-          .limit(limit)
-          .order("count_all DESC")
-          .count
+                 .registry_class
+                 .failed
+                 .group(:last_sync_failure)
+                 .limit(limit)
+                 .order("count_all DESC")
+                 .count
 
         PP.pp(counts, @output_stream)
         @output_stream.puts ""

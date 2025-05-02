@@ -276,7 +276,7 @@ RSpec.describe Gitlab::Metrics::Subscribers::RackAttack, :request_store do
 
     it 'memoizes and increments counter' do
       expect(Gitlab::Metrics).to receive(:counter)
-          .with(:gitlab_rack_attack_events_total, anything, anything).once.and_return(event_counter)
+        .with(:gitlab_rack_attack_events_total, anything, anything).once.and_return(event_counter)
 
       expect(event_counter).to receive(:increment)
         .twice
@@ -319,7 +319,7 @@ RSpec.describe Gitlab::Metrics::Subscribers::RackAttack, :request_store do
           .with(:gitlab_rack_attack_throttle_limit, anything, anything).once.and_return(throttle_limit)
 
         expect(Gitlab::Metrics).not_to receive(:gauge)
-            .with(:gitlab_rack_attack_throttle_period_seconds, anything, anything)
+          .with(:gitlab_rack_attack_throttle_period_seconds, anything, anything)
 
         expect(throttle_limit).to receive(:set)
           .with({ event_name: '' }, 1)
@@ -330,10 +330,10 @@ RSpec.describe Gitlab::Metrics::Subscribers::RackAttack, :request_store do
 
     it 'sets gauge if throttle', if: use_gauge do
       expect(Gitlab::Metrics).to receive(:gauge)
-          .with(:gitlab_rack_attack_throttle_limit, anything, anything).once.and_return(throttle_limit)
+        .with(:gitlab_rack_attack_throttle_limit, anything, anything).once.and_return(throttle_limit)
 
       expect(Gitlab::Metrics).to receive(:gauge)
-          .with(:gitlab_rack_attack_throttle_period_seconds, anything, anything).once.and_return(throttle_period)
+        .with(:gitlab_rack_attack_throttle_period_seconds, anything, anything).once.and_return(throttle_period)
 
       expect(throttle_limit).to receive(:set)
         .twice

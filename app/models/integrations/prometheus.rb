@@ -114,8 +114,8 @@ module Integrations
       return json unless json.present?
 
       Gitlab::Json.parse(json)
-        .then { |hash| hash.transform_values { MASKED_VALUE } }
-        .then { |hash| Gitlab::Json.generate(hash) }
+                  .then { |hash| hash.transform_values { MASKED_VALUE } }
+                  .then { |hash| Gitlab::Json.generate(hash) }
     rescue Gitlab::Json.parser_error
       json
     end
@@ -175,8 +175,8 @@ module Integrations
 
     def iap_client
       @iap_client ||= Google::Auth::Credentials
-        .new(clean_google_iap_service_account, target_audience: google_iap_audience_client_id)
-        .client
+                      .new(clean_google_iap_service_account, target_audience: google_iap_audience_client_id)
+                      .client
     rescue StandardError
       nil
     end
@@ -188,9 +188,9 @@ module Integrations
       return unless manual_configuration_changed? && !manual_configuration_was.nil?
 
       project.alert_management_http_integrations
-        .for_endpoint_identifier('legacy-prometheus')
-        .take
-        &.update_columns(active: manual_configuration)
+             .for_endpoint_identifier('legacy-prometheus')
+             .take
+             &.update_columns(active: manual_configuration)
     end
   end
 end

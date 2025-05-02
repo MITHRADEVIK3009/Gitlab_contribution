@@ -7,11 +7,11 @@ RSpec.describe Gitlab::Ci::Config::Yaml, feature_category: :pipeline_composition
     context 'with basic YAML' do
       let(:yaml) do
         <<~YAML
-        image: 'image:1.0'
-        texts:
-          nested_key: 'value1'
-          more_text:
-            more_nested_key: 'value2'
+          image: 'image:1.0'
+          texts:
+            nested_key: 'value1'
+            more_text:
+              more_nested_key: 'value2'
         YAML
       end
 
@@ -42,18 +42,18 @@ RSpec.describe Gitlab::Ci::Config::Yaml, feature_category: :pipeline_composition
     context 'with inputs and variables' do
       let(:yaml) do
         <<~YAML
-        spec:
-          inputs:
-            compiler:
-              default: gcc
-            optimization_level:
-              type: number
-              default: 0
-        ---
+          spec:
+            inputs:
+              compiler:
+                default: gcc
+              optimization_level:
+                type: number
+                default: 0
+          ---
 
-        test:
-          script:
-            - echo "with compiler $[[ inputs.compiler | expand_vars ]] and level $[[ inputs.optimization_level ]]"
+          test:
+            script:
+              - echo "with compiler $[[ inputs.compiler | expand_vars ]] and level $[[ inputs.optimization_level ]]"
         YAML
       end
 

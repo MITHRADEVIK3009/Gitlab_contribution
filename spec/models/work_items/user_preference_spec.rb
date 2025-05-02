@@ -20,7 +20,7 @@ RSpec.describe WorkItems::UserPreference, type: :model, feature_category: :team_
 
         expect(WorkItems::SortingKeys)
           .to receive(:available?).with(sorting_value, widget_list: nil)
-            .and_return(true)
+                                  .and_return(true)
 
         expect(preferences).to be_valid
       end
@@ -30,7 +30,7 @@ RSpec.describe WorkItems::UserPreference, type: :model, feature_category: :team_
 
         expect(WorkItems::SortingKeys)
           .to receive(:available?).with(sorting_value, widget_list: nil)
-            .and_return(false)
+                                  .and_return(false)
 
         expect(preferences).not_to be_valid
         expect(preferences.errors.full_messages_for(:sort)).to include(

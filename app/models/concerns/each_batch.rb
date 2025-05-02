@@ -58,8 +58,8 @@ module EachBatch
       order_with = reset_order ? :reorder : :order
 
       start = except(:select, :includes, :preload)
-        .select(column)
-        .method(order_with).call(column => order)
+              .select(column)
+              .method(order_with).call(column => order)
 
       start = start.order(order_hint) if order_hint
       start = start.take
@@ -73,15 +73,15 @@ module EachBatch
         start_cond = arel_table[column].gteq(start_id)
         start_cond = arel_table[column].lteq(start_id) if order == :desc
         stop = except(:select, :includes, :preload)
-          .select(column)
-          .where(start_cond)
-          .method(order_with).call(column => order)
+               .select(column)
+               .where(start_cond)
+               .method(order_with).call(column => order)
 
         stop = stop.order(order_hint) if order_hint
         stop = stop
-          .offset(of)
-          .limit(1)
-          .take
+               .offset(of)
+               .limit(1)
+               .take
 
         relation = where(start_cond)
 
@@ -118,8 +118,8 @@ module EachBatch
     #  > Issue.distinct_each_batch(column: 'author_id', of: 1000) { |r| count += r.count(:author_id) }
     def distinct_each_batch(column:, order: :asc, of: 1000)
       start = except(:select)
-        .select(column)
-        .reorder(column => order)
+              .select(column)
+              .reorder(column => order)
 
       start = start.take
 
@@ -193,14 +193,14 @@ module EachBatch
       arel_table = self.arel_table
       window = Arel::Nodes::Window.new.order(arel_table[column])
       last_value_column = Arel::Nodes::NamedFunction
-        .new('LAST_VALUE', [arel_table[column]])
-        .over(window)
-        .as(column.to_s)
+                          .new('LAST_VALUE', [arel_table[column]])
+                          .over(window)
+                          .as(column.to_s)
 
       loop do
         count_column = Arel::Nodes::Addition
-          .new(Arel::Nodes::NamedFunction.new('ROW_NUMBER', []).over(window), last_count)
-          .as('count')
+                       .new(Arel::Nodes::NamedFunction.new('ROW_NUMBER', []).over(window), last_count)
+                       .as('count')
 
         projections = [count_column, last_value_column]
         scope = limit(1).offset(of - 1)
@@ -213,11 +213,11 @@ module EachBatch
         # queries.
         if new_count.nil?
           inner_query = scope
-            .select(*projections)
-            .limit(nil)
-            .offset(nil)
-            .arel
-            .as(quoted_table_name)
+                        .select(*projections)
+                        .limit(nil)
+                        .offset(nil)
+                        .arel
+                        .as(quoted_table_name)
 
           new_count, last_value =
             unscoped

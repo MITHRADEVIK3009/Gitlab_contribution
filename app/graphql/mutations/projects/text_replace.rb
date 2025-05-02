@@ -41,7 +41,7 @@ module Mutations
         project = authorized_find!(project_path)
 
         result = ::Repositories::RewriteHistoryService.new(project, current_user)
-                   .async_execute(redactions: replacements)
+                                                      .async_execute(redactions: replacements)
 
         return { errors: result.errors } if result.error?
 

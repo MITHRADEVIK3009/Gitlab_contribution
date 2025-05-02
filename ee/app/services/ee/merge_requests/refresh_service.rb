@@ -117,15 +117,15 @@ module EE
         return unless @push.branch_updated?
 
         MergeTrains::CheckStatusService.new(project, current_user)
-          .execute(project, @push.branch_name, @push.newrev)
+                                       .execute(project, @push.branch_name, @push.newrev)
       end
 
       def merge_requests_for_target_branch(reload: false, mr_states: [:opened])
         @target_merge_requests = nil if reload
         @target_merge_requests ||= project.merge_requests
-          .with_state(mr_states)
-          .by_target_branch(push.branch_name)
-          .including_merge_train
+                                          .with_state(mr_states)
+                                          .by_target_branch(push.branch_name)
+                                          .including_merge_train
       end
       # rubocop:enable Gitlab/ModuleWithInstanceVariables
 
@@ -133,7 +133,7 @@ module EE
         return unless project.feature_available?(:requested_changes_block_merge_request)
 
         update_reviewer_service = ::MergeRequests::UpdateReviewerStateService
-          .new(project: project, current_user: current_user)
+                                  .new(project: project, current_user: current_user)
 
         merge_requests_for_source_branch
           .select(&:merge_requests_disable_committers_approval?)

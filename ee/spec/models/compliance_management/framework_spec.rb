@@ -14,7 +14,7 @@ RSpec.describe ComplianceManagement::Framework, :models, feature_category: :comp
 
     it {
       is_expected.to have_many(:compliance_framework_security_policies)
-          .class_name('ComplianceManagement::ComplianceFramework::SecurityPolicy')
+        .class_name('ComplianceManagement::ComplianceFramework::SecurityPolicy')
     }
 
     it {

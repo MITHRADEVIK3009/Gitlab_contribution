@@ -826,7 +826,7 @@ module API
         end
 
         result = ::Projects::GroupLinks::CreateService
-                   .new(user_project, shared_with_group, current_user, declared_params(include_missing: false)).execute
+                 .new(user_project, shared_with_group, current_user, declared_params(include_missing: false)).execute
 
         if result[:status] == :success
           present result[:link], with: Entities::ProjectGroupLink

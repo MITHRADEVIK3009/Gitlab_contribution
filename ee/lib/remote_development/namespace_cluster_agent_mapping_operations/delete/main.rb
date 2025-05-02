@@ -15,7 +15,7 @@ module RemoteDevelopment
 
           result =
             initial_result
-              .and_then(MappingDeleter.method(:delete))
+            .and_then(MappingDeleter.method(:delete))
           case result
           in { err: NamespaceClusterAgentMappingNotFound => message }
             generate_error_response_from_message(message: message, reason: :bad_request)

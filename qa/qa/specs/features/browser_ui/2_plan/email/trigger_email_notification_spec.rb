@@ -39,7 +39,7 @@ module QA
           mailhog_data = JSON.parse(mailhog_response.body)
           total = mailhog_data['total']
           subjects = mailhog_data['items']
-            .map { |item| mailhog_item_subject(item) }
+                     .map { |item| mailhog_item_subject(item) }
 
           Runtime::Logger.debug(%(Total number of emails: #{total}))
           Runtime::Logger.debug(%(Subjects:\n#{subjects.join("\n")}))

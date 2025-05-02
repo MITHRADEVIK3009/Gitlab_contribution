@@ -35,10 +35,10 @@ RSpec.describe QA::Support::Loglinking do
 
         it 'returns both Sentry and Kibana URLs' do
           expect(described_class.failure_metadata(correlation_id)).to eql(<<~ERROR.chomp)
-          Correlation Id: foo123
-          Sentry Url: #{sentry_url}
-          Kibana - Discover Url: #{discover_url}
-          Kibana - Dashboard Url: #{dashboard_url}
+            Correlation Id: foo123
+            Sentry Url: #{sentry_url}
+            Kibana - Discover Url: #{discover_url}
+            Kibana - Dashboard Url: #{dashboard_url}
           ERROR
         end
       end
@@ -55,8 +55,8 @@ RSpec.describe QA::Support::Loglinking do
 
         it 'returns only Sentry URL' do
           expect(described_class.failure_metadata(correlation_id)).to eql(<<~ERROR.chomp)
-          Correlation Id: foo123
-          Sentry Url: #{sentry_url}
+            Correlation Id: foo123
+            Sentry Url: #{sentry_url}
           ERROR
         end
       end
@@ -73,9 +73,9 @@ RSpec.describe QA::Support::Loglinking do
 
         it 'returns only Kibana Discover and Dashboard URLs' do
           expect(described_class.failure_metadata(correlation_id)).to eql(<<~ERROR.chomp)
-          Correlation Id: foo123
-          Kibana - Discover Url: #{discover_url}
-          Kibana - Dashboard Url: #{dashboard_url}
+            Correlation Id: foo123
+            Kibana - Discover Url: #{discover_url}
+            Kibana - Dashboard Url: #{dashboard_url}
           ERROR
         end
       end

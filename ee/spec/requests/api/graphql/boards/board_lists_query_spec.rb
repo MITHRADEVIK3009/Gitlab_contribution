@@ -34,24 +34,24 @@ RSpec.describe 'get board lists', feature_category: :team_planning do
       board_parent_type,
       { 'fullPath' => board_parent.full_path },
       <<~BOARDS
-      boards(first: 1) {
-        edges {
-          node {
-            #{field_with_params('lists', list_params)} {
-              pageInfo {
-                startCursor
-                endCursor
-              }
-              edges {
-                node {
-                  #{fields}
+        boards(first: 1) {
+          edges {
+            node {
+              #{field_with_params('lists', list_params)} {
+                pageInfo {
+                  startCursor
+                  endCursor
+                }
+                edges {
+                  node {
+                    #{fields}
+                  }
                 }
               }
             }
           }
         }
-      }
-    BOARDS
+      BOARDS
     )
   end
 
@@ -153,8 +153,8 @@ RSpec.describe 'get board lists', feature_category: :team_planning do
         context 'when requesting totalIssueWeight field' do
           let(:fields) do
             <<~GQL
-            title
-            totalIssueWeight
+              title
+              totalIssueWeight
             GQL
           end
 

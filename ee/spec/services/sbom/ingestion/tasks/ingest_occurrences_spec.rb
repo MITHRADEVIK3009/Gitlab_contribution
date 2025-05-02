@@ -218,9 +218,9 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
 
         it 'updates the record' do
           expect { task }.to change { existing_occurrence.reload.project }.from(start_project).to(project)
-                               .and change {
-                                      existing_occurrence.reload.traversal_ids
-                                    }.from(start_traversals).to(traversals)
+                                                                          .and change {
+                                                                                 existing_occurrence.reload.traversal_ids
+                                                                               }.from(start_traversals).to(traversals)
         end
       end
     end

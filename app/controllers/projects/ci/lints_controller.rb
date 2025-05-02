@@ -15,8 +15,8 @@ class Projects::Ci::LintsController < Projects::ApplicationController
     dry_run = safe_params[:dry_run]
 
     result = Gitlab::Ci::Lint
-      .new(project: @project, current_user: current_user)
-      .validate(content, dry_run: dry_run)
+             .new(project: @project, current_user: current_user)
+             .validate(content, dry_run: dry_run)
 
     render json: ::Ci::Lint::ResultSerializer.new.represent(result)
   end

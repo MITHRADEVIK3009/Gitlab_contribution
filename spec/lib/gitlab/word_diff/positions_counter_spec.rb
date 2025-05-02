@@ -16,7 +16,7 @@ RSpec.describe Gitlab::WordDiff::PositionsCounter do
   describe '#increase_pos_num' do
     it 'increases old and new positions' do
       expect { counter.increase_pos_num }.to change { counter.pos_old }.from(1).to(2)
-                                               .and change { counter.pos_new }.from(1).to(2)
+                                                                       .and change { counter.pos_new }.from(1).to(2)
     end
   end
 
@@ -29,7 +29,9 @@ RSpec.describe Gitlab::WordDiff::PositionsCounter do
   describe '#set_pos_num' do
     it 'sets old and new positions' do
       expect { counter.set_pos_num(old: 10, new: 12) }.to change { counter.pos_old }.from(1).to(10)
-                                                            .and change { counter.pos_new }.from(1).to(12)
+                                                                                    .and change {
+                                                                                           counter.pos_new
+                                                                                         }.from(1).to(12)
     end
   end
 end

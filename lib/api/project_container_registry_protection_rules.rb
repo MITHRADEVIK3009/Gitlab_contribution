@@ -57,8 +57,8 @@ module API
         post do
           response =
             ::ContainerRegistry::Protection::CreateRuleService
-              .new(project: user_project, current_user: current_user, params: declared_params)
-              .execute
+            .new(project: user_project, current_user: current_user, params: declared_params)
+            .execute
 
           render_api_error!({ error: response.message }, :unprocessable_entity) if response.error?
 

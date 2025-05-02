@@ -169,8 +169,8 @@ module GitlabSubscriptions
       selected_group = current_user.owned_groups.top_level.find(params[:selected_group])
 
       result = GitlabSubscriptions::FetchPurchaseEligibleNamespacesService
-        .new(user: current_user, plan_id: plan_id, namespaces: Array(selected_group))
-        .execute
+               .new(user: current_user, plan_id: plan_id, namespaces: Array(selected_group))
+               .execute
 
       return {} unless result.success?
 
@@ -222,8 +222,8 @@ module GitlabSubscriptions
       candidate_groups = current_user.owned_groups.top_level.with_counts(archived: false)
 
       result = GitlabSubscriptions::FetchPurchaseEligibleNamespacesService
-                 .new(user: current_user, namespaces: candidate_groups, any_self_service_plan: true)
-                 .execute
+               .new(user: current_user, namespaces: candidate_groups, any_self_service_plan: true)
+               .execute
 
       return [] unless result.success?
 

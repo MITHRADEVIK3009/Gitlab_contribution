@@ -393,8 +393,8 @@ RSpec.describe Gitlab::GitalyClient::RepositoryService, feature_category: :gital
     before do
       expect_any_instance_of(Gitaly::RepositoryService::Stub)
         .to receive(:search_files_by_name)
-              .with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
-              .and_return([double(files: ['file1.txt']), double(files: ['file2.txt'])])
+        .with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
+        .and_return([double(files: ['file1.txt']), double(files: ['file2.txt'])])
     end
 
     shared_examples 'a search for files by regexp' do

@@ -41,8 +41,8 @@ module Gitlab
                  end
 
         hash[page] = second_collection.page(second_collection_page)
-                       .per(per_page - paginated_first_collection(page).size)
-                       .padding(offset)
+                                      .per(per_page - paginated_first_collection(page).size)
+                                      .padding(offset)
       end
 
       @second_collection_pages[page]
@@ -61,8 +61,8 @@ module Gitlab
       return @first_collection_last_page_size if defined?(@first_collection_last_page_size)
 
       @first_collection_last_page_size = paginated_first_collection(first_collection_page_count)
-                                           .except(:select)
-                                           .size
+                                         .except(:select)
+                                         .size
     end
   end
 end

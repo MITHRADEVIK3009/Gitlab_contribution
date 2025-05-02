@@ -23,8 +23,8 @@ module Mutations
           params[:id] = external_status_check_id(params[:id])
 
           service_response = ::BranchRules::ExternalStatusChecks::DestroyService
-                               .new(branch_rule, current_user, params.merge(skip_authorization: true))
-                               .execute
+                             .new(branch_rule, current_user, params.merge(skip_authorization: true))
+                             .execute
 
           { errors: Array(service_response.payload[:errors]) }
         end

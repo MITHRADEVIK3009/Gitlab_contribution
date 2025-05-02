@@ -68,9 +68,9 @@ module Ci
 
       def running_builds_for_shared_runners_cte
         running_builds = ::Ci::RunningBuild
-          .instance_type
-          .group(:project_id)
-          .select(:project_id, 'COUNT(*) AS running_builds')
+                         .instance_type
+                         .group(:project_id)
+                         .select(:project_id, 'COUNT(*) AS running_builds')
 
         ::Gitlab::SQL::CTE
           .new(:project_builds, running_builds, materialized: true)

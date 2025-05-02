@@ -30,7 +30,7 @@ module ComplianceManagement
 
         def mark_compliance_status_pending!
           @project_control_compliance_status = ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus
-                                                 .create_or_find_for_project_and_control(project, control)
+                                               .create_or_find_for_project_and_control(project, control)
 
           @project_control_compliance_status.pending!
         end

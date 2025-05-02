@@ -15,9 +15,9 @@ module Vulnerabilities
 
     def handle_event(event)
       project_setting = ProjectSetting
-        .select(:project_id)
-        .has_vulnerabilities
-        .find_by_project_id(event.data[:project_id])
+                        .select(:project_id)
+                        .has_vulnerabilities
+                        .find_by_project_id(event.data[:project_id])
 
       return unless project_setting
 

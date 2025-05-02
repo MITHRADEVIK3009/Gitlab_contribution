@@ -10,8 +10,8 @@ module Projects
 
     def execute
       ProjectDailyStatistic
-      .find_or_create_project_daily_statistic(project.id, Date.today)
-      .increment_fetch_count(1)
+        .find_or_create_project_daily_statistic(project.id, Date.today)
+        .increment_fetch_count(1)
     end
 
     private

@@ -20,9 +20,9 @@ module Packages
 
       def packages
         result = ::Packages::TerraformModule::Package
-                   .for_projects(project)
-                   .with_name(params[:package_name])
-                   .installable
+                 .for_projects(project)
+                 .with_name(params[:package_name])
+                 .installable
 
         params[:package_version] ? result.with_version(params[:package_version]) : result.has_version.order_version_desc
       end

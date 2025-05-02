@@ -41,9 +41,9 @@ module Search
           namespace_ids = batch.pluck(:root_namespace_id) # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- it is limited by each_batch already
 
           namespace_with_subscription_ids = GitlabSubscription.where(namespace_id: namespace_ids)
-            .with_a_paid_hosted_plan
-            .not_expired(before_date: before_date)
-            .pluck(:namespace_id) # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- it is limited by each_batch already
+                                                              .with_a_paid_hosted_plan
+                                                              .not_expired(before_date: before_date)
+                                                              .pluck(:namespace_id) # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- it is limited by each_batch already
 
           namespace_to_remove_ids = namespace_ids - namespace_with_subscription_ids
           next if namespace_to_remove_ids.empty?

@@ -34,8 +34,8 @@ module Mutations
         container_repository = authorized_find!(id: id)
 
         result = ::Projects::ContainerRepository::DeleteTagsService
-          .new(container_repository.project, current_user, tags: tag_names)
-          .execute(container_repository)
+                 .new(container_repository.project, current_user, tags: tag_names)
+                 .execute(container_repository)
 
         track_event(:delete_tag_bulk, :tag) if result[:status] == :success
 

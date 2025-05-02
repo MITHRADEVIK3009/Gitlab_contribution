@@ -93,10 +93,10 @@ module Gitlab
         # https://learn.microsoft.com/en-us/entra/identity/authentication/how-to-certificate-based-authentication#issuer-and-serial-number-manual-mapping
         def reverse_serial
           @reverse_serial ||= @certificate.serial.to_s(16)   #=> "deadbeef"
-                                                 .scan(/../) #=> ["de", "ad", "be", "ef"]
-                                                 .reverse    #=> ["ef", "be", "ad", "de"]
-                                                 .join       #=> "efbeadde"
-                                                 .downcase
+                                          .scan(/../) #=> ["de", "ad", "be", "ef"]
+                                          .reverse    #=> ["ef", "be", "ad", "de"]
+                                          .join       #=> "efbeadde"
+                                          .downcase
         end
 
         def subject

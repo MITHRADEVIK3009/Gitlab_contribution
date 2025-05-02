@@ -69,13 +69,13 @@ module Gitlab
       asciidoc_opts = { safe: :secure,
                         backend: :gitlab_html5,
                         attributes: DEFAULT_ADOC_ATTRS
-                                        .merge(extra_attrs)
-                                        .merge({
-                                          # Define the Kroki server URL from the settings.
-                                          # This attribute cannot be overridden from the AsciiDoc document.
-                                          'kroki-server-url' => Gitlab::CurrentSettings.kroki_url,
-                                          'allow-uri-read' => Gitlab::CurrentSettings.wiki_asciidoc_allow_uri_includes
-                                        }),
+                      .merge(extra_attrs)
+                      .merge({
+                        # Define the Kroki server URL from the settings.
+                        # This attribute cannot be overridden from the AsciiDoc document.
+                        'kroki-server-url' => Gitlab::CurrentSettings.kroki_url,
+                        'allow-uri-read' => Gitlab::CurrentSettings.wiki_asciidoc_allow_uri_includes
+                      }),
                         extensions: extensions }
 
       context[:pipeline] = :ascii_doc

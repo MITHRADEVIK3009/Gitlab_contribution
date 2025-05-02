@@ -46,8 +46,8 @@ module Gitlab
 
         def validate_schema
           schema_errors = AUDIT_EVENT_TYPE_SCHEMA
-                            .validate(attributes.to_h.deep_stringify_keys)
-                            .map { |error| JSONSchemer::Errors.pretty(error) }
+                          .validate(attributes.to_h.deep_stringify_keys)
+                          .map { |error| JSONSchemer::Errors.pretty(error) }
 
           errors.add(:base, schema_errors) if schema_errors.present?
         end

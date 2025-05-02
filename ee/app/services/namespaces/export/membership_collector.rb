@@ -88,7 +88,7 @@ module Namespaces
 
       def combine_memberships(entity, memberships, parent)
         MembersTypeCombinator.new(entity)
-                                  .execute(memberships.to_a, members[:groups][parent])
+                             .execute(memberships.to_a, members[:groups][parent])
       end
 
       def memberships_for_group(group)
@@ -99,12 +99,12 @@ module Namespaces
         relations << :inherited if group == target_group
 
         GroupMembersFinder.new(group, current_user).execute(include_relations: relations)
-          .including_source.including_user
+                          .including_source.including_user
       end
 
       def memberships_for_project(project)
         MembersFinder.new(project, current_user).execute(include_relations: [:direct])
-          .including_source.including_user
+                     .including_source.including_user
       end
 
       def update_parent_groups(group_parent)

@@ -15,7 +15,7 @@ RSpec.describe 'EE-specific GitLab Markdown', :aggregate_failures, feature_categ
     stub_licensed_features(epics: true)
 
     @feat = ::EE::MarkdownFeature
-      .new(Rails.root.join('ee/spec/fixtures/markdown.md.erb'))
+            .new(Rails.root.join('ee/spec/fixtures/markdown.md.erb'))
 
     # `markdown` helper expects a `@project` and `@group` variable
     @project = @feat.project

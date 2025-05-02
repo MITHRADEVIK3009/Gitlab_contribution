@@ -26,8 +26,8 @@ module Security
       end
 
       service_result = ::Security::SecurityOrchestrationPolicies::ProjectCreateService
-        .new(container: container, current_user: user)
-        .execute
+                       .new(container: container, current_user: user)
+                       .execute
 
       GraphqlTriggers.security_policy_project_created(
         container,

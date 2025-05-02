@@ -601,7 +601,7 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
     before do
       allow_next_found_instance_of(::MergeRequest) do |instance|
         allow(instance).to receive(:compare_reports)
-              .with(::Ci::CompareSecurityReportsService, viewer, 'dependency_scanning').and_return(comparison_status)
+          .with(::Ci::CompareSecurityReportsService, viewer, 'dependency_scanning').and_return(comparison_status)
       end
     end
 
@@ -626,7 +626,7 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
     before do
       allow_next_found_instance_of(::MergeRequest) do |instance|
         allow(instance).to receive(:compare_reports)
-              .with(::Ci::CompareSecurityReportsService, viewer, 'container_scanning').and_return(comparison_status)
+          .with(::Ci::CompareSecurityReportsService, viewer, 'container_scanning').and_return(comparison_status)
       end
     end
 
@@ -651,7 +651,7 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
     before do
       allow_next_found_instance_of(::MergeRequest) do |instance|
         allow(instance).to receive(:compare_reports)
-              .with(::Ci::CompareSecurityReportsService, viewer, 'sast').and_return(comparison_status)
+          .with(::Ci::CompareSecurityReportsService, viewer, 'sast').and_return(comparison_status)
       end
     end
 
@@ -676,7 +676,7 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
     before do
       allow_next_found_instance_of(::MergeRequest) do |instance|
         allow(instance).to receive(:compare_reports)
-              .with(::Ci::CompareSecurityReportsService, viewer, 'coverage_fuzzing').and_return(comparison_status)
+          .with(::Ci::CompareSecurityReportsService, viewer, 'coverage_fuzzing').and_return(comparison_status)
       end
     end
 
@@ -701,7 +701,7 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
     before do
       allow_next_found_instance_of(::MergeRequest) do |instance|
         allow(instance).to receive(:compare_reports)
-              .with(::Ci::CompareSecurityReportsService, viewer, 'api_fuzzing').and_return(comparison_status)
+          .with(::Ci::CompareSecurityReportsService, viewer, 'api_fuzzing').and_return(comparison_status)
       end
     end
 
@@ -727,7 +727,7 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
     before do
       allow_next_found_instance_of(::MergeRequest) do |instance|
         allow(instance).to receive(:compare_reports)
-              .with(::Ci::CompareSecurityReportsService, viewer, 'secret_detection').and_return(comparison_status)
+          .with(::Ci::CompareSecurityReportsService, viewer, 'secret_detection').and_return(comparison_status)
       end
     end
 
@@ -752,7 +752,7 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
     before do
       allow_next_found_instance_of(::MergeRequest) do |instance|
         allow(instance).to receive(:compare_reports)
-              .with(::Ci::CompareSecurityReportsService, viewer, 'dast').and_return(comparison_status)
+          .with(::Ci::CompareSecurityReportsService, viewer, 'dast').and_return(comparison_status)
       end
     end
 
@@ -781,8 +781,8 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
 
       allow_next_found_instance_of(::MergeRequest) do |merge_request|
         allow(merge_request).to receive(:compare_reports)
-                                  .with(::Ci::CompareLicenseScanningReportsService, viewer)
-                                  .and_return(comparison_status)
+          .with(::Ci::CompareLicenseScanningReportsService, viewer)
+          .and_return(comparison_status)
 
         allow(merge_request).to receive(:has_denied_policies?).and_return(false)
       end
@@ -814,13 +814,13 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
 
       allow_next_found_instance_of(::MergeRequest) do |merge_request|
         allow(merge_request).to receive(:compare_reports)
-                                  .with(
-                                    ::Ci::CompareLicenseScanningReportsCollapsedService,
-                                    viewer,
-                                    'license_scanning',
-                                    { additional_params: { license_check: false } }
-                                  )
-                                  .and_return(comparison_status)
+          .with(
+            ::Ci::CompareLicenseScanningReportsCollapsedService,
+            viewer,
+            'license_scanning',
+            { additional_params: { license_check: false } }
+          )
+          .and_return(comparison_status)
 
         allow(merge_request).to receive(:has_denied_policies?).and_return(false)
       end
@@ -846,7 +846,7 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
     before do
       allow_next_found_instance_of(::MergeRequest) do |instance|
         allow(instance).to receive(:compare_reports)
-              .with(::Ci::CompareMetricsReportsService).and_return(comparison_status)
+          .with(::Ci::CompareMetricsReportsService).and_return(comparison_status)
       end
     end
 

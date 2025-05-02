@@ -16,12 +16,12 @@ module Ai
 
       def serialize_for_ai(content_limit:)
         ::MergeRequestSerializer.new(current_user: current_user) # rubocop: disable CodeReuse/Serializer -- existing serializer
-                        .represent(resource, {
-                          user: current_user,
-                          notes_limit: content_limit,
-                          serializer: 'ai',
-                          resource: self
-                        })
+                                .represent(resource, {
+                                  user: current_user,
+                                  notes_limit: content_limit,
+                                  serializer: 'ai',
+                                  resource: self
+                                })
       end
 
       def current_page_type

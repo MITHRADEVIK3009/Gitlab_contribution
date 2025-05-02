@@ -82,7 +82,7 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
     context 'when syncing work item' do
       subject do
         described_class.new(group: group, current_user: user, params: params.merge(external_key: "test-external-key"))
-          .execute
+                       .execute
       end
 
       it 'creates an epic work item' do
@@ -127,8 +127,8 @@ RSpec.describe Epics::CreateService, feature_category: :portfolio_management do
 
       it 'does not create work item metrics' do
         expect { subject }.to change { Epic.count }.by(1)
-          .and(change { WorkItem.count }.by(1))
-          .and(not_change { Issue::Metrics.count })
+                                                   .and(change { WorkItem.count }.by(1))
+                                                   .and(not_change { Issue::Metrics.count })
       end
 
       it 'does not duplicate system notes' do

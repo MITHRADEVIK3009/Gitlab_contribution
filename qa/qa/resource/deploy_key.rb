@@ -71,7 +71,7 @@ module QA
         id
       rescue NoValueError
         found_key = auto_paginated_response(request_url("/projects/#{project.id}/deploy_keys", per_page: '100'))
-          .find { |keys| keys[:key].strip == @key.strip }
+                    .find { |keys| keys[:key].strip == @key.strip }
 
         return found_key.fetch(:id) if found_key
 

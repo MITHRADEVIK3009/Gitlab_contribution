@@ -34,8 +34,8 @@ module Mutations
         mapping = users_mapping.to_ary.map(&:to_hash)
 
         service_response = ::JiraImport::StartImportService
-                             .new(context[:current_user], project, jira_project_key, mapping)
-                             .execute
+                           .new(context[:current_user], project, jira_project_key, mapping)
+                           .execute
         jira_import = service_response.success? ? service_response.payload[:import_data] : nil
 
         {

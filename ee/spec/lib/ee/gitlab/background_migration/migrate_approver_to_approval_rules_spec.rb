@@ -48,7 +48,7 @@ RSpec.describe Gitlab::BackgroundMigration::MigrateApproverToApprovalRules, feat
           expect do
             described_class.new.perform(target_type, target.id)
           end.to change { approval_rule.users.count }.by(1)
-            .and change { approval_rule.groups.count }.by(1)
+                                                     .and change { approval_rule.groups.count }.by(1)
 
           expect(target.approval_rules.regular.first).to eq(approval_rule)
 
@@ -85,7 +85,7 @@ RSpec.describe Gitlab::BackgroundMigration::MigrateApproverToApprovalRules, feat
           expect do
             described_class.new.perform(target_type, target.id)
           end.to change { approval_rule.users.count }.by(-1)
-            .and change { approval_rule.groups.count }.by(-1)
+                                                     .and change { approval_rule.groups.count }.by(-1)
 
           approval_rule = target.approval_rules.first
 
@@ -190,7 +190,7 @@ RSpec.describe Gitlab::BackgroundMigration::MigrateApproverToApprovalRules, feat
           expect do
             described_class.new.perform(target_type, target.id)
           end.to change { approval_rule.users.count }.by(-1)
-            .and change { approval_rule.groups.count }.by(-1)
+                                                     .and change { approval_rule.groups.count }.by(-1)
 
           expect(target.approval_rules.exists?(approval_rule.id)).to eq(false)
         end

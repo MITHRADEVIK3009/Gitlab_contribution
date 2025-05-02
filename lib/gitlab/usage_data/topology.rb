@@ -32,8 +32,8 @@ module Gitlab
         topology_data, duration = measure_duration { topology_fetch_all_data }
         {
           topology: topology_data
-                      .merge(duration_s: duration)
-                      .merge(failures: @failures.map(&:to_h))
+            .merge(duration_s: duration)
+            .merge(failures: @failures.map(&:to_h))
         }
       end
 
@@ -200,8 +200,8 @@ module Gitlab
         # returns all node service data grouped by service name as the key
         instance_service_data =
           topology_instance_service_process_count(instance, all_process_counts)
-            .deep_merge(topology_instance_service_memory(instance, all_process_memory))
-            .deep_merge(topology_instance_service_server_types(instance, all_server_types))
+          .deep_merge(topology_instance_service_memory(instance, all_process_memory))
+          .deep_merge(topology_instance_service_server_types(instance, all_server_types))
 
         # map to list of hashes where service names become values instead, and skip
         # unknown services, since they might not be ours

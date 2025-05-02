@@ -66,7 +66,7 @@ module EE
 
       email = Array.wrap(sign_up_params[:email])
       return if ::GitlabSubscriptions::MemberManagement::BlockSeatOverages
-        .seats_available_for_self_managed?(email, ::Gitlab::Access::GUEST, nil)
+                .seats_available_for_self_managed?(email, ::Gitlab::Access::GUEST, nil)
 
       flash[:alert] =
         s_('Registration|There are no seats left on your GitLab instance. Please contact your GitLab administrator.')

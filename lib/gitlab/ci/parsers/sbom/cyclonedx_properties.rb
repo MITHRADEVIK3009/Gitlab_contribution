@@ -82,7 +82,7 @@ module Gitlab
 
           def property_data
             @property_data ||= properties
-              .each_with_object({}) { |property, data| parse_property(property, data) }
+                               .each_with_object({}) { |property, data| parse_property(property, data) }
           end
 
           def parse_property(property, data)
@@ -139,10 +139,10 @@ module Gitlab
 
           def source
             @source ||= property_data
-              .slice(*SOURCE_PARSERS.keys)
-              .lazy
-              .filter_map { |namespace, data| SOURCE_PARSERS[namespace].source(data) }
-              .first
+                        .slice(*SOURCE_PARSERS.keys)
+                        .lazy
+                        .filter_map { |namespace, data| SOURCE_PARSERS[namespace].source(data) }
+                        .first
           end
         end
       end

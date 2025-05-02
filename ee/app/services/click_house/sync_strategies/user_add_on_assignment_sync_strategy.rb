@@ -37,15 +37,15 @@ module ClickHouse # rubocop:disable Gitlab/BoundedContexts -- Context already pr
       # to aggregate these values.
       def calculated_assigned_at
         <<~SQL
-           CASE
-           WHEN event = 'create' THEN EXTRACT(epoch FROM created_at)
-           WHEN event = 'destroy' THEN (
-             SELECT EXTRACT(epoch FROM MAX(previous.created_at))
-             FROM   "subscription_user_add_on_assignment_versions" AS previous
-             WHERE  previous.item_id = subscription_user_add_on_assignment_versions.item_id
-                    AND previous.event = 'create'
-           )
-         END AS assigned_at
+            CASE
+            WHEN event = 'create' THEN EXTRACT(epoch FROM created_at)
+            WHEN event = 'destroy' THEN (
+              SELECT EXTRACT(epoch FROM MAX(previous.created_at))
+              FROM   "subscription_user_add_on_assignment_versions" AS previous
+              WHERE  previous.item_id = subscription_user_add_on_assignment_versions.item_id
+                     AND previous.event = 'create'
+            )
+          END AS assigned_at
         SQL
       end
 

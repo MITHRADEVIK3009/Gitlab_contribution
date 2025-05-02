@@ -416,56 +416,56 @@ RSpec.describe Gitlab::ClosingIssueExtractor do
         message = "Closes #{reference} and fix #{reference2}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, other_issue])
+          .to match_array([issue, other_issue])
       end
 
       it 'fetches comma-separated issues references in single line message' do
         message = "Closes #{reference}, closes #{reference2}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, other_issue])
+          .to match_array([issue, other_issue])
       end
 
       it 'fetches comma-separated issues numbers in single line message' do
         message = "Closes #{reference}, #{reference2} and #{reference3}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, other_issue, third_issue])
+          .to match_array([issue, other_issue, third_issue])
       end
 
       it 'allows oxford commas (comma before and) when referencing multiple issues' do
         message = "Closes #{reference}, #{reference2}, and #{reference3}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, other_issue, third_issue])
+          .to match_array([issue, other_issue, third_issue])
       end
 
       it 'allows spaces before commas when referencing multiple issues' do
         message = "Closes #{reference} , #{reference2} , and #{reference3}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, other_issue, third_issue])
+          .to match_array([issue, other_issue, third_issue])
       end
 
       it 'allows non-comma-separated issue numbers in single line message' do
         message = "Closes #{reference} #{reference2} #{reference3}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, other_issue, third_issue])
+          .to match_array([issue, other_issue, third_issue])
       end
 
       it 'allows mixed comma-separated and non-comma-separated issue numbers in single line message' do
         message = "Closes #{reference}, #{reference2} #{reference3}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, other_issue, third_issue])
+          .to match_array([issue, other_issue, third_issue])
       end
 
       it 'fetches issues in multi-line message' do
         message = "Awesome commit (closes #{reference})\nAlso fixes #{reference2}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, other_issue])
+          .to match_array([issue, other_issue])
       end
 
       it 'fetches issues in hybrid message' do
@@ -473,28 +473,28 @@ RSpec.describe Gitlab::ClosingIssueExtractor do
                   "Also fixing issues #{reference2}, #{reference3} and #4"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, other_issue, third_issue])
+          .to match_array([issue, other_issue, third_issue])
       end
 
       it "fetches cross-project references" do
         message = "Closes #{reference} and #{cross_reference}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, issue2])
+          .to match_array([issue, issue2])
       end
 
       it "fetches cross-project URL references" do
         message = "Closes #{urls.project_issue_url(issue2.project, issue2)}, #{reference} and #{urls.project_issue_url(other_issue.project, other_issue)}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue, issue2, other_issue])
+          .to match_array([issue, issue2, other_issue])
       end
 
       it "ignores invalid cross-project URL references" do
         message = "Closes https://google.com#{urls.project_issue_path(issue2.project, issue2)} and #{reference}"
 
         expect(subject.closed_by_message(message))
-            .to match_array([issue])
+          .to match_array([issue])
       end
     end
 

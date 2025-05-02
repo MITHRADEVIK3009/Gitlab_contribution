@@ -47,8 +47,8 @@ module Mutations
         end
 
         result = ::SecretsManagement::CreateProjectSecretService
-          .new(project, current_user)
-          .execute(name: name, description: description, value: value, environment: environment, branch: branch)
+                 .new(project, current_user)
+                 .execute(name: name, description: description, value: value, environment: environment, branch: branch)
 
         if result.success?
           track_secret_creation_event(project)

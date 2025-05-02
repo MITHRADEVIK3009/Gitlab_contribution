@@ -49,16 +49,16 @@ module Labels
     # rubocop: disable CodeReuse/ActiveRecord
     def group_labels_applied_to_issues
       @labels_applied_to_issues ||= Label.joins(:issues)
-        .joins("INNER JOIN namespaces on namespaces.id = labels.group_id AND namespaces.type = 'Group'")
-        .where(issues: { project_id: project.id }).reorder(nil)
+                                         .joins("INNER JOIN namespaces on namespaces.id = labels.group_id AND namespaces.type = 'Group'")
+                                         .where(issues: { project_id: project.id }).reorder(nil)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
     # rubocop: disable CodeReuse/ActiveRecord
     def group_labels_applied_to_merge_requests
       @labels_applied_to_mrs ||= Label.joins(:merge_requests)
-        .joins("INNER JOIN namespaces on namespaces.id = labels.group_id AND namespaces.type = 'Group'")
-        .where(merge_requests: { target_project_id: project.id }).reorder(nil)
+                                      .joins("INNER JOIN namespaces on namespaces.id = labels.group_id AND namespaces.type = 'Group'")
+                                      .where(merge_requests: { target_project_id: project.id }).reorder(nil)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -72,14 +72,14 @@ module Labels
     # rubocop: disable CodeReuse/ActiveRecord
     def update_label_links(link_ids, old_label_id:, new_label_id:)
       LabelLink.where(id: link_ids, label_id: old_label_id)
-        .update_all(label_id: new_label_id)
+               .update_all(label_id: new_label_id)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
     # rubocop: disable CodeReuse/ActiveRecord
     def update_label_priorities(old_label_id:, new_label_id:)
       LabelPriority.where(project_id: project.id, label_id: old_label_id)
-        .update_all(label_id: new_label_id)
+                   .update_all(label_id: new_label_id)
     end
     # rubocop: enable CodeReuse/ActiveRecord
   end

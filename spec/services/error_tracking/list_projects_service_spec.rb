@@ -24,7 +24,7 @@ RSpec.describe ErrorTracking::ListProjectsService, feature_category: :integratio
     context 'with authorized user' do
       before do
         expect(project).to receive(:error_tracking_setting).at_least(:once)
-          .and_return(error_tracking_setting)
+                                                           .and_return(error_tracking_setting)
       end
 
       context 'set model attributes to new values' do
@@ -54,7 +54,7 @@ RSpec.describe ErrorTracking::ListProjectsService, feature_category: :integratio
 
           before do
             expect(error_tracking_setting).to receive(:list_sentry_projects)
-            .and_return({ projects: [] })
+              .and_return({ projects: [] })
           end
 
           it 'uses database token' do
@@ -146,7 +146,7 @@ RSpec.describe ErrorTracking::ListProjectsService, feature_category: :integratio
     context 'with error tracking disabled' do
       before do
         expect(project).to receive(:error_tracking_setting).at_least(:once)
-          .and_return(error_tracking_setting)
+                                                           .and_return(error_tracking_setting)
         expect(error_tracking_setting)
           .to receive(:list_sentry_projects).and_return(projects: [])
 
@@ -164,7 +164,7 @@ RSpec.describe ErrorTracking::ListProjectsService, feature_category: :integratio
 
       before do
         expect(project).to receive(:build_error_tracking_setting).once
-          .and_return(error_tracking_setting)
+                                                                 .and_return(error_tracking_setting)
 
         expect(error_tracking_setting).to receive(:list_sentry_projects)
           .and_return(projects: [:project1, :project2])

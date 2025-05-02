@@ -231,8 +231,8 @@ module EE
                   end
 
                   policies = ::Security::SecurityOrchestrationPolicies::OperationalVulnerabilitiesConfigurationService
-                               .new(agent)
-                               .execute
+                             .new(agent)
+                             .execute
 
                   present :configurations, policies, with: EE::API::Entities::SecurityPolicyConfiguration
                 end

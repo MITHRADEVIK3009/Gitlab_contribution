@@ -102,13 +102,13 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::ChangedReviewer, feature_
     let(:event_type) { 'changed' }
     it 'pushes the reference' do
       expect(subject)
-      .to receive(:push_with_record)
-      .with(
-        an_instance_of(Note),
-        :author_id,
-        review_requester.id,
-        an_instance_of(Gitlab::Import::SourceUserMapper)
-      )
+        .to receive(:push_with_record)
+        .with(
+          an_instance_of(Note),
+          :author_id,
+          review_requester.id,
+          an_instance_of(Gitlab::Import::SourceUserMapper)
+        )
 
       importer.execute(issue_event)
     end
@@ -118,7 +118,7 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::ChangedReviewer, feature_
     let(:event_type) { 'changed' }
     it 'does not push any reference' do
       expect(subject)
-      .not_to receive(:push_with_record)
+        .not_to receive(:push_with_record)
 
       importer.execute(issue_event)
     end
@@ -175,9 +175,9 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::ChangedReviewer, feature_
         project.build_or_assign_import_data(data: { user_contribution_mapping_enabled: false })
         allow_next_instance_of(Gitlab::GithubImport::UserFinder) do |finder|
           allow(finder).to receive(:find).with(requested_reviewer.id, requested_reviewer.username)
-            .and_return(requested_reviewer.id)
+                                         .and_return(requested_reviewer.id)
           allow(finder).to receive(:find).with(review_requester.id, review_requester.username)
-            .and_return(review_requester.id)
+                                         .and_return(review_requester.id)
         end
       end
 

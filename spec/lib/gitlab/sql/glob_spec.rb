@@ -35,7 +35,7 @@ RSpec.describe Gitlab::SQL::Glob do
 
   def match(string, pattern)
     value = query("SELECT #{quote(string)} LIKE #{pattern}")
-              .rows.flatten.first
+            .rows.flatten.first
 
     case value
     when true, 1

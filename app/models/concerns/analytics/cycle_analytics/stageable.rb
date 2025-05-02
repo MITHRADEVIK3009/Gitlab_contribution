@@ -125,9 +125,9 @@ module Analytics
 
         LabelsFinder.new(nil,
           { group_id: subject.id, include_ancestor_groups: true, only_group_labels: namespace.is_a?(Group) })
-          .execute(skip_authorization: true)
-          .id_in(label_id)
-          .exists?
+                    .execute(skip_authorization: true)
+                    .id_in(label_id)
+                    .exists?
       end
 
       def ensure_stage_event_hash_id

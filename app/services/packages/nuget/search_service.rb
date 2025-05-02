@@ -91,8 +91,8 @@ module Packages
       def base_matching_package_names
         # rubocop: disable CodeReuse/ActiveRecord
         pkgs = nuget_packages.order_name
-                               .select_distinct_name
-                               .where(project_id: project_ids)
+                             .select_distinct_name
+                             .where(project_id: project_ids)
         pkgs = pkgs.without_version_like(PRE_RELEASE_VERSION_MATCHING_TERM) unless include_prerelease_versions?
         pkgs = pkgs.search_by_name(@search_term) if @search_term.present?
         pkgs

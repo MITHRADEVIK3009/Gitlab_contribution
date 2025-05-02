@@ -58,7 +58,7 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
 
         it 'makes a POST request to the external URL with correct data' do
           project_control_compliance_status = ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus
-                                                .for_project_and_control(project.id, control.id).last
+                                              .for_project_and_control(project.id, control.id).last
 
           project_data = ProjectSerializer.new.represent(project, serializer: :project_details)
           project_data[:project_control_compliance_status] = project_control_compliance_status.as_json

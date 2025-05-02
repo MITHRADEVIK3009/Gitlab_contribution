@@ -24,19 +24,19 @@ RSpec.describe RuboCop::Cop::Graphql::OldTypes do
     context 'fields' do
       it 'adds an offense when an old type is used' do
         expect_offense(<<~RUBY)
-        class MyType
-          field :some_field, #{old_type}
-          ^^^^^^^^^^^^^^^^^^^#{'^' * old_type.length} #{message}
-        end
+          class MyType
+            field :some_field, #{old_type}
+            ^^^^^^^^^^^^^^^^^^^#{'^' * old_type.length} #{message}
+          end
         RUBY
       end
 
       it 'adds an offense when an old type is used with other keywords' do
         expect_offense(<<~RUBY)
-        class MyType
-          field :some_field, #{old_type}, null: true, description: 'My description'
-          ^^^^^^^^^^^^^^^^^^^#{'^' * old_type.length}^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ #{message}
-        end
+          class MyType
+            field :some_field, #{old_type}, null: true, description: 'My description'
+            ^^^^^^^^^^^^^^^^^^^#{'^' * old_type.length}^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ #{message}
+          end
         RUBY
       end
     end
@@ -44,19 +44,19 @@ RSpec.describe RuboCop::Cop::Graphql::OldTypes do
     context 'arguments' do
       it 'adds an offense when an old type is used' do
         expect_offense(<<~RUBY)
-        class MyType
-          field :some_arg, #{old_type}
-          ^^^^^^^^^^^^^^^^^#{'^' * old_type.length} #{message}
-        end
+          class MyType
+            field :some_arg, #{old_type}
+            ^^^^^^^^^^^^^^^^^#{'^' * old_type.length} #{message}
+          end
         RUBY
       end
 
       it 'adds an offense when an old type is used with other keywords' do
         expect_offense(<<~RUBY)
-        class MyType
-          argument :some_arg, #{old_type}, null: true, description: 'My description'
-          ^^^^^^^^^^^^^^^^^^^^#{'^' * old_type.length}^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ #{message}
-        end
+          class MyType
+            argument :some_arg, #{old_type}, null: true, description: 'My description'
+            ^^^^^^^^^^^^^^^^^^^^#{'^' * old_type.length}^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ #{message}
+          end
         RUBY
       end
     end

@@ -281,8 +281,8 @@ module API
           project_groups = project.group&.self_and_ancestor_ids&.map { |id| { id: id } } || []
           user_access_level = project.team.max_member_access(current_user.id)
           roles_in_project = Gitlab::Access.sym_options_with_owner
-            .select { |_role, role_access_level| role_access_level <= user_access_level }
-            .map(&:first)
+                                           .select { |_role, role_access_level| role_access_level <= user_access_level }
+                                           .map(&:first)
 
           persisted_environment = current_authenticated_job.actual_persisted_environment
           environment = { tier: persisted_environment.tier, slug: persisted_environment.slug } if persisted_environment

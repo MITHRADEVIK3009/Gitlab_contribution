@@ -70,10 +70,10 @@ module Gitlab
           end
 
           raise <<~MSG
-              Cannot access AI Gateway. Possible causes:
-              - AI Gateway is not running
-              - 'Ai::Setting.instance.ai_gateway_url' has an incorrect value
-              - the network configuration doesn't allow communication between GitLab and AI Gateway.
+            Cannot access AI Gateway. Possible causes:
+            - AI Gateway is not running
+            - 'Ai::Setting.instance.ai_gateway_url' has an incorrect value
+            - the network configuration doesn't allow communication between GitLab and AI Gateway.
 
           MSG
         end

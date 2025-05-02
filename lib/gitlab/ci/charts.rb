@@ -37,15 +37,15 @@ module Gitlab
         def collect
           created_at_arel = ::Ci::Pipeline.arel_table['created_at']
           pipelines_by_interval = project.all_pipelines
-            .where(created_at_arel.gteq(@from))
-            .where(created_at_arel.lteq(@to))
-            .group("date_trunc('#{interval}', #{::Ci::Pipeline.table_name}.created_at)")
+                                         .where(created_at_arel.gteq(@from))
+                                         .where(created_at_arel.lteq(@to))
+                                         .group("date_trunc('#{interval}', #{::Ci::Pipeline.table_name}.created_at)")
 
           count_by_status = totals_by_status(pipelines_by_interval)
           totals_count =
             pipelines_by_interval
-              .count(:created_at)
-              .transform_keys { |date| date.strftime(@format) }
+            .count(:created_at)
+            .transform_keys { |date| date.strftime(@format) }
 
           current = @from
           while current <= @to
@@ -67,8 +67,8 @@ module Gitlab
           analytics_status_grouping = COMPLETED_STATUSES.index_with { |status| status }
 
           counts_by_status = pipelines_by_interval
-            .group(:status) # rubocop: disable CodeReuse/ActiveRecord -- this grouping is very specific to this chart
-            .count(:created_at)
+                             .group(:status) # rubocop: disable CodeReuse/ActiveRecord -- this grouping is very specific to this chart
+                             .count(:created_at)
 
           # Convert hash layout from [2024-05-14 00:00:00 UTC, "failed"]=>1 to {:failed=>{"14 May"=>1}
           counts_by_status

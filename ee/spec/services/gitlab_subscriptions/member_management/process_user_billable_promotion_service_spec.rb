@@ -267,7 +267,7 @@ RSpec.describe GitlabSubscriptions::MemberManagement::ProcessUserBillablePromoti
         before do
           allow(::GitlabSubscriptions::MemberManagement::MemberApproval).to receive_message_chain(
             :pending_member_approvals_for_user, :find_each)
-                                              .and_yield(member_approval).and_yield(another_member_approval)
+            .and_yield(member_approval).and_yield(another_member_approval)
           allow(member_approval).to receive(:update!).and_raise(ActiveRecord::RecordInvalid)
         end
 

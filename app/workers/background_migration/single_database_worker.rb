@@ -91,7 +91,7 @@ module BackgroundMigration
           # we'll reschedule the job in such a way that it is picked up again around
           # the time the lease expires.
           self.class
-            .perform_in(ttl || self.class.minimum_interval, class_name, arguments, attempts_left)
+              .perform_in(ttl || self.class.minimum_interval, class_name, arguments, attempts_left)
         end
       end
     end

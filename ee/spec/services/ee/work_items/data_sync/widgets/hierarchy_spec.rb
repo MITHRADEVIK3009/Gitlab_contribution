@@ -127,7 +127,9 @@ RSpec.describe WorkItems::DataSync::Widgets::Hierarchy, feature_category: :team_
 
         it "creates a new epic issue record with correct data" do
           expect { callback.after_save_commit }.to change { EpicIssue.count }.by(1)
-            .and change { WorkItems::ParentLink.count }.by(1)
+                                                                             .and change {
+                                                                                    WorkItems::ParentLink.count
+                                                                                  }.by(1)
 
           target_work_item.reload
 
@@ -170,8 +172,12 @@ RSpec.describe WorkItems::DataSync::Widgets::Hierarchy, feature_category: :team_
 
         it "clears the epic and deletes the epic_issue and the parent_link records" do
           expect { callback.post_move_cleanup }.to change { work_item.reload.epic }.from(epic).to(nil)
-            .and change { EpicIssue.count }.by(-1)
-            .and change { WorkItems::ParentLink.count }.by(-1)
+                                                                                   .and change {
+                                                                                          EpicIssue.count
+                                                                                        }.by(-1)
+                                                                                         .and change {
+                                                                                                WorkItems::ParentLink.count
+                                                                                              }.by(-1)
         end
       end
 
@@ -188,12 +194,16 @@ RSpec.describe WorkItems::DataSync::Widgets::Hierarchy, feature_category: :team_
 
         it "clears the parent_link from work_item but does not clear the parent from the epic sync object" do
           expect { callback.post_move_cleanup }.to change { work_item.reload.parent_link }.to(nil)
-            .and not_change { work_item.reload.sync_object.parent }
+                                                                                          .and not_change {
+                                                                                                 work_item.reload.sync_object.parent
+                                                                                               }
         end
 
         it "deletes the parent_link but does not delete any epic_issue record as there is none" do
           expect { callback.post_move_cleanup }.to change { WorkItems::ParentLink.count }.by(-1)
-            .and not_change { EpicIssue.count }
+                                                                                         .and not_change {
+                                                                                                EpicIssue.count
+                                                                                              }
         end
       end
     end

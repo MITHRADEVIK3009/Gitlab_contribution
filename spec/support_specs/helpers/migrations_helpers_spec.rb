@@ -207,7 +207,7 @@ RSpec.describe MigrationsHelpers, feature_category: :database do
         allow(helper).to receive(:finalized_by_version).and_return(finalized_by)
 
         expect(Dir).to receive(:[]).with(*migration_paths(finalized_by))
-          .and_return(["spec/fixtures/migrations/db/post_migrate/#{finalized_by}_no_such_file.rb"])
+                                   .and_return(["spec/fixtures/migrations/db/post_migrate/#{finalized_by}_no_such_file.rb"])
 
         expect(helper.migration_out_of_test_window?(migration_class)).to be(false)
       end
@@ -217,7 +217,7 @@ RSpec.describe MigrationsHelpers, feature_category: :database do
         allow(helper).to receive(:finalized_by_version).and_return(finalized_by)
 
         expect(Dir).to receive(:[]).with(*migration_paths(finalized_by))
-          .and_return(["spec/fixtures/migrations/db/post_migrate/#{finalized_by}_no_such_class.rb"])
+                                   .and_return(["spec/fixtures/migrations/db/post_migrate/#{finalized_by}_no_such_class.rb"])
 
         expect(helper.migration_out_of_test_window?(migration_class)).to be(false)
       end
@@ -227,7 +227,7 @@ RSpec.describe MigrationsHelpers, feature_category: :database do
         allow(helper).to receive(:finalized_by_version).and_return(finalized_by)
 
         expect(Dir).to receive(:[]).with(*migration_paths(finalized_by))
-          .and_return(["spec/fixtures/migrations/db/post_migrate/#{finalized_by}_test_migration_with_no_milestone.rb"])
+                                   .and_return(["spec/fixtures/migrations/db/post_migrate/#{finalized_by}_test_migration_with_no_milestone.rb"])
 
         expect(helper.migration_out_of_test_window?(migration_class)).to be(true)
       end
@@ -237,9 +237,9 @@ RSpec.describe MigrationsHelpers, feature_category: :database do
         allow(helper).to receive(:finalized_by_version).and_return(finalized_by)
 
         expect(Dir).to receive(:[]).with(*migration_paths(finalized_by))
-          .and_return(
-            ["spec/fixtures/migrations/db/post_migrate/#{finalized_by}_test_migration_with_milestone_17_7.rb"]
-          )
+                                   .and_return(
+                                     ["spec/fixtures/migrations/db/post_migrate/#{finalized_by}_test_migration_with_milestone_17_7.rb"]
+                                   )
 
         expect(helper.migration_out_of_test_window?(migration_class)).to be(true)
       end
@@ -249,9 +249,9 @@ RSpec.describe MigrationsHelpers, feature_category: :database do
         allow(helper).to receive(:finalized_by_version).and_return(finalized_by)
 
         expect(Dir).to receive(:[]).with(*migration_paths(finalized_by))
-          .and_return(
-            ["spec/fixtures/migrations/db/post_migrate/#{finalized_by}_test_migration_with_milestone_17_8.rb"]
-          )
+                                   .and_return(
+                                     ["spec/fixtures/migrations/db/post_migrate/#{finalized_by}_test_migration_with_milestone_17_8.rb"]
+                                   )
 
         expect(helper.migration_out_of_test_window?(migration_class)).to be(false)
       end

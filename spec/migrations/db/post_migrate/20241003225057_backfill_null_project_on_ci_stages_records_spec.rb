@@ -18,8 +18,10 @@ RSpec.describe BackfillNullProjectOnCiStagesRecords, migration: :gitlab_ci, feat
   describe '#up' do
     it 'backfills applicable records' do
       expect { migrate! }
-      .to change { stage_to_be_backfilled.reload.project_id }.from(nil).to(pipeline_with_project.project_id)
-      .and not_change { stage_with_project_id.reload.project_id }.from(11)
+        .to change { stage_to_be_backfilled.reload.project_id }.from(nil).to(pipeline_with_project.project_id)
+                                                               .and not_change {
+                                                                      stage_with_project_id.reload.project_id
+                                                                    }.from(11)
     end
 
     it 'deletes orphaned records' do

@@ -38,7 +38,7 @@ RSpec.describe Achievements::AwardService, feature_category: :user_profile do
       it 'creates an achievement and sends an e-mail' do
         allow(NotificationService).to receive(:new).and_return(notification_service)
         expect(notification_service).to receive(:new_achievement_email).with(recipient, achievement)
-          .and_return(mail_message)
+                                                                       .and_return(mail_message)
         expect(mail_message).to receive(:deliver_later)
 
         expect(response).to be_success

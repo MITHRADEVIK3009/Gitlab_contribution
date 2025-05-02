@@ -62,7 +62,7 @@ module EE
         requested_changes_users = merge_request.requested_changes_for_users(new_reviewers.map(&:id))
 
         merge_request.merge_request_reviewers_with(requested_changes_users.select(:user_id))
-          .update_all(state: :requested_changes)
+                     .update_all(state: :requested_changes)
       end
 
       override :request_duo_code_review

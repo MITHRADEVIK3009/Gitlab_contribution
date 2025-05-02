@@ -1207,7 +1207,7 @@ RSpec.describe Gitlab::Git::Repository, feature_category: :source_code_managemen
     describe 'memoization' do
       before do
         allow(repository).to receive(:blobs).once.with(["--not", "--all", "--not", "revision1"], kind_of(Hash))
-          .and_return(['first result'])
+                                            .and_return(['first result'])
         repository.new_blobs(['revision1'])
       end
 
@@ -1218,7 +1218,7 @@ RSpec.describe Gitlab::Git::Repository, feature_category: :source_code_managemen
       context 'when called with a different revision' do
         before do
           allow(repository).to receive(:blobs).once.with(["--not", "--all", "--not", "revision2"], kind_of(Hash))
-            .and_return(['second result'])
+                                              .and_return(['second result'])
           repository.new_blobs(['revision2'])
         end
 

@@ -47,12 +47,12 @@ module MergeRequests
       return mapping if remaining.empty?
 
       id_rows = MergeRequestDiffCommit
-        .oldest_merge_request_id_per_commit(@project.id, remaining)
+                .oldest_merge_request_id_per_commit(@project.id, remaining)
 
       mrs = MergeRequest
-        .preload_target_project
-        .id_in(id_rows.map { |r| r[:merge_request_id] })
-        .index_by(&:id)
+            .preload_target_project
+            .id_in(id_rows.map { |r| r[:merge_request_id] })
+            .index_by(&:id)
 
       id_rows.each do |row|
         if (mr = mrs[row[:merge_request_id]])

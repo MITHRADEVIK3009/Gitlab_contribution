@@ -17,7 +17,7 @@ RSpec.shared_examples 'it handles absence of a signed-in IdentityVerificationUse
 
   it 'handles sticking' do
     allow(User.sticking).to receive(:find_caught_up_replica)
-    .and_call_original
+      .and_call_original
 
     expect(User.sticking)
       .to receive(:find_caught_up_replica)

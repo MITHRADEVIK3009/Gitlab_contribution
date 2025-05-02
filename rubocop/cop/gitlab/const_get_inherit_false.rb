@@ -12,7 +12,7 @@ module RuboCop
         MSG = 'Use inherit=false when using const_get.'
 
         def_node_matcher :const_get?, <<~PATTERN
-        (send _ :const_get ...)
+          (send _ :const_get ...)
         PATTERN
 
         def on_send(node)

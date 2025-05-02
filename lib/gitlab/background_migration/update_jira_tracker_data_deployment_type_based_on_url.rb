@@ -64,8 +64,8 @@ module Gitlab
       # rubocop: disable CodeReuse/ActiveRecord
       def trackers_data
         @trackers_data ||= JiraTrackerData
-          .where(deployment_type: 'unknown')
-          .where(batch_column => start_id..end_id)
+                           .where(deployment_type: 'unknown')
+                           .where(batch_column => start_id..end_id)
       end
       # rubocop: enable CodeReuse/ActiveRecord
     end

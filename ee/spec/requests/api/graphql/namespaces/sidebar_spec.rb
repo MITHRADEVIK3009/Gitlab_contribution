@@ -12,13 +12,13 @@ RSpec.describe 'Namespace.sidebar', feature_category: :navigation do
 
   let(:query) do
     <<~QUERY
-    query {
-      namespace(fullPath: "#{namespace.full_path}") {
-        sidebar {
-          openEpicsCount
+      query {
+        namespace(fullPath: "#{namespace.full_path}") {
+          sidebar {
+            openEpicsCount
+          }
         }
       }
-    }
     QUERY
   end
 

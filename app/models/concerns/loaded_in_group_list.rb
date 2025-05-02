@@ -26,7 +26,7 @@ module LoadedInGroupList
       namespaces = Namespace.arel_table
 
       base_count = projects.project(Arel.star.count.as('preloaded_project_count'))
-                     .where(projects[:namespace_id].eq(namespaces[:id]))
+                           .where(projects[:namespace_id].eq(namespaces[:id]))
 
       if archived == 'only'
         base_count.where(projects[:archived].eq(true))
@@ -43,9 +43,9 @@ module LoadedInGroupList
 
       # TODO 6473: remove the filtering of the Namespaces::ProjectNamespace see https://gitlab.com/groups/gitlab-org/-/epics/6473
       namespaces.project(Arel.star.count.as('preloaded_subgroup_count'))
-        .from(children)
-        .where(children[:parent_id].eq(namespaces[:id]))
-        .where(children[:type].is_distinct_from(Namespaces::ProjectNamespace.sti_name))
+                .from(children)
+                .where(children[:parent_id].eq(namespaces[:id]))
+                .where(children[:type].is_distinct_from(Namespaces::ProjectNamespace.sti_name))
     end
 
     def member_count_sql
@@ -53,10 +53,10 @@ module LoadedInGroupList
       namespaces = Namespace.arel_table
 
       members.project(Arel.star.count.as('preloaded_member_count'))
-        .where(members[:source_type].eq(Namespace.name))
-        .where(members[:source_id].eq(namespaces[:id]))
-        .where(members[:requested_at].eq(nil))
-        .where(members[:access_level].gt(Gitlab::Access::MINIMAL_ACCESS))
+             .where(members[:source_type].eq(Namespace.name))
+             .where(members[:source_id].eq(namespaces[:id]))
+             .where(members[:requested_at].eq(nil))
+             .where(members[:access_level].gt(Gitlab::Access::MINIMAL_ACCESS))
     end
   end
 

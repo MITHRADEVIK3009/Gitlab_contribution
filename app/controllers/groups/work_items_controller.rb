@@ -28,7 +28,7 @@ module Groups
       not_found unless namespace_work_items_enabled?
 
       @work_item = ::WorkItems::WorkItemsFinder.new(current_user, group_id: group.id)
-        .execute.with_work_item_type.find_by_iid(show_params[:iid])
+                                               .execute.with_work_item_type.find_by_iid(show_params[:iid])
     end
 
     private

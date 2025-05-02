@@ -310,7 +310,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
             before do
               WorkItems::Type.default_by_type(:task).widget_definitions
-                .find_by_widget_type(:weight).update!(disabled: true)
+                             .find_by_widget_type(:weight).update!(disabled: true)
             end
 
             it_behaves_like 'work item is not updated' do
@@ -875,7 +875,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
             before do
               WorkItems::Type.default_by_type(:issue).widget_definitions
-                .find_by_widget_type(:health_status).update!(disabled: true)
+                             .find_by_widget_type(:health_status).update!(disabled: true)
             end
 
             it_behaves_like 'work item is not updated' do
@@ -1033,8 +1033,12 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           expect do
             post_graphql_mutation(mutation_for(work_item_issue), current_user: reporter)
           end.to change { work_item_issue.reload.work_item_parent }.from(nil).to(work_item_epic)
-            .and not_change { work_item_issue.reload.due_date }.from(set_due_date)
-            .and not_change { work_item_issue.reload.start_date }.from(set_start_date)
+                                                                   .and not_change {
+                                                                          work_item_issue.reload.due_date
+                                                                        }.from(set_due_date)
+                                                                         .and not_change {
+                                                                                work_item_issue.reload.start_date
+                                                                              }.from(set_start_date)
         end
       end
 
@@ -1042,7 +1046,9 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
         expect do
           post_graphql_mutation(mutation_for(work_item_epic), current_user: reporter)
         end.to change { work_item_epic.reload.work_item_parent }.from(nil).to(new_parent)
-            .and change { work_item_epic.synced_epic.reload.parent }.from(nil).to(new_parent.synced_epic)
+                                                                .and change {
+                                                                       work_item_epic.synced_epic.reload.parent
+                                                                     }.from(nil).to(new_parent.synced_epic)
 
         expect(response).to have_gitlab_http_status(:success)
         expect(widgets_response).to include({ 'type' => 'HIERARCHY', 'children' => { 'edges' => [] },
@@ -1080,7 +1086,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
             post_graphql_mutation(mutation_for(work_item_epic), current_user: reporter)
           end.to change { work_item_epic.reload.work_item_parent }.from(existing_parent).to(new_parent)
              .and change { work_item_epic.synced_epic.reload.parent }.from(existing_parent.synced_epic)
-                                                                    .to(new_parent.synced_epic)
+                                                                     .to(new_parent.synced_epic)
 
           expect(response).to have_gitlab_http_status(:success)
           expect(widgets_response).to include({ 'type' => 'HIERARCHY', 'children' => { 'edges' => [] },
@@ -1092,7 +1098,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
             post_graphql_mutation(mutation_for(work_item_issue), current_user: reporter)
           end.to change { work_item_issue.reload.work_item_parent }.from(existing_parent).to(new_parent)
              .and change { work_item_issue.epic_issue.reload.epic }.from(existing_parent.synced_epic)
-                                                            .to(new_parent.synced_epic)
+                                                                   .to(new_parent.synced_epic)
 
           expect(response).to have_gitlab_http_status(:success)
           expect(widgets_response).to include({ 'type' => 'HIERARCHY', 'children' => { 'edges' => [] },

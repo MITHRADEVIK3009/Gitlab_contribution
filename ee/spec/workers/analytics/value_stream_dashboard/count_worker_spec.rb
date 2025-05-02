@@ -144,7 +144,7 @@ RSpec.describe Analytics::ValueStreamDashboard::CountWorker, :clean_gitlab_redis
           }
 
           cursor2 = Analytics::ValueStreamDashboard::TopLevelGroupCounterService
-            .load_cursor(raw_cursor: interrupted_cursor)
+                    .load_cursor(raw_cursor: interrupted_cursor)
 
           expect_service_invocation_for(second, { cursor: cursor2, result: :interrupted })
 

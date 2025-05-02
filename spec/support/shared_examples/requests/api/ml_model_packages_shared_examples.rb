@@ -5,8 +5,8 @@ RSpec.shared_examples 'Endpoint not found if read_model_registry not available' 
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(user, :read_model_registry, project)
-                          .and_return(false)
+        .with(user, :read_model_registry, project)
+        .and_return(false)
     end
 
     context 'when file has path' do
@@ -26,8 +26,8 @@ RSpec.shared_examples 'Endpoint not found if write_model_registry not available'
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(user, :write_model_registry, project)
-                          .and_return(false)
+        .with(user, :write_model_registry, project)
+        .and_return(false)
     end
 
     context 'when file has path' do

@@ -39,7 +39,7 @@ RSpec.describe Gitlab::SidekiqMigrateJobs, :clean_gitlab_redis_queues,
 
       let(:set_after) do
         Sidekiq.redis { |c| c.call("ZRANGE", set_name, 0, -1, "WITHSCORES") }
-          .map { |item, score| [Gitlab::Json.load(item), score] }
+               .map { |item, score| [Gitlab::Json.load(item), score] }
       end
 
       context 'when the set is empty' do
@@ -383,8 +383,8 @@ RSpec.describe Gitlab::SidekiqMigrateJobs, :clean_gitlab_redis_queues,
 
       def pre_migrate_checks
         expect(logger).to receive(:error)
-                            .with(a_string_matching('Unmarshal JSON payload from SidekiqMigrateJobs failed'))
-                            .once
+          .with(a_string_matching('Unmarshal JSON payload from SidekiqMigrateJobs failed'))
+          .once
       end
 
       def post_migrate_checks

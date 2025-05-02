@@ -11,35 +11,35 @@ RSpec.describe RuboCop::Cop::FileDecompression do
   described_class::FORBIDDEN_COMMANDS.map { [_1, '^' * _1.length] }.each do |cmd, len|
     it "flags the when using '#{cmd}' system command" do
       expect_offense(<<~SOURCE)
-      system('#{cmd}')
-      ^^^^^^^^#{len}^^ While extracting files check for symlink to avoid arbitrary file reading[...]
+        system('#{cmd}')
+        ^^^^^^^^#{len}^^ While extracting files check for symlink to avoid arbitrary file reading[...]
       SOURCE
 
       expect_offense(<<~SOURCE)
-      exec('#{cmd}')
-      ^^^^^^#{len}^^ While extracting files check for symlink to avoid arbitrary file reading[...]
+        exec('#{cmd}')
+        ^^^^^^#{len}^^ While extracting files check for symlink to avoid arbitrary file reading[...]
       SOURCE
 
       expect_offense(<<~SOURCE)
-      Kernel.spawn('#{cmd}')
-      ^^^^^^^^^^^^^^#{len}^^ While extracting files check for symlink to avoid arbitrary file reading[...]
+        Kernel.spawn('#{cmd}')
+        ^^^^^^^^^^^^^^#{len}^^ While extracting files check for symlink to avoid arbitrary file reading[...]
       SOURCE
 
       expect_offense(<<~SOURCE)
-      IO.popen('#{cmd}')
-      ^^^^^^^^^^#{len}^^ While extracting files check for symlink to avoid arbitrary file reading[...]
+        IO.popen('#{cmd}')
+        ^^^^^^^^^^#{len}^^ While extracting files check for symlink to avoid arbitrary file reading[...]
       SOURCE
     end
 
     it "flags the when using '#{cmd}' subshell command" do
       expect_offense(<<~SOURCE)
-      `#{cmd}`
-      ^#{len}^ While extracting files check for symlink to avoid arbitrary file reading[...]
+        `#{cmd}`
+        ^#{len}^ While extracting files check for symlink to avoid arbitrary file reading[...]
       SOURCE
 
       expect_offense(<<~SOURCE)
-      %x(#{cmd})
-      ^^^#{len}^ While extracting files check for symlink to avoid arbitrary file reading[...]
+        %x(#{cmd})
+        ^^^#{len}^ While extracting files check for symlink to avoid arbitrary file reading[...]
       SOURCE
     end
   end

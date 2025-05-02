@@ -51,8 +51,8 @@ module Mutations
           default = policies_enabled ? default_permissions : true
 
           result = ::Ci::JobTokenScope::AddGroupOrProjectService
-            .new(project, current_user)
-            .execute(target, default_permissions: default, policies: job_token_policies)
+                   .new(project, current_user)
+                   .execute(target, default_permissions: default, policies: job_token_policies)
 
           if result.success?
             {

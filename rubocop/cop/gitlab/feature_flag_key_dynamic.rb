@@ -32,12 +32,12 @@ module RuboCop
 
         # @!method feature_flag_method?(node)
         def_node_matcher :feature_flag_method?, <<~PATTERN
-            (send
-              ${(const {nil? cbase} :Feature) (const (const {nil? cbase} :Gitlab) :AiGateway)}
-              ${RESTRICT_ON_SEND}
-              $_
-              ...
-            )
+          (send
+            ${(const {nil? cbase} :Feature) (const (const {nil? cbase} :Gitlab) :AiGateway)}
+            ${RESTRICT_ON_SEND}
+            $_
+            ...
+          )
         PATTERN
 
         # rubocop:disable InternalAffairs/OnSendWithoutOnCSend -- `Feature&.enabled?` is not possible

@@ -312,7 +312,7 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
 
     before do
       allow(user).to receive(:allowed_to_use).with(ai_feature, service_name: nil, licensed_feature: :ai_features)
-        .and_return(described_class::Response.new(allowed?: allowed))
+                                             .and_return(described_class::Response.new(allowed?: allowed))
     end
 
     it { is_expected.to eq(allowed) }
@@ -364,7 +364,8 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
     context "when allowed_to_use doesn't return any namespace ids" do
       before do
         allow(user).to receive(:allowed_to_use).with(ai_feature)
-          .and_return(described_class::Response.new(allowed?: true, namespace_ids: []))
+                                               .and_return(described_class::Response.new(allowed?: true,
+                                                 namespace_ids: []))
       end
 
       it { is_expected.to eq([]) }
@@ -375,7 +376,8 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
 
       before do
         allow(user).to receive(:allowed_to_use).with(ai_feature)
-          .and_return(described_class::Response.new(allowed?: true, namespace_ids: namespace_ids))
+                                               .and_return(described_class::Response.new(allowed?: true,
+                                                 namespace_ids: namespace_ids))
       end
 
       it { is_expected.to eq(namespace_ids) }

@@ -44,7 +44,7 @@ RSpec.describe Gitlab::SidekiqMiddleware::PauseControl::Server, :clean_gitlab_re
 
         expect(Gitlab::SidekiqMiddleware::PauseControl::StrategyHandler)
           .to receive(:new).with(TestPauseWorker, a_hash_including(bare_job))
-                .and_return(job_definition).once
+                           .and_return(job_definition).once
 
         expect(TestPauseWorker).not_to receive(:work)
         expect(Gitlab::SidekiqMiddleware::PauseControl::PauseControlService).to receive(:add_to_waiting_queue!).once
@@ -64,7 +64,7 @@ RSpec.describe Gitlab::SidekiqMiddleware::PauseControl::Server, :clean_gitlab_re
 
         expect(Gitlab::SidekiqMiddleware::PauseControl::StrategyHandler)
           .to receive(:new).with(TestPauseWorker, hash_including(bare_job))
-                .and_return(job_definition).twice
+                           .and_return(job_definition).twice
 
         expect(TestPauseWorker).to receive(:work)
         expect(Gitlab::SidekiqMiddleware::PauseControl::PauseControlService).not_to receive(:add_to_waiting_queue!)

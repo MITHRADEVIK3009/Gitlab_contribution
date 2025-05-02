@@ -92,7 +92,9 @@ RSpec.describe IncidentManagement::TimelineEvents::UpdateService, feature_catego
 
       it 'updates attributes' do
         expect { execute }.to change { timeline_event.note }.to(params[:note])
-          .and change { timeline_event.occurred_at }.to(params[:occurred_at])
+                                                            .and change {
+                                                                   timeline_event.occurred_at
+                                                                 }.to(params[:occurred_at])
       end
 
       it 'creates a system note' do

@@ -27,7 +27,7 @@ RSpec.shared_context 'with integration' do
   # Attributes for configurable event triggers.
   let(:integration_events) do
     integration_instance.configurable_events
-      .map { |event| IntegrationsHelper.integration_event_field_name(event).to_sym }
+                        .map { |event| IntegrationsHelper.integration_event_field_name(event).to_sym }
   end
 
   # Other special cases, this list might be incomplete.

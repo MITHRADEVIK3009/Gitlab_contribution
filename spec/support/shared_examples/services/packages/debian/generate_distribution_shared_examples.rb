@@ -48,11 +48,11 @@ RSpec.shared_examples 'Generate Debian Distribution and component files' do
 
     let(:expected_main_amd64_di_content) do
       <<~MAIN_AMD64_DI_CONTENT
-      Section: misc
-      Priority: extra
-      Filename: #{pool_prefix}/sample-udeb_1.2.3~alpha2_amd64.udeb
-      Size: 409600
-      SHA256: #{package.package_files.with_debian_file_type(:udeb).first.file_sha256}
+        Section: misc
+        Priority: extra
+        Filename: #{pool_prefix}/sample-udeb_1.2.3~alpha2_amd64.udeb
+        Size: 409600
+        SHA256: #{package.package_files.with_debian_file_type(:udeb).first.file_sha256}
       MAIN_AMD64_DI_CONTENT
     end
 
@@ -68,13 +68,13 @@ RSpec.shared_examples 'Generate Debian Distribution and component files' do
       updated: true, id_of: nil
     )
       component_file = distribution
-        .component_files
-        .with_component_name(component_name)
-        .with_file_type(component_file_type)
-        .with_architecture_name(architecture_name)
-        .with_compression_type(nil)
-        .order_updated_asc
-        .last
+                       .component_files
+                       .with_component_name(component_name)
+                       .with_file_type(component_file_type)
+                       .with_architecture_name(architecture_name)
+                       .with_compression_type(nil)
+                       .order_updated_asc
+                       .last
 
       if expected_content.nil?
         expect(component_file).to be_nil
@@ -125,66 +125,66 @@ RSpec.shared_examples 'Generate Debian Distribution and component files' do
 
         package_files = package.package_files.order(id: :asc).preload_debian_file_metadata.to_a
         expected_main_amd64_content = <<~EOF
-        Package: libsample0
-        Source: #{package.name}
-        Version: #{package.version}
-        Installed-Size: 7
-        Maintainer: #{package_files[2].debian_fields['Maintainer']}
-        Architecture: amd64
-        Description: Some mostly empty lib
-         Used in GitLab tests.
-         .
-         Testing another paragraph.
-        Multi-Arch: same
-        Homepage: #{package_files[2].debian_fields['Homepage']}
-        Section: libs
-        Priority: optional
-        Filename: #{pool_prefix}/libsample0_1.2.3~alpha2_amd64.deb
-        Size: 409600
-        SHA256: #{package_files[2].file_sha256}
+          Package: libsample0
+          Source: #{package.name}
+          Version: #{package.version}
+          Installed-Size: 7
+          Maintainer: #{package_files[2].debian_fields['Maintainer']}
+          Architecture: amd64
+          Description: Some mostly empty lib
+           Used in GitLab tests.
+           .
+           Testing another paragraph.
+          Multi-Arch: same
+          Homepage: #{package_files[2].debian_fields['Homepage']}
+          Section: libs
+          Priority: optional
+          Filename: #{pool_prefix}/libsample0_1.2.3~alpha2_amd64.deb
+          Size: 409600
+          SHA256: #{package_files[2].file_sha256}
 
-        Package: sample-dev
-        Source: #{package.name} (#{package.version})
-        Version: 1.2.3~binary
-        Installed-Size: 7
-        Maintainer: #{package_files[3].debian_fields['Maintainer']}
-        Architecture: amd64
-        Depends: libsample0 (= 1.2.3~binary)
-        Description: Some mostly empty development files
-         Used in GitLab tests.
-         .
-         Testing another paragraph.
-        Multi-Arch: same
-        Homepage: #{package_files[3].debian_fields['Homepage']}
-        Section: libdevel
-        Priority: optional
-        Filename: #{pool_prefix}/sample-dev_1.2.3~binary_amd64.deb
-        Size: 409600
-        SHA256: #{package_files[3].file_sha256}
+          Package: sample-dev
+          Source: #{package.name} (#{package.version})
+          Version: 1.2.3~binary
+          Installed-Size: 7
+          Maintainer: #{package_files[3].debian_fields['Maintainer']}
+          Architecture: amd64
+          Depends: libsample0 (= 1.2.3~binary)
+          Description: Some mostly empty development files
+           Used in GitLab tests.
+           .
+           Testing another paragraph.
+          Multi-Arch: same
+          Homepage: #{package_files[3].debian_fields['Homepage']}
+          Section: libdevel
+          Priority: optional
+          Filename: #{pool_prefix}/sample-dev_1.2.3~binary_amd64.deb
+          Size: 409600
+          SHA256: #{package_files[3].file_sha256}
         EOF
 
         expected_main_sources_content = <<~EOF
-        Package: #{package.name}
-        Binary: sample-dev, libsample0, sample-udeb, sample-ddeb
-        Version: #{package.version}
-        Maintainer: #{package_files[1].debian_fields['Maintainer']}
-        Build-Depends: debhelper-compat (= 13)
-        Architecture: any
-        Standards-Version: 4.5.0
-        Format: 3.0 (native)
-        Files:
-         #{package_files[1].file_md5} #{package_files[1].size} #{package_files[1].file_name}
-         #{package_files[0].file_md5} 964 #{package_files[0].file_name}
-        Checksums-Sha256:
-         #{package_files[1].file_sha256} #{package_files[1].size} #{package_files[1].file_name}
-         #{package_files[0].file_sha256} 964 #{package_files[0].file_name}
-        Checksums-Sha1:
-         #{package_files[1].file_sha1} #{package_files[1].size} #{package_files[1].file_name}
-         #{package_files[0].file_sha1} 964 #{package_files[0].file_name}
-        Homepage: #{package_files[1].debian_fields['Homepage']}
-        Section: misc
-        Priority: extra
-        Directory: #{pool_prefix}
+          Package: #{package.name}
+          Binary: sample-dev, libsample0, sample-udeb, sample-ddeb
+          Version: #{package.version}
+          Maintainer: #{package_files[1].debian_fields['Maintainer']}
+          Build-Depends: debhelper-compat (= 13)
+          Architecture: any
+          Standards-Version: 4.5.0
+          Format: 3.0 (native)
+          Files:
+           #{package_files[1].file_md5} #{package_files[1].size} #{package_files[1].file_name}
+           #{package_files[0].file_md5} 964 #{package_files[0].file_name}
+          Checksums-Sha256:
+           #{package_files[1].file_sha256} #{package_files[1].size} #{package_files[1].file_name}
+           #{package_files[0].file_sha256} 964 #{package_files[0].file_name}
+          Checksums-Sha1:
+           #{package_files[1].file_sha1} #{package_files[1].size} #{package_files[1].file_name}
+           #{package_files[0].file_sha1} 964 #{package_files[0].file_name}
+          Homepage: #{package_files[1].debian_fields['Homepage']}
+          Section: misc
+          Priority: extra
+          Directory: #{pool_prefix}
         EOF
 
         check_component_file(current_time.round, 'main', :packages, 'all', nil)
@@ -216,27 +216,27 @@ RSpec.shared_examples 'Generate Debian Distribution and component files' do
         expected_main_sources_sha256 = Digest::SHA256.hexdigest(expected_main_sources_content)
 
         expected_release_content = <<~EOF
-        Codename: #{distribution.codename}
-        Date: Sat, 25 Jan 2020 15:17:19 +0000
-        Valid-Until: Mon, 27 Jan 2020 15:17:19 +0000
-        Acquire-By-Hash: yes
-        Architectures: all amd64 arm64
-        Components: contrib main
-        SHA256:
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/binary-all/Packages
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/debian-installer/binary-all/Packages
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/binary-amd64/Packages
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/debian-installer/binary-amd64/Packages
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/binary-arm64/Packages
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/debian-installer/binary-arm64/Packages
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/source/Sources
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 main/binary-all/Packages
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 main/debian-installer/binary-all/Packages
-         #{expected_main_amd64_sha256} #{expected_main_amd64_size.to_s.rjust(8)} main/binary-amd64/Packages
-         #{expected_main_amd64_di_sha256} #{expected_main_amd64_di_size.to_s.rjust(8)} main/debian-installer/binary-amd64/Packages
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 main/binary-arm64/Packages
-         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 main/debian-installer/binary-arm64/Packages
-         #{expected_main_sources_sha256} #{expected_main_sources_size.to_s.rjust(8)} main/source/Sources
+          Codename: #{distribution.codename}
+          Date: Sat, 25 Jan 2020 15:17:19 +0000
+          Valid-Until: Mon, 27 Jan 2020 15:17:19 +0000
+          Acquire-By-Hash: yes
+          Architectures: all amd64 arm64
+          Components: contrib main
+          SHA256:
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/binary-all/Packages
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/debian-installer/binary-all/Packages
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/binary-amd64/Packages
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/debian-installer/binary-amd64/Packages
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/binary-arm64/Packages
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/debian-installer/binary-arm64/Packages
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 contrib/source/Sources
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 main/binary-all/Packages
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 main/debian-installer/binary-all/Packages
+           #{expected_main_amd64_sha256} #{expected_main_amd64_size.to_s.rjust(8)} main/binary-amd64/Packages
+           #{expected_main_amd64_di_sha256} #{expected_main_amd64_di_size.to_s.rjust(8)} main/debian-installer/binary-amd64/Packages
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 main/binary-arm64/Packages
+           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855        0 main/debian-installer/binary-arm64/Packages
+           #{expected_main_sources_sha256} #{expected_main_sources_size.to_s.rjust(8)} main/source/Sources
         EOF
         expected_release_content = "Suite: #{distribution.suite}\n#{expected_release_content}" if distribution.suite
 
@@ -262,11 +262,11 @@ RSpec.shared_examples 'Generate Debian Distribution and component files' do
           .and not_change { distribution.component_files.reset.count }
 
         expected_release_content = <<~EOF
-        Codename: #{distribution.codename}
-        Date: Sat, 25 Jan 2020 15:17:18 +0000
-        Valid-Until: Mon, 27 Jan 2020 15:17:18 +0000
-        Acquire-By-Hash: yes
-        SHA256:
+          Codename: #{distribution.codename}
+          Date: Sat, 25 Jan 2020 15:17:18 +0000
+          Valid-Until: Mon, 27 Jan 2020 15:17:18 +0000
+          Acquire-By-Hash: yes
+          SHA256:
         EOF
         expected_release_content = "Suite: #{distribution.suite}\n#{expected_release_content}" if distribution.suite
 

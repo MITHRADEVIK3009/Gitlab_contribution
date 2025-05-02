@@ -37,8 +37,8 @@ module Gitlab
         # It then discards the first document if it is blank.
         def documents
           docs = config
-                  .split(MULTI_DOC_DIVIDER, max_documents_including_leading_delimiter)
-                  .map { |d| Yaml.new(d, additional_permitted_classes: additional_permitted_classes) }
+                 .split(MULTI_DOC_DIVIDER, max_documents_including_leading_delimiter)
+                 .map { |d| Yaml.new(d, additional_permitted_classes: additional_permitted_classes) }
 
           docs.shift if docs.first.blank?
           docs.reject!(&:blank?) if reject_empty

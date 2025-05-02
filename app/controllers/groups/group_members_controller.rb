@@ -57,8 +57,8 @@ class Groups::GroupMembersController < Groups::ApplicationController
 
   def members
     @members ||= GroupMembersFinder
-      .new(@group, current_user, params: filter_params)
-      .execute(include_relations: requested_relations)
+                 .new(@group, current_user, params: filter_params)
+                 .execute(include_relations: requested_relations)
   end
 
   def invited_members

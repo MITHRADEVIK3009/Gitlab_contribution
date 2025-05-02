@@ -106,8 +106,8 @@ RSpec.describe Vulnerabilities::ManuallyCreateService, feature_category: :vulner
 
       it 'creates associated objects', :aggregate_failures do
         expect { subject }.to change(Vulnerabilities::Finding, :count).by(1)
-          .and change(Vulnerabilities::Scanner, :count).by(1)
-          .and change(Vulnerabilities::Identifier, :count).by(1)
+                                                                      .and change(Vulnerabilities::Scanner, :count).by(1)
+                                                                                                                   .and change(Vulnerabilities::Identifier, :count).by(1)
       end
 
       context 'when Scanner already exists' do

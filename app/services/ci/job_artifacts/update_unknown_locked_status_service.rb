@@ -39,9 +39,9 @@ module Ci
           unknown_status_build_ids = safely_ordered_ci_job_artifacts_locked_unknown_relation.pluck_job_id.uniq
 
           locked_pipe_build_ids = ::Ci::Build
-                                    .with_pipeline_locked_artifacts
-                                    .id_in(unknown_status_build_ids)
-                                    .pluck_primary_key
+                                  .with_pipeline_locked_artifacts
+                                  .id_in(unknown_status_build_ids)
+                                  .pluck_primary_key
 
           @locked_count += update_unknown_artifacts(locked_pipe_build_ids, Ci::JobArtifact.lockeds[:artifacts_locked])
 

@@ -51,7 +51,7 @@ RSpec.describe Analytics::ValueStreamDashboard::Aggregation, type: :model, featu
       context 'when a cursor is a Gitlab::Analytics::ValueStreamDashboard::NamespaceCursor' do
         it 'returns correct data' do
           cursor = Analytics::ValueStreamDashboard::TopLevelGroupCounterService
-            .load_cursor(raw_cursor: { top_level_namespace_id: aggregation3.id })
+                   .load_cursor(raw_cursor: { top_level_namespace_id: aggregation3.id })
 
           expect(load_batch(cursor)).to eq([aggregation3, aggregation1,
             aggregation4, aggregation2])

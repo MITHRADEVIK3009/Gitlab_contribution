@@ -191,9 +191,9 @@ module Users
       # rubocop: disable CodeReuse/ActiveRecord
       loop do
         inner_query = Users::UserFollowUser
-                        .where(follower_id: user.id).or(Users::UserFollowUser.where(followee_id: user.id))
-                        .select(:follower_id, :followee_id)
-                        .limit(BATCH_SIZE)
+                      .where(follower_id: user.id).or(Users::UserFollowUser.where(followee_id: user.id))
+                      .select(:follower_id, :followee_id)
+                      .limit(BATCH_SIZE)
 
         deleted_records = Users::UserFollowUser.where('(follower_id, followee_id) IN (?)', inner_query).delete_all
 

@@ -204,7 +204,7 @@ RSpec.shared_examples 'Debian Distribution with project container' do
     describe 'relationships' do
       it do
         is_expected.to have_many(:publications).class_name('Packages::Debian::Publication').inverse_of(:distribution)
-          .with_foreign_key(:distribution_id)
+                                               .with_foreign_key(:distribution_id)
       end
 
       it { is_expected.to have_many(:packages).class_name('Packages::Debian::Package').through(:publications) }

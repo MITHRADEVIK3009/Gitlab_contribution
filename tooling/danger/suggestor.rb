@@ -55,8 +55,8 @@ module Tooling
         end
 
         comment_body = <<~COMMENT_BODY.chomp
-        #{suggestion_text}
-        #{comment_text}
+          #{suggestion_text}
+          #{comment_text}
         COMMENT_BODY
 
         format(comment_body.chomp, suggested_line: suggested_line)

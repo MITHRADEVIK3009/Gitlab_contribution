@@ -78,9 +78,9 @@ module Gitlab
 
       def package_id_and_normalized_version(relation)
         packages = Package
-                    .where(id: relation.map(&:package_id))
-                    .select(:id, :version)
-                    .index_by(&:id)
+                   .where(id: relation.map(&:package_id))
+                   .select(:id, :version)
+                   .index_by(&:id)
 
         # We need a new PackagesNugetMetadatum instance to be able to trigger
         # #set_normalized_version method that sets the normalized_version.

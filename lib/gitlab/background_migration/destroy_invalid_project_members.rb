@@ -10,8 +10,8 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           invalid_project_members = sub_batch
-                                      .joins('LEFT OUTER JOIN projects ON members.source_id = projects.id')
-                                      .where(projects: { id: nil })
+                                    .joins('LEFT OUTER JOIN projects ON members.source_id = projects.id')
+                                    .where(projects: { id: nil })
           invalid_ids = invalid_project_members.pluck(:id)
 
           # the actual delete

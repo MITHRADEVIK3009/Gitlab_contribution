@@ -158,16 +158,16 @@ RSpec.shared_context 'Jira projects request context' do
 
   before do
     WebMock.stub_request(:get, test_url).with(basic_auth: [username, password])
-      .to_return(body: jira_projects_json, headers: { "Content-Type": "application/json" })
+           .to_return(body: jira_projects_json, headers: { "Content-Type": "application/json" })
     WebMock.stub_request(:get, start_at_20_url).with(basic_auth: [username, password])
-      .to_return(body: empty_jira_projects_json, headers: { "Content-Type": "application/json" })
+           .to_return(body: empty_jira_projects_json, headers: { "Content-Type": "application/json" })
     WebMock.stub_request(:get, start_at_1_url).with(basic_auth: [username, password])
-      .to_return(body: jira_projects_json, headers: { "Content-Type": "application/json" })
+           .to_return(body: jira_projects_json, headers: { "Content-Type": "application/json" })
     WebMock.stub_request(:get, max_results_1_url).with(basic_auth: [username, password])
-      .to_return(body: jira_projects_json, headers: { "Content-Type": "application/json" })
+           .to_return(body: jira_projects_json, headers: { "Content-Type": "application/json" })
     WebMock.stub_request(:get, all_projects_url).with(basic_auth: [username, password])
-      .to_return(body: all_jira_projects_json, headers: { "Content-Type": "application/json" })
+           .to_return(body: all_jira_projects_json, headers: { "Content-Type": "application/json" })
     WebMock.stub_request(:get, 'https://jira.example.com/rest/api/2/serverInfo')
-      .to_return(status: 200, body: server_info_json, headers: {})
+           .to_return(status: 200, body: server_info_json, headers: {})
   end
 end

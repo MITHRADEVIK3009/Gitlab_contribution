@@ -29,9 +29,9 @@ module IncidentManagement
 
           # Refetches the tag objects to consider predefined tags as well
           new_tags = timeline_event
-                      .project
-                      .incident_management_timeline_event_tags
-                      .by_names(timeline_event_tags)
+                     .project
+                     .incident_management_timeline_event_tags
+                     .by_names(timeline_event_tags)
 
           non_existing_tags = validate_tags(new_tags)
 

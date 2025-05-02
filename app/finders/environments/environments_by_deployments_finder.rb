@@ -22,7 +22,7 @@ module Environments
         end
 
       environments = project.environments.available
-                       .where('EXISTS (?)', deployments.where('environment_id = environments.id'))
+                            .where('EXISTS (?)', deployments.where('environment_id = environments.id'))
 
       if params[:find_latest]
         find_one(environments.order_by_last_deployed_at_desc)

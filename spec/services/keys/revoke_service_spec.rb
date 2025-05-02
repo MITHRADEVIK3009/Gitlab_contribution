@@ -20,7 +20,9 @@ RSpec.describe Keys::RevokeService, feature_category: :source_code_management do
     expect do
       service.execute(key)
     end.to change { signature.reload.key }.from(key).to(nil)
-      .and change { signature.reload.verification_status }.from('verified').to('revoked_key')
+                                          .and change {
+                                                 signature.reload.verification_status
+                                               }.from('verified').to('revoked_key')
   end
 
   it 'does not unverifies signatures if destroy fails' do

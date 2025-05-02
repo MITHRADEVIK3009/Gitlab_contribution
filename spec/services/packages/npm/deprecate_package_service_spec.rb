@@ -49,11 +49,13 @@ RSpec.describe Packages::Npm::DeprecatePackageService, feature_category: :packag
           .to change {
                 package_1.reload.npm_metadatum.package_json['deprecated']
               }.to('This version is deprecated')
-          .and change {
+               .and change {
                  package_2.reload.npm_metadatum.package_json['deprecated']
                }.from('old deprecation message').to('This version is deprecated')
-          .and change { package_1.status }.from('default').to('deprecated')
-          .and change { package_2.status }.from('default').to('deprecated')
+                                                .and change { package_1.status }.from('default').to('deprecated')
+                                                                                .and change {
+                                                                                       package_2.status
+                                                                                     }.from('default').to('deprecated')
         expect(execute).to be_success
       end
 
@@ -85,9 +87,9 @@ RSpec.describe Packages::Npm::DeprecatePackageService, feature_category: :packag
             .and not_change {
               package_1.reload.npm_metadatum.package_json['deprecated']
             }.from(nil)
-            .and not_change {
-              package_2.reload.npm_metadatum.package_json['deprecated']
-            }.from('old deprecation message')
+             .and not_change {
+                    package_2.reload.npm_metadatum.package_json['deprecated']
+                  }.from('old deprecation message')
         end
       end
     end
@@ -106,7 +108,7 @@ RSpec.describe Packages::Npm::DeprecatePackageService, feature_category: :packag
           .to change {
                 package_1.reload.npm_metadatum.package_json['deprecated']
               }.from('This version is deprecated').to(nil)
-          .and change { package_1.status }.from('deprecated').to('default')
+                                                  .and change { package_1.status }.from('deprecated').to('default')
         expect(execute).to be_success
       end
 

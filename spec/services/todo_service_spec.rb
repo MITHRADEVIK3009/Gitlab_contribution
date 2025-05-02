@@ -659,7 +659,7 @@ RSpec.describe TodoService, feature_category: :notifications do
 
         should_create_todo(user: author, target: unassigned_issue, action: Todo::MARKED)
         expect(Gitlab::UsageDataCounters::WorkItemActivityUniqueCounter)
-        .not_to receive(:track_work_item_todo_marked_action)
+          .not_to receive(:track_work_item_todo_marked_action)
       end
 
       context 'when issue belongs to a group' do
@@ -676,7 +676,7 @@ RSpec.describe TodoService, feature_category: :notifications do
             group: group
           )
           expect(Gitlab::UsageDataCounters::WorkItemActivityUniqueCounter)
-          .not_to receive(:track_work_item_todo_marked_action)
+            .not_to receive(:track_work_item_todo_marked_action)
         end
       end
     end
@@ -1173,7 +1173,7 @@ RSpec.describe TodoService, feature_category: :notifications do
 
         should_create_todo(user: author, target: unassigned_mr, action: Todo::MARKED)
         expect(Gitlab::UsageDataCounters::WorkItemActivityUniqueCounter)
-        .not_to receive(:track_work_item_todo_marked_action)
+          .not_to receive(:track_work_item_todo_marked_action)
       end
     end
 
@@ -1481,7 +1481,7 @@ RSpec.describe TodoService, feature_category: :notifications do
         service.resolve_access_request_todos(group_requester)
       end.to change {
         Todo.pending.where(target: group).for_author(group_requester.user)
-          .for_action(Todo::MEMBER_ACCESS_REQUESTED).count
+            .for_action(Todo::MEMBER_ACCESS_REQUESTED).count
       }.from(2).to(0)
 
       expect(access_request_todos.each(&:reload)).to all be_done
@@ -1505,7 +1505,7 @@ RSpec.describe TodoService, feature_category: :notifications do
         service.resolve_access_request_todos(project_requester)
       end.to change {
         Todo.pending.where(target: project).for_author(project_requester.user)
-          .for_action(Todo::MEMBER_ACCESS_REQUESTED).count
+            .for_action(Todo::MEMBER_ACCESS_REQUESTED).count
       }.from(2).to(0) # The original owner todo was created with the pending access request
 
       expect(access_request_todo.reload).to be_done

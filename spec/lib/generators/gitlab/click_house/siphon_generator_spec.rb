@@ -112,16 +112,16 @@ RSpec.describe Gitlab::ClickHouse::SiphonGenerator, feature_category: :database 
     end
 
     it 'generates correct table definition' do
-      expected_definition = <<-SQL.chomp
-CREATE TABLE IF NOT EXISTS siphon_test_table
-      (
-        id Int64,
-        name Nullable(String),
-        _siphon_replicated_at DateTime64(6, 'UTC') DEFAULT now(),
-        _siphon_deleted Bool DEFAULT FALSE
-      )
-      ENGINE = ReplacingMergeTree(_siphon_replicated_at, _siphon_deleted)
-      PRIMARY KEY id
+      expected_definition = <<~SQL.chomp
+        CREATE TABLE IF NOT EXISTS siphon_test_table
+              (
+                id Int64,
+                name Nullable(String),
+                _siphon_replicated_at DateTime64(6, 'UTC') DEFAULT now(),
+                _siphon_deleted Bool DEFAULT FALSE
+              )
+              ENGINE = ReplacingMergeTree(_siphon_replicated_at, _siphon_deleted)
+              PRIMARY KEY id
       SQL
 
       expect(generator.send(:table_definition)).to eq(expected_definition)

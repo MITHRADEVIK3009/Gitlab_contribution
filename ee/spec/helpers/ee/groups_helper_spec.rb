@@ -567,7 +567,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         before do
           stub_licensed_features(pipelines_usage_quotas: license_feature_available)
           allow(Ability).to receive(:allowed?).with(current_user, :admin_ci_minutes, group)
-            .and_return(can_admin_ci_minutes)
+                                              .and_return(can_admin_ci_minutes)
         end
 
         it { expect(helper.show_usage_quotas_tab?(group, :pipelines)).to eq(result) }

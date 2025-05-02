@@ -371,18 +371,18 @@ class ProjectsController < Projects::ApplicationController
 
     if find_branches
       branches = BranchesFinder.new(@repository, refs_params.merge(per_page: REFS_LIMIT))
-                   .execute(gitaly_pagination: true)
-                   .take(REFS_LIMIT)
-                   .map(&:name)
+                               .execute(gitaly_pagination: true)
+                               .take(REFS_LIMIT)
+                               .map(&:name)
 
       options['Branches'] = branches
     end
 
     if find_tags && @repository.tag_count.nonzero?
       tags = TagsFinder.new(@repository, refs_params.merge(per_page: REFS_LIMIT))
-               .execute(gitaly_pagination: true)
-               .take(REFS_LIMIT)
-               .map(&:name)
+                       .execute(gitaly_pagination: true)
+                       .take(REFS_LIMIT)
+                       .map(&:name)
 
       options['Tags'] = tags
     end
@@ -464,17 +464,17 @@ class ProjectsController < Projects::ApplicationController
     projects = Project.where(id: @project.id)
 
     @events = EventCollection
-      .new(projects, offset: params[:offset].to_i, filter: event_filter)
-      .to_a
-      .map(&:present)
+              .new(projects, offset: params[:offset].to_i, filter: event_filter)
+              .to_a
+              .map(&:present)
   end
   # rubocop: enable CodeReuse/ActiveRecord
 
   def project_params(attributes: [])
     params.require(:project)
-      .permit(project_params_attributes + attributes)
-      .merge(import_url_params)
-      .merge(object_format_params)
+          .permit(project_params_attributes + attributes)
+          .merge(import_url_params)
+          .merge(object_format_params)
   end
 
   def project_feature_attributes

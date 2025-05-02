@@ -360,16 +360,16 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
 
       let(:response_body) do
         <<~RESPONSE
-        Comment with suggestions
-        <from>
-          first offending line
-            second offending line
-        </from>
-        <to>
-          first improved line
-            second improved line
-        </to>
-        Some more comments
+          Comment with suggestions
+          <from>
+            first offending line
+              second offending line
+          </from>
+          <to>
+            first improved line
+              second improved line
+          </to>
+          Some more comments
         RESPONSE
       end
 
@@ -382,12 +382,12 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
           worker.perform(note.id)
 
           expect(Note.last.note).to eq <<~NOTE_CONTENT
-          Comment with suggestions
-          ```suggestion:-0+1
-            first improved line
-              second improved line
-          ```
-          Some more comments
+            Comment with suggestions
+            ```suggestion:-0+1
+              first improved line
+                second improved line
+            ```
+            Some more comments
           NOTE_CONTENT
         end
       end
@@ -432,12 +432,12 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
         worker.perform(note.id)
 
         expect(Note.last.note).to eq <<~NOTE_CONTENT
-        Comment with suggestions
-        ```suggestion:-0+1
-          first improved line
-            second improved line
-        ```
-        Some more comments
+          Comment with suggestions
+          ```suggestion:-0+1
+            first improved line
+              second improved line
+          ```
+          Some more comments
         NOTE_CONTENT
       end
     end

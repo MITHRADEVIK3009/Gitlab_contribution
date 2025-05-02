@@ -45,7 +45,7 @@ RSpec.describe API::Helpers::InternalHelpers, feature_category: :api do
 
         it 'does not publish a user activity event' do
           expect { internal_helper.log_user_activity(user) }
-          .not_to publish_event(Users::ActivityEvent)
+            .not_to publish_event(Users::ActivityEvent)
         end
       end
 
@@ -54,7 +54,7 @@ RSpec.describe API::Helpers::InternalHelpers, feature_category: :api do
 
         it 'does not publish a user activity event' do
           expect { internal_helper.log_user_activity(user) }
-          .not_to publish_event(Users::ActivityEvent)
+            .not_to publish_event(Users::ActivityEvent)
         end
       end
     end

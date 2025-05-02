@@ -32,7 +32,7 @@ module Gitlab
         batchable_model = define_batchable_model(table_name, connection: connection)
 
         scope.call(batchable_model)
-          .each_batch(of: of, **opts) { |batch| yield batch, batchable_model }
+             .each_batch(of: of, **opts) { |batch| yield batch, batchable_model }
       end
 
       def each_batch_range(table_name, connection:, scope: ->(table) { table.all }, of: BATCH_SIZE, **opts)

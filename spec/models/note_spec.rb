@@ -631,30 +631,30 @@ RSpec.describe Note, feature_category: :team_planning do
 
     it "reads the rendered note body from the cache" do
       expect(Banzai::Renderer).to receive(:cache_collection_render)
-                                    .with([{
-                                      text: note1.note,
-                                      context: {
-                                        skip_project_check: false,
-                                        pipeline: :note,
-                                        cache_key: [note1, "note"],
-                                        project: note1.project,
-                                        rendered: note1.note_html,
-                                        author: note1.author
-                                      }
-                                    }]).and_call_original
+        .with([{
+          text: note1.note,
+          context: {
+            skip_project_check: false,
+            pipeline: :note,
+            cache_key: [note1, "note"],
+            project: note1.project,
+            rendered: note1.note_html,
+            author: note1.author
+          }
+        }]).and_call_original
 
       expect(Banzai::Renderer).to receive(:cache_collection_render)
-                                    .with([{
-                                      text: note2.note,
-                                      context: {
-                                        skip_project_check: false,
-                                        pipeline: :note,
-                                        cache_key: [note2, "note"],
-                                        project: note2.project,
-                                        rendered: note2.note_html,
-                                        author: note2.author
-                                      }
-                                    }]).and_call_original
+        .with([{
+          text: note2.note,
+          context: {
+            skip_project_check: false,
+            pipeline: :note,
+            cache_key: [note2, "note"],
+            project: note2.project,
+            rendered: note2.note_html,
+            author: note2.author
+          }
+        }]).and_call_original
 
       note1.all_references.users
       note2.all_references.users

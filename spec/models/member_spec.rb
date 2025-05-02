@@ -251,7 +251,7 @@ RSpec.describe Member, feature_category: :groups_and_projects do
 
       accepted_invite_user = build(:user, state: :active)
       @accepted_invite_member = create(:project_member, :invited, :developer, project: project)
-        .tap { |u| u.accept_invite!(accepted_invite_user) }
+                                .tap { |u| u.accept_invite!(accepted_invite_user) }
 
       requested_user = create(:user).tap { |u| project.request_access(u) }
       @requested_member = project.requesters.find_by(user_id: requested_user.id)
@@ -1047,10 +1047,10 @@ RSpec.describe Member, feature_category: :groups_and_projects do
       shared_examples 'returns the minimum of member access level and group sharing access level' do
         specify do
           members = invited_group
-                         .members
-                         .with_group_group_sharing_access(shared_group, false)
-                         .id_in(member.id)
-                         .to_a
+                    .members
+                    .with_group_group_sharing_access(shared_group, false)
+                    .id_in(member.id)
+                    .to_a
 
           expect(members.size).to eq(1)
           expect(members.first.access_level).to eq(Gitlab::Access::REPORTER)

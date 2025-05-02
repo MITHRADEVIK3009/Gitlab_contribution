@@ -177,7 +177,9 @@ RSpec.describe Search::Zoekt::IndexingTaskService, feature_category: :global_sea
 
         it 'replaces the task type to force_index_repo' do
           expect { service.execute }.to change { Search::Zoekt::Task.count }.by(1)
-            .and change { Search::Zoekt::Repository.count }.by(1)
+                                                                            .and change {
+                                                                                   Search::Zoekt::Repository.count
+                                                                                 }.by(1)
 
           repo = Search::Zoekt::Repository.find_by(project: project, zoekt_index: zoekt_index)
           expect(repo.tasks.last.task_type).to eq 'force_index_repo'

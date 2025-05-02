@@ -32,8 +32,8 @@ module Gitlab
         each_sub_batch do |sub_batch|
           pipeline_variable_attributes =
             to_ci_pipeline_variable_attributes(sub_batch)
-              .uniq { |attr| attr.slice(*UNIQUE_BY) }
-              .map { |attr| CiPipelineVariable.new(attr).attributes }
+            .uniq { |attr| attr.slice(*UNIQUE_BY) }
+            .map { |attr| CiPipelineVariable.new(attr).attributes }
 
           next if pipeline_variable_attributes.blank?
 
@@ -53,7 +53,7 @@ module Gitlab
           )
           .flat_map do |(pipeline_id, partition_id, project_id, variables)|
             deserialize(variables)
-            .map do |key, value|
+              .map do |key, value|
               {
                 project_id: project_id,
                 pipeline_id: pipeline_id,

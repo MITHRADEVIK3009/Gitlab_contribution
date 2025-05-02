@@ -10,7 +10,7 @@ RSpec.describe 'project data transfers', feature_category: :source_code_manageme
 
   let(:fields) do
     <<~QUERY
-    #{all_graphql_fields_for('ProjectDataTransfer'.classify)}
+      #{all_graphql_fields_for('ProjectDataTransfer'.classify)}
     QUERY
   end
 

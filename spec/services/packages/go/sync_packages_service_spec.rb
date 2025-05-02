@@ -33,7 +33,7 @@ RSpec.describe Packages::Go::SyncPackagesService, feature_category: :package_reg
     context 'with an invalid ref' do
       it 'raises an error' do
         expect { described_class.new(project, 'not-a-ref') }
-        .to raise_error(ArgumentError)
+          .to raise_error(ArgumentError)
       end
     end
   end

@@ -25,12 +25,12 @@ RSpec.describe 'Creating the container registry tag protection rule', :aggregate
   let(:mutation) do
     graphql_mutation(:create_container_protection_tag_rule, input,
       <<~QUERY
-      containerProtectionTagRule {
-        id
-        tagNamePattern
-      }
-      clientMutationId
-      errors
+        containerProtectionTagRule {
+          id
+          tagNamePattern
+        }
+        clientMutationId
+        errors
       QUERY
     )
   end

@@ -100,17 +100,17 @@ RSpec.describe Ci::DropPipelinesAndDisableSchedulesForUserService, feature_categ
                               }
                               .from(["running"])
                               .to(["failed"])
-                          .and change {
-                                 user_owned_schedules.map(&:reload).map(&:active?).uniq
-                               }
+                              .and change {
+                                     user_owned_schedules.map(&:reload).map(&:active?).uniq
+                                   }
                               .from([true])
                               .to([false])
-                          .and not_change {
-                                 [
-                                   other_user_owned_group_project_pipelines,
-                                   other_user_owned_personal_pipelines
-                                 ].flatten.map(&:reload).map(&:status).uniq
-                               }
+                              .and not_change {
+                                     [
+                                       other_user_owned_group_project_pipelines,
+                                       other_user_owned_personal_pipelines
+                                     ].flatten.map(&:reload).map(&:status).uniq
+                                   }
                           .and not_change {
                                  [
                                    other_user_owned_group_project_schedules,
@@ -154,17 +154,17 @@ RSpec.describe Ci::DropPipelinesAndDisableSchedulesForUserService, feature_categ
                                 }
                                 .from(["running"])
                                 .to(["failed"])
-                            .and change {
-                                   [
-                                     user_owned_schedules,
-                                     other_user_owned_group_project_schedules
-                                   ].flatten.map(&:reload).map(&:active?).uniq
-                                 }
+                                .and change {
+                                       [
+                                         user_owned_schedules,
+                                         other_user_owned_group_project_schedules
+                                       ].flatten.map(&:reload).map(&:active?).uniq
+                                     }
                                 .from([true])
                                 .to([false])
-                            .and not_change {
-                                   other_user_owned_personal_pipelines.map(&:reload).map(&:active?).uniq
-                                 }
+                                .and not_change {
+                                       other_user_owned_personal_pipelines.map(&:reload).map(&:active?).uniq
+                                     }
                             .and not_change {
                                    other_user_owned_personal_schedules.map(&:reload).map(&:active?).uniq
                                  }

@@ -23,9 +23,9 @@ RSpec.describe Gitlab::Ci::ProjectConfig::ProjectSetting, feature_category: :pip
     context 'when file is in repository' do
       let(:config_content_result) do
         <<~CICONFIG
-        ---
-        include:
-        - local: ".gitlab-ci.yml"
+          ---
+          include:
+          - local: ".gitlab-ci.yml"
         CICONFIG
       end
 
@@ -37,11 +37,11 @@ RSpec.describe Gitlab::Ci::ProjectConfig::ProjectSetting, feature_category: :pip
         let(:inputs) { { 'foo' => 'bar' } }
         let(:config_content_result) do
           <<~CICONFIG
-          ---
-          include:
-          - local: ".gitlab-ci.yml"
-            inputs:
-              foo: bar
+            ---
+            include:
+            - local: ".gitlab-ci.yml"
+              inputs:
+                foo: bar
           CICONFIG
         end
 
@@ -54,10 +54,10 @@ RSpec.describe Gitlab::Ci::ProjectConfig::ProjectSetting, feature_category: :pip
 
       let(:config_content_result) do
         <<~CICONFIG
-        ---
-        include:
-        - project: another-group/another-project
-          file: path/to/.gitlab-ci.yml
+          ---
+          include:
+          - project: another-group/another-project
+            file: path/to/.gitlab-ci.yml
         CICONFIG
       end
 
@@ -67,12 +67,12 @@ RSpec.describe Gitlab::Ci::ProjectConfig::ProjectSetting, feature_category: :pip
         let(:inputs) { { 'foo' => 'bar' } }
         let(:config_content_result) do
           <<~CICONFIG
-          ---
-          include:
-          - project: another-group/another-project
-            file: path/to/.gitlab-ci.yml
-            inputs:
-              foo: bar
+            ---
+            include:
+            - project: another-group/another-project
+              file: path/to/.gitlab-ci.yml
+              inputs:
+                foo: bar
           CICONFIG
         end
 
@@ -96,11 +96,11 @@ RSpec.describe Gitlab::Ci::ProjectConfig::ProjectSetting, feature_category: :pip
         let(:inputs) { { 'foo' => 'bar' } }
         let(:config_content_result) do
           <<~CICONFIG
-          ---
-          include:
-          - remote: #{config_path}
-            inputs:
-              foo: bar
+            ---
+            include:
+            - remote: #{config_path}
+              inputs:
+                foo: bar
           CICONFIG
         end
 

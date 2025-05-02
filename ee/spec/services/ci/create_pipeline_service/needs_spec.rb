@@ -11,15 +11,15 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :pipeline_compositio
 
   let(:config) do
     <<~EOY
-    regular_job:
-      stage: build
-      script:
-        - echo 'hello'
-    bridge_dag_job:
-      stage: test
-      needs:
-        - regular_job
-      trigger: 'some/project'
+      regular_job:
+        stage: build
+        script:
+          - echo 'hello'
+      bridge_dag_job:
+        stage: test
+        needs:
+          - regular_job
+        trigger: 'some/project'
     EOY
   end
 
@@ -36,7 +36,7 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :pipeline_compositio
 
   it 'persists both jobs' do
     expect { create_pipeline! }.to change(Ci::Build, :count).from(0).to(1)
-      .and change(Ci::Bridge, :count).from(0).to(1)
+                                                            .and change(Ci::Bridge, :count).from(0).to(1)
   end
 
   it 'persists bridge needs' do
@@ -95,19 +95,19 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :pipeline_compositio
 
     let(:config) do
       <<~EOY
-      regular_job:
-        stage: build
-        variables:
-          DEPENDENCY_PROJECT: #{downstream_project.full_path}
-          DEPENDENCY_REF: #{dependency.ref}
-          DEPENDENCY_NAME: #{dependency.name}
-        script:
-          - echo 'hello'
-        needs:
-          - project: ${DEPENDENCY_PROJECT}
-            ref: ${DEPENDENCY_REF}
-            job: ${DEPENDENCY_NAME}
-            artifacts: true
+        regular_job:
+          stage: build
+          variables:
+            DEPENDENCY_PROJECT: #{downstream_project.full_path}
+            DEPENDENCY_REF: #{dependency.ref}
+            DEPENDENCY_NAME: #{dependency.name}
+          script:
+            - echo 'hello'
+          needs:
+            - project: ${DEPENDENCY_PROJECT}
+              ref: ${DEPENDENCY_REF}
+              job: ${DEPENDENCY_NAME}
+              artifacts: true
       EOY
     end
 

@@ -509,8 +509,8 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
         described_class.new(namespace: group, model: Issue).execute
 
         event_for_issue = Analytics::CycleAnalytics::IssueStageEvent
-          .where(stage_event_hash_id: stage2.stage_event_hash_id, issue_id: issue1.id)
-          .first!
+                          .where(stage_event_hash_id: stage2.stage_event_hash_id, issue_id: issue1.id)
+                          .first!
 
         expect(event_for_issue.duration_in_milliseconds).to eq((10.hours + 15.minutes).in_milliseconds)
       end
@@ -525,8 +525,8 @@ RSpec.describe Analytics::CycleAnalytics::DataLoaderService, feature_category: :
         described_class.new(namespace: group, model: Issue).execute
 
         event_for_issue = Analytics::CycleAnalytics::IssueStageEvent
-          .where(stage_event_hash_id: stage3.stage_event_hash_id, issue_id: issue1.id)
-          .first!
+                          .where(stage_event_hash_id: stage3.stage_event_hash_id, issue_id: issue1.id)
+                          .first!
 
         expect(event_for_issue.duration_in_milliseconds).to eq(20.hours.in_milliseconds)
       end

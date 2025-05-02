@@ -19,8 +19,8 @@ RSpec.describe Resolvers::Ml::ModelDetailResolver, feature_category: :mlops do
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :read_model_registry, project)
-                          .and_return(read_model_registry)
+        .with(current_user, :read_model_registry, project)
+        .and_return(read_model_registry)
     end
 
     context 'when user is allowed and model exists' do

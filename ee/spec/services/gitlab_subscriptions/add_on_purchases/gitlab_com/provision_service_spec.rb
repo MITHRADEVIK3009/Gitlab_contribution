@@ -72,7 +72,9 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::GitlabCom::ProvisionService,
 
       it 'does nothing' do
         expect { execute_service }.to change { GitlabSubscriptions::AddOn.count }.by(0)
-          .and change { GitlabSubscriptions::AddOnPurchase.count }.by(0)
+                                                                                 .and change {
+                                                                                        GitlabSubscriptions::AddOnPurchase.count
+                                                                                      }.by(0)
 
         expect(execute_service).to be_success
         expect(execute_service.message).to be_nil

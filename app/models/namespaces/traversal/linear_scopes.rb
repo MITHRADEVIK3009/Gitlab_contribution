@@ -83,10 +83,10 @@ module Namespaces
           namespaces = Arel::Table.new(:namespaces)
 
           records = unscoped
-            .with(base_cte.to_arel)
-            .from(namespaces)
-            .joins(ancestors_join)
-            .order_by_depth(hierarchy_order)
+                    .with(base_cte.to_arel)
+                    .from(namespaces)
+                    .joins(ancestors_join)
+                    .order_by_depth(hierarchy_order)
 
           if upto
             upto_ancestor_ids = unscoped.where(id: upto).select(unnest_func(Arel.sql('traversal_ids')))
@@ -113,10 +113,10 @@ module Namespaces
           #
           # WHERE next_traversal_ids_sibling(base_cte.traversal_ids) > namespaces.traversal_ids
           records = unscoped
-            .distinct
-            .with(*withs)
-            .from(froms)
-            .where(next_sibling_func(base_ref[:traversal_ids]).gt(namespaces[:traversal_ids]))
+                    .distinct
+                    .with(*withs)
+                    .from(froms)
+                    .where(next_sibling_func(base_ref[:traversal_ids]).gt(namespaces[:traversal_ids]))
 
           #   AND base_cte.traversal_ids <= namespaces.traversal_ids
           if include_self

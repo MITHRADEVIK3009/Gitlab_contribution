@@ -15,7 +15,7 @@ RSpec.describe SessionsController, feature_category: :system_access do
       before do
         stub_omniauth_setting(auto_sign_in_with_provider: :saml)
         allow(controller).to receive(:omniauth_authorize_path).with(:user, :saml)
-          .and_return('/saml')
+                                                              .and_return('/saml')
       end
 
       context 'and no auto_sign_in param is passed' do
@@ -335,8 +335,8 @@ RSpec.describe SessionsController, feature_category: :system_access do
 
           expect(counter).to receive(:increment)
           expect(Gitlab::Metrics).to receive(:counter)
-                                      .with(:failed_login_captcha_total, anything)
-                                      .and_return(counter)
+            .with(:failed_login_captcha_total, anything)
+            .and_return(counter)
 
           post(:create, params: { user: user_params }, session: sesion_params)
         end
@@ -348,8 +348,8 @@ RSpec.describe SessionsController, feature_category: :system_access do
 
           expect(counter).to receive(:increment)
           expect(Gitlab::Metrics).to receive(:counter)
-                                      .with(:successful_login_captcha_total, anything)
-                                      .and_return(counter)
+            .with(:successful_login_captcha_total, anything)
+            .and_return(counter)
           expect(Gitlab::Metrics).to receive(:counter).at_least(1).time.and_call_original
 
           post(:create, params: { user: user_params }, session: sesion_params)
@@ -540,7 +540,7 @@ RSpec.describe SessionsController, feature_category: :system_access do
                 authenticate_2fa(otp_attempt: code)
 
                 expect(controller).to set_flash.now[:alert]
-                  .to(/Invalid two-factor code/)
+                                               .to(/Invalid two-factor code/)
               end
 
               it 'sends an email to the user informing about the attempt to sign in with a wrong OTP code' do

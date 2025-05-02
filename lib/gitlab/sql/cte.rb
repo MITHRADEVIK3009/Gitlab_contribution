@@ -51,8 +51,8 @@ module Gitlab
       # query from it.
       def apply_to(relation)
         relation.except(:where)
-          .with(to_arel)
-          .from(alias_to(relation.model.arel_table))
+                .with(to_arel)
+                .from(alias_to(relation.model.arel_table))
       end
 
       private

@@ -47,10 +47,10 @@ module Gitlab
 
       def update_batch(sub_batch)
         connection.execute <<~SQL
-            UPDATE issues
-            SET namespace_id = projects.project_namespace_id
-            FROM (#{sub_batch.to_sql}) AS projects(issue_id, project_namespace_id)
-            WHERE issues.id = issue_id
+          UPDATE issues
+          SET namespace_id = projects.project_namespace_id
+          FROM (#{sub_batch.to_sql}) AS projects(issue_id, project_namespace_id)
+          WHERE issues.id = issue_id
         SQL
       end
     end

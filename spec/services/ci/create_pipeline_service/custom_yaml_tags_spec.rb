@@ -19,21 +19,21 @@ RSpec.describe Ci::CreatePipelineService,
     context 'with valid config' do
       let(:config) do
         <<~YAML
-        .job-1:
-          script:
-            - echo doing step 1 of job 1
+          .job-1:
+            script:
+              - echo doing step 1 of job 1
 
-        .job-2:
-          before_script:
-            - ls
-          script: !reference [.job-1, script]
+          .job-2:
+            before_script:
+              - ls
+            script: !reference [.job-1, script]
 
-        job:
-          before_script: !reference [.job-2, before_script]
-          script:
-            - echo doing my first step
-            - !reference [.job-2, script]
-            - echo doing my last step
+          job:
+            before_script: !reference [.job-2, before_script]
+            script:
+              - echo doing my first step
+              - !reference [.job-2, script]
+              - echo doing my last step
         YAML
       end
 
@@ -53,20 +53,20 @@ RSpec.describe Ci::CreatePipelineService,
     context 'with invalid config' do
       let(:config) do
         <<~YAML
-        job-1:
-          script:
-            - echo doing step 1 of job 1
-            - !reference [job-3, script]
+          job-1:
+            script:
+              - echo doing step 1 of job 1
+              - !reference [job-3, script]
 
-        job-2:
-          script:
-            - echo doing step 1 of job 2
-            - !reference [job-3, script]
+          job-2:
+            script:
+              - echo doing step 1 of job 2
+              - !reference [job-3, script]
 
-        job-3:
-          script:
-            - echo doing step 1 of job 3
-            - !reference [job-1, script]
+          job-3:
+            script:
+              - echo doing step 1 of job 3
+              - !reference [job-1, script]
         YAML
       end
 

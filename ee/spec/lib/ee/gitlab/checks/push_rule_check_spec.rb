@@ -139,9 +139,9 @@ RSpec.describe EE::Gitlab::Checks::PushRuleCheck, feature_category: :source_code
 
       it "sets the git env correctly for all hooks", :request_store do
         expect(Gitaly::Repository).to receive(:new)
-                                        .at_least(:once)
-                                        .with(a_hash_including(git_object_directory: "objects"))
-                                        .and_call_original
+          .at_least(:once)
+          .with(a_hash_including(git_object_directory: "objects"))
+          .and_call_original
 
         # This push fails because of the commit message check
         expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError)

@@ -35,7 +35,7 @@ RSpec.describe Mutations::Boards::Epics::Create, feature_category: :team_plannin
   shared_examples 'epic creation error' do
     it 'raises error' do
       expect { subject }
-          .to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
+        .to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
     end
   end
 

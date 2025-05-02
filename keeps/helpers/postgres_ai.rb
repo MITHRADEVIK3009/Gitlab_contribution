@@ -11,10 +11,10 @@ module Keeps
 
       def fetch_background_migration_status(job_class_name)
         query = <<~SQL
-        SELECT id, created_at, updated_at, finished_at, started_at, status, job_class_name,
-        gitlab_schema, total_tuple_count
-        FROM batched_background_migrations
-        WHERE job_class_name = $1::text
+          SELECT id, created_at, updated_at, finished_at, started_at, status, job_class_name,
+          gitlab_schema, total_tuple_count
+          FROM batched_background_migrations
+          WHERE job_class_name = $1::text
         SQL
 
         pg_client.exec_params(query, [job_class_name])

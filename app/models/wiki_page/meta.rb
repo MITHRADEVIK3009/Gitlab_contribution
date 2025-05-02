@@ -69,8 +69,8 @@ class WikiPage
         return unless canonical_slug.present? && container.present?
 
         meta, conflict = with_canonical_slug(canonical_slug)
-          .where(container_attrs(container))
-          .limit(2)
+                         .where(container_attrs(container))
+                         .limit(2)
 
         if conflict.present?
           transaction(requires_new: false) do

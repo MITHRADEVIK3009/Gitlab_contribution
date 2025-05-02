@@ -70,8 +70,8 @@ module EpicTreeSorting
     override :update_relative_siblings
     def update_relative_siblings(relation, range, delta)
       items_to_update = relation
-        .select(:id, :object_type)
-        .where(relative_position: range)
+                        .select(:id, :object_type)
+                        .where(relative_position: range)
 
       items_to_update.group_by { |item| item.object_type }.each do |type, group_items|
         ids = group_items.map(&:id)
@@ -90,8 +90,8 @@ module EpicTreeSorting
     override :reset_relative_position
     def reset_relative_position
       current = self.class.relative_positioning_query_base(self)
-        .where(*epic_tree_node_filter_condition)
-        .pick(:relative_position)
+                    .where(*epic_tree_node_filter_condition)
+                    .pick(:relative_position)
 
       self.relative_position = current
     end

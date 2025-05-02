@@ -27,8 +27,8 @@ RSpec.describe BranchRules::ExternalStatusChecks::UpdateService, feature_categor
 
   before do
     allow(Ability).to receive(:allowed?)
-                        .with(user, :update_branch_rule, branch_rule)
-                        .and_return(action_allowed)
+      .with(user, :update_branch_rule, branch_rule)
+      .and_return(action_allowed)
 
     stub_licensed_features(audit_events: true)
   end

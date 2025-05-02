@@ -86,13 +86,13 @@ RSpec.describe Ai::DuoChatEvent, feature_category: :value_stream_management do
 
       it 'adds model attributes to write buffer' do
         expect(Ai::UsageEventWriteBuffer).to receive(:add)
-                                               .with('Ai::DuoChatEvent', {
-                                                 event: 'request_duo_chat_response',
-                                                 timestamp: 1.day.ago,
-                                                 user_id: user.id,
-                                                 personal_namespace_id: personal_namespace.id,
-                                                 organization_id: user.organizations.first.id
-                                               }.with_indifferent_access)
+          .with('Ai::DuoChatEvent', {
+            event: 'request_duo_chat_response',
+            timestamp: 1.day.ago,
+            user_id: user.id,
+            personal_namespace_id: personal_namespace.id,
+            organization_id: user.organizations.first.id
+          }.with_indifferent_access)
 
         event.store_to_pg
       end

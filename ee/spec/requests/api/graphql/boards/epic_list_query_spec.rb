@@ -22,10 +22,10 @@ RSpec.describe 'Querying an Epic board list', feature_category: :portfolio_manag
       :epic_board_list,
       { id: list.to_global_id.to_s, epicFilters: filters },
       <<~FIELDS
-      id
-      metadata {
-        epicsCount
-      }
+        id
+        metadata {
+          epicsCount
+        }
       FIELDS
     )
   end

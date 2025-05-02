@@ -58,10 +58,10 @@ RSpec.describe Gitlab::BackgroundMigration::DisableLegacyOpenSourceLicenseForOne
     )
 
     project = projects_table
-      .create!(
-        name: path, path: path, namespace_id: namespace.id, organization_id: organization.id,
-        project_namespace_id: project_namespace.id, visibility_level: 20
-      )
+              .create!(
+                name: path, path: path, namespace_id: namespace.id, organization_id: organization.id,
+                project_namespace_id: project_namespace.id, visibility_level: 20
+              )
 
     members.times do |member_id|
       user = users_table.create!(email: "user#{member_id}-project-#{project.id}@gitlab.com", projects_limit: 100)

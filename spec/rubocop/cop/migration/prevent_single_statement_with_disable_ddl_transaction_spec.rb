@@ -11,15 +11,15 @@ RSpec.describe RuboCop::Cop::Migration::PreventSingleStatementWithDisableDdlTran
 
     it 'registers an offense when `disable_ddl_transaction!` is only for the :validate_foreign_key statement' do
       code = <<~RUBY
-      class SomeMigration < Gitlab::Database::Migration[2.1]
-        disable_ddl_transaction!
-        def up
-          validate_foreign_key :emails, :user_id
+        class SomeMigration < Gitlab::Database::Migration[2.1]
+          disable_ddl_transaction!
+          def up
+            validate_foreign_key :emails, :user_id
+          end
+          def down
+            # no-op
+          end
         end
-        def down
-          # no-op
-        end
-      end
       RUBY
 
       expect_offense(<<~RUBY, node: code, msg: described_class::MSG)

@@ -66,8 +66,8 @@ RSpec.describe 'getting merge request information nested in a project', feature_
   context 'when the merge_request has reviewers' do
     let(:mr_fields) do
       <<~SELECT
-      reviewers { nodes { id username } }
-      participants { nodes { id username } }
+        reviewers { nodes { id username } }
+        participants { nodes { id username } }
       SELECT
     end
 
@@ -90,7 +90,7 @@ RSpec.describe 'getting merge request information nested in a project', feature_
   context 'when the merge_request has committers' do
     let(:mr_fields) do
       <<~SELECT
-      committers { nodes { id username } }
+        committers { nodes { id username } }
       SELECT
     end
 
@@ -108,8 +108,8 @@ RSpec.describe 'getting merge request information nested in a project', feature_
   describe 'diffStats' do
     let(:mr_fields) do
       <<~FIELDS
-      diffStats { #{all_graphql_fields_for('DiffStats')} }
-      diffStatsSummary { #{all_graphql_fields_for('DiffStatsSummary')} }
+        diffStats { #{all_graphql_fields_for('DiffStats')} }
+        diffStatsSummary { #{all_graphql_fields_for('DiffStatsSummary')} }
       FIELDS
     end
 
@@ -304,8 +304,8 @@ RSpec.describe 'getting merge request information nested in a project', feature_
 
     let(:mr_fields) do
       <<~FIELDS
-      headPipeline { id }
-      pipelines { nodes { id } }
+        headPipeline { id }
+        pipelines { nodes { id } }
       FIELDS
     end
 
@@ -331,12 +331,12 @@ RSpec.describe 'getting merge request information nested in a project', feature_
 
     let(:fields) do
       <<~QUERY
-      edges {
-        node {
-          iid,
-          title
+        edges {
+          node {
+            iid,
+            title
+          }
         }
-      }
       QUERY
     end
 
@@ -374,19 +374,19 @@ RSpec.describe 'getting merge request information nested in a project', feature_
   context 'when the notes have been preloaded (by participants)' do
     let(:query) do
       <<~GQL
-      query($path: ID!) {
-        project(fullPath: $path) {
-          mrs: mergeRequests(first: 1) {
-            nodes {
-              participants { nodes { id } }
-              notes(first: 1) {
-                pageInfo { endCursor hasPreviousPage hasNextPage }
-                nodes { id }
+        query($path: ID!) {
+          project(fullPath: $path) {
+            mrs: mergeRequests(first: 1) {
+              nodes {
+                participants { nodes { id } }
+                notes(first: 1) {
+                  pageInfo { endCursor hasPreviousPage hasNextPage }
+                  nodes { id }
+                }
               }
             }
           }
         }
-      }
       GQL
     end
 
@@ -494,8 +494,8 @@ RSpec.describe 'getting merge request information nested in a project', feature_
         it 'does not suffer from N+1' do
           assign_user(user)
           merge_request.merge_request_reviewers
-            .find_or_create_by!(reviewer: user)
-            .update!(state: 'reviewed')
+                       .find_or_create_by!(reviewer: user)
+                       .update!(state: 'reviewed')
 
           baseline = ActiveRecord::QueryRecorder.new do
             post_graphql(query)
@@ -565,14 +565,14 @@ RSpec.describe 'getting merge request information nested in a project', feature_
 
     let(:mr_fields) do
       <<~QUERY
-      awardEmoji {
-        nodes {
-          user {
-            username
+        awardEmoji {
+          nodes {
+            user {
+              username
+            }
+            name
           }
-          name
         }
-      }
       QUERY
     end
 

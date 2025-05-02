@@ -8,8 +8,8 @@ RSpec.describe Ci::Components::FetchService, feature_category: :pipeline_composi
   let_it_be(:current_host) { Gitlab.config.gitlab.host }
   let_it_be(:content) do
     <<~COMPONENT
-    job:
-      script: echo
+      job:
+        script: echo
     COMPONENT
   end
 

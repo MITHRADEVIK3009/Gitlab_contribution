@@ -24,8 +24,8 @@ RSpec.describe Gitlab::Ci::Config::External::File::Component, feature_category: 
 
   let(:content) do
     <<~COMPONENT
-    job:
-      script: echo
+      job:
+        script: echo
     COMPONENT
   end
 

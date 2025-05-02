@@ -609,7 +609,7 @@ RSpec.describe Ci::CreateCommitStatusService, :clean_gitlab_redis_cache, feature
       expect(response).to be_error
       expect(response.http_status).to eq(:bad_request)
       expect(response.message[:target_url])
-          .to include 'is blocked: Only allowed schemes are http, https'
+        .to include 'is blocked: Only allowed schemes are http, https'
     end
   end
 
@@ -631,7 +631,7 @@ RSpec.describe Ci::CreateCommitStatusService, :clean_gitlab_redis_cache, feature
       expect(response).to be_error
       expect(response.http_status).to eq(:bad_request)
       expect(response.message[:name])
-          .to include 'has already been taken'
+        .to include 'has already been taken'
     end
   end
 

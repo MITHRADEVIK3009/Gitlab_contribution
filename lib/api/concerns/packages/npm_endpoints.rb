@@ -164,8 +164,8 @@ module API
                 authorize_destroy_package!(project)
 
                 package_tag = ::Packages::TagsFinder
-                  .new(project, package_name, package_type: :npm)
-                  .find_by_name(tag)
+                              .new(project, package_name, package_type: :npm)
+                              .find_by_name(tag)
 
                 not_found!('Package tag') unless package_tag
 

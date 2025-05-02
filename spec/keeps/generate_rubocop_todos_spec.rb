@@ -19,8 +19,8 @@ RSpec.describe Keeps::GenerateRubocopTodos, feature_category: :tooling do
     context 'when there are changes in the rubocop_todo directory' do
       before do
         allow(::Gitlab::Housekeeper::Shell).to receive(:execute)
-                                                 .with('git', 'status', '--short', described_class::RUBOCOP_TODO_DIR)
-                                                 .and_return('M .rubocop_todo/some_cop.yml')
+          .with('git', 'status', '--short', described_class::RUBOCOP_TODO_DIR)
+          .and_return('M .rubocop_todo/some_cop.yml')
 
         allow(Keeps::Helpers::ReviewerRoulette).to receive(:new).and_return(roulette)
 
@@ -49,8 +49,8 @@ RSpec.describe Keeps::GenerateRubocopTodos, feature_category: :tooling do
     context 'when there are no changes in the rubocop_todo directory' do
       before do
         allow(::Gitlab::Housekeeper::Shell).to receive(:execute)
-                                                 .with('git', 'status', '--short', described_class::RUBOCOP_TODO_DIR)
-                                                 .and_return('')
+          .with('git', 'status', '--short', described_class::RUBOCOP_TODO_DIR)
+          .and_return('')
       end
 
       it 'yields nil' do

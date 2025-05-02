@@ -30,8 +30,8 @@ RSpec.describe ContainerRegistry::DeleteContainerRepositoryWorker, :aggregate_fa
         container_repository.delete_scheduled!
         allow(Projects::ContainerRepository::CleanupTagsService)
           .to receive(:new)
-                .with(container_repository: container_repository, params: described_class::CLEANUP_TAGS_SERVICE_PARAMS)
-                .and_return(cleanup_tags_service_double)
+          .with(container_repository: container_repository, params: described_class::CLEANUP_TAGS_SERVICE_PARAMS)
+          .and_return(cleanup_tags_service_double)
       end
 
       shared_examples 'setting the correct status based on failed_deletion_count' do
@@ -152,7 +152,7 @@ RSpec.describe ContainerRegistry::DeleteContainerRepositoryWorker, :aggregate_fa
           deleted_tags_size: deleted_tags_size
         }
         expect(worker.logger).to receive(:info).with(worker.structured_payload(payload))
-                                   .and_call_original
+                                               .and_call_original
       end
     end
   end

@@ -30,16 +30,16 @@ module RemoteDevelopment
         # @return [Gitlab::Fp::Result]
         def self.validate(context)
           Gitlab::Fp::Result.ok(context)
-                .and_then(method(:validate_schema_version))
-                .and_then(method(:validate_parent))
-                .and_then(method(:validate_projects))
-                .and_then(method(:validate_root_attributes))
-                .and_then(method(:validate_components))
-                .and_then(method(:validate_containers))
-                .and_then(method(:validate_endpoints))
-                .and_then(method(:validate_commands))
-                .and_then(method(:validate_events))
-                .and_then(method(:validate_variables))
+                            .and_then(method(:validate_schema_version))
+                            .and_then(method(:validate_parent))
+                            .and_then(method(:validate_projects))
+                            .and_then(method(:validate_root_attributes))
+                            .and_then(method(:validate_components))
+                            .and_then(method(:validate_containers))
+                            .and_then(method(:validate_endpoints))
+                            .and_then(method(:validate_commands))
+                            .and_then(method(:validate_events))
+                            .and_then(method(:validate_variables))
         end
 
         # @param [Hash] context

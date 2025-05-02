@@ -36,7 +36,7 @@ class GitlabSubscription < ApplicationRecord
 
   scope :with_hosted_plan, ->(plan_name) do
     joins(:hosted_plan).where(trial: [false, nil], 'plans.name' => plan_name)
-    .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422013')
+                       .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422013')
   end
 
   scope :with_a_paid_hosted_plan, -> do
@@ -45,7 +45,7 @@ class GitlabSubscription < ApplicationRecord
 
   scope :with_a_paid_or_trial_hosted_plan, -> do
     joins(:hosted_plan).where('plans.name' => Plan::PAID_HOSTED_PLANS)
-    .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422013')
+                       .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422013')
   end
 
   scope :preload_for_refresh_seat, -> { preload([{ namespace: :route }, :hosted_plan]) }
@@ -235,7 +235,7 @@ class GitlabSubscription < ApplicationRecord
 
   def premium_plan_not_renewed?
     previous_premium_gs = GitlabSubscriptions::SubscriptionHistory
-                            .where(gitlab_subscription_id: id, hosted_plan_id: premium_plan_id).order(:id).last
+                          .where(gitlab_subscription_id: id, hosted_plan_id: premium_plan_id).order(:id).last
 
     previous_premium_gs&.start_date == start_date && previous_premium_gs&.end_date == end_date
   end

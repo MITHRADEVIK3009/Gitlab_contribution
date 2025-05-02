@@ -74,7 +74,7 @@ module Gitlab
           next false unless merge_request.source_branch_exists?
 
           access_check = ::Gitlab::UserAccess
-                           .new(current_user, container: merge_request.source_project)
+                         .new(current_user, container: merge_request.source_project)
 
           access_check.can_push_to_branch?(merge_request.source_branch)
         end
@@ -206,8 +206,8 @@ module Gitlab
 
           if reviewer_state === 'approve'
             approval_success = ::MergeRequests::ApprovalService
-              .new(project: quick_action_target.project, current_user: current_user)
-              .execute(quick_action_target)
+                               .new(project: quick_action_target.project, current_user: current_user)
+                               .execute(quick_action_target)
 
             @execution_message[:submit_review] << if approval_success
                                                     _('Approved the current merge request.')
@@ -234,7 +234,7 @@ module Gitlab
         end
         command :request_changes do
           result = ::MergeRequests::UpdateReviewerStateService.new(project: quick_action_target.project, current_user: current_user)
-            .execute(quick_action_target, "requested_changes")
+                                                              .execute(quick_action_target, "requested_changes")
 
           @execution_message[:request_changes] = if result[:status] == :success
                                                    _('Changes requested to the current merge request.')

@@ -262,8 +262,8 @@ module QA
               # We need to execute a script on the iframe to stub out the iframes body.removeChild to add it back in.
               page.execute_script(
                 <<~JAVASCRIPT
-                window.__gl_old_remove = HTMLInputElement.prototype.remove;
-                HTMLInputElement.prototype.remove = function(){};
+                  window.__gl_old_remove = HTMLInputElement.prototype.remove;
+                  HTMLInputElement.prototype.remove = function(){};
                 JAVASCRIPT
               )
 
@@ -278,7 +278,7 @@ module QA
               ensure
                 page.execute_script(
                   <<~JAVASCRIPT
-                  HTMLInputElement.prototype.remove = window.__gl_old_remove;
+                    HTMLInputElement.prototype.remove = window.__gl_old_remove;
                   JAVASCRIPT
                 )
               end

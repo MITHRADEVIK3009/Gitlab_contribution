@@ -77,8 +77,8 @@ module Projects
     def rename_or_migrate_repository!
       success =
         ::Projects::HashedStorage::MigrationService
-          .new(project, full_path_before)
-          .execute
+        .new(project, full_path_before)
+        .execute
 
       return if success
 

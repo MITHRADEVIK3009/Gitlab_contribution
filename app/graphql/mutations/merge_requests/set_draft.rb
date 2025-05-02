@@ -9,7 +9,7 @@ module Mutations
         GraphQL::Types::Boolean,
         required: true,
         description: <<~DESC
-                 Whether or not to set the merge request as a draft.
+          Whether or not to set the merge request as a draft.
         DESC
 
       def resolve(project_path:, iid:, draft: nil)

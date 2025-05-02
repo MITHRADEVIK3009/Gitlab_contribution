@@ -29,12 +29,12 @@ namespace :gitlab do
       raise(ArgumentError, 'Namespace does not exist') unless namespace
 
       duo_pro = GitlabSubscriptions::AddOnPurchase
-        .by_namespace(namespace)
-        .for_gitlab_duo_pro.first
+                .by_namespace(namespace)
+                .for_gitlab_duo_pro.first
 
       duo_enterprise = GitlabSubscriptions::AddOnPurchase
-        .by_namespace(namespace)
-        .for_duo_enterprise.first
+                       .by_namespace(namespace)
+                       .for_duo_enterprise.first
 
       unless duo_pro && duo_enterprise
         raise(

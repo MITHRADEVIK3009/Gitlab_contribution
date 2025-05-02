@@ -268,11 +268,11 @@ RSpec.describe Gitlab::Instrumentation::RedisBase, :request_store, feature_categ
   describe '.log_exception' do
     it 'logs exception with storage details' do
       expect(::Gitlab::ErrorTracking).to receive(:log_exception)
-                                           .with(
-                                             an_instance_of(StandardError),
-                                             storage: instrumentation_class_a.storage_key,
-                                             storage_shard: described_class::DEFAULT_SHARD_KEY
-                                           )
+        .with(
+          an_instance_of(StandardError),
+          storage: instrumentation_class_a.storage_key,
+          storage_shard: described_class::DEFAULT_SHARD_KEY
+        )
 
       instrumentation_class_a.log_exception(StandardError.new)
     end
@@ -280,11 +280,11 @@ RSpec.describe Gitlab::Instrumentation::RedisBase, :request_store, feature_categ
     context 'when sharded instrumentation class' do
       it 'logs exception with storage details' do
         expect(::Gitlab::ErrorTracking).to receive(:log_exception)
-                                             .with(
-                                               an_instance_of(StandardError),
-                                               storage: instrumentation_class_c.storage_key,
-                                               storage_shard: 'common'
-                                             )
+          .with(
+            an_instance_of(StandardError),
+            storage: instrumentation_class_c.storage_key,
+            storage_shard: 'common'
+          )
 
         instrumentation_class_c.log_exception(StandardError.new)
       end
@@ -339,10 +339,10 @@ RSpec.describe Gitlab::Instrumentation::RedisBase, :request_store, feature_categ
     it 'tracks the redirection exception' do
       expect(instrumentation_class_c.instance_variable_get(:@pipeline_redirection_histogram))
         .to receive(:observe)
-          .with(
-            { storage: instrumentation_class_c.storage_key, storage_shard: 'common' },
-            indices.size
-          )
+        .with(
+          { storage: instrumentation_class_c.storage_key, storage_shard: 'common' },
+          indices.size
+        )
 
       err = RedisClient::Cluster::Pipeline::RedirectionNeeded.new
       err.indices = indices
@@ -352,10 +352,10 @@ RSpec.describe Gitlab::Instrumentation::RedisBase, :request_store, feature_categ
     it 'handles missing indices' do
       expect(instrumentation_class_c.instance_variable_get(:@pipeline_redirection_histogram))
         .to receive(:observe)
-          .with(
-            { storage: instrumentation_class_c.storage_key, storage_shard: 'common' },
-            0
-          )
+        .with(
+          { storage: instrumentation_class_c.storage_key, storage_shard: 'common' },
+          0
+        )
 
       err = RedisClient::Cluster::Pipeline::RedirectionNeeded.new
       instrumentation_class_c.instance_count_cluster_pipeline_redirection(err)

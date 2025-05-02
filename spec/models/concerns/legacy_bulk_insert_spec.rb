@@ -84,7 +84,7 @@ RSpec.describe LegacyBulkInsert do
           .and_return(result)
 
         ids = model
-          .legacy_bulk_insert('test', [{ number: 10 }], return_ids: true)
+              .legacy_bulk_insert('test', [{ number: 10 }], return_ids: true)
 
         expect(ids).to eq([10])
       end

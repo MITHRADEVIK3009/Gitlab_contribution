@@ -67,45 +67,45 @@ RSpec.describe 'getting group information', feature_category: :groups_and_projec
 
       let(:fields_public_group) do
         <<~QUERY
-        vulnerabilityGrades {
-          grade
-          count
-          projects {
-            nodes {
-              vulnerabilities {
-                nodes {
-                  id
-                  userNotesCount
+          vulnerabilityGrades {
+            grade
+            count
+            projects {
+              nodes {
+                vulnerabilities {
+                  nodes {
+                    id
+                    userNotesCount
+                  }
                 }
               }
             }
           }
-        }
         QUERY
       end
 
       let(:fields_private_group) do
         <<~QUERY
-        vulnerabilityGrades {
-          grade
-          count
-          projects {
-            nodes {
-              confirmedVulnerabilities: vulnerabilities(state: CONFIRMED) {
-                nodes {
-                  id
-                  userNotesCount
+          vulnerabilityGrades {
+            grade
+            count
+            projects {
+              nodes {
+                confirmedVulnerabilities: vulnerabilities(state: CONFIRMED) {
+                  nodes {
+                    id
+                    userNotesCount
+                  }
                 }
-              }
-              dismissedVulnerabilities: vulnerabilities(state: DISMISSED) {
-                nodes {
-                  id
-                  userNotesCount
+                dismissedVulnerabilities: vulnerabilities(state: DISMISSED) {
+                  nodes {
+                    id
+                    userNotesCount
+                  }
                 }
               }
             }
           }
-        }
         QUERY
       end
 
@@ -257,12 +257,12 @@ RSpec.describe 'getting group information', feature_category: :groups_and_projec
 
       let(:query_fields) do
         <<~QUERY
-        stats {
-          releaseStats {
-            releasesCount
-            releasesPercentage
+          stats {
+            releaseStats {
+              releasesCount
+              releasesPercentage
+            }
           }
-        }
         QUERY
       end
 
@@ -354,18 +354,18 @@ RSpec.describe 'getting group information', feature_category: :groups_and_projec
 
       let(:query_fields) do
         <<~QUERY
-        pendingMembers {
-          nodes {
-            id
-            name
-            username
-            email
-            webUrl
-            invited
-            avatarUrl
-            approved
+          pendingMembers {
+            nodes {
+              id
+              name
+              username
+              email
+              webUrl
+              invited
+              avatarUrl
+              approved
+            }
           }
-        }
         QUERY
       end
 
@@ -443,10 +443,10 @@ RSpec.describe 'getting group information', feature_category: :groups_and_projec
       graphql_query_for(
         :group, { full_path: group.full_path },
         <<~QUERY
-        codeCoverageActivities(startDate: "#{start_date}" #{params}) {
-          #{page_info}
-          nodes { averageCoverage }
-        }
+          codeCoverageActivities(startDate: "#{start_date}" #{params}) {
+            #{page_info}
+            nodes { averageCoverage }
+          }
         QUERY
       )
     end

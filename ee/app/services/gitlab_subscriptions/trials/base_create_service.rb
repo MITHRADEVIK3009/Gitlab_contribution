@@ -56,7 +56,7 @@ module GitlabSubscriptions
           trial_selection_params = {
             step: TRIAL
           }.merge(lead_params.slice(*::Onboarding::StatusPresenter::GLM_PARAMS))
-           .merge(trial_params.slice(:namespace_id))
+                                   .merge(trial_params.slice(:namespace_id))
 
           ServiceResponse.error(
             message: 'Lead created, but singular eligible namespace not present',

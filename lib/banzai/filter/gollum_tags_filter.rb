@@ -42,7 +42,7 @@ module Banzai
           next unless TAGS_PATTERN_UNTRUSTED_REGEX.match?(node.content)
 
           html = TAGS_PATTERN_UNTRUSTED_REGEX
-            .replace_gsub(CGI.escapeHTML(node.content), limit: Banzai::Filter::FILTER_ITEM_LIMIT) do |match|
+                 .replace_gsub(CGI.escapeHTML(node.content), limit: Banzai::Filter::FILTER_ITEM_LIMIT) do |match|
             process_tag(CGI.unescapeHTML(match[1]))&.to_s || match[0]
           end
 

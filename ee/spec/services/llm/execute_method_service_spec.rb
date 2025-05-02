@@ -105,7 +105,7 @@ RSpec.describe Llm::ExecuteMethodService, feature_category: :ai_abstraction_laye
         end
 
         allow(Gitlab::Llm::Tracking).to receive(:client_for_user_agent)
-                                          .and_return(client)
+          .and_return(client)
       end
 
       shared_examples 'successful tracking' do

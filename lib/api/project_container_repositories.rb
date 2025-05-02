@@ -197,8 +197,8 @@ module API
         authorize_destroy_container_image_tag!
 
         result = ::Projects::ContainerRepository::DeleteTagsService
-          .new(repository.project, current_user, tags: [declared_params[:tag_name]])
-          .execute(repository)
+                 .new(repository.project, current_user, tags: [declared_params[:tag_name]])
+                 .execute(repository)
 
         if result[:status] == :success
           track_package_event('delete_tag', :container, project: user_project, namespace: user_project.namespace)
@@ -248,8 +248,8 @@ module API
         }.compact
 
         Gitlab::Pagination::Keyset::HeaderBuilder
-        .new(self)
-        .add_next_page_header(next_params)
+          .new(self)
+          .add_next_page_header(next_params)
       end
 
       def repository

@@ -69,8 +69,8 @@ module EE
 
           protected_branches_protected_from_deletion =
             ::Security::SecurityOrchestrationPolicies::ProtectedBranchesDeletionCheckService
-              .new(project: project)
-              .execute(@protected_branches)
+            .new(project: project)
+            .execute(@protected_branches)
 
           @protected_branches.each do |protected_branch|
             protected_branch.protected_from_deletion = protected_branch.in?(protected_branches_protected_from_deletion)
@@ -79,8 +79,8 @@ module EE
 
         def default_branch_blocked_by_security_policy
           @default_branch_blocked_by_security_policy = ::Security::SecurityOrchestrationPolicies::DefaultBranchUpdationCheckService
-            .new(project: @project)
-            .execute
+                                                       .new(project: @project)
+                                                       .execute
         end
         # rubocop:enable Gitlab/ModuleWithInstanceVariables
 

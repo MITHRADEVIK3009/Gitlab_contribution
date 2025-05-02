@@ -9,9 +9,9 @@ RSpec.describe Gitlab::Llm::Chain::Tools::IssueReader::Executor, feature_categor
       allow(ai_request).to receive(:request).and_return(ai_response)
       allow(context).to receive(:ai_request).and_return(ai_request)
       resource_serialized = Ai::AiResource::Issue.new(context.current_user, resource)
-        .serialize_for_ai(
-          content_limit: ::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic::MAX_CHARACTERS
-        ).to_xml(root: :root, skip_types: true, skip_instruct: true)
+                                                 .serialize_for_ai(
+                                                   content_limit: ::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic::MAX_CHARACTERS
+                                                 ).to_xml(root: :root, skip_types: true, skip_instruct: true)
 
       response = "Please use this information about identified issue: #{resource_serialized}"
 
@@ -63,7 +63,7 @@ RSpec.describe Gitlab::Llm::Chain::Tools::IssueReader::Executor, feature_categor
       stub_const("::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic::MAX_CHARACTERS",
         999999)
       allow(tool).to receive(:provider_prompt_class)
-                       .and_return(::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic)
+        .and_return(::Gitlab::Llm::Chain::Tools::IssueReader::Prompts::Anthropic)
     end
 
     context 'when issue is identified' do

@@ -38,7 +38,7 @@ RSpec.describe Gitlab::GitalyClient::OperationService, feature_category: :source
         .to receive(:user_create_branch).with(request, hash_including({
           metadata: hash_not_including("gitaly-client-context-bin")
         }))
-        .and_return(response)
+                                        .and_return(response)
 
       expect(subject.name).to eq(branch_name)
       expect(subject.dereferenced_target).to eq(commit)
@@ -54,7 +54,7 @@ RSpec.describe Gitlab::GitalyClient::OperationService, feature_category: :source
               "gitaly-client-context-bin" => '{"skip-ci":true}'
             })
           }))
-          .and_return(response)
+                                          .and_return(response)
 
         expect(subject.name).to eq(branch_name)
       end

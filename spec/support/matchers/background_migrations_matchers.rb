@@ -80,7 +80,7 @@ RSpec::Matchers.define :have_scheduled_batched_migration do |gitlab_schema: nil,
 
     batched_migrations =
       Gitlab::Database::BackgroundMigration::BatchedMigration
-        .for_configuration(gitlab_schema, migration, table_name, column_name, job_arguments)
+      .for_configuration(gitlab_schema, migration, table_name, column_name, job_arguments)
 
     expect(batched_migrations.count).to be(1)
 
@@ -96,7 +96,7 @@ RSpec::Matchers.define :have_scheduled_batched_migration do |gitlab_schema: nil,
   define_method :does_not_match? do |migration|
     batched_migrations =
       Gitlab::Database::BackgroundMigration::BatchedMigration
-        .where(job_class_name: migration)
+      .where(job_class_name: migration)
 
     expect(batched_migrations.count).to(
       be(0),

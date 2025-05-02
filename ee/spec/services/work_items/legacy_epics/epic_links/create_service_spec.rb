@@ -323,13 +323,27 @@ RSpec.describe WorkItems::LegacyEpics::EpicLinks::CreateService, feature_categor
 
             it 'correctly updates the parent dates', :sidekiq_inline do
               expect { add_epic }.to change { epic.reload.children.count }.by(1)
-                                .and change { epic.reload.start_date }.from(nil).to(epic_to_add.start_date)
-                                .and change { epic.due_date }.from(nil).to(epic_to_add.due_date)
-                                .and change { epic.start_date_sourcing_epic_id }.from(nil).to(epic_to_add.id)
-                                .and change { epic.due_date_sourcing_epic_id }.from(nil).to(epic_to_add.id)
-                                .and change { other_parent.reload.children.count }.by(-1)
-                                .and change { other_parent.start_date }.from(epic_to_add.start_date).to(nil)
-                                .and change { other_parent.due_date }.from(epic_to_add.due_date).to(nil)
+                                                                          .and change {
+                                                                                 epic.reload.start_date
+                                                                               }.from(nil).to(epic_to_add.start_date)
+                                                                                          .and change {
+                                                                                                 epic.due_date
+                                                                                               }.from(nil).to(epic_to_add.due_date)
+                                                                                                          .and change {
+                                                                                                                 epic.start_date_sourcing_epic_id
+                                                                                                               }.from(nil).to(epic_to_add.id)
+                                                                                                                          .and change {
+                                                                                                                                 epic.due_date_sourcing_epic_id
+                                                                                                                               }.from(nil).to(epic_to_add.id)
+                                                                                                                                          .and change {
+                                                                                                                                                 other_parent.reload.children.count
+                                                                                                                                               }.by(-1)
+                                                                                                                                                .and change {
+                                                                                                                                                       other_parent.start_date
+                                                                                                                                                     }.from(epic_to_add.start_date).to(nil)
+                                                                                                                                                                                   .and change {
+                                                                                                                                                                                          other_parent.due_date
+                                                                                                                                                                                        }.from(epic_to_add.due_date).to(nil)
 
               epic_dates_source = epic.work_item.dates_source
               other_parent_dates_source = other_parent.work_item.dates_source
@@ -445,10 +459,18 @@ RSpec.describe WorkItems::LegacyEpics::EpicLinks::CreateService, feature_categor
 
             it 'correctly updates the parent dates', :sidekiq_inline, :aggregate_failures do
               expect { add_epic }.to change { epic.reload.children.count }.by(2)
-                .and change { epic.start_date }.from(nil).to(epic_to_add.start_date)
-                .and change { epic.due_date }.from(nil).to(another_epic.due_date)
-                .and change { epic.start_date_sourcing_epic_id }.from(nil).to(epic_to_add.id)
-                .and change { epic.due_date_sourcing_epic_id }.from(nil).to(another_epic.id)
+                                                                          .and change {
+                                                                                 epic.start_date
+                                                                               }.from(nil).to(epic_to_add.start_date)
+                                                                                          .and change {
+                                                                                                 epic.due_date
+                                                                                               }.from(nil).to(another_epic.due_date)
+                                                                                                          .and change {
+                                                                                                                 epic.start_date_sourcing_epic_id
+                                                                                                               }.from(nil).to(epic_to_add.id)
+                                                                                                                          .and change {
+                                                                                                                                 epic.due_date_sourcing_epic_id
+                                                                                                                               }.from(nil).to(another_epic.id)
 
               epic_dates_source = epic.work_item.dates_source
 
@@ -528,7 +550,7 @@ RSpec.describe WorkItems::LegacyEpics::EpicLinks::CreateService, feature_categor
 
         it 'creates a new relationship for the epic and the synced work item' do
           expect { add_epic }.to change { parent_epic.children.count }.by(1)
-            .and(change { WorkItems::ParentLink.count }.by(1))
+                                                                      .and(change { WorkItems::ParentLink.count }.by(1))
 
           expect(parent_epic.reload.children).to include(child_epic)
           expect(parent_work_item.reload.work_item_children).to include(child_work_item)
@@ -550,7 +572,9 @@ RSpec.describe WorkItems::LegacyEpics::EpicLinks::CreateService, feature_categor
 
           it 'creates a new relationship for the epics and their synced work items' do
             expect { add_epic }.to change { parent_epic.children.count }.by(2)
-              .and(change { WorkItems::ParentLink.count }.by(2))
+                                                                        .and(change {
+                                                                               WorkItems::ParentLink.count
+                                                                             }.by(2))
 
             expect(parent_epic.reload.children).to include(child_epic, child_epic2)
             expect(parent_work_item.reload.work_item_children).to include(child_work_item, child_work_item2)

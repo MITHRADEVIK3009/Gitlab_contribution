@@ -30,8 +30,8 @@ module Tooling
         return unless changes.any?
 
         markdown(<<~MSG
-              The following files require a review from the CI/CD Templates maintainers:
-              #{helper.markdown_list(changes)}
+          The following files require a review from the CI/CD Templates maintainers:
+          #{helper.markdown_list(changes)}
         MSG
                 )
         warn(CI_CD_TEMPLATE_MODIFIED_WARNING)

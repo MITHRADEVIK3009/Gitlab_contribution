@@ -1376,7 +1376,7 @@ RSpec.describe API::Issues, feature_category: :team_planning do
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(issue1.reload.relative_position)
-                .to be_between(issue2.reload.relative_position, issue3.reload.relative_position)
+            .to be_between(issue2.reload.relative_position, issue3.reload.relative_position)
         end
       end
 
@@ -1403,7 +1403,7 @@ RSpec.describe API::Issues, feature_category: :team_planning do
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(other_issue.reload.relative_position)
-                .to be_between(issue2.reload.relative_position, issue3.reload.relative_position)
+            .to be_between(issue2.reload.relative_position, issue3.reload.relative_position)
         end
       end
     end

@@ -18,12 +18,12 @@ RSpec.describe 'Setting the status of an alert', feature_category: :incident_man
     }
     graphql_mutation(:update_alert_status, variables.merge(input)) do
       <<~QL
-         clientMutationId
-         errors
-         alert {
-           iid
-           status
-         }
+        clientMutationId
+        errors
+        alert {
+          iid
+          status
+        }
       QL
     end
   end

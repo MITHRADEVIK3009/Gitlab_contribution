@@ -30,8 +30,8 @@ module Mutations
           end
 
           result = ::SecretsManagement::Permissions::DeleteService
-            .new(project, current_user)
-            .execute(principal: principal)
+                   .new(project, current_user)
+                   .execute(principal: principal)
 
           if result.success?
             {

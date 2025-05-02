@@ -281,7 +281,7 @@ module EE
       scope :within_shards, ->(shard_names) { where(repository_storage: Array(shard_names)) }
       scope :for_plan_name, ->(name) do
         joins(namespace: { gitlab_subscription: :hosted_plan }).where(plans: { name: name })
-        .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
+                                                               .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
       scope :with_feature_available, ->(name) do
@@ -397,7 +397,7 @@ module EE
 
       scope :not_indexed_in_elasticsearch, -> {
         joins('LEFT JOIN index_statuses ON projects.id = index_statuses.project_id')
-           .where(index_statuses: { project_id: nil })
+          .where(index_statuses: { project_id: nil })
       }
 
       scope :with_existing_dora_records, ->(from, to) do
@@ -413,16 +413,16 @@ module EE
 
       scope :with_compliance_frameworks, ->(frameworks) do
         condition = ComplianceManagement::ComplianceFramework::ProjectSettings
-                      .where(framework_id: frameworks)
-                      .where(Arel.sql("project_id = projects.id"))
+                    .where(framework_id: frameworks)
+                    .where(Arel.sql("project_id = projects.id"))
 
         where(condition.arel.exists)
       end
 
       scope :not_with_compliance_frameworks, ->(frameworks) do
         condition = ComplianceManagement::ComplianceFramework::ProjectSettings
-                      .where(framework_id: frameworks)
-                      .where(Arel.sql("project_id = projects.id"))
+                    .where(framework_id: frameworks)
+                    .where(Arel.sql("project_id = projects.id"))
 
         where(condition.arel.exists.not)
       end
@@ -951,8 +951,8 @@ module EE
 
     def reset_approvals_on_push
       !ComplianceManagement::MergeRequestApprovalSettings::Resolver.new(group&.root_ancestor, project: self)
-                                                                  .retain_approvals_on_push
-                                                                  .value && feature_available?(:merge_request_approvers)
+                                                                   .retain_approvals_on_push
+                                                                   .value && feature_available?(:merge_request_approvers)
     end
     alias_method :reset_approvals_on_push?, :reset_approvals_on_push
 
@@ -1143,8 +1143,8 @@ module EE
         super unless feature_available?(:admin_merge_request_approvers_rules)
 
         !ComplianceManagement::MergeRequestApprovalSettings::Resolver.new(group&.root_ancestor, project: self)
-                                                                    .allow_overrides_to_approver_list_per_merge_request
-                                                                    .value
+                                                                     .allow_overrides_to_approver_list_per_merge_request
+                                                                     .value
       end
     end
 
@@ -1157,8 +1157,8 @@ module EE
         super unless feature_available?(:admin_merge_request_approvers_rules)
 
         ComplianceManagement::MergeRequestApprovalSettings::Resolver.new(group&.root_ancestor, project: self)
-                                                                     .allow_author_approval
-                                                                     .value
+                                                                    .allow_author_approval
+                                                                    .value
       end
     end
 
@@ -1268,8 +1268,8 @@ module EE
     def affected_by_security_policy_management_project?(management_project)
       all_parent_groups = group&.self_and_ancestor_ids
       policies = ::Security::OrchestrationPolicyConfiguration
-        .for_management_project(management_project)
-        .for_project(id)
+                 .for_management_project(management_project)
+                 .for_project(id)
 
       if all_parent_groups.present?
         policies = policies.or(
@@ -1287,8 +1287,8 @@ module EE
       return Array.wrap(security_orchestration_policy_configuration) if all_parent_groups.blank?
 
       security_policies = ::Security::OrchestrationPolicyConfiguration
-        .for_project(id)
-        .or(::Security::OrchestrationPolicyConfiguration.for_namespace(all_parent_groups))
+                          .for_project(id)
+                          .or(::Security::OrchestrationPolicyConfiguration.for_namespace(all_parent_groups))
 
       security_orchestration_policies_for_scope(security_policies, include_invalid: include_invalid)
     end

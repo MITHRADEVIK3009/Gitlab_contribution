@@ -274,18 +274,18 @@ RSpec.shared_examples 'it runs batched background migration jobs' do |tracking_d
         #   - one record beyond the migration's range
         #   - one record that doesn't match the migration job's batch condition
         connection.execute(<<~SQL)
-        CREATE TABLE #{new_table_name} (
-          id integer primary key,
-          some_column integer,
-          status smallint);
+          CREATE TABLE #{new_table_name} (
+            id integer primary key,
+            some_column integer,
+            status smallint);
 
-        INSERT INTO #{new_table_name} (id, some_column, status)
-        SELECT generate_series, generate_series, 1
-        FROM generate_series(1, #{migration_records + 1});
+          INSERT INTO #{new_table_name} (id, some_column, status)
+          SELECT generate_series, generate_series, 1
+          FROM generate_series(1, #{migration_records + 1});
 
-        UPDATE #{new_table_name}
-          SET status = 0
-        WHERE some_column = #{migration_records - 5};
+          UPDATE #{new_table_name}
+            SET status = 0
+          WHERE some_column = #{migration_records - 5};
         SQL
 
         stub_const('Gitlab::BackgroundMigration::ExampleDataMigration', migration_class)

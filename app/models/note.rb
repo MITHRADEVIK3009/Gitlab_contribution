@@ -256,14 +256,14 @@ class Note < ApplicationRecord
 
     def positions
       where.not(position: nil)
-        .select(:id, :type, :position) # ActiveRecord needs id and type for typecasting.
-        .map(&:position)
+           .select(:id, :type, :position) # ActiveRecord needs id and type for typecasting.
+           .map(&:position)
     end
 
     def count_for_collection(ids, type, count_column = 'COUNT(*) as count')
       user.select(:noteable_id, count_column)
-        .group(:noteable_id)
-        .where(noteable_type: type, noteable_id: ids)
+          .group(:noteable_id)
+          .where(noteable_type: type, noteable_id: ids)
     end
 
     def search(query)

@@ -9,8 +9,8 @@ module EE
 
         def average_duration_chart
           date_with_value = data_collector
-            .duration_chart_average_data
-            .each_with_object({}) { |item, hash| hash[item.date] = item.average_duration_in_seconds }
+                            .duration_chart_average_data
+                            .each_with_object({}) { |item, hash| hash[item.date] = item.average_duration_in_seconds }
 
           date_with_value = ::Gitlab::Analytics::DateFiller.new(
             date_with_value,

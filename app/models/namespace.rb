@@ -245,9 +245,9 @@ class Namespace < ApplicationRecord
     project_statistics = ProjectStatistics.arel_table
 
     statistics = project_statistics
-      .project(namespace_statistic_columns)
-      .where(project_statistics[:namespace_id].eq(arel_table[:id]))
-      .lateral(subquery.name)
+                 .project(namespace_statistic_columns)
+                 .where(project_statistics[:namespace_id].eq(arel_table[:id]))
+                 .lateral(subquery.name)
 
     model.select(arel_table[Arel.star], subquery[Arel.star])
          .from([arel.as(arel_table.name), statistics])
@@ -255,7 +255,7 @@ class Namespace < ApplicationRecord
 
   scope :with_jira_installation, ->(installation_id) do
     joins(:jira_connect_subscriptions)
-    .where(jira_connect_subscriptions: { jira_connect_installation_id: installation_id })
+      .where(jira_connect_subscriptions: { jira_connect_installation_id: installation_id })
   end
 
   scope :sorted_by_similarity_and_parent_id_desc, ->(search) do
@@ -312,7 +312,7 @@ class Namespace < ApplicationRecord
       if include_parents
         route_columns = [Route.arel_table[:path], Route.arel_table[:name]]
         namespaces = without_project_namespaces
-          .where(id: Route.for_routable_type(Namespace.name)
+                     .where(id: Route.for_routable_type(Namespace.name)
           .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/420046")
             .fuzzy_search(query, route_columns,
               use_minimum_char_limit: use_minimum_char_limit)
@@ -320,9 +320,9 @@ class Namespace < ApplicationRecord
 
         if exact_matches_first
           namespaces = namespaces
-            .joins(:route)
-            .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/420046")
-            .order(exact_matches_first_sql(query, route_columns))
+                       .joins(:route)
+                       .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/420046")
+                       .order(exact_matches_first_sql(query, route_columns))
         end
 
         namespaces
@@ -939,7 +939,7 @@ class Namespace < ApplicationRecord
     # different table aliases, hence we're just using WHERE IN. Since we have a
     # maximum of 20 nested groups this should be fine.
     Namespace.where(id: descendants.select(:id))
-      .update_all(share_with_group_lock: true)
+             .update_all(share_with_group_lock: true)
   end
 
   def expire_first_auto_devops_config_cache

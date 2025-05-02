@@ -286,7 +286,7 @@ RSpec.describe DraftNotes::PublishService, feature_category: :code_review_workfl
 
     it 'creates a suggestion with correct content' do
       expect { publish(draft: draft) }.to change { Suggestion.count }.by(1)
-        .and change { DiffNote.count }.from(0).to(1)
+                                                                     .and change { DiffNote.count }.from(0).to(1)
 
       suggestion = Suggestion.last
 
@@ -335,7 +335,7 @@ RSpec.describe DraftNotes::PublishService, feature_category: :code_review_workfl
 
         merge_request.reload
         expect { publish(draft: draft) }.to change { Suggestion.count }.by(1)
-          .and change { DiffNote.count }.from(0).to(1)
+                                                                       .and change { DiffNote.count }.from(0).to(1)
 
         suggestion = Suggestion.last
 

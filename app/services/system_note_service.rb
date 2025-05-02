@@ -225,7 +225,7 @@ module SystemNoteService
   # Returns the created Note object
   def change_branch(noteable, project, author, branch_type, event_type, old_branch, new_branch)
     ::SystemNotes::MergeRequestsService.new(noteable: noteable, container: project, author: author)
-      .change_branch(branch_type, event_type, old_branch, new_branch)
+                                       .change_branch(branch_type, event_type, old_branch, new_branch)
   end
 
   # Called when a branch in Noteable is added or deleted

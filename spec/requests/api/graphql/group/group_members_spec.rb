@@ -213,16 +213,16 @@ RSpec.describe 'getting group members information', feature_category: :groups_an
 
   def members_query(group_path, args = {})
     members_node = <<~NODE
-    edges {
-      node {
-        user {
-          id
+      edges {
+        node {
+          user {
+            id
+          }
         }
       }
-    }
-    pageInfo {
-      endCursor
-    }
+      pageInfo {
+        endCursor
+      }
     NODE
 
     graphql_query_for("group",
@@ -233,14 +233,14 @@ RSpec.describe 'getting group members information', feature_category: :groups_an
 
   def member_notification_email_query(group_path)
     members_node = <<~NODE
-    edges {
-      node {
-        user {
-          id
+      edges {
+        node {
+          user {
+            id
+          }
+          notificationEmail
         }
-        notificationEmail
       }
-    }
     NODE
 
     graphql_query_for("group",

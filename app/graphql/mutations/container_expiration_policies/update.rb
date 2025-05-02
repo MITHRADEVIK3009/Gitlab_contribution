@@ -60,8 +60,8 @@ module Mutations
         project = authorized_find!(project_path)
 
         result = ::ContainerExpirationPolicies::UpdateService
-          .new(container: project, current_user: current_user, params: args)
-          .execute
+                 .new(container: project, current_user: current_user, params: args)
+                 .execute
 
         {
           container_expiration_policy: result.payload[:container_expiration_policy],

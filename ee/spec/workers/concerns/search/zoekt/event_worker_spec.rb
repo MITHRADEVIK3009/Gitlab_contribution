@@ -7,8 +7,8 @@ RSpec.describe Search::Zoekt::EventWorker, feature_category: :global_search do
     let(:event_worker_classes) do
       # Find all concrete classes that include Search::Zoekt::EventWorker
       Search::Zoekt.constants
-        .map { |const| Search::Zoekt.const_get(const, false) }
-        .select { |const| const.is_a?(Class) && const.included_modules.include?(described_class) }
+                   .map { |const| Search::Zoekt.const_get(const, false) }
+                   .select { |const| const.is_a?(Class) && const.included_modules.include?(described_class) }
     end
 
     it 'ensures all event workers have correct deduplicate strategy', :aggregate_failures do

@@ -129,9 +129,9 @@ RSpec.describe Gitlab::PathRegex do
   let(:files_in_public) do
     git = Gitlab.config.git.bin_path
     tracked = `cd #{Rails.root} && #{git} ls-files public`
-      .split("\n")
-      .map { |entry| entry.start_with?('public/-/') ? '-' : entry.gsub('public/', '') }
-      .uniq
+              .split("\n")
+              .map { |entry| entry.start_with?('public/-/') ? '-' : entry.gsub('public/', '') }
+              .uniq
     tracked + %w[assets uploads]
   end
 

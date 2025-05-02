@@ -72,13 +72,13 @@ RSpec.describe MergeRequestApprovalSettings::UpdateService, feature_category: :c
           expect(response).to be_success
 
           project_adherence = project.reload.compliance_standards_adherence
-                                .for_check_name(:prevent_approval_by_merge_request_author).first
+                                     .for_check_name(:prevent_approval_by_merge_request_author).first
 
           project_adherence_2 = project.compliance_standards_adherence
-                                .for_check_name(:prevent_approval_by_merge_request_committers).first
+                                       .for_check_name(:prevent_approval_by_merge_request_committers).first
 
           project_adherence_3 = project.compliance_standards_adherence
-                                  .for_check_name(:at_least_one_non_author_approval).first
+                                       .for_check_name(:at_least_one_non_author_approval).first
 
           expect(project_adherence.status).to eq("success")
           expect(project_adherence_2.status).to eq("success")

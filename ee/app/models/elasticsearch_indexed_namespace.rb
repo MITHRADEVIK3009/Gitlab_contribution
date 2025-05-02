@@ -25,11 +25,11 @@ class ElasticsearchIndexedNamespace < ApplicationRecord
     now = Time.current
 
     ids = GitlabSubscription
-      .with_hosted_plan(plan)
-      .where.not(namespace_id: indexed_namespaces)
-      .order(namespace_id: :asc)
-      .limit(number_of_namespaces)
-      .pluck(:namespace_id)
+          .with_hosted_plan(plan)
+          .where.not(namespace_id: indexed_namespaces)
+          .order(namespace_id: :asc)
+          .limit(number_of_namespaces)
+          .pluck(:namespace_id)
 
     ids.in_groups_of(BATCH_OPERATION_SIZE, false) do |batch_ids|
       insert_rows = batch_ids.map do |id|
@@ -52,9 +52,9 @@ class ElasticsearchIndexedNamespace < ApplicationRecord
     namespaces_under_plan = GitlabSubscription.with_hosted_plan(plan).select(:namespace_id)
 
     ids = where(namespace: namespaces_under_plan)
-      .order(created_at: :desc)
-      .limit(number_of_namespaces)
-      .pluck(:namespace_id)
+          .order(created_at: :desc)
+          .limit(number_of_namespaces)
+          .pluck(:namespace_id)
 
     ids.in_groups_of(BATCH_OPERATION_SIZE, false) do |batch_ids|
       where(namespace_id: batch_ids).delete_all

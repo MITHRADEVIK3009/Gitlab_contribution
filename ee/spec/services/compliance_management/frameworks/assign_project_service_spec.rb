@@ -51,7 +51,7 @@ RSpec.describe ComplianceManagement::Frameworks::AssignProjectService, feature_c
       it 'publishes Projects::ComplianceFrameworkChangedEvent' do
         expect { update_framework }
           .to publish_event(::Projects::ComplianceFrameworkChangedEvent)
-                .with(project_id: project.id, compliance_framework_id: framework.id, event_type: 'added')
+          .with(project_id: project.id, compliance_framework_id: framework.id, event_type: 'added')
       end
 
       it 'logs audit event' do

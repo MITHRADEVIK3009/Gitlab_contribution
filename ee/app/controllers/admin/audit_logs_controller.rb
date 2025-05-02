@@ -55,11 +55,11 @@ class Admin::AuditLogsController < Admin::ApplicationController
     strong_memoize(:events) do
       level = Gitlab::Audit::Levels::Instance.new
       events = AuditEventFinder
-        .new(level: level, params: audit_events_params)
-        .execute
-        .page(pagination_params[:page])
-        .per(PER_PAGE)
-        .without_count
+               .new(level: level, params: audit_events_params)
+               .execute
+               .page(pagination_params[:page])
+               .per(PER_PAGE)
+               .without_count
 
       Gitlab::Audit::Events::Preloader.preload!(events)
     end

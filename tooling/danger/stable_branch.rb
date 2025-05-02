@@ -24,44 +24,44 @@ module Tooling
       MAINTENANCE_POLICY_URL = 'https://docs.gitlab.com/policy/maintenance/'
 
       MAINTENANCE_POLICY_MESSAGE = <<~MSG
-      See the [release and maintenance policy](#{MAINTENANCE_POLICY_URL}) for more information.
+        See the [release and maintenance policy](#{MAINTENANCE_POLICY_URL}) for more information.
       MSG
 
       FEATURE_ERROR_MESSAGE = <<~MSG
-      This MR includes the `type::feature` label. Features do not qualify for patch releases. #{MAINTENANCE_POLICY_MESSAGE}
+        This MR includes the `type::feature` label. Features do not qualify for patch releases. #{MAINTENANCE_POLICY_MESSAGE}
       MSG
 
       BUG_ERROR_MESSAGE = <<~MSG
-      This branch is meant for backporting bug fixes. If this MR qualifies please add the `type::bug` label. #{MAINTENANCE_POLICY_MESSAGE}
+        This branch is meant for backporting bug fixes. If this MR qualifies please add the `type::bug` label. #{MAINTENANCE_POLICY_MESSAGE}
       MSG
 
       VERSION_WARNING_MESSAGE = <<~MSG
-      Backporting to older releases requires an [exception request process](https://docs.gitlab.com/policy/maintenance/#backporting-to-older-releases)
+        Backporting to older releases requires an [exception request process](https://docs.gitlab.com/policy/maintenance/#backporting-to-older-releases)
       MSG
 
       FAILED_VERSION_REQUEST_MESSAGE = <<~MSG
-      There was a problem checking if this is a qualified version for backporting. Re-running this job may fix the problem.
+        There was a problem checking if this is a qualified version for backporting. Re-running this job may fix the problem.
       MSG
 
       PIPELINE_EXPEDITED_ERROR_MESSAGE = <<~MSG
-      ~"pipeline::expedited" is not allowed on stable branches because it causes the `e2e:test-on-omnibus-ee` job to be skipped.
+        ~"pipeline::expedited" is not allowed on stable branches because it causes the `e2e:test-on-omnibus-ee` job to be skipped.
       MSG
 
       NEEDS_PACKAGE_AND_TEST_MESSAGE = <<~MSG
-      The `e2e:test-on-omnibus-ee` job is not present, has been canceled, or needs to be automatically triggered.
-      Please ensure the job is present in the latest pipeline, if necessary, retry the `danger-review` job.
-      Read the "QA e2e:test-on-omnibus-ee" section for more details.
+        The `e2e:test-on-omnibus-ee` job is not present, has been canceled, or needs to be automatically triggered.
+        Please ensure the job is present in the latest pipeline, if necessary, retry the `danger-review` job.
+        Read the "QA e2e:test-on-omnibus-ee" section for more details.
       MSG
 
       WARN_PACKAGE_AND_TEST_MESSAGE = <<~MSG
-      **The `e2e:test-on-omnibus-ee` job needs to succeed or have approval from a Software Engineer in Test.**
-      Read the "QA e2e:test-on-omnibus-ee" section for more details.
+        **The `e2e:test-on-omnibus-ee` job needs to succeed or have approval from a Software Engineer in Test.**
+        Read the "QA e2e:test-on-omnibus-ee" section for more details.
       MSG
 
       NEEDS_STABLE_BRANCH_TEMPLATE_MESSAGE = <<~MSG
-      This backport does not use the [stable branch template](https://gitlab.com/gitlab-org/gitlab/-/blob/master/.gitlab/merge_request_templates/Stable%20Branch.md).
-      Please update the merge request description to use the correct template. Steps for backporting a bug fix can be found on the
-      [engineer runbook](https://gitlab.com/gitlab-org/release/docs/-/blob/master/general/patch/engineers.md#backporting-a-bug-fix-in-the-gitlab-project)
+        This backport does not use the [stable branch template](https://gitlab.com/gitlab-org/gitlab/-/blob/master/.gitlab/merge_request_templates/Stable%20Branch.md).
+        Please update the merge request description to use the correct template. Steps for backporting a bug fix can be found on the
+        [engineer runbook](https://gitlab.com/gitlab-org/release/docs/-/blob/master/general/patch/engineers.md#backporting-a-bug-fix-in-the-gitlab-project)
       MSG
 
       def check!

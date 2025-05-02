@@ -38,13 +38,13 @@ module Ci
 
       def cancelable_status_pipeline_pks
         project.all_pipelines
-          .for_ref(pipeline.ref)
-          .id_not_in(pipeline.id)
-          .with_status(Ci::Pipeline::CANCELABLE_STATUSES)
-          .order_id_desc # Query the most recently created cancellable Pipelines
-          .limit(MAX_CANCELLATIONS_PER_PIPELINE)
-          .pluck_primary_key
-          .reverse # Once we have the most recent Pipelines, cancel oldest & upstreams first
+               .for_ref(pipeline.ref)
+               .id_not_in(pipeline.id)
+               .with_status(Ci::Pipeline::CANCELABLE_STATUSES)
+               .order_id_desc # Query the most recently created cancellable Pipelines
+               .limit(MAX_CANCELLATIONS_PER_PIPELINE)
+               .pluck_primary_key
+               .reverse # Once we have the most recent Pipelines, cancel oldest & upstreams first
       end
       strong_memoize_attr :cancelable_status_pipeline_pks
 

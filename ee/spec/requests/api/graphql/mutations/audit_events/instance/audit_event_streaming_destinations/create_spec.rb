@@ -225,7 +225,7 @@ RSpec.describe 'Create an instance level  external audit event destination', fea
 
         it 'creates a destination with an auto-generated secret token' do
           expect { mutate }
-          .to change { AuditEvents::Instance::ExternalStreamingDestination.count }.by(1)
+            .to change { AuditEvents::Instance::ExternalStreamingDestination.count }.by(1)
 
           destination = AuditEvents::Instance::ExternalStreamingDestination.last
 

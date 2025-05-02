@@ -333,8 +333,8 @@ RSpec.describe API::GroupPushRule, 'GroupPushRule', :aggregate_failures, :api, f
 
       it 'updates the push rule' do
         expect { update_push_rule }.to change { group.reload.push_rule.author_email_regex }
-                                .from(attributes[:author_email_regex])
-                                .to(attributes_for_update[:author_email_regex])
+          .from(attributes[:author_email_regex])
+          .to(attributes_for_update[:author_email_regex])
       end
 
       context 'when push rule does not exist for group' do

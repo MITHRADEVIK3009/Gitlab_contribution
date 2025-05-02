@@ -37,10 +37,10 @@ module Security
 
     def validate_push_protection_path_exclusions_limit
       validate_push_protection_path_exclusions_count = project.security_exclusions
-                                                        .by_scanner(:secret_push_protection)
-                                                        .by_type(:path)
-                                                        .where.not(id: id)
-                                                        .count
+                                                              .by_scanner(:secret_push_protection)
+                                                              .by_type(:path)
+                                                              .where.not(id: id)
+                                                              .count
 
       return unless validate_push_protection_path_exclusions_count >= MAX_PATH_EXCLUSIONS_PER_PROJECT
 

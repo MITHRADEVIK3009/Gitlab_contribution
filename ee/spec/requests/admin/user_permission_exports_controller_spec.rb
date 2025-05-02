@@ -24,9 +24,9 @@ RSpec.describe Admin::UserPermissionExportsController, feature_category: :user_p
       context 'when successful' do
         let(:csv_data) do
           <<~CSV
-          Username,Email,Type,Path,Access,Last Activity
-          alvina,alvina@test.com,Group,gitlab-org,Developer,2020-12-18
-          jasper,jasper@test.com,Project,gitlab-org/www,Maintainer,2020-12-16
+            Username,Email,Type,Path,Access,Last Activity
+            alvina,alvina@test.com,Group,gitlab-org,Developer,2020-12-18
+            jasper,jasper@test.com,Project,gitlab-org/www,Maintainer,2020-12-16
           CSV
         end
 

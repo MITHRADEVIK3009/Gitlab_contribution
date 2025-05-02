@@ -430,7 +430,7 @@ RSpec.describe 'Admin::Users', :with_current_organization, feature_category: :us
       it 'assigns correct organization access level', :js do
         user = User.find_by(username: 'bang')
         organization_user = Organizations::OrganizationUser
-          .find_by(user_id: user.id, organization_id: current_organization.id)
+                            .find_by(user_id: user.id, organization_id: current_organization.id)
 
         expect(organization_user.access_level).to eq('owner')
       end
@@ -635,7 +635,7 @@ RSpec.describe 'Admin::Users', :with_current_organization, feature_category: :us
       context 'when updating the organization access level' do
         it 'updates the user organization access level' do
           organization_user = Organizations::OrganizationUser
-            .find_by(user_id: user.id, organization_id: current_organization.id)
+                              .find_by(user_id: user.id, organization_id: current_organization.id)
 
           expect do
             within_testid 'organization-section' do

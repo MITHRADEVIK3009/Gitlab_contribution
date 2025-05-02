@@ -1051,15 +1051,15 @@ RSpec.describe Gitlab::Regex, feature_category: :tooling do
       let(:expected) { %(```code\nsome code\n\n>>>\nthat includes a multiline-blockquote\n>>>\n```) }
       let(:markdown) do
         <<~MARKDOWN
-        Regular text
+          Regular text
 
-        ```code
-        some code
+          ```code
+          some code
 
-        >>>
-        that includes a multiline-blockquote
-        >>>
-        ```
+          >>>
+          that includes a multiline-blockquote
+          >>>
+          ```
         MARKDOWN
       end
 
@@ -1075,15 +1075,15 @@ RSpec.describe Gitlab::Regex, feature_category: :tooling do
       let(:expected) { %(<section>\n<p>paragraph</p>\n\n>>>\nthat includes a multiline-blockquote\n>>>\n</section>) }
       let(:markdown) do
         <<~MARKDOWN
-        Regular text
+          Regular text
 
-        <section>
-        <p>paragraph</p>
+          <section>
+          <p>paragraph</p>
 
-        >>>
-        that includes a multiline-blockquote
-        >>>
-        </section>
+          >>>
+          that includes a multiline-blockquote
+          >>>
+          </section>
         MARKDOWN
       end
 
@@ -1101,13 +1101,13 @@ RSpec.describe Gitlab::Regex, feature_category: :tooling do
       let(:expected) { [['<!-- an HTML comment -->'], ['<!-- another HTML comment -->']] }
       let(:markdown) do
         <<~MARKDOWN
-        Regular text
+          Regular text
 
-        <!-- an HTML comment -->
+          <!-- an HTML comment -->
 
-        more text
+          more text
 
-        <!-- another HTML comment -->
+          <!-- another HTML comment -->
         MARKDOWN
       end
 
@@ -1123,11 +1123,11 @@ RSpec.describe Gitlab::Regex, feature_category: :tooling do
       let(:expected) { %(<!-- the start of an HTML comment\n- [ ] list item commented out\nmore text -->) }
       let(:markdown) do
         <<~MARKDOWN
-        Regular text
+          Regular text
 
-        <!-- the start of an HTML comment
-        - [ ] list item commented out
-        more text -->
+          <!-- the start of an HTML comment
+          - [ ] list item commented out
+          more text -->
         MARKDOWN
       end
 

@@ -11,7 +11,7 @@ RSpec.describe Namespaces::Storage::LimitExclusion, feature_category: :consumabl
     it 'enforces the reason and namespace NOT NULL constraint' do
       expect do
         ApplicationRecord.connection
-        .execute('INSERT INTO namespaces_storage_limit_exclusions (reason, namespace_id) VALUES (NULL, NULL)')
+                         .execute('INSERT INTO namespaces_storage_limit_exclusions (reason, namespace_id) VALUES (NULL, NULL)')
       end.to raise_error(ActiveRecord::NotNullViolation)
     end
   end

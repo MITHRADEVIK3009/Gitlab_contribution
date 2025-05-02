@@ -6,21 +6,21 @@ module Vulnerabilities
       TooManyProjectsError = Class.new(StandardError)
 
       UPSERT_SQL = <<~SQL
-        INSERT INTO vulnerability_statistics
-          (project_id, archived, traversal_ids, total, info, unknown, low, medium, high, critical, letter_grade, created_at, updated_at)
-          (%{new_values})
-        ON CONFLICT (project_id)
-        DO UPDATE SET
-          total = EXCLUDED.total,
-          info = EXCLUDED.info,
-          unknown = EXCLUDED.unknown,
-          low = EXCLUDED.low,
-          medium = EXCLUDED.medium,
-          high = EXCLUDED.high,
-          critical = EXCLUDED.critical,
-          letter_grade = EXCLUDED.letter_grade,
-          updated_at = EXCLUDED.updated_at
-       RETURNING project_id
+         INSERT INTO vulnerability_statistics
+           (project_id, archived, traversal_ids, total, info, unknown, low, medium, high, critical, letter_grade, created_at, updated_at)
+           (%{new_values})
+         ON CONFLICT (project_id)
+         DO UPDATE SET
+           total = EXCLUDED.total,
+           info = EXCLUDED.info,
+           unknown = EXCLUDED.unknown,
+           low = EXCLUDED.low,
+           medium = EXCLUDED.medium,
+           high = EXCLUDED.high,
+           critical = EXCLUDED.critical,
+           letter_grade = EXCLUDED.letter_grade,
+           updated_at = EXCLUDED.updated_at
+        RETURNING project_id
       SQL
 
       STATS_SQL = <<~SQL
@@ -93,25 +93,25 @@ module Vulnerabilities
       SQL
 
       NAMESPACE_DIFF_SQL = <<~SQL
-          SELECT
-              new_values.traversal_ids[array_length(new_values.traversal_ids, 1)] AS namespace_id,
-              new_values.traversal_ids,
-              SUM(new_values.total - COALESCE(old_values.total, 0)) AS total,
-              SUM(new_values.info - COALESCE(old_values.info, 0)) AS info,
-              SUM(new_values.unknown - COALESCE(old_values.unknown, 0)) AS unknown,
-              SUM(new_values.low - COALESCE(old_values.low, 0)) AS low,
-              SUM(new_values.medium - COALESCE(old_values.medium, 0)) AS medium,
-              SUM(new_values.high - COALESCE(old_values.high, 0)) AS high,
-              SUM(new_values.critical - COALESCE(old_values.critical, 0)) AS critical
-          FROM new_values
-          LEFT JOIN old_values
-              ON new_values.project_id = old_values.project_id
-          WHERE EXISTS (
-              SELECT 1
-              FROM upserted
-              WHERE upserted.project_id = new_values.project_id
-          )
-          GROUP BY namespace_id, new_values.traversal_ids
+        SELECT
+            new_values.traversal_ids[array_length(new_values.traversal_ids, 1)] AS namespace_id,
+            new_values.traversal_ids,
+            SUM(new_values.total - COALESCE(old_values.total, 0)) AS total,
+            SUM(new_values.info - COALESCE(old_values.info, 0)) AS info,
+            SUM(new_values.unknown - COALESCE(old_values.unknown, 0)) AS unknown,
+            SUM(new_values.low - COALESCE(old_values.low, 0)) AS low,
+            SUM(new_values.medium - COALESCE(old_values.medium, 0)) AS medium,
+            SUM(new_values.high - COALESCE(old_values.high, 0)) AS high,
+            SUM(new_values.critical - COALESCE(old_values.critical, 0)) AS critical
+        FROM new_values
+        LEFT JOIN old_values
+            ON new_values.project_id = old_values.project_id
+        WHERE EXISTS (
+            SELECT 1
+            FROM upserted
+            WHERE upserted.project_id = new_values.project_id
+        )
+        GROUP BY namespace_id, new_values.traversal_ids
       SQL
 
       UPSERT_WITH_DIFF_SQL = <<~SQL
@@ -202,7 +202,7 @@ module Vulnerabilities
       def project_attributes_as_values_sql
         # rubocop:disable CodeReuse/ActiveRecord -- not reusable
         attributes = Project.where(id: project_ids).joins_namespace.limit(project_ids.length)
-                              .pluck(:id, :archived, :traversal_ids, :namespace_id)
+                            .pluck(:id, :archived, :traversal_ids, :namespace_id)
         # rubocop:enable CodeReuse/ActiveRecord
 
         tuples = attributes.map do |row|

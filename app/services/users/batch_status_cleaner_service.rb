@@ -8,10 +8,10 @@ module Users
     # rubocop: disable CodeReuse/ActiveRecord
     def self.execute(batch_size: BATCH_SIZE)
       scope = UserStatus
-        .select(:user_id)
-        .scheduled_for_cleanup
-        .lock('FOR UPDATE SKIP LOCKED')
-        .limit(batch_size)
+              .select(:user_id)
+              .scheduled_for_cleanup
+              .lock('FOR UPDATE SKIP LOCKED')
+              .limit(batch_size)
 
       deleted_rows = UserStatus.where(user_id: scope).delete_all
 

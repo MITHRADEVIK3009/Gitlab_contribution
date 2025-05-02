@@ -145,11 +145,11 @@ module Types
       def project_count
         BatchLoader::GraphQL.for(runner.id).batch(key: :runner_project_count) do |ids, loader, args|
           counts = ::Ci::Runner.project_type
-            .select(:id, 'COUNT(ci_runner_projects.id) as count')
-            .left_outer_joins(:runner_projects)
-            .id_in(ids)
-            .group(:id) # rubocop: disable CodeReuse/ActiveRecord
-            .index_by(&:id)
+                               .select(:id, 'COUNT(ci_runner_projects.id) as count')
+                               .left_outer_joins(:runner_projects)
+                               .id_in(ids)
+                               .group(:id) # rubocop: disable CodeReuse/ActiveRecord
+                               .index_by(&:id)
 
           ids.each { |id| loader.call(id, counts[id]&.count) }
         end

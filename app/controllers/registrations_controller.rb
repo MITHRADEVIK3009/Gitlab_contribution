@@ -237,10 +237,10 @@ class RegistrationsController < Devise::RegistrationsController
 
   def resource
     @resource ||= Users::RegistrationsBuildService
-                    .new(current_user, sign_up_params.merge({ skip_confirmation: skip_confirmation?,
+                  .new(current_user, sign_up_params.merge({ skip_confirmation: skip_confirmation?,
                                                               preferred_language: preferred_language,
                                                               organization_id: Current.organization&.id }))
-                    .execute
+                  .execute
   end
 
   def devise_mapping

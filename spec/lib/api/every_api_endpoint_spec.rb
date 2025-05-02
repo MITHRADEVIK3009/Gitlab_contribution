@@ -72,8 +72,8 @@ RSpec.describe 'Every API endpoint', feature_category: :scalability do
 
   def paths_defined_in_feature_category_config(klass)
     (klass.try(:class_attributes) || {}).fetch(:feature_category_config, {})
-      .values
-      .flatten
-      .map(&:to_s)
+                                        .values
+                                        .flatten
+                                        .map(&:to_s)
   end
 end

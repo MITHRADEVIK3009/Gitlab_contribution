@@ -49,18 +49,18 @@ module EE
 
       def merge_requests_for_wildcard_branch
         project_or_group.merge_requests
-          .open_and_closed
-          .by_target_branch_wildcard(protected_branch.name)
-          .preload_source_project
-          .select(&:source_project)
+                        .open_and_closed
+                        .by_target_branch_wildcard(protected_branch.name)
+                        .preload_source_project
+                        .select(&:source_project)
       end
 
       def merge_requests_for_branch
         project_or_group.merge_requests
-          .open_and_closed
-          .by_target_branch(protected_branch.name)
-          .preload_source_project
-          .select(&:source_project)
+                        .open_and_closed
+                        .by_target_branch(protected_branch.name)
+                        .preload_source_project
+                        .select(&:source_project)
       end
 
       def track_onboarding_progress

@@ -12,9 +12,9 @@ RSpec.describe 'getting project information', feature_category: :notifications d
 
   let(:fields) do
     <<~QUERY
-    nodes {
-      #{all_graphql_fields_for('todos'.classify)}
-    }
+      nodes {
+        #{all_graphql_fields_for('todos'.classify)}
+      }
     QUERY
   end
 

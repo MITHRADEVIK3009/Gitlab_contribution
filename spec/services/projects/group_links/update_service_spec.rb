@@ -165,7 +165,9 @@ RSpec.describe Projects::GroupLinks::UpdateService, '#execute', feature_category
 
             expect(result[:status]).to eq(:success)
           end.to change { link.reload.group_access }.to(group_link_params[:group_access])
-            .and change { link.reload.expires_at }.to(group_link_params[:expires_at])
+                                                    .and change {
+                                                           link.reload.expires_at
+                                                         }.to(group_link_params[:expires_at])
         end
       end
     end

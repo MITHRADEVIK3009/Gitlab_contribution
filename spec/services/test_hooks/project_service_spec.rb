@@ -225,7 +225,7 @@ RSpec.describe TestHooks::ProjectService, feature_category: :code_testing do
         allow(project).to receive_message_chain(:notes, :any?).and_return(true)
         allow(project).to receive_message_chain(:notes, :last).and_return(note)
         allow(Gitlab::DataBuilder::Emoji).to receive(:build).with(anything, current_user, 'award')
-          .and_return(sample_data)
+                                                            .and_return(sample_data)
 
         expect(hook).to receive(:execute).with(sample_data, trigger_key, force: true).and_return(success_result)
         expect(service.execute).to include(success_result)

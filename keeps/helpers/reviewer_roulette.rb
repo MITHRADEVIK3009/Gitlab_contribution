@@ -39,9 +39,9 @@ module Keeps
 
       def available_reviewers
         @available_reviewers ||= stats[:people]
-          .reject { |person| average_type?(person) }
-          .select { |person| gitlab_reviewer?(person) }
-          .select { |person| status_available?(person) }
+                                 .reject { |person| average_type?(person) }
+                                 .select { |person| gitlab_reviewer?(person) }
+                                 .select { |person| status_available?(person) }
       end
 
       def stats

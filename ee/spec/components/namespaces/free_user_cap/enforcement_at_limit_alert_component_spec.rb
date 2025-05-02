@@ -25,7 +25,7 @@ RSpec.describe Namespaces::FreeUserCap::EnforcementAtLimitAlertComponent, :saas,
 
     allow(Ability).to receive(:allowed?)
                   .with(user, :owner_access, namespace)
-                  .and_return(owner_access?)
+      .and_return(owner_access?)
   end
 
   context 'when user is authorized to see alert' do

@@ -12,20 +12,20 @@ module Gitlab
             NAME = 'EpicReader'
             HUMAN_NAME = 'Epic Search'
             DESCRIPTION = <<~PROMPT
-            This tool retrieves the content of a specific epic
-            ONLY if the user question fulfills the strict usage conditions below.
+              This tool retrieves the content of a specific epic
+              ONLY if the user question fulfills the strict usage conditions below.
 
-            **Strict Usage Conditions:**
-            * **Condition 1: epic ID Provided:** This tool MUST be used ONLY when the user provides a valid epic or work item ID.
-            * **Condition 2: epic URL Context:** This tool MUST be used ONLY when the user is actively viewing a specific epic or work item URL or a specific URL is provided by the user.
+              **Strict Usage Conditions:**
+              * **Condition 1: epic ID Provided:** This tool MUST be used ONLY when the user provides a valid epic or work item ID.
+              * **Condition 2: epic URL Context:** This tool MUST be used ONLY when the user is actively viewing a specific epic or work item URL or a specific URL is provided by the user.
 
-            **Do NOT** attempt to search for or identify epics based on descriptions, keywords, or user questions.
+              **Do NOT** attempt to search for or identify epics based on descriptions, keywords, or user questions.
 
-            **Action Input:**
-            * The original question asked by the user.
+              **Action Input:**
+              * The original question asked by the user.
 
-            **Important:**  Reject any input that does not strictly adhere to the usage conditions above.
-            Return a message stating you are unable to search for epics without a valid identifier.
+              **Important:**  Reject any input that does not strictly adhere to the usage conditions above.
+              Return a message stating you are unable to search for epics without a valid identifier.
             PROMPT
 
             EXAMPLE =

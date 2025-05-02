@@ -7,9 +7,9 @@ module Resolvers
       class IssueCountResolver < BaseIssueResolver
         def resolve(**args)
           value = IssuesFinder
-            .new(current_user, process_params(args))
-            .execute
-            .count
+                  .new(current_user, process_params(args))
+                  .execute
+                  .count
 
           {
             value: value,

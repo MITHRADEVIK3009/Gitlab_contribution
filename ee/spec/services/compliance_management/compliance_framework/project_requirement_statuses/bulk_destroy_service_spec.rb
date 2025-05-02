@@ -64,10 +64,10 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectRequirementStat
           ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus
             .exists?(project1_requirement1_status.id)
         }.from(true).to(false)
-        .and change {
-          ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus
-            .exists?(project1_requirement2_status.id)
-        }.from(true).to(false)
+                    .and change {
+                           ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus
+                             .exists?(project1_requirement2_status.id)
+                         }.from(true).to(false)
     end
 
     it 'does not delete records for other projects' do

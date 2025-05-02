@@ -6,7 +6,7 @@ module GroupLinksHelper
 
     if group.custom_roles_enabled?
       data[:custom_roles] = MemberRoles::RolesFinder.new(current_user, { parent: group })
-        .execute.map { |role| { member_role_id: role.id, name: role.name, base_access_level: role.base_access_level } }
+                                                    .execute.map { |role| { member_role_id: role.id, name: role.name, base_access_level: role.base_access_level } }
     end
 
     data

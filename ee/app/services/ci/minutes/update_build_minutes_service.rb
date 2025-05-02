@@ -24,8 +24,8 @@ module Ci
 
       def update_dedicated_hosted_usage(build, runner)
         dedicated_compute_minutes_consumption = ::Gitlab::Ci::Minutes::HostedRunners::Consumption
-          .new(pipeline: build.pipeline, runner_matcher: runner.runner_matcher, duration: build.duration)
-          .amount
+                                                .new(pipeline: build.pipeline, runner_matcher: runner.runner_matcher, duration: build.duration)
+                                                .amount
 
         ::Ci::Minutes::UpdateGitlabHostedRunnerMonthlyUsageWorker.perform_async(
           namespace.id,
@@ -41,8 +41,8 @@ module Ci
 
       def update_instance_usage(build, runner)
         instance_compute_minutes_consumption = ::Gitlab::Ci::Minutes::Consumption
-          .new(pipeline: build.pipeline, runner_matcher: runner.runner_matcher, duration: build.duration)
-          .amount
+                                               .new(pipeline: build.pipeline, runner_matcher: runner.runner_matcher, duration: build.duration)
+                                               .amount
 
         ::Ci::Minutes::UpdateProjectAndNamespaceUsageWorker
           .perform_async(

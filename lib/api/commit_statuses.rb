@@ -101,8 +101,8 @@ module API
 
         response =
           ::Ci::CreateCommitStatusService
-            .new(user_project, current_user, params)
-            .execute(optional_commit_status_params: optional_commit_status_params)
+          .new(user_project, current_user, params)
+          .execute(optional_commit_status_params: optional_commit_status_params)
 
         if response.error?
           render_api_error!(response.message, response.http_status)

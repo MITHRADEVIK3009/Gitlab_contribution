@@ -33,7 +33,7 @@ RSpec.describe Ci::JobArtifacts::DeleteService, feature_category: :job_artifacts
       it 'logs a warning' do
         expect(Gitlab::ProjectStatsRefreshConflictsLogger)
           .to receive(:warn_artifact_deletion_during_stats_refresh)
-                .with(method: 'Ci::JobArtifacts::DeleteService#execute', project_id: build.project_id)
+          .with(method: 'Ci::JobArtifacts::DeleteService#execute', project_id: build.project_id)
 
         service.execute
       end

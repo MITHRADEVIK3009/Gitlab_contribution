@@ -15,15 +15,15 @@ RSpec.describe ComplianceManagement::ComplianceRequirements::ExpressionEvaluator
 
     before do
       allow(control).to receive(:expression_as_hash)
-                          .with(symbolize_names: true)
-                          .and_return(expression)
+        .with(symbolize_names: true)
+        .and_return(expression)
     end
 
     context 'when expression parsing fails' do
       before do
         allow(control).to receive(:expression_as_hash)
-                            .with(symbolize_names: true)
-                            .and_return(nil)
+          .with(symbolize_names: true)
+          .and_return(nil)
       end
 
       it 'returns nil' do
@@ -35,12 +35,12 @@ RSpec.describe ComplianceManagement::ComplianceRequirements::ExpressionEvaluator
       it 'calls comparison operator with correct field value' do
         allow(ComplianceManagement::ComplianceRequirements::ProjectFields)
           .to receive(:map_field)
-                .with(project, 'project_visibility_not_internal', { approval_settings: approval_settings })
-                .and_return(true)
+          .with(project, 'project_visibility_not_internal', { approval_settings: approval_settings })
+          .and_return(true)
 
         expect(ComplianceManagement::ComplianceRequirements::ComparisonOperator)
           .to receive(:compare)
-                .with(true, true, '=')
+          .with(true, true, '=')
 
         evaluator.evaluate
       end
@@ -48,7 +48,7 @@ RSpec.describe ComplianceManagement::ComplianceRequirements::ExpressionEvaluator
       it 'passes approval settings to ProjectFields.map_field' do
         expect(ComplianceManagement::ComplianceRequirements::ProjectFields)
           .to receive(:map_field)
-                .with(project, 'project_visibility_not_internal', { approval_settings: approval_settings })
+          .with(project, 'project_visibility_not_internal', { approval_settings: approval_settings })
 
         evaluator.evaluate
       end

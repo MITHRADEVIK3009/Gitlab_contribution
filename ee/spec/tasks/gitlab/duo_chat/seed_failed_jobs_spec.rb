@@ -93,8 +93,8 @@ RSpec.describe 'gitlab:duo_chat:seed:failed_ci_jobs', :silence_stdout, type: :ta
     context 'when the project and group do not exist' do
       it 'creates them and seeds failed jobs correctly' do
         expect { run }.to change { Ci::Build.count }.by(2)
-                                  .and change { Group.count }.by(1)
-                                  .and change { Project.count }.by(1)
+                                                    .and change { Group.count }.by(1)
+                                                                               .and change { Project.count }.by(1)
       end
     end
 

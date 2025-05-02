@@ -29,8 +29,8 @@ class ChatName < ApplicationRecord
     return unless update_last_used_at?
 
     obtained = Gitlab::ExclusiveLease
-      .new("chat_name/last_used_at/#{id}", timeout: LAST_USED_AT_INTERVAL.to_i)
-      .try_obtain
+               .new("chat_name/last_used_at/#{id}", timeout: LAST_USED_AT_INTERVAL.to_i)
+               .try_obtain
 
     touch(:last_used_at) if obtained
   end

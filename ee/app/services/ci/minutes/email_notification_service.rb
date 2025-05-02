@@ -52,7 +52,7 @@ module Ci
 
       def namespace_usage
         @namespace_usage ||= Ci::Minutes::NamespaceMonthlyUsage
-          .find_or_create_current(namespace_id: namespace.id)
+                             .find_or_create_current(namespace_id: namespace.id)
       end
 
       def current_alert_percentage

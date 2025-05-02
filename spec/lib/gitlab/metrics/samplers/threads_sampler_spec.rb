@@ -54,9 +54,9 @@ RSpec.describe Gitlab::Metrics::Samplers::ThreadsSampler do
 
             expected_names.each do |expected_name|
               expect(subject.metrics[:running_threads]).to receive(:set)
-                                                             .with({ uses_db_connection: 'yes', thread_name: expected_name }, instance_of(Integer))
+                .with({ uses_db_connection: 'yes', thread_name: expected_name }, instance_of(Integer))
               expect(subject.metrics[:running_threads]).to receive(:set)
-                                                             .with({ uses_db_connection: 'no', thread_name: expected_name }, instance_of(Integer))
+                .with({ uses_db_connection: 'no', thread_name: expected_name }, instance_of(Integer))
             end
 
             subject.sample

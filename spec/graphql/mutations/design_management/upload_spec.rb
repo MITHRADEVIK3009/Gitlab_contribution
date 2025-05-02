@@ -54,9 +54,9 @@ RSpec.describe Mutations::DesignManagement::Upload, feature_category: :api do
 
         let(:files) do
           ['dk.png', 'rails_sample.jpg', 'banana_sample.gif']
-           .cycle
-           .take(Concurrent.processor_count * 2)
-           .map { |f| RenameableUpload.unique_file(f) }
+            .cycle
+            .take(Concurrent.processor_count * 2)
+            .map { |f| RenameableUpload.unique_file(f) }
         end
 
         def creates_designs(&block)

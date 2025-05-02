@@ -16,7 +16,7 @@ RSpec.describe StatusPage::PublishListService, feature_category: :incident_manag
   describe '#execute' do
     before do
       allow(serializer).to receive(:represent_list).with(issues)
-        .and_return(content)
+                                                   .and_return(content)
     end
 
     include_examples 'publish incidents'

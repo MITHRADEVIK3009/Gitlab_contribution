@@ -38,7 +38,7 @@ RSpec.describe API::Internal::Search::Zoekt, feature_category: :global_search do
 
       before do
         allow(::Search::Zoekt::Node).to receive(:find_or_initialize_by_task_request)
-                                           .with(valid_params).and_return(node)
+          .with(valid_params).and_return(node)
       end
 
       context 'when a task request is received with valid params' do

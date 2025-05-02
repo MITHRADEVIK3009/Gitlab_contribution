@@ -27,8 +27,8 @@ RSpec.describe Llm::ProductAnalytics::GenerateCubeQueryService,
       stub_ee_application_setting(duo_features_enabled: true, lock_duo_features_enabled: true)
       allow(Ability).to receive(:allowed?).and_return(true)
       allow(Ability).to receive(:allowed?)
-                          .with(user, :generate_cube_query, project)
-                          .and_return(true)
+        .with(user, :generate_cube_query, project)
+        .and_return(true)
       allow(user).to receive(:allowed_to_use?).with(:generate_cube_query).and_return(true)
     end
 
@@ -48,8 +48,8 @@ RSpec.describe Llm::ProductAnalytics::GenerateCubeQueryService,
     before do
       allow(Ability).to receive(:allowed?).and_return(true)
       allow(Ability).to receive(:allowed?)
-                          .with(user, :generate_cube_query, project)
-                          .and_return(false)
+        .with(user, :generate_cube_query, project)
+        .and_return(false)
     end
 
     it_behaves_like 'does not schedule completion worker' do

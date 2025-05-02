@@ -97,7 +97,7 @@ module Packages
 
         def versions_xml_node
           versioning_xml_node&.xpath(XPATH_VERSIONS)
-                               &.first
+                             &.first
         end
         strong_memoize_attr :versions_xml_node
 
@@ -107,25 +107,25 @@ module Packages
 
         def latest_xml_node
           versioning_xml_node&.xpath(XPATH_LATEST)
-                               &.first
+                             &.first
         end
         strong_memoize_attr :latest_xml_node
 
         def release_xml_node
           versioning_xml_node&.xpath(XPATH_RELEASE)
-                               &.first
+                             &.first
         end
         strong_memoize_attr :release_xml_node
 
         def last_updated_xml_node
           versioning_xml_node.xpath(XPATH_LAST_UPDATED)
-                               .first
+                             .first
         end
         strong_memoize_attr :last_updated_xml_node
 
         def versions_from_xml
           versions_xml_node.xpath(XPATH_VERSION)
-                             .map(&:text)
+                           .map(&:text)
         end
         strong_memoize_attr :versions_from_xml
 

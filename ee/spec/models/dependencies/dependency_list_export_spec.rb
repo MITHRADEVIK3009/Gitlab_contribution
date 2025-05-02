@@ -220,7 +220,9 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
 
     it 'sets pipelines and project when given a pipeline' do
       expect { export.exportable = pipeline }.to change { export.pipeline }.to(pipeline)
-        .and change { export.project }.to(pipeline.project)
+                                                                           .and change {
+                                                                                  export.project
+                                                                                }.to(pipeline.project)
     end
   end
 

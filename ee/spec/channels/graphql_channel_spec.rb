@@ -15,11 +15,11 @@ RSpec.describe GraphqlChannel, feature_category: :api do
   describe '#subscribed' do
     let(:query) do
       <<~GRAPHQL
-      subscription mergeRequestReviewersUpdated($issuableId: IssuableID!) {
-        mergeRequestReviewersUpdated(issuableId: $issuableId) {
-          ... on MergeRequest { id title }
+        subscription mergeRequestReviewersUpdated($issuableId: IssuableID!) {
+          mergeRequestReviewersUpdated(issuableId: $issuableId) {
+            ... on MergeRequest { id title }
+          }
         }
-      }
       GRAPHQL
     end
 
@@ -65,29 +65,29 @@ RSpec.describe GraphqlChannel, feature_category: :api do
         context 'with a graphql subscription that allows ai_features' do
           let(:query) do
             <<~GRAPHQL
-            subscription aiCompletionResponse(
-              $userId: UserID
-              $clientSubscriptionId: String
-              $aiAction: AiAction
-            ) {
-              aiCompletionResponse(
-                userId: $userId
-                aiAction: $aiAction
-                clientSubscriptionId: $clientSubscriptionId
+              subscription aiCompletionResponse(
+                $userId: UserID
+                $clientSubscriptionId: String
+                $aiAction: AiAction
               ) {
-                id
-                requestId
-                content
-                errors
-                role
-                timestamp
-                type
-                chunkId
-                extras {
-                  sources
+                aiCompletionResponse(
+                  userId: $userId
+                  aiAction: $aiAction
+                  clientSubscriptionId: $clientSubscriptionId
+                ) {
+                  id
+                  requestId
+                  content
+                  errors
+                  role
+                  timestamp
+                  type
+                  chunkId
+                  extras {
+                    sources
+                  }
                 }
               }
-            }
             GRAPHQL
           end
 

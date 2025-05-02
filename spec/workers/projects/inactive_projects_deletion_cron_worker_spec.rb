@@ -151,7 +151,7 @@ RSpec.describe Projects::InactiveProjectsDeletionCronWorker, feature_category: :
 
         expect(::Projects::InactiveProjectsDeletionNotificationWorker).not_to receive(:perform_async)
         expect(::Projects::MarkForDeletionService).to receive(:new).with(inactive_large_project, admin_bot, {})
-                                                           .at_least(:once).and_call_original
+                                                                   .at_least(:once).and_call_original
         expect(::Projects::DestroyService).not_to receive(:new)
 
         worker.perform

@@ -183,7 +183,7 @@ RSpec.describe Gitlab::Changelog::Release, feature_category: :source_code_manage
     it 'returns a regular expression for finding the start of a release section' do
       config = Gitlab::Changelog::Config.new(build_stubbed(:project))
       release = described_class
-        .new(version: '1.0.0', date: Time.utc(2021, 1, 5), config: config)
+                .new(version: '1.0.0', date: Time.utc(2021, 1, 5), config: config)
 
       expect(release.header_start_pattern).to eq(/^##\s*1\.0\.0\s/)
     end

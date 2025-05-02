@@ -30,7 +30,7 @@ RSpec.describe ::Gitlab::Seeders::Ci::Runner::RunnerFleetPipelineSeeder, feature
 
       it 'creates expected jobs', :aggregate_failures do
         expect { seeder.seed }.to change { Ci::Build.count }.by(job_count)
-          .and change { Ci::Pipeline.count }.by(4)
+                                                            .and change { Ci::Pipeline.count }.by(4)
 
         expect(Ci::Pipeline.where.not(started_at: nil).map(&:queued_duration)).to all(be <= 5.minutes)
         expect(Ci::Build.where.not(started_at: nil).map(&:queued_duration)).to all(be <= 5.minutes)
@@ -52,7 +52,7 @@ RSpec.describe ::Gitlab::Seeders::Ci::Runner::RunnerFleetPipelineSeeder, feature
 
       it 'creates expected jobs', :aggregate_failures do
         expect { seeder.seed }.to change { Ci::Build.count }.by(2)
-          .and change { Ci::Pipeline.count }.by(2)
+                                                            .and change { Ci::Pipeline.count }.by(2)
         expect(Ci::Build.last(2).map(&:tag_list).map(&:to_set)).to all satisfy { |r| r.subset?(TAG_LIST) }
       end
     end

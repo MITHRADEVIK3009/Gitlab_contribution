@@ -7,8 +7,8 @@ namespace :gitlab do
       require 'pathname'
 
       controller_actions = Gitlab::RequestEndpoints
-                             .all_controller_actions
-                             .each_with_object({}) do |(controller, action), hash|
+                           .all_controller_actions
+                           .each_with_object({}) do |(controller, action), hash|
         feature_category = controller.feature_category_for_action(action).to_s
 
         hash[feature_category] ||= []

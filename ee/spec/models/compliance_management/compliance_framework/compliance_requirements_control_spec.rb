@@ -24,7 +24,7 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
 
     it 'validates uniqueness of name scoped to requirement' do
       is_expected.to validate_uniqueness_of(:name)
-         .scoped_to([:compliance_requirement_id]).ignoring_case_sensitivity
+        .scoped_to([:compliance_requirement_id]).ignoring_case_sensitivity
     end
 
     it { is_expected.to validate_length_of(:expression).is_at_most(255) }

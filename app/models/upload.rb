@@ -37,12 +37,12 @@ class Upload < ApplicationRecord
       project_table = Project.arel_table
 
       join_statement = upload_table.project(upload_table[Arel.star])
-                         .join(project_table)
-                         .on(
-                           upload_table[:model_type].eq('Project')
-                             .and(upload_table[:model_id].eq(project_table[:id]))
-                             .and(upload_table[:store].eq(ObjectStorage::Store::LOCAL))
-                         )
+                                   .join(project_table)
+                                   .on(
+                                     upload_table[:model_type].eq('Project')
+                                       .and(upload_table[:model_id].eq(project_table[:id]))
+                                       .and(upload_table[:store].eq(ObjectStorage::Store::LOCAL))
+                                   )
 
       joins(join_statement.join_sources)
     end

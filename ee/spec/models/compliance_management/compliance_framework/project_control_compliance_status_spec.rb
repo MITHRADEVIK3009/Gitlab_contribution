@@ -25,8 +25,8 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectControlComplian
       it 'validates uniqueness of project id scoped to control id' do
         create(:project_control_compliance_status)
         is_expected.to validate_uniqueness_of(:project_id)
-                         .scoped_to(:compliance_requirements_control_id)
-                         .with_message('has already been taken')
+          .scoped_to(:compliance_requirements_control_id)
+          .with_message('has already been taken')
       end
     end
 
@@ -495,11 +495,11 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectControlComplian
           record_relation = described_class.where(id: existing_status.id)
 
           allow(described_class).to receive(:for_project_and_control)
-                                      .with(project.id, control.id)
-                                      .and_return(empty_relation, record_relation)
+            .with(project.id, control.id)
+            .and_return(empty_relation, record_relation)
 
           allow(described_class).to receive(:create!)
-                                      .and_raise(ActiveRecord::RecordNotUnique)
+            .and_raise(ActiveRecord::RecordNotUnique)
         end
 
         it 'handles race condition and returns existing record' do
@@ -521,17 +521,17 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectControlComplian
           record_relation = described_class.where(id: existing_status.id)
 
           allow(described_class).to receive(:for_project_and_control)
-                                      .with(project.id, control.id)
-                                      .and_return(empty_relation, record_relation)
+            .with(project.id, control.id)
+            .and_return(empty_relation, record_relation)
 
           allow(described_class).to receive(:create!)
-                                      .and_raise(
-                                        ActiveRecord::RecordInvalid.new(
-                                          existing_status.tap do |status|
-                                            status.errors.add(:project_id, :taken, message: "has already been taken")
-                                          end
-                                        )
-                                      )
+            .and_raise(
+              ActiveRecord::RecordInvalid.new(
+                existing_status.tap do |status|
+                  status.errors.add(:project_id, :taken, message: "has already been taken")
+                end
+              )
+            )
         end
 
         it 'handles race condition and returns existing record' do
@@ -554,8 +554,8 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectControlComplian
         record_relation = described_class.where(id: existing_status.id)
 
         allow(described_class).to receive(:for_project_and_control)
-                                    .with(project.id, control.id)
-                                    .and_return(empty_relation, record_relation)
+          .with(project.id, control.id)
+          .and_return(empty_relation, record_relation)
 
         allow(described_class).to receive(:create!).and_raise(ActiveRecord::RecordInvalid)
       end
@@ -759,8 +759,12 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectControlComplian
 
           it 'updates the requirement status count' do
             expect { status_creator }.to change { requirement_status.reload.pass_count }.from(2).to(3)
-              .and not_change { requirement_status.fail_count }.from(1)
-                     .and not_change { requirement_status.reload.pending_count }.from(1)
+                                                                                        .and not_change {
+                                                                                               requirement_status.fail_count
+                                                                                             }.from(1)
+                                                                                              .and not_change {
+                                                                                                     requirement_status.reload.pending_count
+                                                                                                   }.from(1)
           end
         end
 
@@ -769,7 +773,9 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectControlComplian
 
           it 'updates the requirement status count' do
             expect { status_creator }.to change { requirement_status.reload.fail_count }.from(1).to(2)
-              .and not_change { requirement_status.pass_count }
+                                                                                        .and not_change {
+                                                                                               requirement_status.pass_count
+                                                                                             }
               .and not_change { requirement_status.reload.pending_count }
           end
         end
@@ -779,7 +785,9 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectControlComplian
 
           it 'updates the requirement status count' do
             expect { status_creator }.to change { requirement_status.reload.pending_count }.from(1).to(2)
-              .and not_change { requirement_status.fail_count }
+                                                                                           .and not_change {
+                                                                                                  requirement_status.fail_count
+                                                                                                }
               .and not_change { requirement_status.reload.pass_count }
           end
         end
@@ -833,8 +841,12 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectControlComplian
           it 'updates the requirement status counts' do
             expect { control_status.update!(status: new_status) }
               .to change { requirement_status.reload.send(:"#{old_status}_count") }.by(-1)
-                .and change { requirement_status.reload.send(:"#{new_status}_count") }.by(1)
-                .and not_change { requirement_status.reload.send(:"#{unchanged_status}_count") }
+                                                                                   .and change {
+                                                                                          requirement_status.reload.send(:"#{new_status}_count")
+                                                                                        }.by(1)
+                                                                                         .and not_change {
+                                                                                                requirement_status.reload.send(:"#{unchanged_status}_count")
+                                                                                              }
           end
         end
       end

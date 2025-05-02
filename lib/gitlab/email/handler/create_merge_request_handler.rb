@@ -96,8 +96,8 @@ module Gitlab
           patches = patch_attachments.map { |patch| patch.body.decoded }
 
           result = Commits::CommitPatchService
-                     .new(project, author, branch_name: source_branch, patches: patches, start_branch: start_branch)
-                     .execute
+                   .new(project, author, branch_name: source_branch, patches: patches, start_branch: start_branch)
+                   .execute
 
           if result[:status] != :success
             message = "Could not apply patches to #{source_branch}:\n#{result[:message]}"
@@ -114,8 +114,8 @@ module Gitlab
 
         def patch_attachments
           @patches ||= mail.attachments
-                         .select { |attachment| attachment.filename.ends_with?('.patch') }
-                         .sort_by(&:filename)
+                           .select { |attachment| attachment.filename.ends_with?('.patch') }
+                           .sort_by(&:filename)
         end
 
         def source_branch

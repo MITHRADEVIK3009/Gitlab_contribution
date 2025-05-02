@@ -8,13 +8,13 @@ module Gitlab
       def message
         <<~MESSAGE
 
-        The private project #{project.full_path} was successfully created.
+          The private project #{project.full_path} was successfully created.
 
-        To configure the remote, run:
-          git remote add origin #{url_to_repo}
+          To configure the remote, run:
+            git remote add origin #{url_to_repo}
 
-        To view the project, visit:
-          #{project_url}
+          To view the project, visit:
+            #{project_url}
 
         MESSAGE
       end

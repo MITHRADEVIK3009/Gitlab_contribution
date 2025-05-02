@@ -14,8 +14,8 @@ RSpec.describe Geo::FileRegistryRemovalService, :geo, feature_category: :geo_rep
 
   def expect_to_log_a_message_with(object_db_id, message, level: :error)
     allow(Gitlab::Geo::Logger)
-        .to receive(level)
-        .with(any_args)
+      .to receive(level)
+      .with(any_args)
 
     Array(message).each do |message|
       expect(Gitlab::Geo::Logger)

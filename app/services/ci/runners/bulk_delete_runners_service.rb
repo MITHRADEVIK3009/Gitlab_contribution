@@ -31,8 +31,8 @@ module Ci
         # rubocop:disable CodeReuse/ActiveRecord
         runners_to_be_deleted =
           Ci::Runner
-            .id_in(authorized_runners_ids)
-            .preload([:taggings, :runner_namespaces, :runner_projects])
+          .id_in(authorized_runners_ids)
+          .preload([:taggings, :runner_namespaces, :runner_projects])
         # rubocop:enable CodeReuse/ActiveRecord
         # rubocop:disable Cop/DestroyAll -- loading objects into memory to run callbacks and return objects
         deleted_models = runners_to_be_deleted.destroy_all
@@ -53,7 +53,7 @@ module Ci
 
         authorized_runners, unauthorized_runners =
           runners.limit(RUNNER_LIMIT)
-            .partition { |runner| Ability.allowed?(current_user, :delete_runner, runner) }
+                 .partition { |runner| Ability.allowed?(current_user, :delete_runner, runner) }
         [authorized_runners.map(&:id), unauthorized_runners.map(&:id)]
       end
 

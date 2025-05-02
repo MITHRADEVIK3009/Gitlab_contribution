@@ -92,7 +92,7 @@ module LdapHelpers
 
     allow_next_instance_of(ActionDispatch::Routing::RoutesProxy) do |instance|
       allow(instance).to receive(:"user_#{provider}_omniauth_callback_path")
-              .and_return("/users/auth/#{provider}/callback")
+        .and_return("/users/auth/#{provider}/callback")
     end
   end
 end

@@ -44,11 +44,11 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
     allow(milestones_helper)
       .to receive(:before_cuttoff?).with(milestone: feature_flag_milestone,
         milestones_ago: described_class::CUTOFF_MILESTONE_FOR_ENABLED_FLAG)
-      .and_return(true)
+                                   .and_return(true)
     allow(milestones_helper)
       .to receive(:before_cuttoff?).with(milestone: feature_flag_milestone,
         milestones_ago: described_class::CUTOFF_MILESTONE_FOR_DISABLED_FLAG)
-      .and_return(true)
+                                   .and_return(true)
   end
 
   after do
@@ -102,7 +102,7 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
         allow(milestones_helper)
           .to receive(:before_cuttoff?).with(milestone: feature_flag_milestone,
             milestones_ago: described_class::CUTOFF_MILESTONE_FOR_ENABLED_FLAG)
-          .and_return(false)
+                                       .and_return(false)
       end
 
       it 'returns false for enabled flag' do
@@ -115,7 +115,7 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
         allow(milestones_helper)
           .to receive(:before_cuttoff?).with(milestone: feature_flag_milestone,
             milestones_ago: described_class::CUTOFF_MILESTONE_FOR_DISABLED_FLAG)
-          .and_return(false)
+                                       .and_return(false)
       end
 
       it 'returns false for disabled flag' do
@@ -168,7 +168,7 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
         allow(milestones_helper)
           .to receive(:before_cuttoff?).with(milestone: feature_flag_milestone,
             milestones_ago: described_class::CUTOFF_MILESTONE_FOR_ENABLED_FLAG)
-          .and_return(true)
+                                       .and_return(true)
 
         expect(keep.send(:can_remove_ff?, feature_flag, identifiers, :enabled)).to be true
       end
@@ -179,7 +179,7 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
         allow(milestones_helper)
           .to receive(:before_cuttoff?).with(milestone: feature_flag_milestone,
             milestones_ago: described_class::CUTOFF_MILESTONE_FOR_DISABLED_FLAG)
-          .and_return(true)
+                                       .and_return(true)
 
         expect(keep.send(:can_remove_ff?, feature_flag, identifiers, :disabled)).to be true
       end
@@ -232,13 +232,13 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
 
       before do
         File.write(feature_flag_patch_path, <<~DIFF)
-        diff --git a/foobar.txt b/foobar.txt
-        index 2ef267e25bd6..0fecdb8e98f3 100644
-        --- a/foobar.txt
-        +++ b/foobar.txt
-        @@ -1 +1 @@
-        -some content
-        +some content updated
+          diff --git a/foobar.txt b/foobar.txt
+          index 2ef267e25bd6..0fecdb8e98f3 100644
+          --- a/foobar.txt
+          +++ b/foobar.txt
+          @@ -1 +1 @@
+          -some content
+          +some content updated
         DIFF
       end
 

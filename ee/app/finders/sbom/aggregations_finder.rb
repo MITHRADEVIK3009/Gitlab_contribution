@@ -60,8 +60,8 @@ module Sbom
 
         # rubocop:disable GitlabSecurity/PublicSend -- Only values are :not_nullable, :nulls_last, :nulls_first
         order_expression = order_expression_evaluator.call(column)
-                             .then { |oe| direction == :desc ? oe.desc : oe.asc }
-                             .then { |oe| nullable == :not_nullable ? oe : oe.send(nullable) }
+                                                     .then { |oe| direction == :desc ? oe.desc : oe.asc }
+                                                     .then { |oe| nullable == :not_nullable ? oe : oe.send(nullable) }
         # rubocop:enable GitlabSecurity/PublicSend
 
         Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
@@ -89,8 +89,8 @@ module Sbom
 
     def inner_occurrences
       relation = Sbom::Occurrence
-        .where('sbom_occurrences.traversal_ids = namespaces.traversal_ids')
-        .unarchived
+                 .where('sbom_occurrences.traversal_ids = namespaces.traversal_ids')
+                 .unarchived
 
       relation = filter_by_licences(relation)
       relation = filter_by_component_ids(relation)
@@ -165,18 +165,18 @@ module Sbom
       end
 
       Sbom::Occurrence.select(distinct(on: distinct_columns, table_name: 'inner_occurrences'))
-      .from("(#{namespaces.to_sql}) AS namespaces, LATERAL (#{inner_occurrences.to_sql}) inner_occurrences")
-      .order(*order)
-      .limit(page_size + 1)
+                      .from("(#{namespaces.to_sql}) AS namespaces, LATERAL (#{inner_occurrences.to_sql}) inner_occurrences")
+                      .order(*order)
+                      .limit(page_size + 1)
     end
 
     def counts
       Sbom::Occurrence.select('COUNT(project_id) AS occurrence_count')
-        .select('COUNT(DISTINCT project_id) project_count')
-        .select('SUM(vulnerability_count) vulnerability_count')
-        .for_namespace_and_descendants(namespace)
-        .unarchived
-        .where('sbom_occurrences.component_version_id = outer_occurrences.component_version_id')
+                      .select('COUNT(DISTINCT project_id) project_count')
+                      .select('SUM(vulnerability_count) vulnerability_count')
+                      .for_namespace_and_descendants(namespace)
+                      .unarchived
+                      .where('sbom_occurrences.component_version_id = outer_occurrences.component_version_id')
     end
 
     def page_size
@@ -194,7 +194,7 @@ module Sbom
     def column_expression(column, table_name = 'sbom_occurrences')
       if column == :primary_license_spdx_identifier
         Sbom::Occurrence.connection.quote_table_name(table_name)
-          .then { |table_name| Arel.sql("(#{table_name}.\"licenses\" -> 0 ->> 'spdx_identifier')::text") }
+                        .then { |table_name| Arel.sql("(#{table_name}.\"licenses\" -> 0 ->> 'spdx_identifier')::text") }
       else
         Sbom::Occurrence.arel_table.alias(table_name)[column]
       end

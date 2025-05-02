@@ -96,8 +96,8 @@ RSpec.describe Projects::GoogleCloud::GcpRegionsController, feature_category: :d
 
         before do
           allow(Gitlab::Auth::OAuth::Provider).to receive(:config_for)
-                                                    .with('google_oauth2')
-                                                    .and_return(unconfigured_google_oauth2)
+            .with('google_oauth2')
+            .and_return(unconfigured_google_oauth2)
         end
 
         it_behaves_like "should be forbidden"

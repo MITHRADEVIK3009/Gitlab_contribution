@@ -68,8 +68,8 @@ RSpec.describe Geo::RegistryBulkUpdateService, :geo, feature_category: :geo_repl
 
         before do
           allow(Geo::BulkMarkPendingBatchWorker).to receive(:perform_with_capacity)
-                                                      .with(registry_class.name, {})
-                                                      .and_raise(error)
+            .with(registry_class.name, {})
+            .and_raise(error)
         end
 
         it 'logs an error message with parameters' do

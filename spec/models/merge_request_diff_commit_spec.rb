@@ -118,7 +118,7 @@ RSpec.describe MergeRequestDiffCommit, feature_category: :code_review_workflow d
       described_class.create_bulk(diff.id, [commits.first])
 
       commit_row = described_class
-        .find_by(merge_request_diff_id: diff.id, relative_order: 0)
+                   .find_by(merge_request_diff_id: diff.id, relative_order: 0)
 
       commit_user_row =
         MergeRequest::DiffCommitUser.find_by(name: 'Dmitriy Zaporozhets')

@@ -3,12 +3,12 @@
 module ShardingKeySpecHelpers
   def not_nullable?(table_name, column_name)
     sql = <<~SQL
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = 'public' AND
-    table_name = '#{table_name}' AND
-    column_name = '#{column_name}' AND
-    is_nullable = 'NO'
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND
+      table_name = '#{table_name}' AND
+      column_name = '#{column_name}' AND
+      is_nullable = 'NO'
     SQL
 
     result = ApplicationRecord.connection.execute(sql)
@@ -24,16 +24,16 @@ module ShardingKeySpecHelpers
     # It's possible that this will sometimes incorrectly find a check constraint that isn't exactly as strict as we want
     # but it should be pretty unlikely.
     sql = <<~SQL
-    SELECT 1
-    FROM pg_constraint
-    INNER JOIN pg_class ON pg_constraint.conrelid = pg_class.oid
-    WHERE pg_class.relname = '#{table_name}'
-    AND contype = 'c'
-    AND (
-      pg_get_constraintdef(pg_constraint.oid) ILIKE '%#{column_name} IS NOT NULL%'
-      OR
-      pg_get_constraintdef(pg_constraint.oid)  ~ '.*num_nonnulls.*#{column_name}.*(= 1|> 0).*'
-    )
+      SELECT 1
+      FROM pg_constraint
+      INNER JOIN pg_class ON pg_constraint.conrelid = pg_class.oid
+      WHERE pg_class.relname = '#{table_name}'
+      AND contype = 'c'
+      AND (
+        pg_get_constraintdef(pg_constraint.oid) ILIKE '%#{column_name} IS NOT NULL%'
+        OR
+        pg_get_constraintdef(pg_constraint.oid)  ~ '.*num_nonnulls.*#{column_name}.*(= 1|> 0).*'
+      )
     SQL
 
     result = ApplicationRecord.connection.execute(sql)
@@ -54,12 +54,12 @@ module ShardingKeySpecHelpers
     )
 
     sql = <<~SQL
-    SELECT 1
-    FROM pg_constraint
-    INNER JOIN pg_class ON pg_constraint.conrelid = pg_class.oid
-    WHERE pg_class.relname = '#{table_name}'
-    AND contype = 'c'
-    AND pg_get_constraintdef(pg_constraint.oid) ~ '#{regex}'
+      SELECT 1
+      FROM pg_constraint
+      INNER JOIN pg_class ON pg_constraint.conrelid = pg_class.oid
+      WHERE pg_class.relname = '#{table_name}'
+      AND contype = 'c'
+      AND pg_get_constraintdef(pg_constraint.oid) ~ '#{regex}'
     SQL
 
     result = ApplicationRecord.connection.execute(sql)
@@ -102,11 +102,11 @@ module ShardingKeySpecHelpers
 
   def column_exists?(table_name, column_name)
     sql = <<~SQL
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = 'public' AND
-    table_name = '#{table_name}' AND
-    column_name = '#{column_name}';
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND
+      table_name = '#{table_name}' AND
+      column_name = '#{column_name}';
     SQL
 
     result = ApplicationRecord.connection.execute(sql)

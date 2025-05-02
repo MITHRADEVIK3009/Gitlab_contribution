@@ -88,8 +88,8 @@ RSpec.describe SendFileUpload, feature_category: :user_profile do
           expect(controller).to receive(:head).with(:ok)
 
           expect(Gitlab::Workhorse).to receive(:send_scaled_image)
-           .with(a_string_matching('^(/.+|https://.+)'), width, 'image/png')
-           .and_return([Gitlab::Workhorse::SEND_DATA_HEADER, "send-scaled-img:faux"])
+            .with(a_string_matching('^(/.+|https://.+)'), width, 'image/png')
+            .and_return([Gitlab::Workhorse::SEND_DATA_HEADER, "send-scaled-img:faux"])
 
           expect(headers).to receive(:store).with(Gitlab::Workhorse::SEND_DATA_HEADER, "send-scaled-img:faux")
 

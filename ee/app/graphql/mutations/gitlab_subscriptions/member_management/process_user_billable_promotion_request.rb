@@ -26,7 +26,7 @@ module Mutations
           user = Gitlab::Graphql::Lazy.force(GitlabSchema.find_by_gid(user_id))
 
           result = ::GitlabSubscriptions::MemberManagement::ProcessUserBillablePromotionService
-                       .new(current_user, user, status).execute
+                   .new(current_user, user, status).execute
 
           { result: result.payload[:result], errors: result.errors }
         end

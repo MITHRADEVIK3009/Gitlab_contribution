@@ -10,12 +10,12 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
     context 'when a simple single delimiter is being used' do
       let(:yml) do
         <<~YAML
-        spec:
-          inputs:
-            env:
-        ---
-        test:
-          script: echo "$[[ inputs.env ]]"
+          spec:
+            inputs:
+              env:
+          ---
+          test:
+            script: echo "$[[ inputs.env ]]"
         YAML
       end
 
@@ -30,12 +30,12 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
     context 'when the delimiter has a trailing configuration' do
       let(:yml) do
         <<~YAML
-        spec:
-          inputs:
-            test_input:
-        --- !test/content
-        test_job:
-          script: echo "$[[ inputs.test_input ]]"
+          spec:
+            inputs:
+              test_input:
+          --- !test/content
+          test_job:
+            script: echo "$[[ inputs.test_input ]]"
         YAML
       end
 
@@ -50,13 +50,13 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
     context 'when the YAML file has a leading delimiter' do
       let(:yml) do
         <<~YAML
-        ---
-        spec:
-          inputs:
-            test_input:
-        --- !test/content
-        test_job:
-          script: echo "$[[ inputs.test_input ]]"
+          ---
+          spec:
+            inputs:
+              test_input:
+          --- !test/content
+          test_job:
+            script: echo "$[[ inputs.test_input ]]"
         YAML
       end
 
@@ -71,8 +71,8 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
     context 'when the delimiter is followed by content on the same line' do
       let(:yml) do
         <<~YAML
-        --- a: 1
-        --- b: 2
+          --- a: 1
+          --- b: 2
         YAML
       end
 
@@ -84,8 +84,8 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
     context 'when the delimiter does not have trailing whitespace' do
       let(:yml) do
         <<~YAML
-        --- a: 1
-        ---b: 2
+          --- a: 1
+          ---b: 2
         YAML
       end
 
@@ -131,10 +131,10 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
     context 'when there are more than the maximum number of documents' do
       let(:yml) do
         <<~YAML
-        --- a: 1
-        --- b: 2
-        --- c: 3
-        --- d: 4
+          --- a: 1
+          --- b: 2
+          --- c: 3
+          --- d: 4
         YAML
       end
 
@@ -146,8 +146,8 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
     context 'when the YAML contains empty documents' do
       let(:yml) do
         <<~YAML
-        a: 1
-        ---
+          a: 1
+          ---
         YAML
       end
 
@@ -168,12 +168,12 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
   describe '#load_raw!' do
     let(:yml) do
       <<~YAML
-      spec:
-        inputs:
-          test_input:
-      --- !test/content
-      test_job:
-        script: echo "$[[ inputs.test_input ]]"
+        spec:
+          inputs:
+            test_input:
+        --- !test/content
+        test_job:
+          script: echo "$[[ inputs.test_input ]]"
       YAML
     end
 
@@ -189,9 +189,9 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
     context 'when a document is invalid' do
       let(:yml) do
         <<~YAML
-        a: b
-        ---
-        c
+          a: b
+          ---
+          c
         YAML
       end
 
@@ -203,9 +203,9 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
     context 'when the number of documents is below the maximum and all documents are valid' do
       let(:yml) do
         <<~YAML
-        a: b
-        ---
-        c: d
+          a: b
+          ---
+          c: d
         YAML
       end
 

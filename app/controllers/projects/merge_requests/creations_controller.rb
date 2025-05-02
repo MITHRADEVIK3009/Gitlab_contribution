@@ -39,8 +39,8 @@ class Projects::MergeRequests::CreationsController < Projects::MergeRequests::Ap
 
   def create
     @merge_request = ::MergeRequests::CreateService
-      .new(project: project, current_user: current_user, params: merge_request_params)
-      .execute
+                     .new(project: project, current_user: current_user, params: merge_request_params)
+                     .execute
 
     if @merge_request.valid?
       incr_count_webide_merge_request
@@ -62,8 +62,8 @@ class Projects::MergeRequests::CreationsController < Projects::MergeRequests::Ap
 
     render json: {
       pipelines: PipelineSerializer
-      .new(project: @project, current_user: current_user)
-      .represent(@pipelines)
+        .new(project: @project, current_user: current_user)
+        .represent(@pipelines)
     }
   end
 
@@ -171,7 +171,7 @@ class Projects::MergeRequests::CreationsController < Projects::MergeRequests::Ap
       return @project if @project.id.to_s == params[:target_project_id]
 
       MergeRequestTargetProjectFinder.new(current_user: current_user, source_project: @project)
-        .find_by(id: params[:target_project_id])
+                                     .find_by(id: params[:target_project_id])
     else
       @project.default_merge_request_target
     end

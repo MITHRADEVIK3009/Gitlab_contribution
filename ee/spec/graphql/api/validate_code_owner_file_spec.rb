@@ -9,19 +9,19 @@ RSpec.describe 'Validate code owner file', feature_category: :source_code_manage
 
   let(:query) do
     <<~QUERY
-    query {
-      project(fullPath: "#{project.full_path}") {
-        repository {
-          validateCodeownerFile(ref:#{ref.inspect}) {
-            total
-            validationErrors {
-              code
-              lines
+      query {
+        project(fullPath: "#{project.full_path}") {
+          repository {
+            validateCodeownerFile(ref:#{ref.inspect}) {
+              total
+              validationErrors {
+                code
+                lines
+              }
             }
           }
         }
       }
-    }
     QUERY
   end
 
@@ -33,19 +33,19 @@ RSpec.describe 'Validate code owner file', feature_category: :source_code_manage
   context 'when ref has no code owners file' do
     let(:query) do
       <<~QUERY
-      query {
-        project(fullPath: "#{project.full_path}") {
-          repository {
-            validateCodeownerFile {
-              total
-              validationErrors {
-                code
-                lines
+        query {
+          project(fullPath: "#{project.full_path}") {
+            repository {
+              validateCodeownerFile {
+                total
+                validationErrors {
+                  code
+                  lines
+                }
               }
             }
           }
         }
-      }
       QUERY
     end
 
@@ -61,7 +61,7 @@ RSpec.describe 'Validate code owner file', feature_category: :source_code_manage
 
     let_it_be(:code_owners_content) do
       <<~CODEOWNERS
-      docs/*
+        docs/*
       CODEOWNERS
     end
 
@@ -86,29 +86,29 @@ RSpec.describe 'Validate code owner file', feature_category: :source_code_manage
 
     let_it_be(:code_owners_content) do
       <<~CODEOWNERS
-      [Documentation
-      docs/*
-      docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
-      [Testing]
-      spec/* @test-owner @test-group @test-group/nested-group
+        [Documentation
+        docs/*
+        docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
+        [Testing]
+        spec/* @test-owner @test-group @test-group/nested-group
       CODEOWNERS
     end
 
     let(:query) do
       <<~QUERY
-      query {
-        project(fullPath: "#{project.full_path}") {
-          repository {
-            validateCodeownerFile(path:#{path.inspect}) {
-              total
-              validationErrors {
-                code
-                lines
+        query {
+          project(fullPath: "#{project.full_path}") {
+            repository {
+              validateCodeownerFile(path:#{path.inspect}) {
+                total
+                validationErrors {
+                  code
+                  lines
+                }
               }
             }
           }
         }
-      }
       QUERY
     end
 
@@ -172,11 +172,11 @@ RSpec.describe 'Validate code owner file', feature_category: :source_code_manage
 
     let_it_be(:code_owners_content) do
       <<~CODEOWNERS
-      [Documentation]
-      docs/*
-      docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
-      [Testing
-      spec/* @test-owner @test-group @test-group/nested-group
+        [Documentation]
+        docs/*
+        docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
+        [Testing
+        spec/* @test-owner @test-group @test-group/nested-group
       CODEOWNERS
     end
 
@@ -212,9 +212,9 @@ RSpec.describe 'Validate code owner file', feature_category: :source_code_manage
     let!(:project_group_link2) { create(:project_group_link, project: project, group: nested_group) }
     let_it_be(:code_owners_content) do
       <<~CODEOWNERS
-      docs/* @#{documentation_owner.username}
-      docs/CODEOWNERS @#{owner.username} @#{owner2.username} @#{documentation_owner.username}
-      spec/* @#{test_owner.username} @#{nested_group.parent.full_path} @#{nested_group.full_path}
+        docs/* @#{documentation_owner.username}
+        docs/CODEOWNERS @#{owner.username} @#{owner2.username} @#{documentation_owner.username}
+        spec/* @#{test_owner.username} @#{nested_group.parent.full_path} @#{nested_group.full_path}
       CODEOWNERS
     end
 

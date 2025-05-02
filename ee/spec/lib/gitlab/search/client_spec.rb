@@ -83,8 +83,8 @@ RSpec.describe Gitlab::Search::Client, feature_category: :global_search do
 
     it 'calls count with the expected query' do
       expect(adapter).to receive(:count)
-                           .with(a_hash_including(index: Project.index_name, body: query))
-                           .and_return(true)
+        .with(a_hash_including(index: Project.index_name, body: query))
+        .and_return(true)
 
       described_class.execute_count(query: query, options: options) do |response|
         expect(response).to eq(true)

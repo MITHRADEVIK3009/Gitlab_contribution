@@ -42,7 +42,9 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::BulkRefreshUserAssignmentsWo
             expect do
               perform_work
             end.to change { GitlabSubscriptions::UserAddOnAssignment.count }.by(-1)
-              .and change { add_on_purchase_stale.reload.last_assigned_users_refreshed_at }
+                                                                            .and change {
+                                                                                   add_on_purchase_stale.reload.last_assigned_users_refreshed_at
+                                                                                 }
 
             expect(add_on_purchase_fresh.assigned_users.count).to eq(1)
           end
@@ -69,7 +71,9 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::BulkRefreshUserAssignmentsWo
               expect do
                 perform_work
               end.to change { add_on_purchase_stale.reload.assigned_users.count }.by(-2)
-                .and change { add_on_purchase_stale.reload.last_assigned_users_refreshed_at }
+                                                                                 .and change {
+                                                                                        add_on_purchase_stale.reload.last_assigned_users_refreshed_at
+                                                                                      }
 
               expect(add_on_purchase_stale.assigned_users.map(&:user)).to eq([user_1])
             end
@@ -123,7 +127,9 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::BulkRefreshUserAssignmentsWo
           expect do
             perform_work
           end.to change { add_on_purchase_stale.assigned_users.count }.from(2).to(1)
-            .and change { add_on_purchase_stale.reload.last_assigned_users_refreshed_at }
+                                                                      .and change {
+                                                                             add_on_purchase_stale.reload.last_assigned_users_refreshed_at
+                                                                           }
         end
       end
 

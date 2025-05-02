@@ -8,8 +8,8 @@ RSpec.describe IssueSerializer do
 
   let(:json_entity) do
     described_class.new(current_user: user)
-      .represent(resource, serializer: serializer)
-      .with_indifferent_access
+                   .represent(resource, serializer: serializer)
+                   .with_indifferent_access
   end
 
   context 'non-sidebar issue serialization' do

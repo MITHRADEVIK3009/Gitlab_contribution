@@ -36,7 +36,7 @@ module Mutations
           feature_settings = results.reject(&:error?).flat_map(&:payload)
 
           decorated_feature_settings = ::Gitlab::Graphql::Representation::AiFeatureSetting
-            .decorate(feature_settings, with_valid_models: true)
+                                       .decorate(feature_settings, with_valid_models: true)
 
           {
             ai_feature_settings: decorated_feature_settings,

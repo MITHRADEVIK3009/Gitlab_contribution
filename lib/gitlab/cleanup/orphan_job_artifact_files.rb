@@ -46,7 +46,7 @@ module Gitlab
 
       def new_batch!
         self.batch = ::Gitlab::Cleanup::OrphanJobArtifactFilesBatch
-          .new(batch_size: batch_size, logger: logger, dry_run: dry_run)
+                     .new(batch_size: batch_size, logger: logger, dry_run: dry_run)
       end
 
       def clean_batch!

@@ -17,9 +17,9 @@ RSpec.describe Gitlab::Checks::LfsIntegrity, feature_category: :source_code_mana
         action: :create,
         file_path: 'files/lfs/some.iso',
         content: <<~LFS
-        version https://git-lfs.github.com/spec/v1
-        oid sha256:91eff75a492a3ed0dfcb544d7f31326bc4014c8551849c192fd1e48d4dd2c897
-        size 1575078
+          version https://git-lfs.github.com/spec/v1
+          oid sha256:91eff75a492a3ed0dfcb544d7f31326bc4014c8551849c192fd1e48d4dd2c897
+          size 1575078
         LFS
       }]
     )

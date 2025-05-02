@@ -33,12 +33,12 @@ module Alerting
     # https://gitlab.com/gitlab-org/gitlab/-/issues/338838
     def sync_http_integration
       project.alert_management_http_integrations
-        .for_endpoint_identifier('legacy-prometheus')
-        .take
-        &.update_columns(
-          encrypted_token: encrypted_token,
-          encrypted_token_iv: encrypted_token_iv
-        )
+             .for_endpoint_identifier('legacy-prometheus')
+             .take
+             &.update_columns(
+               encrypted_token: encrypted_token,
+               encrypted_token_iv: encrypted_token_iv
+             )
     end
 
     # Remove in next required stop after %16.4

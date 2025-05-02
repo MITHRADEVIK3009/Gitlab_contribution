@@ -10,9 +10,9 @@ RSpec.describe Gitlab::Llm::Chain::Tools::CommitReader::Executor, feature_catego
       allow(context).to receive(:ai_request).and_return(ai_request)
       resource_serialized = Ai::AiResource::Commit.new(
         context.current_user, resource)
-        .serialize_for_ai(
-          content_limit: ::Gitlab::Llm::Chain::Tools::CommitReader::Prompts::Anthropic::MAX_CHARACTERS
-        ).to_xml(root: :root, skip_types: true, skip_instruct: true)
+                                                  .serialize_for_ai(
+                                                    content_limit: ::Gitlab::Llm::Chain::Tools::CommitReader::Prompts::Anthropic::MAX_CHARACTERS
+                                                  ).to_xml(root: :root, skip_types: true, skip_instruct: true)
 
       response = "Please use this information about identified commit: #{resource_serialized}"
 

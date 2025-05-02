@@ -69,10 +69,10 @@ RSpec.describe Pages::Domains::ObtainLetsEncryptCertificateService, feature_cate
       before do
         allow_next_instance_of(::Gitlab::LetsEncrypt::Client) do |lets_encrypt_client|
           allow(lets_encrypt_client).to receive(:new_order).with(pages_domain.domain)
-          .and_raise(
-            Acme::Client::Error::RejectedIdentifier,
-            'Invalid identifiers requested :: Cannot issue for "local": Domain name needs at least one dot'
-          )
+                                                           .and_raise(
+                                                             Acme::Client::Error::RejectedIdentifier,
+                                                             'Invalid identifiers requested :: Cannot issue for "local": Domain name needs at least one dot'
+                                                           )
         end
       end
 

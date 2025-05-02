@@ -500,7 +500,7 @@ module SystemNotes
 
     def create_resource_state_event(params)
       ResourceEvents::ChangeStateService.new(resource: noteable, user: author)
-        .execute(params)
+                                        .execute(params)
     end
 
     def issue_activity_counter

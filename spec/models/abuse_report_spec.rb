@@ -28,7 +28,7 @@ RSpec.describe AbuseReport, feature_category: :insider_threat do
 
     it do
       is_expected.to have_many(:labels).through(:label_links).source(:abuse_report_label)
-        .class_name('AntiAbuse::Reports::Label')
+                                       .class_name('AntiAbuse::Reports::Label')
     end
 
     it "aliases reporter to author" do
@@ -231,7 +231,7 @@ RSpec.describe AbuseReport, feature_category: :insider_threat do
   describe '#notify' do
     it 'delivers' do
       expect(AbuseReportMailer).to receive(:notify).with(subject.id)
-        .and_return(spy)
+                                                   .and_return(spy)
 
       subject.notify
     end

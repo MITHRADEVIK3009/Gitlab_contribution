@@ -307,7 +307,7 @@ module Gitlab
 
       def get_file_attributes(revision, paths, attributes)
         request = Gitaly::GetFileAttributesRequest
-          .new(repository: @gitaly_repo, revision: revision, paths: paths, attributes: attributes)
+                  .new(repository: @gitaly_repo, revision: revision, paths: paths, attributes: attributes)
 
         gitaly_client_call(@repository.storage, :repository_service, :get_file_attributes, request, timeout: GitalyClient.fast_timeout)
       end

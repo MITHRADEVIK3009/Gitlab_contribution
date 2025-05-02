@@ -12,22 +12,22 @@ RSpec.describe 'getting list of branch rules for a project', feature_category: :
   let(:fields) { all_graphql_fields_for('BranchRule') }
   let(:query) do
     <<~GQL
-    query($path: ID!, $n: Int, $cursor: String) {
-      project(fullPath: $path) {
-        branchRules(first: $n, after: $cursor) {
-          pageInfo {
-            hasNextPage
-            hasPreviousPage
-          }
-          edges {
-            cursor
-            node {
-              #{fields}
+      query($path: ID!, $n: Int, $cursor: String) {
+        project(fullPath: $path) {
+          branchRules(first: $n, after: $cursor) {
+            pageInfo {
+              hasNextPage
+              hasPreviousPage
+            }
+            edges {
+              cursor
+              node {
+                #{fields}
+              }
             }
           }
         }
       }
-    }
     GQL
   end
 
@@ -54,15 +54,15 @@ RSpec.describe 'getting list of branch rules for a project', feature_category: :
 
       let(:query) do
         <<~GQL
-            query($path: ID!) {
-              project(fullPath: $path) {
-                branchRules {
-                  nodes {
-                    matchingBranchesCount
-                  }
+          query($path: ID!) {
+            project(fullPath: $path) {
+              branchRules {
+                nodes {
+                  matchingBranchesCount
                 }
               }
             }
+          }
         GQL
       end
 

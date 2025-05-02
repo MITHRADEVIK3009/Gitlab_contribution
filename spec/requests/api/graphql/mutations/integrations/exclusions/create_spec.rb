@@ -21,18 +21,18 @@ RSpec.describe Mutations::Integrations::Exclusions::Create, feature_category: :i
 
   let(:fields) do
     <<~FIELDS
-    exclusions{
-      project{
-        id
-        name
-        avatarUrl
+      exclusions{
+        project{
+          id
+          name
+          avatarUrl
+        }
+        group{
+          id
+          name
+          avatarUrl
+        }
       }
-      group{
-        id
-        name
-        avatarUrl
-      }
-    }
     FIELDS
   end
 

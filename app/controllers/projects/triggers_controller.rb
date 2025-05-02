@@ -75,7 +75,7 @@ class Projects::TriggersController < Projects::ApplicationController
 
   def trigger
     @trigger ||= project.triggers.find(params[:id])
-      .present(current_user: current_user)
+                        .present(current_user: current_user)
   end
 
   def trigger_params

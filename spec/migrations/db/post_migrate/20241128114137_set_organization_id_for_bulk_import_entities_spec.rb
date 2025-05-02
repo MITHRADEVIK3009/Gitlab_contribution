@@ -45,7 +45,9 @@ RSpec.describe SetOrganizationIdForBulkImportEntities, migration: :gitlab_main, 
   describe '#up' do
     it 'updates all bulk_import_entities that do not have any sharding key' do
       expect { migrate! }.to change { entity_without_any.reload.organization_id }.from(nil).to(1)
-        .and not_change { entity_with_project.reload.organization_id }
+                                                                                 .and not_change {
+                                                                                        entity_with_project.reload.organization_id
+                                                                                      }
         .and not_change { entity_with_namespace.reload.organization_id }
         .and not_change { entity_with_organization.reload.organization_id }
     end

@@ -16,8 +16,8 @@ module IncidentManagement
 
     def execute
       label = Labels::FindOrCreateService
-        .new(current_user, project, **LABEL_PROPERTIES)
-        .execute(skip_authorization: true)
+              .new(current_user, project, **LABEL_PROPERTIES)
+              .execute(skip_authorization: true)
 
       ServiceResponse.success(payload: { label: label })
     end

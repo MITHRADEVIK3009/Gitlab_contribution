@@ -45,10 +45,10 @@ module API
         ::Gitlab::Tracking.event(self.options[:for].name, 'view_dependencies', project: user_project, user: current_user, namespace: user_project.namespace)
 
         dependency_params = declared_params(include_missing: false)
-          .merge(
-            project: user_project,
-            preload_vulnerabilities: Ability.allowed?(current_user, :read_vulnerability, user_project)
-          )
+                            .merge(
+                              project: user_project,
+                              preload_vulnerabilities: Ability.allowed?(current_user, :read_vulnerability, user_project)
+                            )
         dependencies = paginate(dependencies_by(dependency_params))
 
         present dependencies, with: ::EE::API::Entities::Dependency, user: current_user, project: user_project

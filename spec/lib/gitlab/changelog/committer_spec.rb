@@ -12,7 +12,7 @@ RSpec.describe Gitlab::Changelog::Committer, feature_category: :source_code_mana
     context "when the release isn't in the changelog" do
       it 'commits the changes' do
         release = Gitlab::Changelog::Release
-          .new(version: '1.0.0', date: Time.utc(2020, 1, 1), config: config)
+                  .new(version: '1.0.0', date: Time.utc(2020, 1, 1), config: config)
 
         committer.commit(
           release: release,
@@ -34,7 +34,7 @@ RSpec.describe Gitlab::Changelog::Committer, feature_category: :source_code_mana
     context 'when the release is already in the changelog' do
       it "doesn't commit the changes" do
         release = Gitlab::Changelog::Release
-          .new(version: '1.0.0', date: Time.utc(2020, 1, 1), config: config)
+                  .new(version: '1.0.0', date: Time.utc(2020, 1, 1), config: config)
 
         2.times do
           committer.commit(
@@ -58,7 +58,7 @@ RSpec.describe Gitlab::Changelog::Committer, feature_category: :source_code_mana
     context 'when the pre-release is already in the changelog' do
       it "commits changes" do
         pre_release = Gitlab::Changelog::Release
-          .new(version: '1.0.0-rc1', date: Time.utc(2020, 1, 1), config: config)
+                      .new(version: '1.0.0-rc1', date: Time.utc(2020, 1, 1), config: config)
 
         committer.commit(
           release: pre_release,
@@ -68,7 +68,7 @@ RSpec.describe Gitlab::Changelog::Committer, feature_category: :source_code_mana
         )
 
         release = Gitlab::Changelog::Release
-          .new(version: '1.0.0', date: Time.utc(2020, 1, 1), config: config)
+                  .new(version: '1.0.0', date: Time.utc(2020, 1, 1), config: config)
 
         committer.commit(
           release: release,
@@ -94,7 +94,7 @@ RSpec.describe Gitlab::Changelog::Committer, feature_category: :source_code_mana
     context 'when committing the changes fails' do
       it 'retries the operation' do
         release = Gitlab::Changelog::Release
-          .new(version: '1.0.0', date: Time.utc(2020, 1, 1), config: config)
+                  .new(version: '1.0.0', date: Time.utc(2020, 1, 1), config: config)
 
         service = instance_spy(Files::MultiService)
         errored = false
@@ -126,10 +126,10 @@ RSpec.describe Gitlab::Changelog::Committer, feature_category: :source_code_mana
     context "when the changelog changes before saving the changes" do
       it 'raises a Error' do
         release1 = Gitlab::Changelog::Release
-          .new(version: '1.0.0', date: Time.utc(2020, 1, 1), config: config)
+                   .new(version: '1.0.0', date: Time.utc(2020, 1, 1), config: config)
 
         release2 = Gitlab::Changelog::Release
-          .new(version: '2.0.0', date: Time.utc(2020, 1, 1), config: config)
+                   .new(version: '2.0.0', date: Time.utc(2020, 1, 1), config: config)
 
         # This creates the initial commit we'll later use to see if the
         # changelog changed before saving our changes.

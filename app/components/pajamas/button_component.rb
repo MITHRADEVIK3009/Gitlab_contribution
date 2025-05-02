@@ -137,8 +137,8 @@ module Pajamas
 
     def safe_rel_for_target_blank
       (@button_options[:rel] || '').split(' ')
-        .concat(%w[noopener noreferrer])
-        .uniq.join(' ')
+                                   .concat(%w[noopener noreferrer])
+                                   .uniq.join(' ')
     end
   end
 end

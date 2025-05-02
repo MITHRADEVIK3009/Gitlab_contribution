@@ -60,8 +60,8 @@ module Mutations
           end
 
           response = ::Ci::PipelineSchedules::CreateService
-                        .new(project, current_user, params)
-                        .execute
+                     .new(project, current_user, params)
+                     .execute
 
           schedule = response.payload
 

@@ -105,8 +105,8 @@ class MergeRequestDiff < ApplicationRecord
     mr_diffs = arel_table
 
     join_condition = merge_requests[:id].eq(mr_diffs[:merge_request_id])
-      .and(mr_diffs[:id].not_eq(merge_requests[:latest_merge_request_diff_id]))
-      .and(mr_diffs[:diff_type].eq(diff_types[:regular]))
+                                        .and(mr_diffs[:id].not_eq(merge_requests[:latest_merge_request_diff_id]))
+                                        .and(mr_diffs[:diff_type].eq(diff_types[:regular]))
 
     arel_join = mr_diffs.join(merge_requests).on(join_condition)
     joins(arel_join.join_sources)
@@ -118,25 +118,25 @@ class MergeRequestDiff < ApplicationRecord
     mr_diffs = arel_table
 
     mr_join = mr_diffs
-      .join(merge_requests)
-      .on(mr_diffs[:merge_request_id].eq(merge_requests[:id]))
+              .join(merge_requests)
+              .on(mr_diffs[:merge_request_id].eq(merge_requests[:id]))
 
     metrics_join_condition = mr_diffs[:merge_request_id]
-      .eq(mr_metrics[:merge_request_id])
-      .and(mr_metrics[:merged_at].not_eq(nil))
+                             .eq(mr_metrics[:merge_request_id])
+                             .and(mr_metrics[:merged_at].not_eq(nil))
 
     metrics_join = mr_diffs.join(mr_metrics).on(metrics_join_condition)
 
     condition = MergeRequest.arel_table[:state_id].eq(MergeRequest.available_states[:merged])
-      .and(MergeRequest::Metrics.arel_table[:merged_at].lteq(before))
-      .and(MergeRequest::Metrics.arel_table[:merged_at].not_eq(nil))
+                            .and(MergeRequest::Metrics.arel_table[:merged_at].lteq(before))
+                            .and(MergeRequest::Metrics.arel_table[:merged_at].not_eq(nil))
 
     joins(metrics_join.join_sources, mr_join.join_sources).where(condition)
   end
 
   scope :old_closed_diffs, ->(before) do
     condition = MergeRequest.arel_table[:state_id].eq(MergeRequest.available_states[:closed])
-      .and(MergeRequest::Metrics.arel_table[:latest_closed_at].lteq(before))
+                            .and(MergeRequest::Metrics.arel_table[:latest_closed_at].lteq(before))
 
     joins(merge_request: :metrics).where(condition)
   end
@@ -155,9 +155,9 @@ class MergeRequestDiff < ApplicationRecord
     merge_request_diff_table = MergeRequestDiff.arel_table
 
     join_query = MergeRequestDiff
-      .where(merge_request_table[:id].eq(merge_request_diff_table[:merge_request_id]))
-      .order(created_at: :desc)
-      .limit(1)
+                 .where(merge_request_table[:id].eq(merge_request_diff_table[:merge_request_id]))
+                 .order(created_at: :desc)
+                 .limit(1)
 
     mr_id_list = mrs.map { |mr| "(#{Integer(mr.id)})" }.join(",")
 
@@ -190,23 +190,23 @@ class MergeRequestDiff < ApplicationRecord
       before = EXTERNAL_DIFF_CUTOFF.ago
 
       ids = files_in_database
-        .old_merged_diffs(before)
-        .limit(limit)
-        .pluck(:id)
+            .old_merged_diffs(before)
+            .limit(limit)
+            .pluck(:id)
 
       return ids if ids.size >= limit
 
       ids += files_in_database
-        .old_closed_diffs(before)
-        .limit(limit - ids.size)
-        .pluck(:id)
+             .old_closed_diffs(before)
+             .limit(limit - ids.size)
+             .pluck(:id)
 
       return ids if ids.size >= limit
 
       ids + files_in_database
-        .not_latest_diffs
-        .limit(limit - ids.size)
-        .pluck(:id)
+            .not_latest_diffs
+            .limit(limit - ids.size)
+            .pluck(:id)
     end
   end
 
@@ -800,9 +800,9 @@ class MergeRequestDiff < ApplicationRecord
 
   def old_version?
     latest_id = MergeRequest
-      .where(id: merge_request_id)
-      .limit(1)
-      .pick(:latest_merge_request_diff_id)
+                .where(id: merge_request_id)
+                .limit(1)
+                .pick(:latest_merge_request_diff_id)
 
     latest_id && self.id < latest_id
   end
@@ -831,7 +831,7 @@ class MergeRequestDiff < ApplicationRecord
       commits = Commit.decorate(commits, project)
     else
       commits = diff_commits.with_users
-        .map { |commit| Commit.from_hash(commit.to_hash, project) }
+                            .map { |commit| Commit.from_hash(commit.to_hash, project) }
     end
 
     CommitCollection

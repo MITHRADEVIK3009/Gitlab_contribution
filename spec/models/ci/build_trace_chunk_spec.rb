@@ -667,8 +667,8 @@ RSpec.describe Ci::BuildTraceChunk, :clean_gitlab_redis_shared_state, :clean_git
 
                 expect(metrics)
                   .to have_received(:increment_trace_operation)
-                    .with(operation: :stalled)
-                    .once
+                  .with(operation: :stalled)
+                  .once
               end.to raise_error(described_class::FailedToPersistDataError)
             end
 

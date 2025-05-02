@@ -66,7 +66,7 @@ module Ci
     scope :ordered_by_id, -> { order(:id) }
     scope :scoped_build, -> {
       where(arel_table[:job_id].eq(Ci::Build.arel_table[:id]))
-      .where(arel_table[:partition_id].eq(Ci::Build.arel_table[:partition_id]))
+        .where(arel_table[:partition_id].eq(Ci::Build.arel_table[:partition_id]))
     }
 
     scope :with_job, -> { joins(:job).includes(:job) }

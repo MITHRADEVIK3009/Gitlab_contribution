@@ -99,9 +99,9 @@ RSpec.describe MergeRequests::BaseService, feature_category: :code_review_workfl
       context 'allow_duplicate: true' do
         it 'passes :allow_duplicate as true' do
           expect(MergeRequests::CreatePipelineService)
-          .to receive(:new)
-          .with(hash_including(project: project, current_user: user, params: { allow_duplicate: true }))
-          .and_call_original
+            .to receive(:new)
+            .with(hash_including(project: project, current_user: user, params: { allow_duplicate: true }))
+            .and_call_original
           expect(MergeRequests::CreatePipelineWorker).not_to receive(:perform_async)
 
           subject.execute(merge_request, async: false, allow_duplicate: true)

@@ -15,8 +15,8 @@ module Gitlab
         def import(client, project)
           info(project.id, message: "starting importer", importer: 'Importer::ProtectedBranchesImporter')
           waiter = Importer::ProtectedBranchesImporter
-            .new(project, client)
-            .execute
+                   .new(project, client)
+                   .execute
 
           AdvanceStageWorker.perform_async(
             project.id,

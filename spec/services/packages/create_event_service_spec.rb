@@ -41,17 +41,17 @@ RSpec.describe Packages::CreateEventService, feature_category: :package_registry
 
         it 'updates the correct metrics' do
           expect { service }.to trigger_internal_events('pull_package_from_registry').with(event_attrs)
-            .and increment_usage_metrics(
-              'counts.package_events_i_package_pull_package_by_user',
-              *common_metrics,
-              'redis_hll_counters.user_packages.user_packages_total_unique_counts_monthly',
-              'redis_hll_counters.user_packages.user_packages_total_unique_counts_weekly'
-            ).and not_increment_usage_metrics(
-              'counts.package_events_i_package_pull_package_by_deploy_token',
-              'counts.package_events_i_package_pull_package_by_guest',
-              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_monthly',
-              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_weekly'
-            )
+                                                                                     .and increment_usage_metrics(
+                                                                                       'counts.package_events_i_package_pull_package_by_user',
+                                                                                       *common_metrics,
+                                                                                       'redis_hll_counters.user_packages.user_packages_total_unique_counts_monthly',
+                                                                                       'redis_hll_counters.user_packages.user_packages_total_unique_counts_weekly'
+                                                                                     ).and not_increment_usage_metrics(
+                                                                                       'counts.package_events_i_package_pull_package_by_deploy_token',
+                                                                                       'counts.package_events_i_package_pull_package_by_guest',
+                                                                                       'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_monthly',
+                                                                                       'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_weekly'
+                                                                                     )
         end
       end
 
@@ -62,17 +62,17 @@ RSpec.describe Packages::CreateEventService, feature_category: :package_registry
 
         it 'updates the correct metrics' do
           expect { service }.to trigger_internal_events('pull_package_from_registry').with(event_attrs)
-            .and increment_usage_metrics(
-              'counts.package_events_i_package_pull_package_by_deploy_token',
-              *common_metrics,
-              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_monthly',
-              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_weekly'
-            ).and not_increment_usage_metrics(
-              'counts.package_events_i_package_pull_package_by_guest',
-              'counts.package_events_i_package_pull_package_by_user',
-              'redis_hll_counters.user_packages.user_packages_total_unique_counts_monthly',
-              'redis_hll_counters.user_packages.user_packages_total_unique_counts_weekly'
-            )
+                                                                                     .and increment_usage_metrics(
+                                                                                       'counts.package_events_i_package_pull_package_by_deploy_token',
+                                                                                       *common_metrics,
+                                                                                       'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_monthly',
+                                                                                       'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_weekly'
+                                                                                     ).and not_increment_usage_metrics(
+                                                                                       'counts.package_events_i_package_pull_package_by_guest',
+                                                                                       'counts.package_events_i_package_pull_package_by_user',
+                                                                                       'redis_hll_counters.user_packages.user_packages_total_unique_counts_monthly',
+                                                                                       'redis_hll_counters.user_packages.user_packages_total_unique_counts_weekly'
+                                                                                     )
         end
       end
 
@@ -83,17 +83,17 @@ RSpec.describe Packages::CreateEventService, feature_category: :package_registry
 
         it 'updates the correct metrics' do
           expect { service }.to trigger_internal_events('pull_package_from_registry').with(event_attrs)
-            .and increment_usage_metrics(
-              'counts.package_events_i_package_pull_package_by_guest',
-              *common_metrics
-            ).and not_increment_usage_metrics(
-              'counts.package_events_i_package_pull_package_by_deploy_token',
-              'counts.package_events_i_package_pull_package_by_user',
-              'redis_hll_counters.user_packages.user_packages_total_unique_counts_monthly',
-              'redis_hll_counters.user_packages.user_packages_total_unique_counts_weekly',
-              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_monthly',
-              'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_weekly'
-            )
+                                                                                     .and increment_usage_metrics(
+                                                                                       'counts.package_events_i_package_pull_package_by_guest',
+                                                                                       *common_metrics
+                                                                                     ).and not_increment_usage_metrics(
+                                                                                       'counts.package_events_i_package_pull_package_by_deploy_token',
+                                                                                       'counts.package_events_i_package_pull_package_by_user',
+                                                                                       'redis_hll_counters.user_packages.user_packages_total_unique_counts_monthly',
+                                                                                       'redis_hll_counters.user_packages.user_packages_total_unique_counts_weekly',
+                                                                                       'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_monthly',
+                                                                                       'redis_hll_counters.deploy_token_packages.deploy_token_packages_total_unique_counts_weekly'
+                                                                                     )
         end
       end
     end

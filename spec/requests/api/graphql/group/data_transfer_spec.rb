@@ -12,7 +12,7 @@ RSpec.describe 'group data transfers', feature_category: :source_code_management
 
   let(:fields) do
     <<~QUERY
-    #{all_graphql_fields_for('GroupDataTransfer'.classify)}
+      #{all_graphql_fields_for('GroupDataTransfer'.classify)}
     QUERY
   end
 

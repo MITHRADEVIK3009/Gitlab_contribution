@@ -78,8 +78,8 @@ module API
       post ':name' do
         flag_params = declared_params(include_missing: false)
         response = ::Admin::SetFeatureFlagService
-          .new(feature_flag_name: params[:name], params: flag_params)
-          .execute
+                   .new(feature_flag_name: params[:name], params: flag_params)
+                   .execute
 
         if response.success?
           present response.payload[:feature_flag],

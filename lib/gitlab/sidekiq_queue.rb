@@ -23,10 +23,10 @@ module Gitlab
 
       job_search_metadata =
         search_metadata
-          .stringify_keys
-          .slice(*ALLOWED_KEYS)
-          .transform_keys(&method(:transform_key))
-          .compact
+        .stringify_keys
+        .slice(*ALLOWED_KEYS)
+        .transform_keys(&method(:transform_key))
+        .compact
 
       raise NoMetadataError if job_search_metadata.empty?
       raise InvalidQueueError if sidekiq_queues.values.compact.empty?

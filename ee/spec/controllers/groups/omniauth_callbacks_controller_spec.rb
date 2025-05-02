@@ -370,7 +370,7 @@ RSpec.describe Groups::OmniauthCallbacksController, :with_current_organization, 
           audit_event_service = instance_double(AuditEventService)
 
           expect(AuditEventService).to receive(:new).ordered.with(user, group, action: :create)
-            .and_return(audit_event_service)
+                                                    .and_return(audit_event_service)
           expect(audit_event_service).to receive_message_chain(:for_member, :security_event)
 
           post provider, params: { group_id: group }

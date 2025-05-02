@@ -36,8 +36,8 @@ module Integrations
           slack_data = exchange_slack_token
         rescue *::Gitlab::HTTP::HTTP_ERRORS => e
           return ServiceResponse
-            .error(message: s_('SlackIntegration|Error exchanging OAuth token with Slack'))
-            .track_exception(as: e.class)
+                 .error(message: s_('SlackIntegration|Error exchanging OAuth token with Slack'))
+                 .track_exception(as: e.class)
         end
 
         unless slack_data['ok']

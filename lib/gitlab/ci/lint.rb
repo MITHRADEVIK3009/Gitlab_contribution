@@ -48,9 +48,9 @@ module Gitlab
 
       def simulate_pipeline_creation(content, ref)
         pipeline = ::Ci::CreatePipelineService
-          .new(@project, @current_user, ref: ref)
-          .execute(:push, dry_run: true, content: content)
-          .payload
+                   .new(@project, @current_user, ref: ref)
+                   .execute(:push, dry_run: true, content: content)
+                   .payload
 
         Result.new(
           jobs: dry_run_convert_to_jobs(pipeline.stages),

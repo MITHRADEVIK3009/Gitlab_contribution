@@ -15,17 +15,17 @@ RSpec.describe 'Removing an HTTP Integration', feature_category: :incident_manag
     }
     graphql_mutation(:http_integration_destroy, variables) do
       <<~QL
-         clientMutationId
-         errors
-         integration {
-           id
-           type
-           name
-           active
-           token
-           url
-           apiUrl
-         }
+        clientMutationId
+        errors
+        integration {
+          id
+          type
+          name
+          active
+          token
+          url
+          apiUrl
+        }
       QL
     end
   end

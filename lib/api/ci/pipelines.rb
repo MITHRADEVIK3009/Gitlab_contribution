@@ -91,11 +91,11 @@ module API
           authorize! :create_pipeline, user_project
 
           pipeline_params = declared_params(include_missing: false)
-            .merge(variables_attributes: params[:variables])
-            .except(:variables, :inputs)
+                            .merge(variables_attributes: params[:variables])
+                            .except(:variables, :inputs)
 
           response = ::Ci::CreatePipelineService.new(user_project, current_user, pipeline_params)
-            .execute(:api, ignore_skip_ci: true, save_on_errors: false, inputs: params[:inputs])
+                                                .execute(:api, ignore_skip_ci: true, save_on_errors: false, inputs: params[:inputs])
           new_pipeline = response.payload
 
           if response.success?
@@ -164,8 +164,8 @@ module API
           pipeline = user_project.all_pipelines.find(params[:pipeline_id])
 
           builds = ::Ci::JobsFinder
-            .new(current_user: current_user, pipeline: pipeline, params: params)
-            .execute
+                   .new(current_user: current_user, pipeline: pipeline, params: params)
+                   .execute
 
           builds = builds.with_preloads.preload(:metadata, :runner_manager, :ci_stage) # rubocop:disable CodeReuse/ActiveRecord -- preload job.archived?
 
@@ -193,8 +193,8 @@ module API
           pipeline = user_project.all_pipelines.find(params[:pipeline_id])
 
           bridges = ::Ci::JobsFinder
-            .new(current_user: current_user, pipeline: pipeline, params: params, type: ::Ci::Bridge)
-            .execute
+                    .new(current_user: current_user, pipeline: pipeline, params: params, type: ::Ci::Bridge)
+                    .execute
           # rubocop:disable CodeReuse/ActiveRecord -- Preload is only related to this endpoint
           bridges = bridges.with_preloads.preload(:ci_stage)
           # rubocop:enable CodeReuse/ActiveRecord
@@ -296,8 +296,8 @@ module API
           authorize! :update_pipeline, pipeline
 
           response = ::Ci::Pipelines::UpdateMetadataService
-            .new(pipeline, current_user: current_user, params: params.slice(:name))
-            .execute
+                     .new(pipeline, current_user: current_user, params: params.slice(:name))
+                     .execute
 
           if response.success?
             present response.payload, with: Entities::Ci::PipelineWithMetadata

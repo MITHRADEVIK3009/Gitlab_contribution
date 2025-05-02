@@ -31,11 +31,11 @@ RSpec.describe Geo::NodeStatusRequestService, :geo, feature_category: :geo_repli
       })
 
       expect(Gitlab::HTTP).to receive(:perform_request)
-                                .with(
-                                  Net::HTTP::Post,
-                                  primary.status_url,
-                                  hash_including(body: hash_not_including('id')))
-                                .and_return(double(success?: true, parsed_response: { 'message' => 'Test' }))
+        .with(
+          Net::HTTP::Post,
+          primary.status_url,
+          hash_including(body: hash_not_including('id')))
+        .and_return(double(success?: true, parsed_response: { 'message' => 'Test' }))
 
       expect(described_class.new(args).execute).to be_truthy
     end
@@ -49,11 +49,11 @@ RSpec.describe Geo::NodeStatusRequestService, :geo, feature_category: :geo_repli
       })
 
       expect(Gitlab::HTTP).to receive(:perform_request)
-                                .with(
-                                  Net::HTTP::Post,
-                                  primary.status_url,
-                                  hash_including(body: hash_including('geo_node_id' => secondary.id)))
-                                .and_return(double(success?: true, parsed_response: { 'message' => 'Test' }))
+        .with(
+          Net::HTTP::Post,
+          primary.status_url,
+          hash_including(body: hash_including('geo_node_id' => secondary.id)))
+        .and_return(double(success?: true, parsed_response: { 'message' => 'Test' }))
 
       expect(described_class.new(args).execute).to be_truthy
     end
@@ -62,14 +62,14 @@ RSpec.describe Geo::NodeStatusRequestService, :geo, feature_category: :geo_repli
       args = create(:geo_node_status, :healthy)
 
       expect(Gitlab::HTTP).to receive(:perform_request)
-                                .with(
-                                  Net::HTTP::Post,
-                                  primary.status_url,
-                                  hash_including(
-                                    body: hash_including(
-                                      'status' => hash_including(
-                                        *GeoNodeStatus::RESOURCE_STATUS_FIELDS))))
-                                .and_return(double(success?: true, parsed_response: { 'message' => 'Test' }))
+        .with(
+          Net::HTTP::Post,
+          primary.status_url,
+          hash_including(
+            body: hash_including(
+              'status' => hash_including(
+                *GeoNodeStatus::RESOURCE_STATUS_FIELDS))))
+        .and_return(double(success?: true, parsed_response: { 'message' => 'Test' }))
 
       expect(described_class.new(args).execute).to be_truthy
     end

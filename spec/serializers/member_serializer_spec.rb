@@ -102,7 +102,7 @@ RSpec.describe MemberSerializer, feature_category: :groups_and_projects do
       group_member = members.last
 
       expect { representation }.to change(group_member, :last_owner)
-                                     .from(nil).to(true)
+        .from(nil).to(true)
     end
 
     it_behaves_like 'shared source members' do

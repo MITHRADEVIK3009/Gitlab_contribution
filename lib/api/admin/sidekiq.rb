@@ -21,8 +21,8 @@ module API
             delete ':queue_name' do
               result =
                 Gitlab::SidekiqQueue
-                  .new(params[:queue_name])
-                  .drop_jobs!(declared_params, timeout: 30)
+                .new(params[:queue_name])
+                .drop_jobs!(declared_params, timeout: 30)
 
               present result
             rescue Gitlab::SidekiqQueue::NoMetadataError

@@ -54,7 +54,7 @@ RSpec.describe ComplianceManagement::MergeRequests::ComplianceViolationsConsiste
                                                                        .and_call_original
         allow(::MergeRequests::ComplianceViolation).to receive(:where).and_call_original
         expect(::ComplianceManagement::MergeRequests::ComplianceViolationsConsistencyWorker).to receive(:perform_async)
-                                                                                                  .and_call_original
+          .and_call_original
 
         worker.perform
       end

@@ -253,7 +253,7 @@ module WikiActions
       @commits_count = page.count_versions
       @commits = Kaminari.paginate_array(page.versions(page: pagination_params[:page].to_i),
         total_count: page.count_versions)
-        .page(pagination_params[:page])
+                         .page(pagination_params[:page])
 
       render 'shared/wikis/history'
     else

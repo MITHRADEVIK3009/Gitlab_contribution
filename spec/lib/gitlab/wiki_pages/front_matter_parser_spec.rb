@@ -10,15 +10,15 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
 
   let(:with_front_matter) do
     <<~MD
-    ---
-    a: 1
-    b: 2
-    c:
-     - foo
-     - bar
-    date: I am safe. Not actually a date
-    #{end_divider}
-    #{content}
+      ---
+      a: 1
+      b: 2
+      c:
+       - foo
+       - bar
+      date: I am safe. Not actually a date
+      #{end_divider}
+      #{content}
     MD
   end
 
@@ -83,11 +83,11 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
     context 'the front-matter is not a mapping' do
       let(:raw_content) do
         <<~MD
-        ---
-        - thing one
-        - thing two
-        ---
-        #{content}
+          ---
+          - thing one
+          - thing two
+          ---
+          #{content}
         MD
       end
 
@@ -97,9 +97,9 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
     context 'there is nothing in the front-matter block' do
       let(:raw_content) do
         <<~MD
-        ---
-        ---
-        My content here
+          ---
+          ---
+          My content here
         MD
       end
 
@@ -109,10 +109,10 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
     context 'there is a string in the YAML block' do
       let(:raw_content) do
         <<~MD
-        ---
-        This is a string
-        ---
-        #{content}
+          ---
+          This is a string
+          ---
+          #{content}
         MD
       end
 
@@ -122,10 +122,10 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
     context 'there is dangerous YAML in the block' do
       let(:raw_content) do
         <<~MD
-        ---
-        date: 2010-02-11 11:02:57
-        ---
-        #{content}
+          ---
+          date: 2010-02-11 11:02:57
+          ---
+          #{content}
         MD
       end
 
@@ -138,10 +138,10 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
         length = described_class::MAX_FRONT_MATTER_LENGTH - key.size
 
         <<~MD
-        ---
-        title: #{FFaker::Lorem.characters(length)}
-        ---
-        #{content}
+          ---
+          title: #{FFaker::Lorem.characters(length)}
+          ---
+          #{content}
         MD
       end
 
@@ -151,10 +151,10 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
     context 'there is suspiciously long YAML in the front-matter block' do
       let(:raw_content) do
         <<~MD
-        ---
-        title: #{FFaker::Lorem.characters(described_class::MAX_FRONT_MATTER_LENGTH)}
-        ---
-        #{content}
+          ---
+          title: #{FFaker::Lorem.characters(described_class::MAX_FRONT_MATTER_LENGTH)}
+          ---
+          #{content}
         MD
       end
 
@@ -164,10 +164,10 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
     context 'TOML front matter' do
       let(:raw_content) do
         <<~MD
-        +++
-        title = "My title"
-        +++
-        #{content}
+          +++
+          title = "My title"
+          +++
+          #{content}
         MD
       end
 
@@ -177,10 +177,10 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
     context 'TOML style fences, advertised as YAML' do
       let(:raw_content) do
         <<~MD
-        +++ yaml
-        title: "My title"
-        +++
-        #{content}
+          +++ yaml
+          title: "My title"
+          +++
+          #{content}
         MD
       end
 
@@ -190,10 +190,10 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
     context 'YAML, advertised as something else' do
       let(:raw_content) do
         <<~MD
-        --- toml
-        title: My title
-        ---
-        #{content}
+          --- toml
+          title: My title
+          ---
+          #{content}
         MD
       end
 
@@ -203,27 +203,27 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
     context 'there is text content in the YAML block, in comments' do
       let(:raw_content) do
         <<~MD
-        ---
-        # This is YAML
-        #
-        # It has comments though. Explaining things
-        foo: 1
+          ---
+          # This is YAML
+          #
+          # It has comments though. Explaining things
+          foo: 1
 
-        ## It has headings
+          ## It has headings
 
-        headings:
+          headings:
 
-         - heading one
-         - heading two
+           - heading one
+           - heading two
 
-        # And lists
+          # And lists
 
-        lists:
+          lists:
 
-         - and lists
-         - with things in them
-        ---
-        #{content}
+           - and lists
+           - with things in them
+          ---
+          #{content}
         MD
       end
 
@@ -233,19 +233,19 @@ RSpec.describe Gitlab::WikiPages::FrontMatterParser, feature_category: :wiki do
     context 'there is text content in the YAML block' do
       let(:raw_content) do
         <<~MD
-        ---
-        # This is not YAML
+          ---
+          # This is not YAML
 
-        In fact is looks like markdown
+          In fact is looks like markdown
 
-        ## It has headings
+          ## It has headings
 
-        Paragraphs
+          Paragraphs
 
-        - and lists
-        - with things in them
-        ---
-        #{content}
+          - and lists
+          - with things in them
+          ---
+          #{content}
         MD
       end
 

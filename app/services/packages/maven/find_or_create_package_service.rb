@@ -22,7 +22,7 @@ module Packages
       def find_or_create_package
         package =
           ::Packages::Maven::PackageFinder.new(current_user, project, path: path)
-          .execute&.last
+                                          .execute&.last
 
         return ServiceResponse.error(message: 'Duplicate package is not allowed') if duplicate_error?(package)
 

@@ -460,9 +460,9 @@ module GraphqlHelpers
     return unless fields.present?
 
     <<~FIELDS
-    {
-      #{fields}
-    }
+      {
+        #{fields}
+      }
     FIELDS
   end
 

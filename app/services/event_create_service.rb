@@ -261,7 +261,7 @@ class EventCreateService
     )
 
     Users::LastPushEventService.new(current_user)
-      .cache_last_push_event(event)
+                               .cache_last_push_event(event)
 
     Users::ActivityService.new(author: current_user, namespace: namespace, project: project).execute
 

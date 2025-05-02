@@ -63,8 +63,8 @@ RSpec.describe EE::Gitlab::Auth::Ldap::Sync::AdminUsers do
       it 'logs a debug message' do
         expect(Gitlab::AppLogger)
           .to receive(:warn)
-                .with("Error syncing admin users for provider 'ldapmain'. LDAP connection Error")
-                .at_least(:once)
+          .with("Error syncing admin users for provider 'ldapmain'. LDAP connection Error")
+          .at_least(:once)
 
         sync_admin.update_permissions
       end

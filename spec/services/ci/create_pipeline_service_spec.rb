@@ -303,9 +303,9 @@ RSpec.describe Ci::CreatePipelineService, :clean_gitlab_redis_cache, feature_cat
           it 'properly configures interruptible status' do
             interruptible_status =
               pipeline_on_previous_commit
-                .builds
-                .joins(:metadata)
-                .pluck(:name, "#{Ci::BuildMetadata.quoted_table_name}.interruptible")
+              .builds
+              .joins(:metadata)
+              .pluck(:name, "#{Ci::BuildMetadata.quoted_table_name}.interruptible")
 
             expect(interruptible_status).to contain_exactly(
               ['build_1_1', true],
@@ -334,7 +334,7 @@ RSpec.describe Ci::CreatePipelineService, :clean_gitlab_redis_cache, feature_cat
             context 'when build that is not marked as interruptible is running' do
               it 'cancels running outdated pipelines', :sidekiq_inline do
                 build_2_1 = pipeline_on_previous_commit
-                  .builds.find_by_name('build_2_1')
+                            .builds.find_by_name('build_2_1')
 
                 build_2_1.enqueue!
                 build_2_1.reset.run!
@@ -350,7 +350,7 @@ RSpec.describe Ci::CreatePipelineService, :clean_gitlab_redis_cache, feature_cat
           context 'when an uninterruptible build is running' do
             it 'does not cancel running outdated pipelines', :sidekiq_inline do
               build_3_1 = pipeline_on_previous_commit
-                .builds.find_by_name('build_3_1')
+                          .builds.find_by_name('build_3_1')
 
               build_3_1.enqueue!
               build_3_1.reset.run!

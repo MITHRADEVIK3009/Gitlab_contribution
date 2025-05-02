@@ -41,7 +41,7 @@ RSpec.describe Gitlab::BackgroundMigration::DeleteInvalidEpicIssues, schema: 202
 
   let!(:other_group) do
     namespaces.create!(name: 'other group', path: 'other-group', type: 'Group', organization_id: organization.id)
-      .tap { |new_group| new_group.update!(traversal_ids: [new_group.id]) }
+              .tap { |new_group| new_group.update!(traversal_ids: [new_group.id]) }
   end
 
   let!(:project_root) do

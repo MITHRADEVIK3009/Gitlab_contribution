@@ -38,10 +38,10 @@ module Resolvers
         # We limit to 1 above the JOB_COUNT_LIMIT to indicate that more items exist after JOB_COUNT_LIMIT
         lateral_query = lateral_query.limit(::Types::Ci::RunnerType::JOB_COUNT_LIMIT + 1)
         ::Ci::Runner.joins("JOIN LATERAL (#{lateral_query.to_sql}) builds_with_limit ON true")
-          .id_in(runner_ids)
-          .select(:id, Arel.star.count.as('count'))
-          .group(:id)
-          .index_by(&:id)
+                    .id_in(runner_ids)
+                    .select(:id, Arel.star.count.as('count'))
+                    .group(:id)
+                    .index_by(&:id)
         # rubocop: enable CodeReuse/ActiveRecord
       end
     end

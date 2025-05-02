@@ -52,8 +52,8 @@ module AppSec
           yml_dump = project.ci_config_for(project.default_branch)
 
           result = ::Gitlab::Ci::YamlProcessor
-            .new(yml_dump, project: project, user: current_user, sha: project.repository&.commit&.sha)
-            .execute
+                   .new(yml_dump, project: project, user: current_user, sha: project.repository&.commit&.sha)
+                   .execute
 
           return errors.push(*result.errors) unless result.valid?
 

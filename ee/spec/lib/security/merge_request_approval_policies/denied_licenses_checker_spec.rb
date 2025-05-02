@@ -21,17 +21,17 @@ RSpec.describe Security::MergeRequestApprovalPolicies::DeniedLicensesChecker, fe
         denied_licenses_with_dependencies
       end
         .to trigger_internal_events('enforce_approval_policies_with_package_exceptions_in_project')
-          .with(project: project,
-            additional_properties: { label: policy_state == :denied ? 'denylist' : 'allowlist' })
-          .and increment_usage_metrics(
-            'redis_hll_counters.count_distinct_namespace_id_from_enforce_approval_policies_with_package_exceptions_in_project_monthly',
-            'redis_hll_counters.count_distinct_namespace_id_from_enforce_approval_policies_with_package_exceptions_in_project_weekly',
-            'redis_hll_counters.count_distinct_project_id_from_enforce_approval_policies_with_package_exceptions_in_project_monthly',
-            'redis_hll_counters.count_distinct_project_id_from_enforce_approval_policies_with_package_exceptions_in_project_weekly',
-            'counts.count_total_enforce_approval_policies_with_package_exceptions_in_project_monthly',
-            'counts.count_total_enforce_approval_policies_with_package_exceptions_in_project_weekly',
-            'counts.count_total_enforce_approval_policies_with_package_exceptions_in_project'
-          )
+        .with(project: project,
+          additional_properties: { label: policy_state == :denied ? 'denylist' : 'allowlist' })
+        .and increment_usage_metrics(
+          'redis_hll_counters.count_distinct_namespace_id_from_enforce_approval_policies_with_package_exceptions_in_project_monthly',
+          'redis_hll_counters.count_distinct_namespace_id_from_enforce_approval_policies_with_package_exceptions_in_project_weekly',
+          'redis_hll_counters.count_distinct_project_id_from_enforce_approval_policies_with_package_exceptions_in_project_monthly',
+          'redis_hll_counters.count_distinct_project_id_from_enforce_approval_policies_with_package_exceptions_in_project_weekly',
+          'counts.count_total_enforce_approval_policies_with_package_exceptions_in_project_monthly',
+          'counts.count_total_enforce_approval_policies_with_package_exceptions_in_project_weekly',
+          'counts.count_total_enforce_approval_policies_with_package_exceptions_in_project'
+        )
     end
     # rubocop:enable Layout/LineLength
   end

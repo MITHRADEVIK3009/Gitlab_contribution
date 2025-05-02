@@ -30,7 +30,7 @@ namespace :gitlab do
         "Please see documentation to complete replication: "\
         "https://docs.gitlab.com/ee/administration/geo/disaster_recovery"\
         "/planned_failover.html#ensure-geo-replication-is-up-to-date")
-               .red
+          .red
         exit 1
       end
     end

@@ -8,9 +8,9 @@ RSpec.describe SystemAccess::MicrosoftApplication, feature_category: :system_acc
   it do
     is_expected
       .to have_one(:system_access_microsoft_graph_access_token)
-            .class_name('SystemAccess::MicrosoftGraphAccessToken')
-            .inverse_of(:system_access_microsoft_application)
-            .with_foreign_key(:system_access_microsoft_application_id)
+      .class_name('SystemAccess::MicrosoftGraphAccessToken')
+      .inverse_of(:system_access_microsoft_application)
+      .with_foreign_key(:system_access_microsoft_application_id)
   end
 
   it 'has a bidirectional relationship' do

@@ -8,8 +8,8 @@ module WhereComposite
 
     def initialize(no_of_ids)
       super(<<~MSG)
-      At most #{LIMIT} identifier sets at a time please! Got #{no_of_ids}.
-      Have you considered splitting your request into batches?
+        At most #{LIMIT} identifier sets at a time please! Got #{no_of_ids}.
+        Have you considered splitting your request into batches?
       MSG
     end
 

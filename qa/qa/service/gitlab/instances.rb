@@ -14,9 +14,9 @@ module QA
         # @param cell_url [String] the external url for the GitLab instance
         def omnibus_configuration(cell_url:)
           <<~OMNIBUS
-          gitlab_rails['lfs_enabled'] = true;
-          gitlab_rails['initial_root_password']= '#{Runtime::Env.admin_password}'
-          external_url '#{cell_url}';
+            gitlab_rails['lfs_enabled'] = true;
+            gitlab_rails['initial_root_password']= '#{Runtime::Env.admin_password}'
+            external_url '#{cell_url}';
           OMNIBUS
         end
 

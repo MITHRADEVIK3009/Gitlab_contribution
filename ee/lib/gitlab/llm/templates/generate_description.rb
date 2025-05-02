@@ -7,41 +7,41 @@ module Gitlab
         include Gitlab::Utils::StrongMemoize
 
         PROMPT_WITH_TEMPLATE = <<~PROMPT
-        \n\nHuman: You are a helpful assistant
-        Your job is to rewrite a text to follow the given template.
+          \n\nHuman: You are a helpful assistant
+          Your job is to rewrite a text to follow the given template.
 
-        Here's the text:
+          Here's the text:
 
-        <text>
-        %<content>s
-        </text>
+          <text>
+          %<content>s
+          </text>
 
-        Here's the template:
+          Here's the template:
 
-        <template>
-        %<template>s
-        </template>
+          <template>
+          %<template>s
+          </template>
 
-        Only respond with the rewritten text.
+          Only respond with the rewritten text.
 
-        Assistant:
+          Assistant:
         PROMPT
 
         PROMPT_WITHOUT_TEMPLATE = <<~PROMPT
-        \n\nHuman: You are a helpful assistant.
-        Your job is to write an issue description based off a text.
+          \n\nHuman: You are a helpful assistant.
+          Your job is to write an issue description based off a text.
 
-        Try to format the issue description appropriately.
+          Try to format the issue description appropriately.
 
-        Here is the text:
+          Here is the text:
 
-        <text>
-        %<content>s
-        </text>
+          <text>
+          %<content>s
+          </text>
 
-        Only respond with your issue description.
+          Only respond with your issue description.
 
-        Assistant:
+          Assistant:
         PROMPT
 
         def initialize(content, template: nil)

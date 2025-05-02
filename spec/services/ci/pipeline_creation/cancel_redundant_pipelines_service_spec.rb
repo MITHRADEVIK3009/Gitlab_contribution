@@ -256,12 +256,12 @@ RSpec.describe Ci::PipelineCreation::CancelRedundantPipelinesService, feature_ca
           expect(Ci::CancelPipelineService)
             .to receive(:new).with(a_hash_including({ pipeline: prev_pipeline }))
             .and_call_original
-            .ordered
+                             .ordered
 
           expect(Ci::CancelPipelineService)
             .to receive(:new).with(a_hash_including({ pipeline: child_pipeline }))
             .and_call_original
-            .ordered
+                             .ordered
 
           execute
         end

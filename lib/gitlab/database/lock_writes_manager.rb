@@ -21,15 +21,15 @@ module Gitlab
         @with_retries = with_retries
 
         @table_name_without_schema = ActiveRecord::ConnectionAdapters::PostgreSQL::Utils
-          .extract_schema_qualified_name(table_name.to_s)
-          .identifier
+                                     .extract_schema_qualified_name(table_name.to_s)
+                                     .identifier
       end
 
       def table_locked_for_writes?
         query = <<~SQL
-            SELECT COUNT(*) from information_schema.triggers
-            WHERE event_object_table = '#{table_name_without_schema}'
-            AND trigger_name = '#{write_trigger_name}'
+          SELECT COUNT(*) from information_schema.triggers
+          WHERE event_object_table = '#{table_name_without_schema}'
+          AND trigger_name = '#{write_trigger_name}'
         SQL
 
         connection.select_value(query) == EXPECTED_TRIGGER_RECORD_COUNT

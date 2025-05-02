@@ -56,8 +56,8 @@ module EE
 
         replicables =
           available_replicables
-            .merge(object_storage_scope(node))
-            .primary_key_in(primary_key_in)
+          .merge(object_storage_scope(node))
+          .primary_key_in(primary_key_in)
 
         replicables.merge(selective_sync_scope(node, primary_key_in: primary_key_in, replicables: replicables))
       end

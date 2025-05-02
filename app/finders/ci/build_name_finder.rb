@@ -27,8 +27,8 @@ module Ci
     # rubocop: disable CodeReuse/ActiveRecord -- Need specialized queries for database optimizations
     def filter_by_name(build_relation)
       build_name_relation = Ci::BuildName
-        .where(project_id: project.id)
-        .pg_full_text_search_in_model(limited_name_search_terms)
+                            .where(project_id: project.id)
+                            .pg_full_text_search_in_model(limited_name_search_terms)
 
       build_relation.where("(id, partition_id) IN (?)", build_name_relation.select(:build_id, :partition_id))
     end

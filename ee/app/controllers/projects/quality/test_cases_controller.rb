@@ -25,10 +25,10 @@ class Projects::Quality::TestCasesController < Projects::ApplicationController
 
   def show
     @test_case = test_cases_finder
-                  .execute
-                  .iid_in(params[:id])
-                  .without_order
-                  .take! # rubocop: disable CodeReuse/ActiveRecord
+                 .execute
+                 .iid_in(params[:id])
+                 .without_order
+                 .take! # rubocop: disable CodeReuse/ActiveRecord
 
     serializer = IssueSerializer.new(current_user: current_user, project: project)
 

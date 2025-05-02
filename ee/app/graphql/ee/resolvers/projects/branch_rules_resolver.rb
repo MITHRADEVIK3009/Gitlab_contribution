@@ -80,8 +80,8 @@ module EE
 
         def access_levels_node_selection(access_level_name)
           access_levels_selection = node_selection
-            .selection(:branch_protection)
-            .selection(access_level_name)
+                                    .selection(:branch_protection)
+                                    .selection(access_level_name)
 
           node_selection(access_levels_selection)
         end

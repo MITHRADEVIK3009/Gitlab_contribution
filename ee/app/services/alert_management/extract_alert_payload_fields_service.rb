@@ -13,7 +13,7 @@ module AlertManagement
       return error('Payload size exceeded') unless valid_payload_size?(payload)
 
       fields = Gitlab::AlertManagement::AlertPayloadFieldExtractor
-        .new(project).extract(payload)
+               .new(project).extract(payload)
 
       success(fields)
     end

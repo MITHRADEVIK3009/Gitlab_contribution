@@ -142,7 +142,7 @@ RSpec.describe ComplianceManagement::Frameworks::JsonImportService, feature_cate
 
       it 'creates the control with the expected attributes' do
         control = service.execute.payload[:framework]
-        .compliance_requirements.first.compliance_requirements_controls.first
+                         .compliance_requirements.first.compliance_requirements_controls.first
 
         expect(control.attributes).to include(
           "name" => 'minimum_approvals_required_2',

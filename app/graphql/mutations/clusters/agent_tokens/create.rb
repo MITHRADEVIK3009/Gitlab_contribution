@@ -39,12 +39,12 @@ module Mutations
           cluster_agent = authorized_find!(id: args[:cluster_agent_id])
 
           result = ::Clusters::AgentTokens::CreateService
-            .new(
-              agent: cluster_agent,
-              current_user: current_user,
-              params: args
-            )
-            .execute
+                   .new(
+                     agent: cluster_agent,
+                     current_user: current_user,
+                     params: args
+                   )
+                   .execute
 
           payload = result.payload
 

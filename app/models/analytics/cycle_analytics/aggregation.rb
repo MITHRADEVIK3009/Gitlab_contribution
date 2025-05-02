@@ -103,27 +103,27 @@ class Analytics::CycleAnalytics::Aggregation < ApplicationRecord
 
   def earliest_last_run_at
     max = self.class.select(:last_incremental_run_at)
-      .where(enabled: true)
-      .where.not(last_incremental_run_at: nil)
-      .priority_order
-      .limit(1)
-      .to_sql
+              .where(enabled: true)
+              .where.not(last_incremental_run_at: nil)
+              .priority_order
+              .limit(1)
+              .to_sql
 
     connection.select_value("(#{max})")
   end
 
   def self.load_batch(last_run_at, column_to_query = :last_incremental_run_at, batch_size = 100)
     last_run_at_not_set = Analytics::CycleAnalytics::Aggregation
-      .enabled
-      .where(column_to_query => nil)
-      .priority_order(column_to_query)
-      .limit(batch_size)
+                          .enabled
+                          .where(column_to_query => nil)
+                          .priority_order(column_to_query)
+                          .limit(batch_size)
 
     last_run_at_before = Analytics::CycleAnalytics::Aggregation
-      .enabled
-      .where(arel_table[column_to_query].lt(last_run_at))
-      .priority_order(column_to_query)
-      .limit(batch_size)
+                         .enabled
+                         .where(arel_table[column_to_query].lt(last_run_at))
+                         .priority_order(column_to_query)
+                         .limit(batch_size)
 
     Analytics::CycleAnalytics::Aggregation
       .from_union([last_run_at_not_set, last_run_at_before], remove_order: false, remove_duplicates: false)

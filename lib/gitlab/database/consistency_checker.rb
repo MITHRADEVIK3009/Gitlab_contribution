@@ -32,9 +32,9 @@ module Gitlab
             ids_range = current_start_id...(current_start_id + BATCH_SIZE)
             # rubocop: disable CodeReuse/ActiveRecord
             source_data = source_model.where(source_sort_column => ids_range)
-                            .order(source_sort_column => :asc).pluck(*source_columns)
+                                      .order(source_sort_column => :asc).pluck(*source_columns)
             target_data = target_model.where(target_sort_column => ids_range)
-                            .order(target_sort_column => :asc).pluck(*target_columns)
+                                      .order(target_sort_column => :asc).pluck(*target_columns)
             # rubocop: enable CodeReuse/ActiveRecord
 
             current_start_id += BATCH_SIZE

@@ -104,9 +104,9 @@ RSpec.shared_context 'structured_logger' do
     allow(subject).to receive(:current_time).and_return(timestamp.to_f)
 
     allow(Process).to receive(:clock_gettime).with(Process::CLOCK_REALTIME, :float_second)
-                        .and_return(clock_realtime_start, clock_realtime_end)
+                                             .and_return(clock_realtime_start, clock_realtime_end)
     allow(Process).to receive(:clock_gettime).with(Process::CLOCK_THREAD_CPUTIME_ID, :float_second)
-                        .and_return(clock_thread_cputime_start, clock_thread_cputime_end)
+                                             .and_return(clock_thread_cputime_start, clock_thread_cputime_end)
     allow(Process).to receive(:clock_gettime).with(anything, :float_millisecond).and_call_original
   end
 

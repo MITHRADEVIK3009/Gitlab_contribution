@@ -28,17 +28,17 @@ RSpec.describe Analytics::DevopsAdoption::EnabledNamespaces::BulkFindOrCreateSer
 
   it 'authorizes for manage_devops_adoption', :aggregate_failures do
     expect(::Ability).to receive(:allowed?)
-                           .with(current_user, :manage_devops_adoption_namespaces, group)
-                           .at_least(1)
-                           .and_return(true)
+      .with(current_user, :manage_devops_adoption_namespaces, group)
+      .at_least(1)
+      .and_return(true)
     expect(::Ability).to receive(:allowed?)
-                           .with(current_user, :manage_devops_adoption_namespaces, group2)
-                           .at_least(1)
-                           .and_return(true)
+      .with(current_user, :manage_devops_adoption_namespaces, group2)
+      .at_least(1)
+      .and_return(true)
     expect(::Ability).to receive(:allowed?)
-                           .with(current_user, :manage_devops_adoption_namespaces, display_group)
-                           .at_least(2)
-                           .and_return(true)
+      .with(current_user, :manage_devops_adoption_namespaces, display_group)
+      .at_least(2)
+      .and_return(true)
 
     response
   end

@@ -15,17 +15,17 @@ RSpec.describe 'Removing a namespace ban', feature_category: :user_profile do
     }
     graphql_mutation(:namespace_ban_destroy, variables) do
       <<~QL
-         clientMutationId
-         errors
-         namespaceBan {
+        clientMutationId
+        errors
+        namespaceBan {
+          id
+          user {
            id
-           user {
-            id
-           }
-           namespace {
-            id
-           }
-         }
+          }
+          namespace {
+           id
+          }
+        }
       QL
     end
   end

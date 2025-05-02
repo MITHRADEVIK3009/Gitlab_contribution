@@ -30,7 +30,11 @@ RSpec.describe Vulnerabilities::NamespaceStatistics::UpdateTraversalIdsService, 
 
     it 'updates statistics for group and descendants' do
       expect { update_traversal_ids }.to change { parent_statistic.reload.traversal_ids }.to([non_existing_record_id])
-        .and change { child_statistic.reload.traversal_ids }.to([non_existing_record_id, child_group.id])
+                                                                                         .and change {
+                                                                                                child_statistic.reload.traversal_ids
+                                                                                              }.to([
+                                                                                                non_existing_record_id, child_group.id
+])
     end
 
     describe 'parallel execution' do

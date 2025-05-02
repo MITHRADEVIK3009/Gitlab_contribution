@@ -37,10 +37,10 @@ RSpec.describe Groups::AnalyticsDashboardHelper, feature_category: :value_stream
     before do
       allow(self).to receive(:can?).with(current_user, :admin_group, group).and_return(can_admin_group)
       allow(self).to receive(:group_analytics_dashboard_available?).with(current_user, group)
-        .and_return(can_see_analytics_dashboards)
+                                                                   .and_return(can_see_analytics_dashboards)
       allow(group).to receive(:insights_available?).and_return(can_see_insights)
       allow(self).to receive(:can?).with(current_user, :modify_value_stream_dashboard_settings, group)
-        .and_return(can_see_vsd_settings)
+                                   .and_return(can_see_vsd_settings)
     end
 
     context 'when user cannot admin group' do

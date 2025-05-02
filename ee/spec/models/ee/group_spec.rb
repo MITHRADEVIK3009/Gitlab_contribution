@@ -50,14 +50,14 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     it do
       is_expected.to have_many(:enterprise_user_details)
-          .class_name('UserDetail')
-          .with_foreign_key(:enterprise_group_id)
-          .inverse_of(:enterprise_group)
+        .class_name('UserDetail')
+        .with_foreign_key(:enterprise_group_id)
+        .inverse_of(:enterprise_group)
     end
 
     it do
       is_expected.to have_many(:ssh_certificates).class_name('Groups::SshCertificate')
-        .with_foreign_key(:namespace_id).inverse_of(:group)
+                                                 .with_foreign_key(:namespace_id).inverse_of(:group)
     end
 
     it_behaves_like 'model with wiki' do

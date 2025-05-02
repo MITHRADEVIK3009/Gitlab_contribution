@@ -21,16 +21,16 @@ class AutocompleteController < ApplicationController
 
   def users
     group = Autocomplete::GroupFinder
-      .new(current_user, project, params)
-      .execute
+            .new(current_user, project, params)
+            .execute
 
     users = Autocomplete::UsersFinder
-      .new(params: params, current_user: current_user, project: project, group: group)
-      .execute
+            .new(params: params, current_user: current_user, project: project, group: group)
+            .execute
 
     presented_users = UserSerializer
-                        .new(params.merge({ current_user: current_user }))
-                        .represent(users, project: project)
+                      .new(params.merge({ current_user: current_user }))
+                      .represent(users, project: project)
 
     extra_users = presented_suggested_users
 
@@ -54,8 +54,8 @@ class AutocompleteController < ApplicationController
   # project to another.
   def projects
     projects = Autocomplete::MoveToProjectFinder
-      .new(current_user, params)
-      .execute
+               .new(current_user, params)
+               .execute
 
     render json: MoveToProjectSerializer.new.represent(projects)
   end
@@ -74,8 +74,8 @@ class AutocompleteController < ApplicationController
 
   def deploy_keys_with_owners
     deploy_keys = Autocomplete::DeployKeysWithWriteAccessFinder
-      .new(current_user, project)
-      .execute
+                  .new(current_user, project)
+                  .execute
 
     render json: DeployKeys::BasicDeployKeySerializer.new.represent(
       deploy_keys, { with_owner: true, user: current_user }
@@ -86,8 +86,8 @@ class AutocompleteController < ApplicationController
 
   def project
     @project ||= Autocomplete::ProjectFinder
-      .new(current_user, params)
-      .execute
+                 .new(current_user, params)
+                 .execute
   end
 
   def branch_params

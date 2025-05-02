@@ -95,8 +95,8 @@ module RuboCop
             # We are inside a node in a create/change table block
             block_node = node.each_ancestor(:block).first
             create_table_node = block_node
-                                  .children
-                                  .find { |n| TABLE_METHODS.include?(n.children[1]) }
+                                .children
+                                .find { |n| TABLE_METHODS.include?(n.children[1]) }
 
             if create_table_node
               table_name = table_name_or_const_name(create_table_node.children[2])

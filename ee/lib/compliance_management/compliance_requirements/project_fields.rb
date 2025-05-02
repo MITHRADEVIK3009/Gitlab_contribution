@@ -342,10 +342,10 @@ module ComplianceManagement
           threshold = context[:threshold] || 180 # Days
 
           oldest_vulnerability = project.vulnerabilities
-            .with_states(Vulnerability::ACTIVE_STATES)
-            .order_created_at_desc
-            .with_limit(1)
-            .first
+                                        .with_states(Vulnerability::ACTIVE_STATES)
+                                        .order_created_at_desc
+                                        .with_limit(1)
+                                        .first
 
           return false if oldest_vulnerability.nil?
 

@@ -79,7 +79,7 @@ module QA
 
           unless attachment.nil?
             QA::Page::Component::Dropzone.new(self, '.new-note')
-              .attach_file(attachment)
+                                         .attach_file(attachment)
           end
 
           has_active_element?('comment-button', wait: 0.5)

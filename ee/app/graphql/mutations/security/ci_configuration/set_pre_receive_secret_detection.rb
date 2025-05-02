@@ -33,7 +33,7 @@ module Mutations
         def resolve(namespace_path:, enable:)
           project = authorized_find!(project_path: namespace_path)
           response = ::Security::Configuration::SetSecretPushProtectionService
-            .execute(current_user: current_user, project: project, enable: enable)
+                     .execute(current_user: current_user, project: project, enable: enable)
 
           { pre_receive_secret_detection_enabled: response.payload[:enabled], errors: response.errors }
         end

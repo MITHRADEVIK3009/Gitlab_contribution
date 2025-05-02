@@ -6,12 +6,12 @@ RSpec.describe 'Ensure kramdown detects invalid syntax highlighting formatters' 
   subject { Kramdown::Document.new(options + "\n" + code).to_html }
 
   let(:code) do
-    <<-RUBY
-~~~ ruby
-    def what?
-      42
-    end
-~~~
+    <<~RUBY
+      ~~~ ruby
+          def what?
+            42
+          end
+      ~~~
     RUBY
   end
 

@@ -98,8 +98,12 @@ RSpec.describe WorkItems::DataSync::Widgets::Designs, feature_category: :team_pl
       actions = DesignManagement::Action.where(design: work_item.designs)
 
       expect { callback.post_move_cleanup }.to change { work_item.designs.count }.from(4).to(0)
-        .and change { work_item.design_versions.count }.from(4).to(0)
-        .and change { actions.reload.count }.from(4).to(0)
+                                                                                 .and change {
+                                                                                        work_item.design_versions.count
+                                                                                      }.from(4).to(0)
+                                                                                               .and change {
+                                                                                                      actions.reload.count
+                                                                                                    }.from(4).to(0)
     end
   end
 end

@@ -46,7 +46,7 @@ module Boards
 
       def available_labels
         ::Labels::AvailableLabelsService.new(current_user, parent, {})
-          .available_labels
+                                        .available_labels
       end
 
       # Shift each list that is after the new list's position so that they

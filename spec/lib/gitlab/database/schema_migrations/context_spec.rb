@@ -27,10 +27,10 @@ RSpec.describe Gitlab::Database::SchemaMigrations::Context do
       before do
         db_config =
           ActiveRecord::Base
-            .connection_pool
-            .db_config
-            .configuration_hash
-            .merge(configuration_overrides)
+          .connection_pool
+          .db_config
+          .configuration_hash
+          .merge(configuration_overrides)
 
         connection_class.establish_connection(
           ActiveRecord::DatabaseConfigurations::HashConfig.new(Rails.env, 'main', db_config)

@@ -49,7 +49,7 @@ module Gitlab
           }.merge(kwargs.except(:raise_on_exhaustion))
 
           Gitlab::Database::WithLockRetries.new(**merged_args)
-            .run(raise_on_exhaustion: raise_on_exhaustion, &block)
+                                           .run(raise_on_exhaustion: raise_on_exhaustion, &block)
         end
       end
     end

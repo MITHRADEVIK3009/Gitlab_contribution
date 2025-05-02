@@ -220,8 +220,8 @@ RSpec.describe ApprovalRules::ParamsFilteringService do
           allow(Ability).to receive(:allowed?).and_call_original
           allow(Ability)
             .to receive(:allowed?)
-                  .with(user, :update_approvers, merge_request)
-                  .and_return(can_update_approvers?)
+            .with(user, :update_approvers, merge_request)
+            .and_return(can_update_approvers?)
         end
 
         context 'when user can update approvers' do

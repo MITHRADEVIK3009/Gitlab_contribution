@@ -38,8 +38,8 @@ module Analytics
           end
 
           service_response = Analytics::ValueStreamDashboard::TopLevelGroupCounterService
-            .new(aggregation: aggregation, cursor: cursor, runtime_limiter: runtime_limiter)
-            .execute
+                             .new(aggregation: aggregation, cursor: cursor, runtime_limiter: runtime_limiter)
+                             .execute
 
           cursor = service_response[:cursor]
 

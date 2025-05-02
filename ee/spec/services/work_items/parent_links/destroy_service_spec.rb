@@ -43,7 +43,9 @@ RSpec.describe WorkItems::ParentLinks::DestroyService, feature_category: :team_p
     shared_examples 'does not remove relationship' do
       it 'does not remove relation', :aggregate_failures do
         expect { destroy_link }.to not_change { WorkItems::ParentLink.count }.from(1)
-          .and not_change { WorkItems::ResourceLinkEvent.count }
+                                                                             .and not_change {
+                                                                                    WorkItems::ResourceLinkEvent.count
+                                                                                  }
         expect(SystemNoteService).not_to receive(:unrelate_work_item)
       end
 
@@ -114,10 +116,10 @@ RSpec.describe WorkItems::ParentLinks::DestroyService, feature_category: :team_p
 
             it 'does not destroy parent link or epic issue link' do
               expect { destroy_link }.to raise_error(StandardError)
-                                           .and not_change { WorkItems::ParentLink.count }
-                                           .and not_change { EpicIssue.count }
-                                           .and not_change { WorkItems::ResourceLinkEvent.count }
-                                           .and not_change { Note.count }
+                .and not_change { WorkItems::ParentLink.count }
+                .and not_change { EpicIssue.count }
+                .and not_change { WorkItems::ResourceLinkEvent.count }
+                .and not_change { Note.count }
             end
           end
 
@@ -144,9 +146,9 @@ RSpec.describe WorkItems::ParentLinks::DestroyService, feature_category: :team_p
               )
 
               expect { destroy_link }.to not_change { WorkItems::ParentLink.count }
-                                    .and not_change { EpicIssue.count }
-                                    .and not_change { WorkItems::ResourceLinkEvent.count }
-                                    .and not_change { Note.count }
+                .and not_change { EpicIssue.count }
+                .and not_change { WorkItems::ResourceLinkEvent.count }
+                .and not_change { Note.count }
 
               expect(destroy_link).to eq(
                 message: "Couldn't delete link due to an internal error.", status: :error, http_status: 422

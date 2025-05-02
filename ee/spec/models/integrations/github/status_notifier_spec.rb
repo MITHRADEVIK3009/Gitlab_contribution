@@ -75,7 +75,7 @@ RSpec.describe Integrations::Github::StatusNotifier do
     it 'passes optional params' do
       expect_context = hash_including(context: 'My Context')
       stub_request(:post, github_status_api).with(body: expect_context)
-        .to_return(status: 200, body: response.to_json, headers: response_headers)
+                                            .to_return(status: 200, body: response.to_json, headers: response_headers)
 
       subject.notify(ref, state, context: 'My Context')
 
@@ -85,7 +85,7 @@ RSpec.describe Integrations::Github::StatusNotifier do
     it 'uses access token' do
       auth_header = { 'Authorization' => 'token aaaaa' }
       stub_request(:post, github_status_api).with(headers: auth_header)
-        .to_return(status: 200, body: response.to_json, headers: response_headers)
+                                            .to_return(status: 200, body: response.to_json, headers: response_headers)
 
       subject.notify(ref, state)
 

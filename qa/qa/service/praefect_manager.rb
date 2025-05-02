@@ -112,9 +112,9 @@ module QA
         QA::Runtime::Logger.info("Clearing the replication queue")
         shell sql_to_docker_exec_cmd(
           <<~SQL
-                  delete from replication_queue_job_lock;
-                  delete from replication_queue_lock;
-                  delete from replication_queue;
+            delete from replication_queue_job_lock;
+            delete from replication_queue_lock;
+            delete from replication_queue;
           SQL
         )
       end
@@ -123,12 +123,12 @@ module QA
         QA::Runtime::Logger.info("Setting jobs in replication queue to `in_progress` and acquiring locks")
         shell sql_to_docker_exec_cmd(
           <<~SQL
-                  update replication_queue set state = 'in_progress';
-                  insert into replication_queue_job_lock (job_id, lock_id, triggered_at)
-                    select id, rq.lock_id, created_at from replication_queue rq
-                      left join replication_queue_job_lock rqjl on rq.id = rqjl.job_id
-                      where state = 'in_progress' and rqjl.job_id is null;
-                  update replication_queue_lock set acquired = 't';
+            update replication_queue set state = 'in_progress';
+            insert into replication_queue_job_lock (job_id, lock_id, triggered_at)
+              select id, rq.lock_id, created_at from replication_queue rq
+                left join replication_queue_job_lock rqjl on rq.id = rqjl.job_id
+                where state = 'in_progress' and rqjl.job_id is null;
+            update replication_queue_lock set acquired = 't';
           SQL
         )
       end
@@ -264,10 +264,10 @@ module QA
         result = []
         shell sql_to_docker_exec_cmd(
           <<~SQL
-                  select job from replication_queue
-                  where state = 'ready'
-                    and job ->> 'change' = 'update'
-                    and job ->> 'target_node_storage' = '#{@primary_node}';
+            select job from replication_queue
+            where state = 'ready'
+              and job ->> 'change' = 'update'
+              and job ->> 'target_node_storage' = '#{@primary_node}';
           SQL
         ) do |line|
           result << line

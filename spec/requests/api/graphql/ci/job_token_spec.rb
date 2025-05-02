@@ -94,25 +94,25 @@ RSpec.describe 'Fetching Groups and Projects for CI_JOB_TOKEN', feature_category
 
   def project_query(search)
     <<~QUERY
-    query {
-      projects(search: "#{search}", sort: "id_asc", first: 10) {
-        nodes {
-          id
+      query {
+        projects(search: "#{search}", sort: "id_asc", first: 10) {
+          nodes {
+            id
+          }
         }
       }
-    }
     QUERY
   end
 
   def group_query(search)
     <<~QUERY
-    query {
-      groups(search: "#{search}",  sort: "id_asc", first: 10) {
-        nodes {
-          id
+      query {
+        groups(search: "#{search}",  sort: "id_asc", first: 10) {
+          nodes {
+            id
+          }
         }
       }
-    }
     QUERY
   end
 end

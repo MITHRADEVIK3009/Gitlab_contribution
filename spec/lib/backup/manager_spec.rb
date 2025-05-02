@@ -36,7 +36,7 @@ RSpec.describe Backup::Manager, feature_category: :backup_restore do
     describe 'other task' do
       let(:terraform_state) do
         Backup::Tasks::TerraformState.new(progress: progress, options: options)
-                                    .tap { |state| allow(state).to receive(:target).and_return(target) }
+                                     .tap { |state| allow(state).to receive(:target).and_return(target) }
       end
 
       let(:target) { instance_double(Backup::Targets::Target) }
@@ -79,7 +79,7 @@ RSpec.describe Backup::Manager, feature_category: :backup_restore do
   describe 'database task' do
     let(:backup_state) do
       Backup::Tasks::Database.new(progress: progress, options: options)
-                                   .tap { |state| allow(state).to receive(:target).and_return(target) }
+                             .tap { |state| allow(state).to receive(:target).and_return(target) }
     end
 
     let(:target) { instance_double(Backup::Targets::Target) }

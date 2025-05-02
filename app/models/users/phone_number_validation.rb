@@ -54,12 +54,12 @@ module Users
 
     def self.related_to_banned_user?(international_dial_code, phone_number)
       joins(:banned_user)
-      .where(
-        international_dial_code: international_dial_code,
-        phone_number: phone_number
-      )
-      .where.not(validated_at: nil)
-      .exists?
+        .where(
+          international_dial_code: international_dial_code,
+          phone_number: phone_number
+        )
+        .where.not(validated_at: nil)
+        .exists?
     end
 
     def self.by_reference_id(ref_id)

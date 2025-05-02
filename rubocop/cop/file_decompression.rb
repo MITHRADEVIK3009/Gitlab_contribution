@@ -5,8 +5,8 @@ module RuboCop
     # Check for symlinks when extracting files to avoid arbitrary file reading.
     class FileDecompression < RuboCop::Cop::Base
       MSG = <<~EOF
-      While extracting files check for symlink to avoid arbitrary file reading.
-      https://gitlab.com/gitlab-com/gl-infra/production/-/issues/6132
+        While extracting files check for symlink to avoid arbitrary file reading.
+        https://gitlab.com/gitlab-com/gl-infra/production/-/issues/6132
       EOF
 
       def_node_matcher :system?, <<~PATTERN

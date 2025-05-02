@@ -18,11 +18,11 @@ class RepositoryUpdateMirrorWorker
 
   def perform(project_id)
     project = Project
-                .with_import_state
-                .inc_routes
-                .with_group
-                .include_project_feature
-                .find(project_id)
+              .with_import_state
+              .inc_routes
+              .with_group
+              .include_project_feature
+              .find(project_id)
 
     @current_user = project.mirror_user || project.creator
 

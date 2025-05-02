@@ -88,8 +88,8 @@ module Issues
     def remove_by_id(contact_ids)
       contact_ids &= existing_ids
       @removed_count += issue.issue_customer_relations_contacts
-        .where(contact_id: contact_ids) # rubocop: disable CodeReuse/ActiveRecord
-        .delete_all
+                             .where(contact_id: contact_ids) # rubocop: disable CodeReuse/ActiveRecord
+                             .delete_all
     end
 
     def extract_email_from_request_param(email_param)

@@ -98,7 +98,7 @@ end
 
 def generate_snowplow_table
   events = snowplow_data.select { |d| ARGV.include?(d["event"]["se_action"]) }
-            .filter { |e| e['rawEvent']['parameters']['dtm'].to_i > @min_timestamp }
+                        .filter { |e| e['rawEvent']['parameters']['dtm'].to_i > @min_timestamp }
 
   @initial_max_timestamp ||= events.map { |e| e['rawEvent']['parameters']['dtm'].to_i }.max || 0
 

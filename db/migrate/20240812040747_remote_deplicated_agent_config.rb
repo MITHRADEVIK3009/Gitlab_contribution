@@ -10,8 +10,8 @@ class RemoteDeplicatedAgentConfig < Gitlab::Database::Migration[2.2]
 
   def up
     latest_ids = RemoteDevelopmentAgentConfig.select("DISTINCT ON (cluster_agent_id) id")
-      .order("cluster_agent_id, updated_at DESC")
-      .map(&:id)
+                                             .order("cluster_agent_id, updated_at DESC")
+                                             .map(&:id)
 
     ::Gitlab::AppLogger.warn(
       message: 'removing duplicated agent configs from migration',

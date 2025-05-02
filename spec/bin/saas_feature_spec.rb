@@ -13,8 +13,8 @@ RSpec.describe 'bin/saas-feature', feature_category: :feature_flags do
   before do
     allow(HTTParty)
       .to receive(:get)
-        .with(SaasFeatureOptionParser::WWW_GITLAB_COM_GROUPS_JSON, format: :plain)
-        .and_return(groups.to_json)
+      .with(SaasFeatureOptionParser::WWW_GITLAB_COM_GROUPS_JSON, format: :plain)
+      .and_return(groups.to_json)
   end
 
   describe SaasFeatureCreator do
@@ -142,7 +142,7 @@ RSpec.describe 'bin/saas-feature', feature_category: :feature_flags do
           expect do
             expect { described_class.read_group }.to raise_error(/EOF/)
           end.to output(/Specify the group label to which the SaaS feature belongs, from the following list/).to_stdout
-            .and output(/The group label isn't in the above labels list/).to_stderr
+                                                                                                             .and output(/The group label isn't in the above labels list/).to_stderr
         end
       end
 
@@ -154,7 +154,7 @@ RSpec.describe 'bin/saas-feature', feature_category: :feature_flags do
           expect do
             expect { described_class.read_group }.to raise_error(/EOF/)
           end.to output(/Specify the group label to which the SaaS feature belongs, from the following list/).to_stdout
-            .and output(/The group label isn't in the above labels list/).to_stderr
+                                                                                                             .and output(/The group label isn't in the above labels list/).to_stderr
         end
       end
     end

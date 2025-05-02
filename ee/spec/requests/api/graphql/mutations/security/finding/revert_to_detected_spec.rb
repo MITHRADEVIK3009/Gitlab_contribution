@@ -25,13 +25,13 @@ RSpec.describe Mutations::Security::Finding::RevertToDetected, feature_category:
         mutation_input
       ) do
         <<~QL
-           clientMutationId
-           errors
-           securityFinding {
-             uuid
-             description
-             state
-           }
+          clientMutationId
+          errors
+          securityFinding {
+            uuid
+            description
+            state
+          }
         QL
       end
     end

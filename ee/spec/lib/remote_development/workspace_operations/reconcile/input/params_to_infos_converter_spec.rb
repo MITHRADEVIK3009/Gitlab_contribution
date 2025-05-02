@@ -31,10 +31,10 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ParamsT
   before do
     allow(RemoteDevelopment::WorkspaceOperations::Reconcile::Input::Factory)
       .to receive(:build)
-            .with(agent_info_hash_from_params: workspace_agent_info_hashes_from_params[0]) { expected_agent_info_1 }
+        .with(agent_info_hash_from_params: workspace_agent_info_hashes_from_params[0]) { expected_agent_info_1 }
     allow(RemoteDevelopment::WorkspaceOperations::Reconcile::Input::Factory)
       .to receive(:build)
-            .with(agent_info_hash_from_params: workspace_agent_info_hashes_from_params[1]) { expected_agent_info_2 }
+        .with(agent_info_hash_from_params: workspace_agent_info_hashes_from_params[1]) { expected_agent_info_2 }
   end
 
   it "converts array of workspace agent info hashes from params into array of AgentInfo value objects" do

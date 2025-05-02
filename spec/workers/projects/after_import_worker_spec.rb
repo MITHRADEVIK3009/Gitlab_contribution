@@ -61,7 +61,7 @@ RSpec.describe Projects::AfterImportWorker, feature_category: :importers do
       before do
         allow_next_instance_of(Repository) do |repository|
           allow(repository).to receive(:delete_all_refs_except)
-          .and_raise(exception)
+            .and_raise(exception)
         end
       end
 

@@ -23,8 +23,8 @@ module Clusters
 
           # ensures headers containing auth data are appended to original k8s client options
           options = kube_client.rest_client.options
-            .merge(prometheus_client_default_options)
-            .merge(headers: kube_client.headers)
+                               .merge(prometheus_client_default_options)
+                               .merge(headers: kube_client.headers)
           Gitlab::PrometheusClient.new(proxy_url, options)
         rescue Kubeclient::HttpError, Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::ENETUNREACH
           # If users have mistakenly set parameters or removed the depended clusters,

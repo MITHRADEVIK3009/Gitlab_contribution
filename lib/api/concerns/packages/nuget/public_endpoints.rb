@@ -82,11 +82,11 @@ module API
                 checksums = headers['Symbolchecksum'].scan(SHA256_REGEX).flatten
 
                 symbol = ::Packages::Nuget::Symbol
-                  .find_by_signature_and_file_and_checksum(
-                    declared_params[:signature],
-                    declared_params[:file_name],
-                    checksums
-                  )
+                         .find_by_signature_and_file_and_checksum(
+                           declared_params[:signature],
+                           declared_params[:file_name],
+                           checksums
+                         )
 
                 not_found!('Symbol') unless symbol
 
@@ -108,8 +108,8 @@ module API
                 )
 
                 present ::Packages::Nuget::V2::ServiceIndexPresenter
-                          .new(project_or_group_without_auth)
-                          .xml
+                  .new(project_or_group_without_auth)
+                  .xml
               end
 
               # https://www.nuget.org/api/v2/$metadata

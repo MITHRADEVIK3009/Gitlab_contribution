@@ -64,7 +64,7 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
       allow(described_class).to receive(:chat_enabled?).with(user)
                                                        .and_return(ai_features_enabled_for_user)
       allow(Gitlab::Llm::Chain::Utils::ChatAuthorizer).to receive(:user).with(user: user)
-                                                                                 .and_return(authorizer_response)
+                                                                        .and_return(authorizer_response)
     end
 
     where(:container, :ai_features_enabled_for_user, :allowed, :result) do

@@ -44,10 +44,10 @@ module ComplianceManagement
     # rubocop:disable CodeReuse/ActiveRecord -- One time fix for broken records after incident
     def find_broken_adherences_in_batches
       relation = ::Projects::ComplianceStandards::Adherence
-        .distinct('projects.namespace_id')
-        .joins(:project)
-        .where('project_compliance_standards_adherence.namespace_id != projects.namespace_id')
-        .select('projects.namespace_id')
+                 .distinct('projects.namespace_id')
+                 .joins(:project)
+                 .where('project_compliance_standards_adherence.namespace_id != projects.namespace_id')
+                 .select('projects.namespace_id')
 
       relation.each_batch(of: BATCH_SIZE) do |batch|
         yield batch.pluck('projects.namespace_id')

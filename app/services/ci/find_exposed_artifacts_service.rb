@@ -49,10 +49,10 @@ module Ci
       return [] unless job.artifacts_metadata
 
       job.artifacts_paths
-        .lazy
-        .map { |path| job.artifacts_metadata_entry(path, recursive: true) }
-        .select { |entry| entry.exists? }
-        .first(2)
+         .lazy
+         .map { |path| job.artifacts_metadata_entry(path, recursive: true) }
+         .select { |entry| entry.exists? }
+         .first(2)
     end
 
     def path_for_entries(entries, job)

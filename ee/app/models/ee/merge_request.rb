@@ -315,8 +315,8 @@ module EE
       return false unless diff_head_pipeline
 
       return false unless ::Gitlab::LicenseScanning
-        .scanner_for_pipeline(project, diff_head_pipeline)
-        .results_available?
+                          .scanner_for_pipeline(project, diff_head_pipeline)
+                          .results_available?
 
       return false if has_approved_license_check?
 
@@ -478,10 +478,10 @@ module EE
       return if merged?
 
       project_rules = target_project
-        .approval_rules
-        .report_approver
-        .for_policy_configuration(configuration_id)
-        .includes(:users, :groups)
+                      .approval_rules
+                      .report_approver
+                      .for_policy_configuration(configuration_id)
+                      .includes(:users, :groups)
 
       project_rules.find_each do |project_rule|
         project_rule.apply_report_approver_rules_to(self)
@@ -492,10 +492,10 @@ module EE
       return if merged?
 
       project_rules = target_project
-        .approval_rules
-        .report_approver
-        .for_approval_policy_rules(policy_rules)
-        .includes(:users, :groups)
+                      .approval_rules
+                      .report_approver
+                      .for_approval_policy_rules(policy_rules)
+                      .includes(:users, :groups)
 
       project_rules.find_each do |project_rule|
         project_rule.apply_report_approver_rules_to(self)
@@ -538,8 +538,8 @@ module EE
 
     def latest_pipeline_for_target_branch
       @latest_pipeline ||= project.ci_pipelines
-          .order(id: :desc)
-          .find_by(ref: target_branch)
+                                  .order(id: :desc)
+                                  .find_by(ref: target_branch)
     end
 
     def latest_comparison_pipeline_with_sbom_reports
@@ -579,8 +579,8 @@ module EE
       )
 
       project.authorized_users.with_state(:active).human
-        .joins(Arel.sql(join_sql))
-        .order('t.ord')
+             .joins(Arel.sql(join_sql))
+             .order('t.ord')
     end
 
     def rebase_commit_is_different?(newrev)

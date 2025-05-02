@@ -94,7 +94,7 @@ RSpec.describe Tooling::Mappings::PartialToViewsMappings, feature_category: :too
         it 'writes the view including the partial to the output' do
           expect { subject }.to change { File.read(views_with_partials_pathname) }
                             .from(views_with_partials_content)
-                            .to(views_with_partials_content + " #{view_base_folder}/my_view.html.haml")
+            .to(views_with_partials_content + " #{view_base_folder}/my_view.html.haml")
         end
       end
     end

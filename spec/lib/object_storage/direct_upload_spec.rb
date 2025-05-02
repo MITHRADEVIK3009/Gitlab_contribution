@@ -338,9 +338,9 @@ RSpec.describe ObjectStorage::DirectUpload, feature_category: :shared do
               stub_request(:put, iam_credentials_v2_url)
                 .to_return(status: 200, body: iam_token)
               stub_request(:get, iam_credentials_url).with(headers: { "X-aws-ec2-metadata-token" => iam_token })
-                .to_return(status: 200, body: "somerole", headers: {})
+                                                     .to_return(status: 200, body: "somerole", headers: {})
               stub_request(:get, "#{iam_credentials_url}somerole").with(headers: { "X-aws-ec2-metadata-token" => iam_token })
-                .to_return(status: 200, body: iam_credentials.to_json, headers: {})
+                                                                  .to_return(status: 200, body: iam_credentials.to_json, headers: {})
             end
 
             it_behaves_like 'a valid S3 upload without multipart data'

@@ -518,15 +518,34 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
 
       it 'does not reassign any contributions or create memberships' do
         expect { service.execute }.to not_change { merge_requests[0].reload.author_id }.from(placeholder_user_id)
-          .and not_change { merge_requests[1].reload.author_id }.from(placeholder_user_id)
-          .and not_change { merge_requests[2].reload.author_id }.from(placeholder_user_id)
-          .and not_change { merge_request_approval.reload.user_id }.from(placeholder_user_id)
-          .and not_change { merge_request_approval_2.reload.user_id }.from(placeholder_user_id)
-          .and not_change { issue.reload.author_id }.from(placeholder_user_id)
-          .and not_change { authored_note.reload.author_id }.from(placeholder_user_id)
-          .and not_change { updated_note.reload.updated_by_id }.from(placeholder_user_id)
-          .and not_change { IssueAssignee.where({ user_id: real_user_id, issue_id: issue.id }).count }.from(0)
-          .and not_change { Member.count }
+                                                                                       .and not_change {
+                                                                                              merge_requests[1].reload.author_id
+                                                                                            }.from(placeholder_user_id)
+                                                                                             .and not_change {
+                                                                                                    merge_requests[2].reload.author_id
+                                                                                                  }.from(placeholder_user_id)
+                                                                                                   .and not_change {
+                                                                                                          merge_request_approval.reload.user_id
+                                                                                                        }.from(placeholder_user_id)
+                                                                                                         .and not_change {
+                                                                                                                merge_request_approval_2.reload.user_id
+                                                                                                              }.from(placeholder_user_id)
+                                                                                                               .and not_change {
+                                                                                                                      issue.reload.author_id
+                                                                                                                    }.from(placeholder_user_id)
+                                                                                                                     .and not_change {
+                                                                                                                            authored_note.reload.author_id
+                                                                                                                          }.from(placeholder_user_id)
+                                                                                                                           .and not_change {
+                                                                                                                                  updated_note.reload.updated_by_id
+                                                                                                                                }.from(placeholder_user_id)
+                                                                                                                                 .and not_change {
+                                                                                                                                        IssueAssignee.where({
+                                                                                                                                          user_id: real_user_id, issue_id: issue.id }).count
+                                                                                                                                      }.from(0)
+                                                                                                                                       .and not_change {
+                                                                                                                                              Member.count
+                                                                                                                                            }
       end
 
       it 'does not complete the source user' do

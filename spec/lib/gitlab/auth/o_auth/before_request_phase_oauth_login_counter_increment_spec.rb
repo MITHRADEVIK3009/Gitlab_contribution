@@ -26,8 +26,8 @@ RSpec.describe Gitlab::Auth::OAuth::BeforeRequestPhaseOauthLoginCounterIncrement
 
     def gitlab_metric_omniauth_login_total_for(omniauth_provider, status)
       Gitlab::Metrics.registry.get(:gitlab_omniauth_login_total)
-                              &.get(omniauth_provider: omniauth_provider, status: status)
-                              .to_f
+                     &.get(omniauth_provider: omniauth_provider, status: status)
+                     .to_f
     end
   end
 end

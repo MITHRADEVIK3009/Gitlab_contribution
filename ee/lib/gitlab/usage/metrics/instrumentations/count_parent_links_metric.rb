@@ -22,8 +22,8 @@ module Gitlab
 
           def relation
             ::WorkItems::ParentLink
-             .joins(:work_item_parent)
-             .where(work_item_parent: { work_item_type: parent_type.id })
+              .joins(:work_item_parent)
+              .where(work_item_parent: { work_item_type: parent_type.id })
           end
 
           private

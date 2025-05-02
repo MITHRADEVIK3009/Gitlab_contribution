@@ -20,8 +20,8 @@ module GitlabSubscriptions
         return unless member_user.present?
 
         return unless ::GitlabSubscriptions::MemberManagement::MemberApproval
-                        .pending_member_approvals_for_user(member_user.id)
-                        .exists?
+                      .pending_member_approvals_for_user(member_user.id)
+                      .exists?
 
         ::GitlabSubscriptions::MemberManagement::ProcessUserBillablePromotionService
           .new(nil, member_user, :approved, true).execute

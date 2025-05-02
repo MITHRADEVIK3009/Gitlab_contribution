@@ -40,7 +40,7 @@ RSpec.describe Ci::Workloads::RunWorkloadService, feature_category: :continuous_
         expect_next_instance_of(Ci::CreatePipelineService, project, user,
           hash_including(ref: project.default_branch_or_main)) do |pipeline_service|
           expect(pipeline_service).to receive(:execute)
-                                        .and_call_original
+            .and_call_original
         end
         expect(execute).to be_success
         expect(execute.payload).to be_a(Ci::Pipeline)

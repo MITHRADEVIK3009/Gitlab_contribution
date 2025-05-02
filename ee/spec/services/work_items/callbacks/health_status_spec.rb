@@ -21,7 +21,7 @@ RSpec.describe WorkItems::Callbacks::HealthStatus, feature_category: :team_plann
       it 'does not change work item health status value' do
         expect { after_initialize_callback }
           .to not_change { work_item.health_status }
-                .and not_change { work_item.updated_at }
+          .and not_change { work_item.updated_at }
       end
     end
 

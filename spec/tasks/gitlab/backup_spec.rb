@@ -19,9 +19,9 @@ RSpec.describe Tasks::Gitlab::Backup, feature_category: :backup_restore do
 
     it 'prints returned data as json' do
       expect(::Backup::Restore::PoolRepositories).to receive(:reinitialize_pools!)
-                                                       .and_yield(mock_scheduled)
-                                                       .and_yield(mock_skipped)
-                                                       .and_yield(mock_failed)
+        .and_yield(mock_scheduled)
+        .and_yield(mock_skipped)
+        .and_yield(mock_failed)
 
       expect { backup.reset_pool_repositories! }.to output(<<~OUTPUT).to_stdout
         {"disk_path":"aa/bb/repo1.git","status":"scheduled","error_message":null}

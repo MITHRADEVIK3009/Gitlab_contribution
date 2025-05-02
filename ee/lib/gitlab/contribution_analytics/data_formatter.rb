@@ -17,11 +17,11 @@ module Gitlab
         all_records = []
         author_ids.each_slice(limit) do |ids|
           records = User
-            .active
-            .select(:id, :name, :username)
-            .where(id: ids)
-            .reorder(:id)
-            .to_a
+                    .active
+                    .select(:id, :name, :username)
+                    .where(id: ids)
+                    .reorder(:id)
+                    .to_a
 
           all_records.concat(records)
           break if all_records.size >= limit

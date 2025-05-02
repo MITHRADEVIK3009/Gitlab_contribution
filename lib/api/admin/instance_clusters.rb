@@ -76,8 +76,8 @@ module API
           authorize! :add_cluster, clusterable_instance
 
           user_cluster = ::Clusters::CreateService
-            .new(current_user, create_cluster_user_params)
-            .execute
+                         .new(current_user, create_cluster_user_params)
+                         .execute
 
           if user_cluster.persisted?
             present user_cluster, with: Entities::Cluster

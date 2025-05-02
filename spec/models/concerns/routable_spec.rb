@@ -91,7 +91,7 @@ RSpec.shared_examples 'routable resource' do
         it 'includes route information when loading records' do
           control = ActiveRecord::QueryRecorder.new do
             described_class.where_full_path_in([record.full_path, record_2.full_path], preload_routes: true)
-              .map(&:route)
+                           .map(&:route)
           end
 
           expect do
@@ -102,7 +102,7 @@ RSpec.shared_examples 'routable resource' do
                 record_3.full_path,
                 record_4.full_path
               ], preload_routes: true)
-              .map(&:route)
+                           .map(&:route)
           end.to issue_same_number_of_queries_as(control)
         end
       end
@@ -111,7 +111,7 @@ RSpec.shared_examples 'routable resource' do
         it 'does not include route information when loading records' do
           control_count = ActiveRecord::QueryRecorder.new do
             described_class.where_full_path_in([record.full_path, record_2.full_path], preload_routes: false)
-              .map(&:route)
+                           .map(&:route)
           end
 
           expect do
@@ -122,7 +122,7 @@ RSpec.shared_examples 'routable resource' do
                 record_3.full_path,
                 record_4.full_path
               ], preload_routes: false)
-              .map(&:route)
+                           .map(&:route)
           end.not_to issue_same_number_of_queries_as(control_count)
         end
       end

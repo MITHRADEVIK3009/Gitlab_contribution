@@ -22,7 +22,7 @@ RSpec.describe PackageMetadata::GlobalAdvisoryScanWorker, feature_category: :sof
   context 'when advisory could not be found' do
     before do
       allow(PackageMetadata::Advisory).to receive(:find_by_id)
-      .with(event.data[:advisory_id]).and_return(nil)
+        .with(event.data[:advisory_id]).and_return(nil)
     end
 
     it 'logs the error and does not initiate a scan' do

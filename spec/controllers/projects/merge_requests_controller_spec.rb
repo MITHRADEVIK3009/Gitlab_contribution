@@ -1024,7 +1024,7 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
       context 'when fetching exposed artifacts is completed' do
         let(:data) do
           Ci::GenerateExposedArtifactsReportService.new(project, user)
-            .execute(nil, pipeline)
+                                                   .execute(nil, pipeline)
         end
 
         let(:report) { { status: :parsed, data: data } }

@@ -17,12 +17,12 @@ RSpec.describe 'Creation of a machine learning model version', feature_category:
   let(:input) { { project_path: project.full_path, modelId: model.to_gid, version: version, description: description } }
   let(:fields) do
     <<~FIELDS
-    modelVersion{
-      version
-      description
-      id
-    }
-    errors
+      modelVersion{
+        version
+        description
+        id
+      }
+      errors
     FIELDS
   end
 
@@ -33,8 +33,8 @@ RSpec.describe 'Creation of a machine learning model version', feature_category:
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :write_model_registry, project)
-                          .and_return(false)
+        .with(current_user, :write_model_registry, project)
+        .and_return(false)
     end
 
     it_behaves_like 'a mutation that returns a top-level access error'

@@ -18,8 +18,8 @@ module Gitlab
         # project - An instance of Project.
         def import(_client, project)
           waiter = Importer::LfsObjectsImporter
-            .new(project, nil)
-            .execute
+                   .new(project, nil)
+                   .execute
 
           AdvanceStageWorker.perform_async(
             project.id,

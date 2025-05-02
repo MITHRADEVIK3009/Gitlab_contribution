@@ -11,13 +11,13 @@ RSpec.describe Ai::AiResource::MergeRequest, feature_category: :duo_chat do
   describe '#serialize_for_ai' do
     it 'calls the serializations class' do
       expect(MergeRequestSerializer).to receive_message_chain(:new, :represent)
-                                  .with(current_user: user)
-                                  .with(merge_request, {
-                                    user: user,
-                                    notes_limit: 100,
-                                    serializer: 'ai',
-                                    resource: wrapped_merge_request
-                                  })
+        .with(current_user: user)
+        .with(merge_request, {
+          user: user,
+          notes_limit: 100,
+          serializer: 'ai',
+          resource: wrapped_merge_request
+        })
 
       wrapped_merge_request.serialize_for_ai(content_limit: 100)
     end

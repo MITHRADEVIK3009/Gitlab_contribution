@@ -52,8 +52,8 @@ class Projects::PipelineSchedulesController < Projects::ApplicationController
 
   def play
     job_id = Ci::PipelineSchedules::PlayService
-              .new(schedule.project, current_user)
-              .execute(schedule)
+             .new(schedule.project, current_user)
+             .execute(schedule)
 
     if job_id
       pipelines_link = helpers.link_to('', project_pipelines_path(@project))
@@ -100,8 +100,8 @@ class Projects::PipelineSchedulesController < Projects::ApplicationController
 
   def schedule_params
     params.require(:schedule)
-      .permit(:description, :cron, :cron_timezone, :ref, :active,
-        variables_attributes: [:id, :variable_type, :key, :secret_value, :_destroy])
+          .permit(:description, :cron, :cron_timezone, :ref, :active,
+            variables_attributes: [:id, :variable_type, :key, :secret_value, :_destroy])
   end
 
   def new_schedule

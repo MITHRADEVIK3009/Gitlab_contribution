@@ -35,9 +35,9 @@ class RemoveExpiredMembersWorker # rubocop:disable Scalability/IdempotentWorker
 
   def paginate(cursor)
     Member.expired
-      .includes(:user, :source)
-      .order(expires_at: :desc, id: :desc)
-      .keyset_paginate(cursor: cursor, per_page: BATCH_SIZE)
+          .includes(:user, :source)
+          .order(expires_at: :desc, id: :desc)
+          .keyset_paginate(cursor: cursor, per_page: BATCH_SIZE)
   end
 
   def process_member(member)

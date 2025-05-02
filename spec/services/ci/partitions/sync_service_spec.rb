@@ -79,8 +79,8 @@ RSpec.describe Ci::Partitions::SyncService, feature_category: :ci_scaling do
 
       it 'does not update ci_partitions statuses', :aggregate_failures do
         expect { execute_service }
-         .to not_change { ci_partition.reload.status }
-         .and not_change { next_ci_partition.reload.status }
+          .to not_change { ci_partition.reload.status }
+          .and not_change { next_ci_partition.reload.status }
       end
     end
   end

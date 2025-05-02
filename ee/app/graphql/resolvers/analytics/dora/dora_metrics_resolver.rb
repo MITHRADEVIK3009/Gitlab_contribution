@@ -34,7 +34,7 @@ module Resolvers
           params[:metrics] = selected_metrics
 
           service = ::Dora::AggregateMetricsService
-            .new(container: container, current_user: current_user, params: params)
+                    .new(container: container, current_user: current_user, params: params)
 
           result = service.execute
 

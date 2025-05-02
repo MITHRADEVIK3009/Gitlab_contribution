@@ -54,7 +54,7 @@ RSpec.shared_examples_for 'a pipeline analytics service' do
   context 'when ClickHouse query raises error' do
     before do
       allow(::ClickHouse::Client).to receive(:select).with(anything, :main)
-        .and_raise(::ClickHouse::Client::DatabaseError, 'some error')
+                                                     .and_raise(::ClickHouse::Client::DatabaseError, 'some error')
     end
 
     it 'returns error response', :aggregate_failures do

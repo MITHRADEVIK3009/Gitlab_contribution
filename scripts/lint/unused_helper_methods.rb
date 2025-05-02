@@ -69,10 +69,10 @@ if unused.size > UNUSED_METHODS
   exit 1
 elsif unused.size < UNUSED_METHODS
   warning = <<~UPDATE_UNUSED
-  WARNING: It appears you have removed unused methods. Thank you!
+    WARNING: It appears you have removed unused methods. Thank you!
 
-  Please update scripts/lint/unused_helper_methods.rb to reflect the new number:
-  UNUSED_METHODS = #{unused.size}
+    Please update scripts/lint/unused_helper_methods.rb to reflect the new number:
+    UNUSED_METHODS = #{unused.size}
   UPDATE_UNUSED
 
   puts Rainbow(warning).yellow.bright

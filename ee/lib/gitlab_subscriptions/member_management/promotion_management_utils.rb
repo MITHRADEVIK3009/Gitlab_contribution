@@ -29,8 +29,8 @@ module GitlabSubscriptions
         return unless member_eligible_for_admin_event?(member)
 
         return unless ::GitlabSubscriptions::MemberManagement::MemberApproval
-                        .pending_member_approvals_for_user(member.user_id)
-                        .exists?
+                      .pending_member_approvals_for_user(member.user_id)
+                      .exists?
 
         ::Gitlab::EventStore.publish(
           ::Members::MembershipModifiedByAdminEvent.new(data: {

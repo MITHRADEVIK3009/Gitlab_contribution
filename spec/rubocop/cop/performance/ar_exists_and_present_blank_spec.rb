@@ -23,9 +23,9 @@ RSpec.describe RuboCop::Cop::Performance::ARExistsAndPresentBlank do
     context 'the same object uses exists? and present?' do
       it 'flags it as an offense' do
         expect_offense <<~SOURCE
-        return unless @users.exists?
-        show @users if @users.present?
-                       ^^^^^^^^^^^^^^^ Avoid `@users.present?`, because it will generate database query 'Select TABLE.*' which is expensive. Suggest to use `@users.any?` to replace `@users.present?`
+          return unless @users.exists?
+          show @users if @users.present?
+                         ^^^^^^^^^^^^^^^ Avoid `@users.present?`, because it will generate database query 'Select TABLE.*' which is expensive. Suggest to use `@users.any?` to replace `@users.present?`
         SOURCE
       end
     end
@@ -33,9 +33,9 @@ RSpec.describe RuboCop::Cop::Performance::ARExistsAndPresentBlank do
     context 'the same object uses exists? and blank?' do
       it 'flags it as an offense' do
         expect_offense <<~SOURCE
-        return unless @users.exists?
-        show @users if @users.blank?
-                       ^^^^^^^^^^^^^ Avoid `@users.blank?`, because it will generate database query 'Select TABLE.*' which is expensive. Suggest to use `@users.empty?` to replace `@users.blank?`
+          return unless @users.exists?
+          show @users if @users.blank?
+                         ^^^^^^^^^^^^^ Avoid `@users.blank?`, because it will generate database query 'Select TABLE.*' which is expensive. Suggest to use `@users.empty?` to replace `@users.blank?`
         SOURCE
       end
     end
@@ -43,11 +43,11 @@ RSpec.describe RuboCop::Cop::Performance::ARExistsAndPresentBlank do
     context 'the same object uses exists?, blank? and present?' do
       it 'flags it as an offense' do
         expect_offense <<~SOURCE
-        return unless @users.exists?
-        show @users if @users.blank?
-                       ^^^^^^^^^^^^^ Avoid `@users.blank?`, because it will generate database query 'Select TABLE.*' which is expensive. Suggest to use `@users.empty?` to replace `@users.blank?`
-        show @users if @users.present?
-                       ^^^^^^^^^^^^^^^ Avoid `@users.present?`, because it will generate database query 'Select TABLE.*' which is expensive. Suggest to use `@users.any?` to replace `@users.present?`
+          return unless @users.exists?
+          show @users if @users.blank?
+                         ^^^^^^^^^^^^^ Avoid `@users.blank?`, because it will generate database query 'Select TABLE.*' which is expensive. Suggest to use `@users.empty?` to replace `@users.blank?`
+          show @users if @users.present?
+                         ^^^^^^^^^^^^^^^ Avoid `@users.present?`, because it will generate database query 'Select TABLE.*' which is expensive. Suggest to use `@users.any?` to replace `@users.present?`
         SOURCE
       end
     end
@@ -55,8 +55,8 @@ RSpec.describe RuboCop::Cop::Performance::ARExistsAndPresentBlank do
     RSpec.shared_examples 'different object uses exists? and present?/blank?' do |another_method|
       it 'does not flag it as an offense' do
         expect_no_offenses <<~SOURCE
-        return unless @users.exists?
-        present @emails if @emails.#{another_method}
+          return unless @users.exists?
+          present @emails if @emails.#{another_method}
         SOURCE
       end
     end
@@ -76,10 +76,10 @@ RSpec.describe RuboCop::Cop::Performance::ARExistsAndPresentBlank do
     context 'when using many present?/empty? without exists?' do
       it 'does not flag it as an offense' do
         expect_no_offenses <<~SOURCE
-        @user.present?
-        @user.blank?
-        @user.present?
-        @user.blank?
+          @user.present?
+          @user.blank?
+          @user.present?
+          @user.blank?
         SOURCE
       end
     end
@@ -89,9 +89,9 @@ RSpec.describe RuboCop::Cop::Performance::ARExistsAndPresentBlank do
         expect_no_offenses '@users.exists?'
 
         expect_no_offenses <<~SOURCE
-        @users.exists?
-        @users.some_other_method?
-        @users.exists?
+          @users.exists?
+          @users.some_other_method?
+          @users.exists?
         SOURCE
       end
     end

@@ -81,9 +81,9 @@ module EE
             # rubocop: disable CodeReuse/ActiveRecord
             def groups_where_group_links_with_provider_ordered
               ::Group.where_group_links_with_provider(provider)
-                .preload(:ldap_group_links)
-                .reorder('ldap_sync_last_successful_update_at ASC, namespaces.id ASC')
-                .distinct
+                     .preload(:ldap_group_links)
+                     .reorder('ldap_sync_last_successful_update_at ASC, namespaces.id ASC')
+                     .distinct
             end
             # rubocop: enable CodeReuse/ActiveRecord
 

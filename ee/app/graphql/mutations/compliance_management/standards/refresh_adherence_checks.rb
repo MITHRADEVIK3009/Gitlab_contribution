@@ -22,7 +22,7 @@ module Mutations
           group = authorized_find!(group_path)
 
           response = ::ComplianceManagement::Standards::RefreshService
-                       .new(group: group, current_user: current_user).execute
+                     .new(group: group, current_user: current_user).execute
 
           if response.success?
             payload = response.payload.transform_keys(&:to_sym)

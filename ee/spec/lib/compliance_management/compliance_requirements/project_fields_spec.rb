@@ -530,7 +530,7 @@ RSpec.describe ComplianceManagement::ComplianceRequirements::ProjectFields, feat
     describe '#code_changes_requires_code_owners?' do
       it 'delegates to ProtectedBranch.branch_requires_code_owner_approval?' do
         expect(ProtectedBranch).to receive(:branch_requires_code_owner_approval?)
-                                     .with(project, nil)
+          .with(project, nil)
 
         described_class.map_field(project, 'code_changes_requires_code_owners')
       end
@@ -631,7 +631,7 @@ RSpec.describe ComplianceManagement::ComplianceRequirements::ProjectFields, feat
     describe '#force_push_disabled?' do
       it 'delegates to ProtectedBranch.allow_force_push?' do
         expect(ProtectedBranch).to receive(:allow_force_push?)
-                                     .with(project, nil)
+          .with(project, nil)
 
         described_class.map_field(project, 'force_push_disabled')
       end

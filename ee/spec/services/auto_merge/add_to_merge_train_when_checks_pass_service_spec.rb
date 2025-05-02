@@ -221,7 +221,7 @@ RSpec.describe AutoMerge::AddToMergeTrainWhenChecksPassService, feature_category
       it 'disables the auto-merge' do
         expect(SystemNoteService)
           .to receive(:abort_add_to_merge_train_when_checks_pass)
-                .with(merge_request, project, user, 'an error')
+          .with(merge_request, project, user, 'an error')
 
         abort_call
 
@@ -236,7 +236,7 @@ RSpec.describe AutoMerge::AddToMergeTrainWhenChecksPassService, feature_category
         expect(merge_train_car).not_to be_nil
         expect(SystemNoteService)
           .to receive(:abort_merge_train)
-                .with(merge_request, project, user, 'an error')
+          .with(merge_request, project, user, 'an error')
 
         abort_call
 

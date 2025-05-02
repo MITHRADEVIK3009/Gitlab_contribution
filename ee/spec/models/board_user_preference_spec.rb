@@ -13,7 +13,7 @@ RSpec.describe BoardUserPreference do
 
     it do
       is_expected.to validate_uniqueness_of(:user_id).scoped_to(:board_id)
-                       .with_message("should have only one board preference per user")
+                                                     .with_message("should have only one board preference per user")
     end
   end
 end

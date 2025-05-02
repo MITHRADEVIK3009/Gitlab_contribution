@@ -26,7 +26,7 @@ module Mutations
         parent = authorized_resource_parent_find!(args)
 
         upload = Banzai::UploadsFinder.new(parent: parent)
-                  .find_by_secret_and_filename(args[:secret], args[:filename])
+                                      .find_by_secret_and_filename(args[:secret], args[:filename])
         result = ::Uploads::DestroyService.new(parent, current_user).execute(upload)
 
         {

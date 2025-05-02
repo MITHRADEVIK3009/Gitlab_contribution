@@ -73,7 +73,7 @@ module Gitlab
               SQL
 
               alter_sequences_sql = alter_sequence_statements(old_table: parent_table_name, new_table: table_name)
-                                      .join(SQL_STATEMENT_SEPARATOR)
+                                    .join(SQL_STATEMENT_SEPARATOR)
 
               migration_context.execute(alter_sequences_sql)
 
@@ -111,10 +111,10 @@ module Gitlab
 
           def assert_existing_constraints_partitionable
             violating_constraints = Gitlab::Database::PostgresConstraint
-                                      .by_table_identifier(table_identifier)
-                                      .primary_or_unique_constraints
-                                      .not_including_column(partitioning_column)
-                                      .to_a
+                                    .by_table_identifier(table_identifier)
+                                    .primary_or_unique_constraints
+                                    .not_including_column(partitioning_column)
+                                    .to_a
 
             return if violating_constraints.empty?
 
@@ -131,9 +131,9 @@ module Gitlab
 
           def partitioning_constraint
             constraints_on_column = Gitlab::Database::PostgresConstraint
-                                      .by_table_identifier(table_identifier)
-                                      .check_constraints
-                                      .including_column(partitioning_column)
+                                    .by_table_identifier(table_identifier)
+                                    .check_constraints
+                                    .including_column(partitioning_column)
 
             array_prefix = "CHECK ((#{partitioning_column} = ANY "
             single_prefix = "CHECK ((#{partitioning_column} = #{zero_partition_value.join(',')}))"
@@ -210,9 +210,9 @@ module Gitlab
               # If we're rerunning this migration after a failure to acquire a lock, the foreign key might already exist
               # Don't try to recreate it in that case
               next if Gitlab::Database::PostgresForeignKey
-                  .by_constrained_table_name(parent_table_name)
-                  .not_inherited
-                  .any? { |p_fk| p_fk.name == fk.name }
+                      .by_constrained_table_name(parent_table_name)
+                      .not_inherited
+                      .any? { |p_fk| p_fk.name == fk.name }
 
               next if fk.referenced_table_name == table_name.to_s
 

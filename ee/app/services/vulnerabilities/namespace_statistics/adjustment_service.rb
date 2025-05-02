@@ -85,9 +85,9 @@ module Vulnerabilities
 
         # rubocop:disable CodeReuse/ActiveRecord -- Specific order and use case
         namespace_values = Namespace.without_deleted.without_project_namespaces
-          .id_in(namespace_ids_batch)
-          .limit(namespace_ids_batch.length)
-          .pluck(:id, :traversal_ids)
+                                    .id_in(namespace_ids_batch)
+                                    .limit(namespace_ids_batch.length)
+                                    .pluck(:id, :traversal_ids)
         # rubocop:enable CodeReuse/ActiveRecord
 
         return unless namespace_values.present?

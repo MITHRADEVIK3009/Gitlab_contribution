@@ -10,65 +10,12 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::JavaMaven, feature_catego
   it_behaves_like 'parsing a valid dependency config file' do
     let(:config_file_content) do
       <<~CONTENT
-      <project>
-          <modelVersion>4.0.0</modelVersion>
-
-          <groupId>com.example.application</groupId>
-          <artifactId>my-application</artifactId>
-          <version>1.0</version>
-
-          <dependencies>
-              <dependency>
-                  <groupId>org.junit.jupiter</groupId>
-                  <artifactId>junit-jupiter-engine</artifactId>
-                  <version>1.2.0</version>
-              </dependency>
-              <dependency>
-                  <groupId>net.authorize</groupId>
-                  <artifactId>anet-java-sdk</artifactId>
-                  <version>2.0.5</version>
-              </dependency>
-          </dependencies>
-      </project>
-      CONTENT
-    end
-
-    let(:expected_formatted_lib_names) { ['junit-jupiter-engine (1.2.0)', 'anet-java-sdk (2.0.5)'] }
-  end
-
-  context 'when the XML doc contains only one dependency' do
-    it_behaves_like 'parsing a valid dependency config file' do
-      let(:config_file_content) do
-        <<~CONTENT
         <project>
             <modelVersion>4.0.0</modelVersion>
 
             <groupId>com.example.application</groupId>
             <artifactId>my-application</artifactId>
             <version>1.0</version>
-
-            <dependencies>
-                <dependency>
-                    <groupId>org.junit.jupiter</groupId>
-                    <artifactId>junit-jupiter-engine</artifactId>
-                    <version>1.2.0</version>
-                </dependency>
-            </dependencies>
-        </project>
-        CONTENT
-      end
-
-      let(:expected_formatted_lib_names) { ['junit-jupiter-engine (1.2.0)'] }
-    end
-  end
-
-  context 'when the XML doc specifies encoding and namespace' do
-    it_behaves_like 'parsing a valid dependency config file' do
-      let(:config_file_content) do
-        <<~CONTENT
-        <?xml version="1.0" encoding="UTF-8"?>
-        <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-            xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
 
             <dependencies>
                 <dependency>
@@ -83,6 +30,59 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::JavaMaven, feature_catego
                 </dependency>
             </dependencies>
         </project>
+      CONTENT
+    end
+
+    let(:expected_formatted_lib_names) { ['junit-jupiter-engine (1.2.0)', 'anet-java-sdk (2.0.5)'] }
+  end
+
+  context 'when the XML doc contains only one dependency' do
+    it_behaves_like 'parsing a valid dependency config file' do
+      let(:config_file_content) do
+        <<~CONTENT
+          <project>
+              <modelVersion>4.0.0</modelVersion>
+
+              <groupId>com.example.application</groupId>
+              <artifactId>my-application</artifactId>
+              <version>1.0</version>
+
+              <dependencies>
+                  <dependency>
+                      <groupId>org.junit.jupiter</groupId>
+                      <artifactId>junit-jupiter-engine</artifactId>
+                      <version>1.2.0</version>
+                  </dependency>
+              </dependencies>
+          </project>
+        CONTENT
+      end
+
+      let(:expected_formatted_lib_names) { ['junit-jupiter-engine (1.2.0)'] }
+    end
+  end
+
+  context 'when the XML doc specifies encoding and namespace' do
+    it_behaves_like 'parsing a valid dependency config file' do
+      let(:config_file_content) do
+        <<~CONTENT
+          <?xml version="1.0" encoding="UTF-8"?>
+          <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+              <dependencies>
+                  <dependency>
+                      <groupId>org.junit.jupiter</groupId>
+                      <artifactId>junit-jupiter-engine</artifactId>
+                      <version>1.2.0</version>
+                  </dependency>
+                  <dependency>
+                      <groupId>net.authorize</groupId>
+                      <artifactId>anet-java-sdk</artifactId>
+                      <version>2.0.5</version>
+                  </dependency>
+              </dependencies>
+          </project>
         CONTENT
       end
 

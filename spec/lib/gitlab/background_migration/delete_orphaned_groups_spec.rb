@@ -56,7 +56,9 @@ RSpec.describe Gitlab::BackgroundMigration::DeleteOrphanedGroups, feature_catego
       parent.destroy!
 
       expect { background_migration }.to change { namespaces.count }.from(10).to(6)
-        .and change { namespaces.where(id: orphaned_groups.pluck(:id)).count }.from(4).to(0)
+                                                                    .and change {
+                                                                           namespaces.where(id: orphaned_groups.pluck(:id)).count
+                                                                         }.from(4).to(0)
     end
   end
 end

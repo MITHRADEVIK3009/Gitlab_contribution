@@ -116,7 +116,7 @@ module MergeTrains
 
     def create_pipeline!
       result = MergeTrains::CreatePipelineService.new(merge_train_car.project, merge_train_car.user)
-        .execute(merge_train_car.merge_request, merge_train_car.previous_ref, create_mergeable_train_ref?)
+                                                 .execute(merge_train_car.merge_request, merge_train_car.previous_ref, create_mergeable_train_ref?)
 
       raise ProcessError, result[:message] unless result[:status] == :success
 
@@ -144,7 +144,7 @@ module MergeTrains
       merge_options[:merge_strategy] = MergeRequests::MergeStrategies::FromTrainRef if merge_from_train_ref?
 
       MergeRequests::MergeService.new(project: project, current_user: merge_user, params: merge_request.merge_params.with_indifferent_access)
-        .execute(merge_request, **merge_options)
+                                 .execute(merge_request, **merge_options)
 
       raise ProcessError, "failed to merge. #{merge_request.merge_error}" unless merge_request.merged?
 
@@ -165,7 +165,7 @@ module MergeTrains
 
     def abort(error)
       AutoMerge::MergeTrainService.new(project, merge_train_car.user)
-        .abort(merge_request, error.message, process_next: false)
+                                  .abort(merge_request, error.message, process_next: false)
 
       error(error.message)
     end

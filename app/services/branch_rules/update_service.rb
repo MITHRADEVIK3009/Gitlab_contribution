@@ -10,8 +10,8 @@ module BranchRules
 
     def execute_on_branch_rule
       protected_branch = ProtectedBranches::UpdateService
-        .new(project, current_user, update_params)
-        .execute(branch_rule.protected_branch, skip_authorization: true)
+                         .new(project, current_user, update_params)
+                         .execute(branch_rule.protected_branch, skip_authorization: true)
 
       return ServiceResponse.success unless protected_branch.errors.any?
 

@@ -171,8 +171,8 @@ RSpec.describe Gitlab::Database::Reflection, feature_category: :database do
 
     it 'memoizes the result' do
       count = ActiveRecord::QueryRecorder
-        .new { 2.times { database.version } }
-        .count
+              .new { 2.times { database.version } }
+              .count
 
       expect(count).to eq(1)
     end

@@ -51,8 +51,8 @@ module Epics
 
     def create_new_entity
       @new_entity = WorkItems::LegacyEpics::CreateService
-                      .new(group: parent_group, current_user: current_user, params: params)
-                      .execute
+                    .new(group: parent_group, current_user: current_user, params: params)
+                    .execute
 
       return @new_entity if @new_entity.errors.empty?
 

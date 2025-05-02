@@ -23,7 +23,7 @@ module Gitlab
 
           @project_attributes = relation_reader.consume_attributes(importable_path)
           @project_members = relation_reader.consume_relation(importable_path, 'project_members')
-            .map(&:first)
+                                            .map(&:first)
 
           # ensure users are mapped before tree restoration
           # so that even if there is no content to associate

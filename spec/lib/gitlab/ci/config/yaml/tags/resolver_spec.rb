@@ -13,32 +13,32 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Resolver, feature_category: :pipe
     context 'when referencing deeply nested arrays' do
       let(:yaml_templates) do
         <<~YML
-        .job-1:
-          script:
-            - echo doing step 1 of job 1
-            - echo doing step 2 of job 1
+          .job-1:
+            script:
+              - echo doing step 1 of job 1
+              - echo doing step 2 of job 1
 
-        .job-2:
-          script:
-            - echo doing step 1 of job 2
-            - !reference [.job-1, script]
-            - echo doing step 2 of job 2
+          .job-2:
+            script:
+              - echo doing step 1 of job 2
+              - !reference [.job-1, script]
+              - echo doing step 2 of job 2
 
-        .job-3:
-          script:
-            - echo doing step 1 of job 3
-            - !reference [.job-2, script]
-            - echo doing step 2 of job 3
+          .job-3:
+            script:
+              - echo doing step 1 of job 3
+              - !reference [.job-2, script]
+              - echo doing step 2 of job 3
         YML
       end
 
       let(:job_yaml) do
         <<~YML
-        test:
-          script:
-            - echo preparing to test
-            - !reference [.job-3, script]
-            - echo test finished
+          test:
+            script:
+              - echo preparing to test
+              - !reference [.job-3, script]
+              - echo test finished
         YML
       end
 
@@ -100,8 +100,8 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Resolver, feature_category: :pipe
       context 'when templates are defined before the job' do
         let(:yaml) do
           <<~YML
-          #{yaml_templates}
-          #{job_yaml}
+            #{yaml_templates}
+            #{job_yaml}
           YML
         end
 
@@ -111,8 +111,8 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Resolver, feature_category: :pipe
       context 'when templates are defined after the job' do
         let(:yaml) do
           <<~YML
-          #{job_yaml}
-          #{yaml_templates}
+            #{job_yaml}
+            #{yaml_templates}
           YML
         end
 

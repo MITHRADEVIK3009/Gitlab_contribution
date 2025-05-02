@@ -38,8 +38,8 @@ RSpec.describe 'Get details of an AI agent', feature_category: :mlops do
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :read_ai_agents, project)
-                          .and_return(false)
+        .with(current_user, :read_ai_agents, project)
+        .and_return(false)
     end
 
     it 'does not return agent data' do

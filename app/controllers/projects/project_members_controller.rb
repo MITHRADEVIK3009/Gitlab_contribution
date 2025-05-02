@@ -30,8 +30,8 @@ class Projects::ProjectMembersController < Projects::ApplicationController
 
   def members
     @members ||= MembersFinder
-      .new(@project, current_user, params: filter_params)
-      .execute(include_relations: requested_relations)
+                 .new(@project, current_user, params: filter_params)
+                 .execute(include_relations: requested_relations)
   end
 
   def invited_members

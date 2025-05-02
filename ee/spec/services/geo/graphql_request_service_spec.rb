@@ -41,13 +41,13 @@ RSpec.describe Geo::GraphqlRequestService, :geo, feature_category: :geo_replicat
 
       it 'makes an unauthenticated request' do
         expect(Gitlab::HTTP).to receive(:perform_request)
-                                  .with(
-                                    Net::HTTP::Post,
-                                    secondary.graphql_url,
-                                    hash_including(headers: jwt_token_with_data(
-                                      scope: ::Gitlab::Geo::API_SCOPE
-                                    )))
-                                  .and_return(double(success?: true, parsed_response: 'response'))
+          .with(
+            Net::HTTP::Post,
+            secondary.graphql_url,
+            hash_including(headers: jwt_token_with_data(
+              scope: ::Gitlab::Geo::API_SCOPE
+            )))
+          .and_return(double(success?: true, parsed_response: 'response'))
 
         expect(subject.execute({})).to be('response')
       end
@@ -55,14 +55,14 @@ RSpec.describe Geo::GraphqlRequestService, :geo, feature_category: :geo_replicat
 
     it 'sends a request with the authenticating user id in the headers' do
       expect(Gitlab::HTTP).to receive(:perform_request)
-                                .with(
-                                  Net::HTTP::Post,
-                                  secondary.graphql_url,
-                                  hash_including(headers: jwt_token_with_data(
-                                    scope: ::Gitlab::Geo::API_SCOPE,
-                                    authenticating_user_id: user.id
-                                  )))
-                                .and_return(double(success?: true, parsed_response: 'response'))
+        .with(
+          Net::HTTP::Post,
+          secondary.graphql_url,
+          hash_including(headers: jwt_token_with_data(
+            scope: ::Gitlab::Geo::API_SCOPE,
+            authenticating_user_id: user.id
+          )))
+        .and_return(double(success?: true, parsed_response: 'response'))
 
       expect(subject.execute({})).to be('response')
     end

@@ -53,7 +53,7 @@ RSpec.describe SystemCheck::App::AdvancedSearchMigrationsCheck, feature_category
   describe '.show_error' do
     it 'returns the elasticsearch.md page' do
       expect(instance).to receive(:for_more_information)
-                           .with('https://docs.gitlab.com/ee/integration/advanced_search/elasticsearch.html#all-migrations-must-be-finished-before-doing-a-major-upgrade')
+        .with('https://docs.gitlab.com/ee/integration/advanced_search/elasticsearch.html#all-migrations-must-be-finished-before-doing-a-major-upgrade')
       expect(instance).to receive(:try_fixing_it).with(
         'Wait for all advanced search migrations to complete.',
         'To list pending migrations, run `sudo gitlab-rake gitlab:elastic:list_pending_migrations`'

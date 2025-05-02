@@ -36,12 +36,12 @@ module Integrations
           )
         rescue *Gitlab::HTTP::HTTP_ERRORS => e
           return ServiceResponse
-            .error(message: 'HTTP exception when calling Slack API')
-            .track_exception(
-              as: e.class,
-              slack_user_id: slack_user_id,
-              slack_workspace_id: slack_workspace_id
-            )
+                 .error(message: 'HTTP exception when calling Slack API')
+                 .track_exception(
+                   as: e.class,
+                   slack_user_id: slack_user_id,
+                   slack_workspace_id: slack_workspace_id
+                 )
         end
 
         return ServiceResponse.success if response['ok']

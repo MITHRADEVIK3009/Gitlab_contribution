@@ -35,22 +35,22 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::Merged, feature_category:
   shared_examples 'push placeholder references' do
     it 'pushes the references' do
       expect(subject)
-      .to receive(:push_with_record)
-      .with(
-        an_instance_of(Event),
-        :author_id,
-        user.id,
-        an_instance_of(Gitlab::Import::SourceUserMapper)
-      )
+        .to receive(:push_with_record)
+        .with(
+          an_instance_of(Event),
+          :author_id,
+          user.id,
+          an_instance_of(Gitlab::Import::SourceUserMapper)
+        )
 
       expect(subject)
-      .to receive(:push_with_record)
-      .with(
-        an_instance_of(ResourceStateEvent),
-        :user_id,
-        user.id,
-        an_instance_of(Gitlab::Import::SourceUserMapper)
-      )
+        .to receive(:push_with_record)
+        .with(
+          an_instance_of(ResourceStateEvent),
+          :user_id,
+          user.id,
+          an_instance_of(Gitlab::Import::SourceUserMapper)
+        )
 
       importer.execute(issue_event)
     end
@@ -59,7 +59,7 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::Merged, feature_category:
   shared_examples 'do not push placeholder references' do
     it 'does not push references' do
       expect(subject)
-      .not_to receive(:push_with_record)
+        .not_to receive(:push_with_record)
 
       importer.execute(issue_event)
     end

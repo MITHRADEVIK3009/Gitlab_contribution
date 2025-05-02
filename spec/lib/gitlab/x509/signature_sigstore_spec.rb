@@ -60,8 +60,8 @@ RSpec.describe Gitlab::X509::Signature, feature_category: :source_code_managemen
         allow_next_instance_of(described_class) do |instance|
           allow(instance).to receive(:get_certificate_extension).and_call_original
           allow(instance).to receive(:get_certificate_extension)
-                  .with('subjectAltName')
-                  .and_return("email:gitlab2@example.com, othername:<unsupported>, email:#{
+            .with('subjectAltName')
+            .and_return("email:gitlab2@example.com, othername:<unsupported>, email:#{
                     X509Helpers::User2.certificate_email
                   }")
         end
@@ -170,9 +170,9 @@ RSpec.describe Gitlab::X509::Signature, feature_category: :source_code_managemen
         before do
           store = OpenSSL::X509::Store.new
           allow(OpenSSL::X509::Store).to receive(:new)
-              .and_return(
-                store
-              )
+            .and_return(
+              store
+            )
         end
 
         it 'returns an unverified signature' do
@@ -226,8 +226,8 @@ RSpec.describe Gitlab::X509::Signature, feature_category: :source_code_managemen
         allow_next_instance_of(described_class) do |instance|
           allow(instance).to receive(:get_certificate_extension).and_call_original
           allow(instance).to receive(:get_certificate_extension)
-                  .with('subjectAltName')
-                  .and_return("email:gitlab@example.com, othername:<unsupported>")
+            .with('subjectAltName')
+            .and_return("email:gitlab@example.com, othername:<unsupported>")
         end
       end
 
@@ -250,8 +250,8 @@ RSpec.describe Gitlab::X509::Signature, feature_category: :source_code_managemen
           allow_next_instance_of(described_class) do |instance|
             allow(instance).to receive(:get_certificate_extension).and_call_original
             allow(instance).to receive(:get_certificate_extension)
-                      .with('subjectAltName')
-                      .and_return("email:gitlab@example.com, othername:<unsupported>, email:gitlab2@example.com")
+              .with('subjectAltName')
+              .and_return("email:gitlab@example.com, othername:<unsupported>, email:gitlab2@example.com")
           end
         end
 
@@ -271,8 +271,8 @@ RSpec.describe Gitlab::X509::Signature, feature_category: :source_code_managemen
         allow_next_instance_of(described_class) do |instance|
           allow(instance).to receive(:get_certificate_extension).and_call_original
           allow(instance).to receive(:get_certificate_extension)
-                  .with('subjectAltName')
-                  .and_return("othername:<unsupported>, email:gitlab@example.com")
+            .with('subjectAltName')
+            .and_return("othername:<unsupported>, email:gitlab@example.com")
         end
       end
 
@@ -408,9 +408,9 @@ RSpec.describe Gitlab::X509::Signature, feature_category: :source_code_managemen
         before do
           store = OpenSSL::X509::Store.new
           allow(OpenSSL::X509::Store).to receive(:new)
-              .and_return(
-                store
-              )
+            .and_return(
+              store
+            )
         end
 
         it 'returns an unverified signature' do

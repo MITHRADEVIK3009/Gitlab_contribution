@@ -60,7 +60,7 @@ module Database
           break unless self.class.enabled?
 
           migrations = Gitlab::Database::BackgroundMigration::BatchedMigration
-            .active_migrations_distinct_on_table(connection: base_model.connection, limit: max_running_migrations).to_a
+                       .active_migrations_distinct_on_table(connection: base_model.connection, limit: max_running_migrations).to_a
 
           queue_migrations_for_execution(migrations) if migrations.any?
         end

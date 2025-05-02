@@ -71,9 +71,9 @@ class Projects::PipelinesController < Projects::ApplicationController
 
   def index
     @pipelines = Ci::PipelinesFinder
-      .new(project, current_user, index_params)
-      .execute
-      .page(params[:page])
+                 .new(project, current_user, index_params)
+                 .execute
+                 .page(params[:page])
 
     @pipelines_count = limited_pipelines_count(project)
 
@@ -98,8 +98,8 @@ class Projects::PipelinesController < Projects::ApplicationController
 
   def create
     service_response = Ci::CreatePipelineService
-      .new(project, current_user, create_params)
-      .execute(:web, ignore_skip_ci: true, save_on_errors: false, **create_execute_params)
+                       .new(project, current_user, create_params)
+                       .execute(:web, ignore_skip_ci: true, save_on_errors: false, **create_execute_params)
 
     @pipeline = service_response.payload
 
@@ -292,9 +292,9 @@ class Projects::PipelinesController < Projects::ApplicationController
       end
 
     @pipeline = pipelines
-      .includes(builds: :tags, user: :status)
-      .take
-      &.present(current_user: current_user)
+                .includes(builds: :tags, user: :status)
+                .take
+                &.present(current_user: current_user)
 
     @pipeline || not_found
   end

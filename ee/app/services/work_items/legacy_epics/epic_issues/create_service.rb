@@ -14,7 +14,7 @@ module WorkItems
 
         def execute
           @existing_epic_issue_ids = EpicIssue.in_epic(legacy_epic.id)
-            .for_issue(referenced_child_work_items.map(&:id)).pluck_primary_key
+                                              .for_issue(referenced_child_work_items.map(&:id)).pluck_primary_key
 
           parent_work_item = legacy_epic.work_item
           ::WorkItems::UpdateService.new(
@@ -24,8 +24,12 @@ module WorkItems
             widget_params: { hierarchy_widget: { children: referenced_child_work_items } }
           ).execute(parent_work_item).then do |result|
             Gitlab::WorkItems::LegacyEpics::TransformServiceResponse.new(result:)
-              .transform(created_references_lambda: -> { created_references },
-                error_message_lambda: -> { error_message_creator })
+                                                                    .transform(created_references_lambda: -> {
+                                                                                 created_references
+                                                                               },
+                                                                      error_message_lambda: -> {
+                                                                        error_message_creator
+                                                                      })
           end
         end
 
@@ -58,8 +62,8 @@ module WorkItems
 
         def created_references
           EpicIssue.in_epic(legacy_epic.id)
-            .id_not_in(@existing_epic_issue_ids)
-            .for_issue(referenced_child_work_items.map(&:id))
+                   .id_not_in(@existing_epic_issue_ids)
+                   .for_issue(referenced_child_work_items.map(&:id))
         end
 
         def error_message_creator

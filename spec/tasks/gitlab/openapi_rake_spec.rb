@@ -34,7 +34,7 @@ RSpec.describe 'gitlab:openapi namespace rake tasks', :silence_stdout, feature_c
         expected_output = /OpenAPI documentation is outdated!/
 
         expect { run_rake_task('gitlab:openapi:check_docs') }.to output(expected_output).to_stdout
-          .and raise_error(SystemExit)
+                                                                                        .and raise_error(SystemExit)
       end
     end
 

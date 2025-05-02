@@ -11,11 +11,11 @@ module RuboCop
 
         def message(used_method)
           <<~MSG
-          Don't chain finders `#execute` method with `##{used_method}`.
-          Instead include `FinderMethods` in the Finder and call `##{used_method}`
-          directly on the finder instance.
+            Don't chain finders `#execute` method with `##{used_method}`.
+            Instead include `FinderMethods` in the Finder and call `##{used_method}`
+            directly on the finder instance.
 
-          This will make sure all authorization checks are performed on the resource.
+            This will make sure all authorization checks are performed on the resource.
           MSG
         end
 
@@ -26,8 +26,8 @@ module RuboCop
             upto_including_execute = node.descendants.first.source_range
             before_execute = node.descendants[1].source_range
             range_to_remove = node.source_range
-                                .with(begin_pos: before_execute.end_pos,
-                                  end_pos: upto_including_execute.end_pos)
+                                  .with(begin_pos: before_execute.end_pos,
+                                    end_pos: upto_including_execute.end_pos)
 
             corrector.remove(range_to_remove)
           end

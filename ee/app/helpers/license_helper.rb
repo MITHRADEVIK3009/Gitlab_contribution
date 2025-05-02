@@ -32,7 +32,7 @@ module LicenseHelper
     return false unless selected_user
 
     if Gitlab::CurrentSettings.current_application_settings
-      .should_check_namespace_plan? # that checks Gitlab.com? too
+                              .should_check_namespace_plan? # that checks Gitlab.com? too
       true
     elsif hide_on_self_managed
       false

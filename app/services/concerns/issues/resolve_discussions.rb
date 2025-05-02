@@ -25,7 +25,7 @@ module Issues
         next merge_request_to_resolve_discussions_object if merge_request_to_resolve_discussions_object.present?
 
         MergeRequestsFinder.new(current_user, project_id: container.id)
-          .find_by(iid: merge_request_to_resolve_discussions_of_iid)
+                           .find_by(iid: merge_request_to_resolve_discussions_of_iid)
       end
     end
     # rubocop: enable CodeReuse/ActiveRecord
@@ -36,7 +36,7 @@ module Issues
       @discussions_to_resolve ||= # rubocop:disable Gitlab/ModuleWithInstanceVariables
         if discussion_to_resolve_id
           discussion_or_nil = merge_request_to_resolve_discussions_of
-                                .find_discussion(discussion_to_resolve_id)
+                              .find_discussion(discussion_to_resolve_id)
           Array(discussion_or_nil)
         else
           merge_request_to_resolve_discussions_of

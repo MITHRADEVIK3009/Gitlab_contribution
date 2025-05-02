@@ -10,23 +10,23 @@ RSpec.describe Gitlab::WordDiff::Parser do
 
     let(:diff) do
       <<~EOF
-      @@ -1,14 +1,13 @@
-      ~
-       Unchanged line
-      ~
-      ~
-      -Old change
-      +New addition
-        unchanged content
-      ~
-      @@ -50,14 +50,13 @@
-      +First change
-        same same same_
-      -removed_
-      +added_
-       end of the line
-      ~
-      ~
+        @@ -1,14 +1,13 @@
+        ~
+         Unchanged line
+        ~
+        ~
+        -Old change
+        +New addition
+          unchanged content
+        ~
+        @@ -50,14 +50,13 @@
+        +First change
+          same same same_
+        -removed_
+        +added_
+         end of the line
+        ~
+        ~
       EOF
     end
 

@@ -48,7 +48,11 @@ RSpec.describe Gitlab::BackgroundMigration::NullifyOrganizationIdForSnippets, fe
     expect do
       described_class.new(**migration_attrs).perform
     end.to change { project_snippet_with_organization.reload.organization_id }.from(1).to(nil)
-      .and not_change { personal_snippet.reload.organization_id }.from(1)
-      .and not_change { project_snippet_without_organization.reload.organization_id }.from(nil)
+                                                                              .and not_change {
+                                                                                     personal_snippet.reload.organization_id
+                                                                                   }.from(1)
+                                                                                    .and not_change {
+                                                                                           project_snippet_without_organization.reload.organization_id
+                                                                                         }.from(nil)
   end
 end

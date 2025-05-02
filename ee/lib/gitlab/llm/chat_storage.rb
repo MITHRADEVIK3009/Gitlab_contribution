@@ -57,7 +57,7 @@ module Gitlab
 
       def postgres_storage
         @postgres_storage ||= storage_class(POSTGRESQL_STORAGE)
-          .new(user, agent_version_id, thread, thread_fallback: @thread_fallback)
+                              .new(user, agent_version_id, thread, thread_fallback: @thread_fallback)
       end
     end
   end

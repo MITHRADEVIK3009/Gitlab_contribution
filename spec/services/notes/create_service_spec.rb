@@ -682,7 +682,7 @@ RSpec.describe Notes::CreateService, feature_category: :team_planning do
 
           existing_note.reload
         end.to change { existing_note.type }.from(nil).to('DiscussionNote')
-            .and change { existing_note.updated_at }
+                                            .and change { existing_note.updated_at }
       end
 
       context 'failure in when_saved' do
@@ -701,7 +701,7 @@ RSpec.describe Notes::CreateService, feature_category: :team_planning do
 
             existing_note.reload
           end.to change { existing_note.type }.from(nil).to('DiscussionNote')
-            .and change { existing_note.updated_at }
+                                              .and change { existing_note.updated_at }
         end
       end
 

@@ -7,11 +7,11 @@ class Explore::SnippetsController < Explore::ApplicationController
 
   def index
     @snippets = SnippetsFinder.new(current_user, explore: true)
-      .execute
-      .page(pagination_params[:page])
-      .without_count
-      .inc_author
-      .inc_statistics
+                              .execute
+                              .page(pagination_params[:page])
+                              .without_count
+                              .inc_author
+                              .inc_statistics
 
     @noteable_meta_data = noteable_meta_data(@snippets, 'Snippet')
   end

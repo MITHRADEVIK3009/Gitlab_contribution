@@ -29,7 +29,9 @@ RSpec.describe Packages::TerraformModule::CreatePackageService, feature_category
         expect(::Packages::TerraformModule::ProcessPackageFileWorker).to receive(:perform_async).once
 
         expect { subject }.to change { ::Packages::TerraformModule::Package.count }.by(1)
-          .and change { ::Packages::TerraformModule::Metadatum.count }.by(1)
+                                                                                   .and change {
+                                                                                          ::Packages::TerraformModule::Metadatum.count
+                                                                                        }.by(1)
       end
     end
 

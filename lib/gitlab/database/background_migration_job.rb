@@ -20,7 +20,7 @@ module Gitlab
 
       def self.mark_all_as_succeeded(class_name, arguments)
         self.pending.for_migration_execution(class_name, arguments)
-          .update_all("status = #{statuses[:succeeded]}, updated_at = NOW()")
+            .update_all("status = #{statuses[:succeeded]}, updated_at = NOW()")
       end
 
       def self.normalize_class_name(class_name)

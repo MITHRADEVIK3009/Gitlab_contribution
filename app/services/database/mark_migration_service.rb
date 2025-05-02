@@ -24,9 +24,9 @@ module Database
 
     def migration
       @migration ||= connection
-        .migration_context
-        .migrations
-        .find { |migration| migration.version == version }
+                     .migration_context
+                     .migrations
+                     .find { |migration| migration.version == version }
     end
 
     def all_versions

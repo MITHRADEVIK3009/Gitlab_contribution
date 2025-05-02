@@ -443,7 +443,8 @@ RSpec.describe BulkImports::Pipeline::Runner, feature_category: :importers do
       it 'calls delete_existing_records method for the first non processed entry' do
         allow_next_instance_of(BulkImports::Extractor) do |extractor|
           allow(extractor).to receive(:extract).with(context)
-            .and_return(BulkImports::Pipeline::ExtractedData.new(data: [{ id: 1 }, { id: 2 }, { id: 3 }]))
+                                               .and_return(BulkImports::Pipeline::ExtractedData.new(data: [{ id: 1 },
+                                                 { id: 2 }, { id: 3 }]))
         end
 
         allow(subject).to receive(:already_processed?).and_return(true, false, false)

@@ -16,11 +16,11 @@ response = http.request(request)
 
 stages_doc = YAML.safe_load(response.read_body)
 feature_categories = stages_doc["stages"].values
-  .flat_map { |stage| stage["groups"].values }
-  .flat_map { |group| group["categories"] }
-  .select(&:itself)
-  .uniq
-  .sort
+                                         .flat_map { |stage| stage["groups"].values }
+                                         .flat_map { |group| group["categories"] }
+                                         .select(&:itself)
+                                         .uniq
+                                         .sort
 
 File.open("#{__dir__}/../config/feature_categories.yml", 'w') do |file|
   file.puts(<<~HEADER_COMMENT)

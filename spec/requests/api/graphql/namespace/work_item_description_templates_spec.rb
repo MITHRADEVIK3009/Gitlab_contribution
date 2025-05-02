@@ -27,7 +27,7 @@ RSpec.describe 'getting work item description templates', feature_category: :gro
 
   let_it_be(:project) do
     create(:project, :custom_repo, files: template_files, group: group)
-       .tap { |p| group.file_template_project_id = p.id }
+      .tap { |p| group.file_template_project_id = p.id }
   end
 
   let_it_be(:no_files_project) { create(:project, :custom_repo, group: group) }

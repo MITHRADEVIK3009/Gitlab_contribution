@@ -127,10 +127,10 @@ module EE
               options: { include_subgroups: true },
               project_ids_relation: project_ids
             )
-              .execute
-              .with_route
-              .map { |project| project_data_attributes(project) }
-              .to_json
+                                 .execute
+                                 .with_route
+                                 .map { |project| project_data_attributes(project) }
+                                 .to_json
           end
 
           def project_data_attributes(project)

@@ -12,7 +12,7 @@ module Gitlab
             prefix = cache_prefix(cache, index)
 
             Gitlab::Ci::Pipeline::Seed::Build::Cache
-            .new(pipeline, cache, prefix)
+              .new(pipeline, cache, prefix)
           end
         end
 

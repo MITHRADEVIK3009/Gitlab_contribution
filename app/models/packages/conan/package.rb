@@ -34,15 +34,15 @@ module Packages
 
       def valid_conan_package_recipe
         return unless self.class
-                        .for_projects(project)
-                        .includes(:conan_metadatum)
-                        .not_pending_destruction
-                        .with_name(name)
-                        .with_version(version)
-                        .with_conan_channel(conan_metadatum.package_channel)
-                        .with_conan_username(conan_metadatum.package_username)
-                        .id_not_in(id)
-                        .exists?
+                          .for_projects(project)
+                          .includes(:conan_metadatum)
+                          .not_pending_destruction
+                          .with_name(name)
+                          .with_version(version)
+                          .with_conan_channel(conan_metadatum.package_channel)
+                          .with_conan_username(conan_metadatum.package_username)
+                          .id_not_in(id)
+                          .exists?
 
         errors.add(:base, _('Package recipe already exists'))
       end

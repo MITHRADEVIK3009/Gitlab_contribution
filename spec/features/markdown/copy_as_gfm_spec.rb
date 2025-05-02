@@ -493,33 +493,33 @@ RSpec.describe 'Copy as GFM', :js, feature_category: :markdown do
       verify(
         'SanitizationFilter',
         <<~GFM
-        <sub>sub</sub>
+          <sub>sub</sub>
 
-        <dl>
-        <dt>dt</dt>
-        <dt>dt</dt>
-        <dd>dd</dd>
-        <dd>dd</dd>
-        <dt>dt</dt>
-        <dt>dt</dt>
-        <dd>dd</dd>
-        <dd>dd</dd>
-        </dl>
+          <dl>
+          <dt>dt</dt>
+          <dt>dt</dt>
+          <dd>dd</dd>
+          <dd>dd</dd>
+          <dt>dt</dt>
+          <dt>dt</dt>
+          <dd>dd</dd>
+          <dd>dd</dd>
+          </dl>
 
-        <kbd>kbd</kbd>
+          <kbd>kbd</kbd>
 
-        <q>q</q>
+          <q>q</q>
 
-        <samp>samp</samp>
+          <samp>samp</samp>
 
-        <var>var</var>
+          <var>var</var>
 
-        <abbr title="HyperText &quot;Markup&quot; Language">HTML</abbr>
+          <abbr title="HyperText &quot;Markup&quot; Language">HTML</abbr>
 
-        <details>
-        <summary>summary</summary>
-         details
-        </details>
+          <details>
+          <summary>summary</summary>
+           details
+          </details>
         GFM
       )
 

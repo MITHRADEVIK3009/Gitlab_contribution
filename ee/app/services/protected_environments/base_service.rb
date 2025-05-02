@@ -57,7 +57,7 @@ module ProtectedEnvironments
 
         if project_container?
           container.project_authorizations
-            .visible_to_user_and_access_level(user_ids, Gitlab::Access::DEVELOPER)
+                   .visible_to_user_and_access_level(user_ids, Gitlab::Access::DEVELOPER)
         elsif group_container?
           container.members_with_parents.owners_and_maintainers
         end.pluck_user_ids.to_set

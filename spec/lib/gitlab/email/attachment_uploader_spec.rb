@@ -16,13 +16,13 @@ RSpec.describe Gitlab::Email::AttachmentUploader do
 
     def expect_exif_sanitizer_and_upload_service_called
       expect(UploadService).to receive(:new)
-                               .with(
-                                 project,
-                                 anything,
-                                 FileUploader,
-                                 uploaded_by_user_id: anything
-                               )
-                               .and_call_original
+        .with(
+          project,
+          anything,
+          FileUploader,
+          uploaded_by_user_id: anything
+        )
+        .and_call_original
 
       expect_next_instance_of(Gitlab::Sanitizers::Exif) do |sanitizer|
         expect(sanitizer).to receive(:clean_existing_path) do |path, **options|

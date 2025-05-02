@@ -10,11 +10,11 @@ module Gitlab
       scope_to ->(relation) {
                  relation.where(
                    <<~SQL.squish
-                    NOT EXISTS (
-                      SELECT 1
-                      FROM packages_dependency_links
-                      WHERE packages_dependency_links.dependency_id = packages_dependencies.id
-                    )
+                     NOT EXISTS (
+                       SELECT 1
+                       FROM packages_dependency_links
+                       WHERE packages_dependency_links.dependency_id = packages_dependencies.id
+                     )
                    SQL
                  )
                }

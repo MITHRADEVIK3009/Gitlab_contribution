@@ -65,12 +65,12 @@ RSpec.describe Projects::ContainerRepository::CleanupTagsService, feature_catego
           expect(service_class).to receive(:new).with(container_repository: container_repository, current_user: user, params: params).and_return(service_double)
           expect(service_double).to receive(:execute).and_return('return value')
           expect(service).to receive(:log_info)
-                               .with(
-                                 {
-                                   container_repository_id: container_repository.id,
-                                   container_repository_path: container_repository.path,
-                                   project_id: container_repository.project.id
-                                 }.merge(extra_log_data))
+            .with(
+              {
+                container_repository_id: container_repository.id,
+                container_repository_path: container_repository.path,
+                project_id: container_repository.project.id
+              }.merge(extra_log_data))
           expect(subject).to eq('return value')
         end
       end

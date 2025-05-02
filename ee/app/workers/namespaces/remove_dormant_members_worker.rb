@@ -36,10 +36,10 @@ module Namespaces
     def find_next_namespace
       NamespaceSetting.transaction do
         namespace_setting = namespaces_requiring_dormant_member_removal
-          .preload(:namespace)
-          .order_by_last_dormant_member_review_asc
-          .lock('FOR UPDATE SKIP LOCKED')
-          .first
+                            .preload(:namespace)
+                            .order_by_last_dormant_member_review_asc
+                            .lock('FOR UPDATE SKIP LOCKED')
+                            .first
 
         next unless namespace_setting
 

@@ -84,8 +84,8 @@ RSpec.describe API::Submodules, feature_category: :source_code_management do
         it 'returns the commit' do
           expect(Submodules::UpdateService)
             .to receive(:new)
-                  .with(any_args, hash_including(submodule: submodule))
-                  .and_call_original
+            .with(any_args, hash_including(submodule: submodule))
+            .and_call_original
 
           put api(route(encoded_submodule), user), params: params
 
@@ -103,8 +103,8 @@ RSpec.describe API::Submodules, feature_category: :source_code_management do
         it 'returns the commit' do
           expect(Submodules::UpdateService)
             .to receive(:new)
-                  .with(any_args, hash_including(submodule: submodule))
-                  .and_call_original
+            .with(any_args, hash_including(submodule: submodule))
+            .and_call_original
 
           put api(route(submodule), user), params: params
 

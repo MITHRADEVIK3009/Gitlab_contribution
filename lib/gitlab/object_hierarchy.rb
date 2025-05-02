@@ -131,11 +131,11 @@ module Gitlab
       descendants_scope = unscoped_model.from(descendants_table)
 
       relation = unscoped_model
-        .with
-        .recursive(ancestors.to_arel, descendants.to_arel)
-        .from_union([
-          ancestors_scope,
-          descendants_scope
+                 .with
+                 .recursive(ancestors.to_arel, descendants.to_arel)
+                 .from_union([
+                   ancestors_scope,
+                   descendants_scope
         ])
 
       read_only(relation)
@@ -166,9 +166,9 @@ module Gitlab
 
       # Recursively get all the ancestors of the base set.
       parent_query = unscoped_model
-        .from(from_tables(cte))
-        .where(ancestor_conditions(cte))
-        .except(:order)
+                     .from(from_tables(cte))
+                     .where(ancestor_conditions(cte))
+                     .except(:order)
 
       if hierarchy_order
         quoted_objects_table_name = model.connection.quote_table_name(objects_table.name)
@@ -199,9 +199,9 @@ module Gitlab
 
       # Recursively get all the descendants of the base set.
       descendants_query = unscoped_model
-        .from(from_tables(cte))
-        .where(descendant_conditions(cte))
-        .except(:order)
+                          .from(from_tables(cte))
+                          .where(descendant_conditions(cte))
+                          .except(:order)
 
       if with_depth
         quoted_objects_table_name = model.connection.quote_table_name(objects_table.name)
@@ -229,10 +229,10 @@ module Gitlab
 
       # Recursively get all the descendants of the base set.
       descendants_query = unscoped_model
-        .select(objects_table[:id])
-        .from(from_tables(cte))
-        .where(descendant_conditions(cte))
-        .except(:order)
+                          .select(objects_table[:id])
+                          .from(from_tables(cte))
+                          .where(descendant_conditions(cte))
+                          .except(:order)
 
       cte << descendants_query
       cte

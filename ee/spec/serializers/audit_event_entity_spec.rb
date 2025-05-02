@@ -16,9 +16,9 @@ RSpec.describe AuditEventEntity do
   describe '@presenter' do
     it 'is only set once' do
       expect(AuditEventPresenter).to receive(:new)
-                                         .with(event)
-                                         .and_call_original
-                                         .once
+        .with(event)
+        .and_call_original
+        .once
       subject.as_json
     end
   end

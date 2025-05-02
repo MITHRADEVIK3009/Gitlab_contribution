@@ -342,8 +342,8 @@ module Projects
 
     def project_visibility
       @project_visibility ||= Gitlab::VisibilityLevelChecker
-        .new(current_user, @project, project_params: { import_data: @import_data })
-        .level_restricted?
+                              .new(current_user, @project, project_params: { import_data: @import_data })
+                              .level_restricted?
     end
 
     def build_topics

@@ -283,9 +283,9 @@ module Gitlab
           cte = Gitlab::SQL::CTE.new(:batched_relation, sub_batch.limit(100))
 
           filtered_batch = cte
-            .apply_to(Migratable::Vulnerabilities::Read.all)
-            .joins('INNER JOIN vulnerability_scanners ON vulnerability_scanners.id = vulnerability_reads.scanner_id')
-            .where('vulnerability_scanners.external_id': REMOVED_SCANNERS.keys)
+                           .apply_to(Migratable::Vulnerabilities::Read.all)
+                           .joins('INNER JOIN vulnerability_scanners ON vulnerability_scanners.id = vulnerability_reads.scanner_id')
+                           .where('vulnerability_scanners.external_id': REMOVED_SCANNERS.keys)
 
           vulnerability_tuples = values_for_fields(
             filtered_batch, :vulnerability_id, 'vulnerability_reads.project_id', :namespace_id, :severity, :uuid

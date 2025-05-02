@@ -64,7 +64,7 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::Renamed, feature_category
 
       it 'creates expected system note metadata' do
         expect { importer.execute(issue_event) }.to change { SystemNoteMetadata.count }
-            .from(0).to(1)
+          .from(0).to(1)
 
         expect(SystemNoteMetadata.last)
           .to have_attributes(
@@ -78,13 +78,13 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::Renamed, feature_category
     shared_examples 'push a placeholder reference' do
       it 'pushes the reference' do
         expect(subject)
-        .to receive(:push_with_record)
-        .with(
-          an_instance_of(Note),
-          :author_id,
-          issue_event[:actor].id,
-          an_instance_of(Gitlab::Import::SourceUserMapper)
-        )
+          .to receive(:push_with_record)
+          .with(
+            an_instance_of(Note),
+            :author_id,
+            issue_event[:actor].id,
+            an_instance_of(Gitlab::Import::SourceUserMapper)
+          )
 
         importer.execute(issue_event)
       end
@@ -93,7 +93,7 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::Renamed, feature_category
     shared_examples 'do not push placeholder reference' do
       it 'does not push any reference' do
         expect(subject)
-        .not_to receive(:push_with_record)
+          .not_to receive(:push_with_record)
 
         importer.execute(issue_event)
       end

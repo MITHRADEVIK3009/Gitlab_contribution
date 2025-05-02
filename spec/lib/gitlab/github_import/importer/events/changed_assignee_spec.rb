@@ -99,13 +99,13 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::ChangedAssignee, feature_
 
     it 'pushes the reference' do
       expect(subject)
-      .to receive(:push_with_record)
-      .with(
-        an_instance_of(Note),
-        :author_id,
-        issue_event[:actor].id,
-        an_instance_of(Gitlab::Import::SourceUserMapper)
-      )
+        .to receive(:push_with_record)
+        .with(
+          an_instance_of(Note),
+          :author_id,
+          issue_event[:actor].id,
+          an_instance_of(Gitlab::Import::SourceUserMapper)
+        )
 
       importer.execute(issue_event)
     end
@@ -116,7 +116,7 @@ RSpec.describe Gitlab::GithubImport::Importer::Events::ChangedAssignee, feature_
 
     it 'does not push any reference' do
       expect(subject)
-      .not_to receive(:push_with_record)
+        .not_to receive(:push_with_record)
 
       importer.execute(issue_event)
     end

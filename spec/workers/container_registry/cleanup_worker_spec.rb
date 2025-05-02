@@ -42,7 +42,9 @@ RSpec.describe ContainerRegistry::CleanupWorker, :aggregate_failures, feature_ca
 
         expect { perform }
           .to change { container_repository.reload.status }.from('delete_ongoing').to('delete_scheduled')
-                .and change { container_repository.reload.delete_started_at }.to(nil)
+                                                           .and change {
+                                                                  container_repository.reload.delete_started_at
+                                                                }.to(nil)
       end
     end
 

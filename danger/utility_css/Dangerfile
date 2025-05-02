@@ -13,17 +13,17 @@ changed_util_files = get_css_files(helper.all_changed_files.to_a, common)
 unless changed_util_files.empty?
 
   markdown(<<~MARKDOWN)
-  ## Changes to utility SCSS files
+    ## Changes to utility SCSS files
   MARKDOWN
 
   if changed_util_files.include?(common)
 
     markdown(<<~MARKDOWN)
-    ### Addition to `#{common}`
+      ### Addition to `#{common}`
 
-    You have added a new rule to `#{common}`. Are you sure you need this rule?
+      You have added a new rule to `#{common}`. Are you sure you need this rule?
 
-    If it is a component class shared across items, could it be added to the component as a utility class or to the component's stylesheet? If not, you can ignore this warning.
+      If it is a component class shared across items, could it be added to the component as a utility class or to the component's stylesheet? If not, you can ignore this warning.
 
     MARKDOWN
 

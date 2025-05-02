@@ -80,9 +80,9 @@ module Gitlab
           # rubocop: disable CodeReuse/ActiveRecord
           def resource_label_events_with_subquery(foreign_key, label, action, order, include_all_timestamps_as_array: false)
             base_scope = ResourceLabelEvent
-              .where(action: action)
-              .where(label_id: label.id)
-              .where(ResourceLabelEvent.arel_table[foreign_key].eq(object_type.arel_table[:id]))
+                         .where(action: action)
+                         .where(label_id: label.id)
+                         .where(ResourceLabelEvent.arel_table[foreign_key].eq(object_type.arel_table[:id]))
 
             if include_all_timestamps_as_array
               base_scope.select("ARRAY_AGG(created_at ORDER BY #{order_expression(order).to_sql}) AS created_at")

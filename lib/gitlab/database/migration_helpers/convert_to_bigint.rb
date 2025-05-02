@@ -60,8 +60,8 @@ module Gitlab
         def create_bigint_index(table_name, index_definition, int_column_name, bigint_column_name)
           index_attributes = index_definition.as_json
           index_options = INDEX_OPTIONS_MAP
-                            .transform_values { |key| index_attributes[key.to_s] }
-                            .select { |_, v| v.present? }
+                          .transform_values { |key| index_attributes[key.to_s] }
+                          .select { |_, v| v.present? }
 
           bigint_index_options = create_bigint_options(
             index_options,

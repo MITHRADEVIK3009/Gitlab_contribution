@@ -876,7 +876,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
       it "ensures max_pages_size is an integer greater than 0 (or equal to 0 to indicate unlimited/maximum)" do
         is_expected.to validate_numericality_of(:max_pages_size).only_integer.is_greater_than_or_equal_to(0)
-                         .is_less_than(::Gitlab::Pages::MAX_SIZE / 1.megabyte)
+                                                                .is_less_than(::Gitlab::Pages::MAX_SIZE / 1.megabyte)
       end
     end
 

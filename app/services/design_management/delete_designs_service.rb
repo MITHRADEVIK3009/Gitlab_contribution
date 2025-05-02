@@ -30,9 +30,9 @@ module DesignManagement
       n = designs.size
 
       <<~MSG
-      Removed #{n} #{'designs'.pluralize(n)}
+        Removed #{n} #{'designs'.pluralize(n)}
 
-      #{formatted_file_list}
+        #{formatted_file_list}
       MSG
     end
 

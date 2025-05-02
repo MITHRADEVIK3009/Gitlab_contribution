@@ -19,13 +19,13 @@ RSpec.describe 'Updating the container registry protection rule', :aggregate_fai
   let(:mutation) do
     graphql_mutation(:update_container_protection_repository_rule, input,
       <<~QUERY
-      containerProtectionRepositoryRule {
-        repositoryPathPattern
-        minimumAccessLevelForDelete
-        minimumAccessLevelForPush
-      }
-      clientMutationId
-      errors
+        containerProtectionRepositoryRule {
+          repositoryPathPattern
+          minimumAccessLevelForDelete
+          minimumAccessLevelForPush
+        }
+        clientMutationId
+        errors
       QUERY
     )
   end

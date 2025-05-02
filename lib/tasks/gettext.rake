@@ -56,8 +56,8 @@ namespace :gettext do
     linters.unshift(Gitlab::I18n::PoLinter.new(po_path: pot_file_path))
 
     failed_linters = Parallel
-      .map(linters, progress: 'Linting po files') { |linter| linter if linter.errors.any? }
-      .compact
+                     .map(linters, progress: 'Linting po files') { |linter| linter if linter.errors.any? }
+                     .compact
 
     if failed_linters.empty?
       puts 'All PO files are valid.'

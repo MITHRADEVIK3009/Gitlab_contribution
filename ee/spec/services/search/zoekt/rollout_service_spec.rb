@@ -36,7 +36,7 @@ RSpec.describe ::Search::Zoekt::RolloutService, feature_category: :global_search
 
     before do
       allow(selection_service).to receive(:execute).with(max_batch_size: default_options[:batch_size])
-        .and_return(resource_pool)
+                                                   .and_return(resource_pool)
     end
 
     context 'when no enabled namespaces are found' do

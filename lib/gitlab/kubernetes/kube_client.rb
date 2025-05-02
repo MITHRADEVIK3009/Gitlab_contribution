@@ -125,8 +125,8 @@ module Gitlab
       def initialize(api_prefix, **kubeclient_options)
         @api_prefix = api_prefix
         @kubeclient_options = DEFAULT_KUBECLIENT_OPTIONS
-          .deep_merge(kubeclient_options)
-          .merge(http_max_redirects: 0)
+                              .deep_merge(kubeclient_options)
+                              .merge(http_max_redirects: 0)
 
         validate_url!
       end

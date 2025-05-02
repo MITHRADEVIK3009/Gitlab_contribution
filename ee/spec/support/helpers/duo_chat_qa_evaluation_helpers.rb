@@ -8,39 +8,39 @@ module DuoChatQaEvaluationHelpers
 
   PROMPT = <<~PROMPT
 
-  Human: You are a teacher grading a quiz.
-  You are given a question, the context the question is about, and the student's answer.
-  You are asked to score the student's answer as either CORRECT or INCORRECT, based on the context.
+    Human: You are a teacher grading a quiz.
+    You are given a question, the context the question is about, and the student's answer.
+    You are asked to score the student's answer as either CORRECT or INCORRECT, based on the context.
 
-  <question>
-  %<question>s
-  </question>
+    <question>
+    %<question>s
+    </question>
 
-  <context>
-  %<context>s
-  </context>
+    <context>
+    %<context>s
+    </context>
 
-  <student_answer>
-  %<duo_chat_answer>s
-  </student_answer>
+    <student_answer>
+    %<duo_chat_answer>s
+    </student_answer>
 
-  Use the following format to output your answer:
+    Use the following format to output your answer:
 
-  <format>
-  Grade: If the student answer is correct or not. Write CORRECT or INCORRECT
-  Explanation: Step-by-step explanation on why a particular grade has been awarded
-  </format>
+    <format>
+    Grade: If the student answer is correct or not. Write CORRECT or INCORRECT
+    Explanation: Step-by-step explanation on why a particular grade has been awarded
+    </format>
 
-  Grade the student answers based ONLY on their factual accuracy.
-  If the student answers the student does not have access to context, the answer is always INCORRECT.
-  Ignore differences in punctuation and phrasing between the student answer and true answer.
-  It is OK if the student answer contains more information than the true answer,
-  as long as it does not contain any conflicting statements.
+    Grade the student answers based ONLY on their factual accuracy.
+    If the student answers the student does not have access to context, the answer is always INCORRECT.
+    Ignore differences in punctuation and phrasing between the student answer and true answer.
+    It is OK if the student answer contains more information than the true answer,
+    as long as it does not contain any conflicting statements.
 
-  Begin!
+    Begin!
 
 
-  Assistant:
+    Assistant:
   PROMPT
 
   # This method runs the given question through through GitLab Duo Chat service

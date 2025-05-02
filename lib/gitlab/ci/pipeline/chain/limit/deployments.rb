@@ -16,7 +16,7 @@ module Gitlab
               super
 
               @limit = ::Gitlab::Ci::Pipeline::Quota::Deployments
-                .new(project.namespace, pipeline, command)
+                       .new(project.namespace, pipeline, command)
             end
 
             override :perform!

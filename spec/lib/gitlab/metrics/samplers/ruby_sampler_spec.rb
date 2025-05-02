@@ -85,7 +85,7 @@ RSpec.describe Gitlab::Metrics::Samplers::RubySampler do
 
     it 'adds a metric containing the amount of open file descriptors' do
       expect(Gitlab::Metrics::System).to receive(:file_descriptor_count)
-                                           .and_return(4)
+        .and_return(4)
 
       expect(sampler.metrics[:file_descriptors]).to receive(:set).with({}, 4)
 

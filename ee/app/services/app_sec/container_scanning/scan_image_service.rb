@@ -92,8 +92,8 @@ module AppSec
         return project.security_policy_bot if project.security_policy_bot.present?
 
         response = Security::Orchestration::CreateBotService
-          .new(project, nil, skip_authorization: true)
-          .execute
+                   .new(project, nil, skip_authorization: true)
+                   .execute
 
         raise StandardError, "Security Orchestration Bot was not created." unless response.user&.persisted?
 

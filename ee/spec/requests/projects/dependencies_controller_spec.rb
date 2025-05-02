@@ -75,7 +75,7 @@ RSpec.describe Projects::DependenciesController, feature_category: :dependency_m
           # So skipping this test for now
           xit 'avoids N+1 queries' do
             control_count = ActiveRecord::QueryRecorder
-              .new { get project_dependencies_path(project, **params, format: :json) }.count
+                            .new { get project_dependencies_path(project, **params, format: :json) }.count
             create_list(:sbom_occurrence, 2, project: project)
 
             expect { get project_dependencies_path(project, **params, format: :json) }

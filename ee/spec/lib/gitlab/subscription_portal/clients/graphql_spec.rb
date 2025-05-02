@@ -374,11 +374,11 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
 
         expect(Gitlab::ErrorTracking)
           .to receive(:track_and_raise_for_dev_exception)
-                .with(
-                  a_kind_of(Gitlab::SubscriptionPortal::Client::ResponseError),
-                  query: params[:query],
-                  response: response[:data]
-                )
+          .with(
+            a_kind_of(Gitlab::SubscriptionPortal::Client::ResponseError),
+            query: params[:query],
+            response: response[:data]
+          )
 
         expect(client).to receive(:http_post).with('graphql', headers, params).and_return(response)
 
@@ -509,9 +509,9 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
 
         expect(Gitlab::ErrorTracking)
           .to receive(:track_and_raise_for_dev_exception)
-                .with(
-                  a_kind_of(Gitlab::SubscriptionPortal::Client::ResponseError),
-                  query: params[:query], response: response[:data])
+          .with(
+            a_kind_of(Gitlab::SubscriptionPortal::Client::ResponseError),
+            query: params[:query], response: response[:data])
 
         expect(client).to receive(:http_post).with('graphql', headers, params).and_return(response)
 

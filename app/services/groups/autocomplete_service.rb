@@ -35,9 +35,9 @@ module Groups
     # rubocop: disable CodeReuse/ActiveRecord
     def merge_requests
       MergeRequestsFinder.new(current_user, group_id: group.id, include_subgroups: true, state: 'opened')
-        .execute
-        .preload(target_project: :namespace)
-        .select(:iid, :title, :target_project_id)
+                         .execute
+                         .preload(target_project: :namespace)
+                         .select(:iid, :title, :target_project_id)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 

@@ -72,7 +72,7 @@ RSpec.describe Gitlab::VisibilityLevel do
         user = build(:user, :admin)
 
         expect(described_class.levels_for_user(user))
-            .to eq([Gitlab::VisibilityLevel::INTERNAL,
+          .to eq([Gitlab::VisibilityLevel::INTERNAL,
                     Gitlab::VisibilityLevel::PUBLIC])
       end
     end
@@ -109,7 +109,7 @@ RSpec.describe Gitlab::VisibilityLevel do
     it 'returns all levels when no visibility level was set' do
       allow(described_class)
         .to receive_message_chain('current_application_settings.restricted_visibility_levels')
-              .and_return(nil)
+        .and_return(nil)
 
       expect(described_class.allowed_levels)
         .to contain_exactly(described_class::PRIVATE, described_class::INTERNAL, described_class::PUBLIC)

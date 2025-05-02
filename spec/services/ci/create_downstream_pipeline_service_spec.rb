@@ -806,8 +806,8 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
 
       let(:primary_pipeline) do
         Ci::CreatePipelineService.new(upstream_project, upstream_project.first_owner, { ref: 'master' })
-          .execute(:push, save_on_errors: false)
-          .payload
+                                 .execute(:push, save_on_errors: false)
+                                 .payload
       end
 
       let(:bridge)  { primary_pipeline.processables.find_by(name: 'bridge-job') }

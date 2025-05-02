@@ -29,8 +29,8 @@ module StatusPage
 
     def publish
       result = PublishService
-        .new(user: user, project: project, issue_id: issue_id)
-        .execute
+               .new(user: user, project: project, issue_id: issue_id)
+               .execute
 
       log_info(result.message) if result.error?
     end

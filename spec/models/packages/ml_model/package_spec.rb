@@ -93,13 +93,13 @@ RSpec.describe Packages::MlModel::Package, feature_category: :mlops do
     it 'publishes an event' do
       expect { create_package }
         .to publish_event(::Packages::PackageCreatedEvent)
-              .with({
-                project_id: project.id,
-                id: kind_of(Numeric),
-                name: 'incoming',
-                version: 'candidate_42',
-                package_type: 'ml_model'
-              })
+        .with({
+          project_id: project.id,
+          id: kind_of(Numeric),
+          name: 'incoming',
+          version: 'candidate_42',
+          package_type: 'ml_model'
+        })
     end
   end
 end

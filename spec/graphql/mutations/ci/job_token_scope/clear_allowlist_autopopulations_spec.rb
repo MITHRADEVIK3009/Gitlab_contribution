@@ -49,7 +49,9 @@ RSpec.describe Mutations::Ci::JobTokenScope::ClearAllowlistAutopopulations, feat
             expect do
               expect(resolver).to include(errors: be_empty)
             end.to change { Ci::JobToken::GroupScopeLink.autopopulated.count }.by(-1)
-              .and not_change { Ci::JobToken::ProjectScopeLink.autopopulated.count }
+                                                                              .and not_change {
+                                                                                     Ci::JobToken::ProjectScopeLink.autopopulated.count
+                                                                                   }
           end
         end
 
@@ -65,7 +67,9 @@ RSpec.describe Mutations::Ci::JobTokenScope::ClearAllowlistAutopopulations, feat
             expect do
               expect(resolver).to include(errors: be_empty)
             end.to change { Ci::JobToken::ProjectScopeLink.autopopulated.count }.by(-1)
-              .and not_change { Ci::JobToken::GroupScopeLink.autopopulated.count }
+                                                                                .and not_change {
+                                                                                       Ci::JobToken::GroupScopeLink.autopopulated.count
+                                                                                     }
           end
         end
 

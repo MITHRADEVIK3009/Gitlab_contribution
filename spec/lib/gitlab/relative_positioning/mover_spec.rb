@@ -459,8 +459,8 @@ RSpec.describe RelativePositioning::Mover, feature_category: :portfolio_manageme
         is = indices.reverse.drop(1)
 
         range.to_a.product(is).product(is).product(is)
-          .map(&:flatten)
-          .select { |_, _, a, b| a < b }
+             .map(&:flatten)
+             .select { |_, _, a, b| a < b }
       end
 
       with_them do

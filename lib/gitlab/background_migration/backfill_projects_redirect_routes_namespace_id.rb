@@ -11,8 +11,8 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           redirect_route_with_source = sub_batch
-            .joins('inner join projects on redirect_routes.source_id = projects.id')
-            .select(:id, 'projects.project_namespace_id as source_namespace_id')
+                                       .joins('inner join projects on redirect_routes.source_id = projects.id')
+                                       .select(:id, 'projects.project_namespace_id as source_namespace_id')
 
           connection.execute(<<~SQL)
             WITH redirect_route_with_source AS (#{redirect_route_with_source.to_sql})

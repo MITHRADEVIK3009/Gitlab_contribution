@@ -868,7 +868,7 @@ RSpec.describe Projects::NotesController, type: :controller, feature_category: :
         }
 
         expect { post :create, params: request_params }.to change { issue.notes.count }.by(1)
-          .and change { locked_issue.notes.count }.by(0)
+                                                                                       .and change { locked_issue.notes.count }.by(0)
         expect(response).to have_gitlab_http_status(:found)
       end
     end
@@ -1142,12 +1142,12 @@ RSpec.describe Projects::NotesController, type: :controller, feature_category: :
         expect_next_instance_of(ProjectNoteSerializer) do |serializer|
           expect(serializer)
             .to receive(:represent)
-              .with(note, render_truncated_diff_lines: true)
+            .with(note, render_truncated_diff_lines: true)
         end
 
         expect { request }
           .to change { note.reload.resolved? }
-            .from(false).to(true)
+          .from(false).to(true)
 
         expect(response).to have_gitlab_http_status(:ok)
       end
@@ -1185,12 +1185,12 @@ RSpec.describe Projects::NotesController, type: :controller, feature_category: :
         expect_next_instance_of(ProjectNoteSerializer) do |serializer|
           expect(serializer)
             .to receive(:represent)
-              .with(note, render_truncated_diff_lines: true)
+            .with(note, render_truncated_diff_lines: true)
         end
 
         expect { request }
           .to change { note.reload.resolved? }
-            .from(true).to(false)
+          .from(true).to(false)
 
         expect(response).to have_gitlab_http_status(:ok)
       end

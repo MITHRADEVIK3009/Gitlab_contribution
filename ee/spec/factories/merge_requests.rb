@@ -39,7 +39,7 @@ FactoryBot.modify do
 
       after(:create) do |merge_request, evaluator|
         merge_request.pipelines_for_merge_request.last
-          .update!(ref: merge_request.train_ref_path)
+                     .update!(ref: merge_request.train_ref_path)
       end
     end
 
@@ -52,7 +52,7 @@ FactoryBot.modify do
 
       after(:create) do |merge_request, evaluator|
         merge_request.pipelines_for_merge_request.last
-          .update!(ref: merge_request.train_ref_path, status: evaluator.status)
+                     .update!(ref: merge_request.train_ref_path, status: evaluator.status)
       end
     end
 

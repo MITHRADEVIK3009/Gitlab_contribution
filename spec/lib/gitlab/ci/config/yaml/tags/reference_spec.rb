@@ -19,8 +19,8 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Reference, feature_category: :pip
     context 'with circular references' do
       let(:yaml) do
         <<~YML
-        a: !reference [b]
-        b: !reference [a]
+          a: !reference [b]
+          b: !reference [a]
         YML
       end
 
@@ -32,9 +32,9 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Reference, feature_category: :pip
     context 'with nested circular references' do
       let(:yaml) do
         <<~YML
-        a: !reference [b, c]
-        b: { c: !reference [d, e, f] }
-        d: { e: { f: !reference [a] } }
+          a: !reference [b, c]
+          b: { c: !reference [d, e, f] }
+          d: { e: { f: !reference [a] } }
         YML
       end
 
@@ -72,9 +72,9 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Reference, feature_category: :pip
     context 'when the references are valid but do not match the config' do
       let(:yaml) do
         <<~YML
-        a: [1, 2]
-        b: [3, 4]
-        c: !reference [a, b]
+          a: [1, 2]
+          b: [3, 4]
+          c: !reference [a, b]
         YML
       end
 
@@ -89,9 +89,9 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Reference, feature_category: :pip
     context 'with arrays' do
       let(:yaml) do
         <<~YML
-        a: { b: [1, 2] }
-        c: { d: { e: [3, 4] } }
-        f: { g: [ !reference [a, b], 5, !reference [c, d, e]] }
+          a: { b: [1, 2] }
+          c: { d: { e: [3, 4] } }
+          f: { g: [ !reference [a, b], 5, !reference [c, d, e]] }
         YML
       end
 
@@ -102,8 +102,8 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Reference, feature_category: :pip
       context 'when referencing an entire hash' do
         let(:yaml) do
           <<~YML
-          a: { b: { c: 'c', d: 'd' } }
-          e: { f: !reference [a, b] }
+            a: { b: { c: 'c', d: 'd' } }
+            e: { f: !reference [a, b] }
           YML
         end
 
@@ -113,9 +113,9 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Reference, feature_category: :pip
       context 'when referencing only a hash value' do
         let(:yaml) do
           <<~YML
-          a: { b: { c: 'c', d: 'd' } }
-          e: {  f: { g: !reference [a, b, c], h: 'h' } }
-          i: !reference [e, f]
+            a: { b: { c: 'c', d: 'd' } }
+            e: {  f: { g: !reference [a, b, c], h: 'h' } }
+            i: !reference [e, f]
           YML
         end
 
@@ -125,9 +125,9 @@ RSpec.describe Gitlab::Ci::Config::Yaml::Tags::Reference, feature_category: :pip
       context 'when referencing a value before its definition' do
         let(:yaml) do
           <<~YML
-          a: { b: !reference [c, d] }
-          g: { h: { i: 'i', j: 1 } }
-          c: { d: { e: !reference [g, h, j], f: 'f' } }
+            a: { b: !reference [c, d] }
+            g: { h: { i: 'i', j: 1 } }
+            c: { d: { e: !reference [g, h, j], f: 'f' } }
           YML
         end
 

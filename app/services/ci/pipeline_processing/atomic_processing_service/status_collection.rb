@@ -48,7 +48,7 @@ module Ci
         def status_of_jobs_prior_to_stage(stage_position)
           strong_memoize("status_of_jobs_prior_to_stage_#{stage_position}") do
             stage_jobs = all_jobs_grouped_by_stage_position
-              .select { |position, _| position < stage_position }
+                         .select { |position, _| position < stage_position }
 
             status_for_array(stage_jobs.values.flatten)
           end
@@ -82,8 +82,8 @@ module Ci
 
         def status_for_array(jobs, dag: false)
           result = Gitlab::Ci::Status::Composite
-            .new(jobs, dag: dag, project: pipeline.project)
-            .status
+                   .new(jobs, dag: dag, project: pipeline.project)
+                   .status
           result || 'success'
         end
 
@@ -114,9 +114,9 @@ module Ci
           # Since we need to reprocess everything we can fetch all of them and do processing ourselves.
           strong_memoize(:all_jobs) do
             raw_jobs = pipeline
-              .current_jobs
-              .ordered_by_stage
-              .pluck(*JOB_ATTRS)
+                       .current_jobs
+                       .ordered_by_stage
+                       .pluck(*JOB_ATTRS)
 
             raw_jobs.map do |row|
               JOB_ATTRS.zip(row).to_h

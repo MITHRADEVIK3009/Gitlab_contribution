@@ -248,8 +248,8 @@ RSpec.describe MergeRequestPollCachedWidgetEntity, feature_category: :code_revie
         it 'returns pipeline' do
           pipeline_payload =
             MergeRequests::PipelineEntity
-              .represent(pipeline, request: req)
-              .as_json
+            .represent(pipeline, request: req)
+            .as_json
 
           expect(subject[:pipeline]).to eq(pipeline_payload)
         end
@@ -291,8 +291,8 @@ RSpec.describe MergeRequestPollCachedWidgetEntity, feature_category: :code_revie
         pipeline.reload
         pipeline_payload =
           MergeRequests::PipelineEntity
-            .represent(pipeline, request: request)
-            .as_json
+          .represent(pipeline, request: request)
+          .as_json
 
         expect(subject[:merge_pipeline]).to eq(pipeline_payload)
       end

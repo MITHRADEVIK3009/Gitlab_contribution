@@ -24,14 +24,14 @@ RSpec.describe "moving designs", feature_category: :design_management do
     }.compact
 
     graphql_mutation(mutation_name, input, <<~FIELDS)
-    errors
-    designCollection {
-      designs {
-        nodes {
-          filename
+      errors
+      designCollection {
+        designs {
+          nodes {
+            filename
+          }
         }
       }
-    }
     FIELDS
   end
 

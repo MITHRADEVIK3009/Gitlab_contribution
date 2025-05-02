@@ -29,8 +29,8 @@ RSpec.describe Snippets::UpdateService, feature_category: :source_code_managemen
     shared_examples 'a service that updates a snippet' do
       it 'updates a snippet with the provided attributes' do
         expect { subject }.to change { snippet.title }.from(snippet.title).to(options[:title])
-          .and change { snippet.file_name }.from(snippet.file_name).to(options[:file_name])
-          .and change { snippet.content }.from(snippet.content).to(options[:content])
+                                                      .and change { snippet.file_name }.from(snippet.file_name).to(options[:file_name])
+                                                                                       .and change { snippet.content }.from(snippet.content).to(options[:content])
       end
     end
 

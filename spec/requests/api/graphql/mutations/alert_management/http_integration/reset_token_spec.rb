@@ -15,12 +15,12 @@ RSpec.describe 'Resetting a token on an existing HTTP Integration', feature_cate
     }
     graphql_mutation(:http_integration_reset_token, variables) do
       <<~QL
-         clientMutationId
-         errors
-         integration {
-           id
-           token
-         }
+        clientMutationId
+        errors
+        integration {
+          id
+          token
+        }
       QL
     end
   end

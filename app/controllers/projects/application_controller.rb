@@ -99,9 +99,9 @@ class Projects::ApplicationController < ApplicationController
     return @is_ambiguous_ref if defined? @is_ambiguous_ref
 
     @is_ambiguous_ref = ExtractsRef::RequestedRef
-                                                .new(@project.repository, ref_type: ref_type, ref: @ref)
-                                                .find
-                                                .fetch(:ambiguous, false)
+                        .new(@project.repository, ref_type: ref_type, ref: @ref)
+                        .find
+                        .fetch(:ambiguous, false)
   end
 
   def handle_update_result(result)

@@ -220,7 +220,7 @@ module Gitlab
 
       def substitution_names
         substitution_definitions.flat_map { |command| command.all_names }
-          .compact
+                                .compact
       end
 
       def substitution_definitions

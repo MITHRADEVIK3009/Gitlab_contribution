@@ -71,11 +71,11 @@ module EE
 
       scope :distinct_awaiting_or_invited_for_group, ->(group) do
         awaiting
-        .or(::Member.invite)
-        .in_hierarchy(group)
-        .select('DISTINCT ON (members.user_id, members.invite_email) members.*')
-        .includes(:user)
-        .order(:user_id, :invite_email)
+          .or(::Member.invite)
+          .in_hierarchy(group)
+          .select('DISTINCT ON (members.user_id, members.invite_email) members.*')
+          .includes(:user)
+          .order(:user_id, :invite_email)
       end
     end
 
@@ -93,10 +93,10 @@ module EE
         member_role = arel_table[:member_role_id]
 
         Arel::Nodes::Case.new
-          .when(access_level.gt(group_access)).then(group_link_member_role)
-          .when(access_level.lt(group_access)).then(member_role)
-          .when(group_link_member_role.eq(nil)).then(nil)
-          .else(member_role)
+                         .when(access_level.gt(group_access)).then(group_link_member_role)
+                         .when(access_level.lt(group_access)).then(member_role)
+                         .when(group_link_member_role.eq(nil)).then(nil)
+                         .else(member_role)
       end
     end
 

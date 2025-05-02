@@ -240,8 +240,8 @@ RSpec.describe 'Signup', :with_current_organization, :js, feature_category: :use
         expect { fill_in_sign_up_form(new_user) }.to change { User.count }.by(1)
         expect(page).to have_current_path new_user_session_path, ignore_query: true
         expect(page).to have_content(<<~TEXT.squish)
-            You have signed up successfully. However, we could not sign you in
-            because your account is awaiting approval from your GitLab administrator
+          You have signed up successfully. However, we could not sign you in
+          because your account is awaiting approval from your GitLab administrator
         TEXT
       end
     end

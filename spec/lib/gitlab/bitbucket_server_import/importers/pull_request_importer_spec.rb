@@ -61,7 +61,7 @@ RSpec.describe Gitlab::BitbucketServerImport::Importers::PullRequestImporter, fe
 
       let(:pull_request_data) do
         Gitlab::Json.parse(fixture_file('importers/bitbucket_server/pull_request.json'))
-        .merge({ "description" => original_body })
+                    .merge({ "description" => original_body })
       end
 
       it 'inserts backticks around mentions' do

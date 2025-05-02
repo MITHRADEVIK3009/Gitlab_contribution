@@ -39,14 +39,14 @@ RSpec.describe Types::BaseEdge, feature_category: :api do
 
   def document
     GraphQL.parse(<<~GQL)
-    query {
-      projects {
-        edges {
-          proofOfAdminRights
-          node { name }
+      query {
+        projects {
+          edges {
+            proofOfAdminRights
+            node { name }
+          }
         }
       }
-    }
     GQL
   end
 

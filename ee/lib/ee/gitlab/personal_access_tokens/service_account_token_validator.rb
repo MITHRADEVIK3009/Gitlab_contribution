@@ -19,7 +19,7 @@ module EE
             return true unless service_account_scoped_to_group
 
             return service_account_user.provisioned_by_group
-            .namespace_settings.service_access_tokens_expiration_enforced
+                                       .namespace_settings.service_access_tokens_expiration_enforced
           end
 
           ::Gitlab::CurrentSettings.current_application_settings.service_access_tokens_expiration_enforced

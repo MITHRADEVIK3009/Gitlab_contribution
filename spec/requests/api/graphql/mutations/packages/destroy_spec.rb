@@ -54,7 +54,7 @@ RSpec.describe 'Destroying a package', feature_category: :package_registry do
   shared_examples 'denying the mutation request' do
     it 'does not mark the package as pending destruction' do
       expect(::Packages::MarkPackageForDestructionService)
-          .not_to receive(:new).with(container: package, current_user: user)
+        .not_to receive(:new).with(container: package, current_user: user)
 
       expect { mutation_request }
         .to not_change { ::Packages::Package.pending_destruction.count }

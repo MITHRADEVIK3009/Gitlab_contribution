@@ -57,7 +57,7 @@ RSpec.describe API::Files, feature_category: :source_code_management do
 
   let(:last_commit_for_path) do
     Gitlab::Git::Commit
-    .last_for_path(project.repository, 'master', Addressable::URI.unencode_component(file_path))
+      .last_for_path(project.repository, 'master', Addressable::URI.unencode_component(file_path))
   end
 
   shared_context 'with author parameters' do
@@ -114,7 +114,7 @@ RSpec.describe API::Files, feature_category: :source_code_management do
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?).with(user, :duo_workflow, project)
-                                          .and_return(true)
+                                            .and_return(true)
       end
 
       it 'is successful' do
@@ -127,7 +127,7 @@ RSpec.describe API::Files, feature_category: :source_code_management do
         before do
           allow(Ability).to receive(:allowed?).and_call_original
           allow(Ability).to receive(:allowed?).with(user, :duo_workflow, project)
-                                            .and_return(false)
+                                              .and_return(false)
         end
 
         it 'returns a forbidden error' do

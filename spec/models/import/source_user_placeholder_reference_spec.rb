@@ -25,8 +25,8 @@ RSpec.describe Import::SourceUserPlaceholderReference, feature_category: :import
     describe '#validate_numeric_or_composite_key_present' do
       def validation_errors(...)
         described_class.new(...).tap(&:validate)
-          .errors
-          .where(:base)
+                       .errors
+                       .where(:base)
       end
 
       it 'must have numeric_key or composite_key present', :aggregate_failures do
@@ -82,8 +82,11 @@ RSpec.describe Import::SourceUserPlaceholderReference, feature_category: :import
 
       it 'returns groups of models and user reference columns for a source user' do
         mapped_reference_groups = described_class
-          .model_groups_for_source_user(source_user_1)
-          .map { |reference_group| [reference_group.model, reference_group.user_reference_column] }
+                                  .model_groups_for_source_user(source_user_1)
+                                  .map do |reference_group|
+          [reference_group.model,
+            reference_group.user_reference_column]
+        end
 
         expect(mapped_reference_groups).to match_array(
           [%w[Note author_id], %w[Note updated_by_id], %w[Issue author_id]]

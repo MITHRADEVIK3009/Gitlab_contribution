@@ -8,10 +8,10 @@ module Resolvers
       def resolve
         lazy_fork_network_members = BatchLoader::GraphQL.for(object.id).batch do |ids, loader|
           ForkNetworkMember.by_projects(ids)
-            .with_fork_network
-            .find_each do |fork_network_member|
-              loader.call(fork_network_member.project_id, fork_network_member)
-            end
+                           .with_fork_network
+                           .find_each do |fork_network_member|
+            loader.call(fork_network_member.project_id, fork_network_member)
+          end
         end
 
         Gitlab::Graphql::Lazy.with_value(lazy_fork_network_members) do |fork_network_member|

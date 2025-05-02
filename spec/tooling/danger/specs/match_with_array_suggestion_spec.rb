@@ -64,11 +64,11 @@ RSpec.describe Tooling::Danger::Specs::MatchWithArraySuggestion, feature_categor
 
   let(:template) do
     <<~MARKDOWN.chomp
-    ```suggestion
-    %<suggested_line>s
-    ```
+      ```suggestion
+      %<suggested_line>s
+      ```
 
-    If order of the result is not important, please consider using `match_array` to avoid flakiness.
+      If order of the result is not important, please consider using `match_array` to avoid flakiness.
     MARKDOWN
   end
 

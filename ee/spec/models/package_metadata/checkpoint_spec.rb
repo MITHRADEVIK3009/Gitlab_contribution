@@ -68,7 +68,7 @@ RSpec.describe PackageMetadata::Checkpoint, type: :model, feature_category: :sof
 
     subject(:update!) do
       described_class.find_by(data_type: data_type, version_format: version_format, purl_type: purl_type)
-        &.update!(sequence: 1, chunk: 1)
+                     &.update!(sequence: 1, chunk: 1)
     end
 
     context 'when all attributes are the same' do

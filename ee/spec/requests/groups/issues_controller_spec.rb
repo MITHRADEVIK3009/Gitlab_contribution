@@ -108,16 +108,36 @@ RSpec.describe Groups::IssuesController, feature_category: :team_planning do
 
           updatable_issues.each(&:reload)
         end.to change { updatable_issues.flat_map(&:assignee_ids) }.from([developer.id] * 2).to([reporter.id] * 2)
-          .and(change { updatable_issues.map(&:milestone_id) }.from([milestone1.id] * 2).to([milestone2.id] * 2))
-          .and(change { updatable_issues.map(&:sprint_id) }.from([iteration1.id] * 2).to([iteration2.id] * 2))
-          .and(change { updatable_issues.map(&:state) }.from(['opened'] * 2).to(['closed'] * 2))
-          .and(change { updatable_issues.map { |i| i.epic.id } }.from([epic1.id] * 2).to([epic2.id] * 2))
-          .and(change { updatable_issues.flat_map(&:label_ids) }.from([label1.id] * 2).to([label2.id] * 2))
-          .and(change { updatable_issues.map(&:health_status) }.from([health_status1] * 2).to([health_status2] * 2))
-          .and(
-            change { updatable_issues.map { |i| i.subscribed?(developer, project) } }.from([true] * 2).to([false] * 2)
-          )
-          .and(change { ResourceMilestoneEvent.count }.from(0).to(2))
+                                                                   .and(change {
+                                                                          updatable_issues.map(&:milestone_id)
+                                                                        }.from([milestone1.id] * 2).to([milestone2.id] * 2))
+                                                                   .and(change {
+                                                                          updatable_issues.map(&:sprint_id)
+                                                                        }.from([iteration1.id] * 2).to([iteration2.id] * 2))
+                                                                   .and(change {
+                                                                          updatable_issues.map(&:state)
+                                                                        }.from(['opened'] * 2).to(['closed'] * 2))
+                                                                   .and(change {
+                                                                          updatable_issues.map do |i|
+                                                                            i.epic.id
+                                                                          end
+                                                                        }.from([epic1.id] * 2).to([epic2.id] * 2))
+                                                                   .and(change {
+                                                                          updatable_issues.flat_map(&:label_ids)
+                                                                        }.from([label1.id] * 2).to([label2.id] * 2))
+                                                                   .and(change {
+                                                                          updatable_issues.map(&:health_status)
+                                                                        }.from([health_status1] * 2).to([health_status2] * 2))
+                                                                   .and(
+                                                                     change {
+                                                                       updatable_issues.map do |i|
+                                                                         i.subscribed?(developer, project)
+                                                                       end
+                                                                     }.from([true] * 2).to([false] * 2)
+                                                                   )
+                                                                   .and(change {
+                                                                          ResourceMilestoneEvent.count
+                                                                        }.from(0).to(2))
       end
 
       context 'when setting arguments to null or none' do
@@ -137,15 +157,33 @@ RSpec.describe Groups::IssuesController, feature_category: :team_planning do
 
             updatable_issues.each(&:reset)
           end.to not_change { updatable_issues.flat_map(&:assignee_ids) }.from([developer.id] * 2)
-            .and(not_change { updatable_issues.map(&:milestone_id) }.from([milestone1.id] * 2))
-            .and(not_change { updatable_issues.map(&:sprint_id) }.from([iteration1.id] * 2))
-            .and(not_change { updatable_issues.map(&:state) }.from(['opened'] * 2))
-            .and(not_change { updatable_issues.map { |i| i.epic.id } }.from([epic1.id] * 2))
-            .and(not_change { updatable_issues.flat_map(&:label_ids) }.from([label1.id] * 2))
-            .and(not_change { updatable_issues.map(&:health_status) }.from([health_status1] * 2))
-            .and(
-              not_change { updatable_issues.map { |i| i.subscribed?(developer, project) } }.from([true] * 2)
-            )
+                                                                         .and(not_change {
+                                                                                updatable_issues.map(&:milestone_id)
+                                                                              }.from([milestone1.id] * 2))
+                                                                         .and(not_change {
+                                                                                updatable_issues.map(&:sprint_id)
+                                                                              }.from([iteration1.id] * 2))
+                                                                         .and(not_change {
+                                                                                updatable_issues.map(&:state)
+                                                                              }.from(['opened'] * 2))
+                                                                         .and(not_change {
+                                                                                updatable_issues.map do |i|
+                                                                                  i.epic.id
+                                                                                end
+                                                                              }.from([epic1.id] * 2))
+                                                                         .and(not_change {
+                                                                                updatable_issues.flat_map(&:label_ids)
+                                                                              }.from([label1.id] * 2))
+                                                                         .and(not_change {
+                                                                                updatable_issues.map(&:health_status)
+                                                                              }.from([health_status1] * 2))
+                                                                         .and(
+                                                                           not_change {
+                                                                             updatable_issues.map do |i|
+                                                                               i.subscribed?(developer, project)
+                                                                             end
+                                                                           }.from([true] * 2)
+                                                                         )
         end
 
         context 'when assignee_ids contains only null elements' do
@@ -157,7 +195,7 @@ RSpec.describe Groups::IssuesController, feature_category: :team_planning do
 
               updatable_issues.each(&:reset)
             end.to not_change(issue1, :assignee_ids).from([developer.id])
-              .and(not_change(issue2, :assignee_ids).from([developer.id]))
+                                                    .and(not_change(issue2, :assignee_ids).from([developer.id]))
           end
         end
       end

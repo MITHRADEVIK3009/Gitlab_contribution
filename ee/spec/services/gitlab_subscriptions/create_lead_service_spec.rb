@@ -42,7 +42,7 @@ RSpec.describe GitlabSubscriptions::CreateLeadService, feature_category: :subscr
 
     it 'errors while creating trial' do
       allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_trial)
-                                                     .and_return({ success: false, data: { errors: '_fail_' } })
+        .and_return({ success: false, data: { errors: '_fail_' } })
 
       expect(execute).to be_error.and have_attributes(message: '_fail_')
     end

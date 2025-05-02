@@ -66,7 +66,9 @@ RSpec.describe Issues::CloseService, feature_category: :team_planning do
 
       it 'syncs the state to the epic' do
         expect { execute }.to change { epic.reload.state }.from('opened').to('closed')
-          .and change { work_item.reload.state }.from('opened').to('closed')
+                                                          .and change {
+                                                                 work_item.reload.state
+                                                               }.from('opened').to('closed')
 
         expect(work_item.closed_by).to eq(epic.closed_by)
         expect(work_item.closed_at).to eq(epic.closed_at)
@@ -128,8 +130,8 @@ RSpec.describe Issues::CloseService, feature_category: :team_planning do
 
           expect(Gitlab::ErrorTracking)
             .to receive(:track_and_raise_exception)
-                  .with(an_instance_of(ActiveRecord::RecordInvalid), { work_item_id: work_item.id })
-                  .and_call_original
+            .with(an_instance_of(ActiveRecord::RecordInvalid), { work_item_id: work_item.id })
+            .and_call_original
 
           expect { execute }.to raise_error(ActiveRecord::RecordInvalid)
 

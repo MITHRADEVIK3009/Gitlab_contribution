@@ -127,16 +127,16 @@ RSpec.describe ServicePing::SubmitService, feature_category: :service_ping do
       metadata_response = stub_response(body: nil, url: service_ping_metadata_url, status: 201)
 
       expect(Gitlab::HTTP).to receive(:post)
-      .with(
-        anything,
-        hash_including(
-          headers: {
-            'Content-type' => 'application/json',
-            'Accept' => 'application/json'
-          }
-        )
-      ).twice
-      .and_call_original
+        .with(
+          anything,
+          hash_including(
+            headers: {
+              'Content-type' => 'application/json',
+              'Accept' => 'application/json'
+            }
+          )
+        ).twice
+        .and_call_original
 
       subject.execute
 
@@ -339,7 +339,7 @@ RSpec.describe ServicePing::SubmitService, feature_category: :service_ping do
 
     it 'submits metadata' do
       response = stub_full_request(service_ping_metadata_url, method: :post)
-                   .with(body: metadata_payload)
+                 .with(body: metadata_payload)
 
       subject.execute
 

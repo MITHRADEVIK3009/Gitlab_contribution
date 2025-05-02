@@ -13,7 +13,7 @@ module ComplianceManagement
 
         def execute
           ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus.for_projects([project_id])
-            .for_frameworks([framework_id]).each_batch(of: BATCH_SIZE) do |batch|
+                                                                                       .for_frameworks([framework_id]).each_batch(of: BATCH_SIZE) do |batch|
             batch.delete_all
           end
 

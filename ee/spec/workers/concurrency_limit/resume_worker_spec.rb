@@ -134,8 +134,8 @@ RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
         it 'resumes processing' do
           stub_application_setting(elasticsearch_max_code_indexing_concurrency: 35)
           expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-          .to receive(:resume_processing!)
-          .with(worker_with_concurrency_limit.name, limit: 35 - concurrent_workers)
+            .to receive(:resume_processing!)
+            .with(worker_with_concurrency_limit.name, limit: 35 - concurrent_workers)
 
           perform
         end
@@ -143,8 +143,8 @@ RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
         it 'resumes processing if there are other jobs' do
           stub_application_setting(elasticsearch_max_code_indexing_concurrency: 60)
           expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-          .to receive(:resume_processing!)
-          .with(worker_with_concurrency_limit.name, limit: 60 - concurrent_workers)
+            .to receive(:resume_processing!)
+            .with(worker_with_concurrency_limit.name, limit: 60 - concurrent_workers)
 
           perform
         end
@@ -181,7 +181,7 @@ RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
           it 'resumes processing using the BATCH_SIZE' do
             expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
               .to receive(:resume_processing!)
-                .with(worker_with_concurrency_limit.name, limit: described_class::BATCH_SIZE)
+              .with(worker_with_concurrency_limit.name, limit: described_class::BATCH_SIZE)
             expect(described_class).to receive(:perform_in)
 
             perform

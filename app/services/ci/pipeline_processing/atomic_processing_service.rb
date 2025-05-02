@@ -105,7 +105,7 @@ module Ci
         processing = @collection.processing_jobs
         processing.each_slice(BATCH_SIZE) do |slice|
           pipeline.all_jobs.match_id_and_lock_version(slice)
-            .update_as_processed!
+                  .update_as_processed!
         end
       end
 
@@ -118,7 +118,7 @@ module Ci
 
         Gitlab::OptimisticLocking.retry_lock(job, name: 'atomic_processing_update_job') do |subject|
           Ci::ProcessBuildService.new(project, subject.user)
-            .execute(subject, previous_status)
+                                 .execute(subject, previous_status)
 
           # update internal representation of job
           # to make the status change of job to be taken into account during further processing

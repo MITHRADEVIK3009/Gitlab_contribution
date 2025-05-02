@@ -153,8 +153,8 @@ RSpec.describe Members::CreateService, :aggregate_failures, :clean_gitlab_redis_
       it 'triggers the authorizations changed events' do
         expect(Gitlab::EventStore)
           .to receive(:publish_group)
-                .with(array_including(an_instance_of(ProjectAuthorizations::AuthorizationsAddedEvent)))
-                .and_call_original
+          .with(array_including(an_instance_of(ProjectAuthorizations::AuthorizationsAddedEvent)))
+          .and_call_original
 
         execute_service
       end
@@ -202,7 +202,7 @@ RSpec.describe Members::CreateService, :aggregate_failures, :clean_gitlab_redis_
     it 'does not add a member' do
       expect(Gitlab::ErrorTracking)
         .to receive(:log_exception)
-              .with(an_instance_of(described_class::BlankInvitesError), class: described_class.to_s, user_id: user.id)
+        .with(an_instance_of(described_class::BlankInvitesError), class: described_class.to_s, user_id: user.id)
       expect(Gitlab::EventStore)
         .not_to receive(:publish)
         .with(an_instance_of(Members::MembersAddedEvent))
@@ -220,7 +220,7 @@ RSpec.describe Members::CreateService, :aggregate_failures, :clean_gitlab_redis_
     it 'limits the number of users to 100' do
       expect(Gitlab::ErrorTracking)
         .to receive(:log_exception)
-              .with(an_instance_of(described_class::TooManyInvitesError), class: described_class.to_s, user_id: user.id)
+        .with(an_instance_of(described_class::TooManyInvitesError), class: described_class.to_s, user_id: user.id)
 
       expect(execute_service[:status]).to eq(:error)
       expect(execute_service[:message]).to be_present

@@ -88,14 +88,14 @@ module Noteable
 
   def discussions
     @discussions ||= discussion_notes
-      .inc_relations_for_view(self)
-      .discussions(self)
+                     .inc_relations_for_view(self)
+                     .discussions(self)
   end
 
   def discussion_ids_relation
     notes.select(:discussion_id)
-      .group(:discussion_id)
-      .order('MIN(created_at), MIN(id)')
+         .group(:discussion_id)
+         .order('MIN(created_at), MIN(id)')
   end
 
   # This does not consider OutOfContextDiscussions in MRs
@@ -110,15 +110,15 @@ module Noteable
       'MIN(created_at) AS created_at',
       'ARRAY_AGG(id) AS ids'
     ).with_notes_filter(notes_filter)
-     .group(:discussion_id)
+                                 .group(:discussion_id)
 
     if notes_filter != UserPreference::NOTES_FILTERS[:only_comments]
       relations += synthetic_note_ids_relations
     end
 
     Note.from_union(relations, remove_duplicates: false)
-      .select(:table_name, :id, :created_at, :ids)
-      .fresh
+        .select(:table_name, :id, :created_at, :ids)
+        .fresh
   end
 
   def capped_notes_count(max)
@@ -216,7 +216,7 @@ module Noteable
     # all resource events, so we check if given model supports given resource event.
     if respond_to?(:resource_label_events)
       relations << resource_label_events.select("'resource_label_events'", 'MIN(id)', :created_at, 'ARRAY_AGG(id)')
-                     .group(:created_at, :user_id)
+                                        .group(:created_at, :user_id)
     end
 
     if respond_to?(:resource_state_events)

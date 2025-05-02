@@ -104,7 +104,7 @@ RSpec.describe Banzai::ReferenceParser::BaseParser, feature_category: :markdown 
       context 'and ids_only is set to false' do
         it 'returns a collection of objects' do
           links = Nokogiri::HTML.fragment("<a data-foo='#{user.id}'></a>")
-                    .children
+                                .children
 
           expect(subject).to receive(:references_relation).and_return(User)
           expect(subject.referenced_by(links)).to eq([user])
@@ -148,7 +148,7 @@ RSpec.describe Banzai::ReferenceParser::BaseParser, feature_category: :markdown 
   describe '#gather_attributes_per_project' do
     it 'returns a Hash containing attribute values per project' do
       link = Nokogiri::HTML.fragment('<a data-project="1" data-foo="2"></a>')
-        .children[0]
+                           .children[0]
 
       hash = subject.gather_attributes_per_project([link], 'data-foo')
 
@@ -185,19 +185,19 @@ RSpec.describe Banzai::ReferenceParser::BaseParser, feature_category: :markdown 
       link = double(:link)
 
       expect(link).to receive(:has_attribute?)
-          .with('data-user')
-          .and_return(true)
+        .with('data-user')
+        .and_return(true)
 
       expect(link).to receive(:attr)
-          .with('data-user')
-          .and_return('1')
+        .with('data-user')
+        .and_return('1')
 
       nodes = [link]
       bad_id = user.id + 100
 
       expect(subject).to receive(:unique_attribute_values)
-          .with(nodes, 'data-user')
-          .and_return([bad_id.to_s])
+        .with(nodes, 'data-user')
+        .and_return([bad_id.to_s])
 
       hash = subject.grouped_objects_for_nodes(nodes, User, 'data-user')
 

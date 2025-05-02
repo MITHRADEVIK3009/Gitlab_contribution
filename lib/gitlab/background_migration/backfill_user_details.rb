@@ -13,9 +13,9 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           records_need_created_for_user_ids = sub_batch
-                                                .joins("LEFT JOIN user_details ON (users.id = user_details.user_id)")
-                                                .where(user_details: { user_id: nil })
-                                                .ids
+                                              .joins("LEFT JOIN user_details ON (users.id = user_details.user_id)")
+                                              .where(user_details: { user_id: nil })
+                                              .ids
 
           next if records_need_created_for_user_ids.empty?
 

@@ -38,7 +38,7 @@ RSpec.describe Gitlab::Llm::CompletionsFactory, feature_category: :ai_abstractio
       shared_examples 'returning completion' do
         it 'returns completion' do
           expect(expected_service_class).to receive(:new).with(prompt_message, prompt_class, expected_params)
-            .and_return(completion_dobule)
+                                                         .and_return(completion_dobule)
 
           expect(completion).to be(completion_dobule)
         end

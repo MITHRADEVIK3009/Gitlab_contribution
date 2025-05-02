@@ -704,8 +704,8 @@ RSpec.describe API::FeatureFlags, feature_category: :feature_flags do
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to match_response_schema('public_api/v4/feature_flag')
         result = feature_flag.reload.strategies
-          .map { |s| s.slice(:id, :name, :parameters).deep_symbolize_keys }
-          .sort_by { |s| s[:name] }
+                             .map { |s| s.slice(:id, :name, :parameters).deep_symbolize_keys }
+                             .sort_by { |s| s[:name] }
         expect(result.first[:id]).to eq(strategy.id)
         expect(result.map { |s| s.slice(:name, :parameters) }).to eq([{
           name: 'default',
@@ -730,8 +730,8 @@ RSpec.describe API::FeatureFlags, feature_category: :feature_flags do
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to match_response_schema('public_api/v4/feature_flag')
         result = feature_flag.reload.strategies
-          .map { |s| s.slice(:id, :name, :parameters).deep_symbolize_keys }
-          .sort_by { |s| s[:name] }
+                             .map { |s| s.slice(:id, :name, :parameters).deep_symbolize_keys }
+                             .sort_by { |s| s[:name] }
         expect(result.first[:id]).to eq(strategy.id)
         expect(result.map { |s| s.slice(:name, :parameters) }).to eq([{
           name: 'default',
@@ -764,8 +764,8 @@ RSpec.describe API::FeatureFlags, feature_category: :feature_flags do
         expect(response).to have_gitlab_http_status(:ok)
         expect(response).to match_response_schema('public_api/v4/feature_flag')
         result = feature_flag.reload.strategies
-          .map { |s| s.slice(:id, :name, :parameters).deep_symbolize_keys }
-          .sort_by { |s| s[:name] }
+                             .map { |s| s.slice(:id, :name, :parameters).deep_symbolize_keys }
+                             .sort_by { |s| s[:name] }
         expect(result).to eq([{
           id: strategy_b.id,
           name: 'userWithId',

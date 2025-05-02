@@ -23,8 +23,8 @@ module Gitlab
         def copy_resource_label_events
           copy_events(ResourceLabelEvent.table_name, original_entity.resource_label_events) do |event|
             event.attributes
-              .except('id', 'reference', 'reference_html')
-              .merge(entity_key => new_entity.id, 'action' => ResourceLabelEvent.actions[event.action])
+                 .except('id', 'reference', 'reference_html')
+                 .merge(entity_key => new_entity.id, 'action' => ResourceLabelEvent.actions[event.action])
           end
         end
 
@@ -41,9 +41,9 @@ module Gitlab
 
           copy_events(ResourceStateEvent.table_name, original_entity.resource_state_events) do |event|
             event.attributes
-              .except(*blocked_state_event_attributes)
-              .merge(entity_key => new_entity.id,
-                'state' => ResourceStateEvent.states[event.state])
+                 .except(*blocked_state_event_attributes)
+                 .merge(entity_key => new_entity.id,
+                   'state' => ResourceStateEvent.states[event.state])
           end
         end
 
@@ -54,12 +54,12 @@ module Gitlab
 
         def event_attributes_with_milestone(event, milestone_id)
           event.attributes
-            .except('id')
-            .merge(entity_key => new_entity.id,
-              'milestone_id' => milestone_id,
-              'action' => ResourceMilestoneEvent.actions[event.action],
-              'state' => ResourceMilestoneEvent.states[event.state],
-              'namespace_id' => new_entity.namespace_id)
+               .except('id')
+               .merge(entity_key => new_entity.id,
+                 'milestone_id' => milestone_id,
+                 'action' => ResourceMilestoneEvent.actions[event.action],
+                 'state' => ResourceMilestoneEvent.states[event.state],
+                 'namespace_id' => new_entity.namespace_id)
         end
 
         def copy_events(table_name, events_to_copy)

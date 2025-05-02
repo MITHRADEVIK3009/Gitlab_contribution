@@ -22,7 +22,7 @@ RSpec.describe ::Gitlab::Llm::ResponseService, feature_category: :duo_chat do
         .and_return(graphql_subscription_double)
 
       described_class.new(context, basic_options)
-        .execute(response: 'response', options: options, save_message: save_message)
+                     .execute(response: 'response', options: options, save_message: save_message)
     end
   end
 end

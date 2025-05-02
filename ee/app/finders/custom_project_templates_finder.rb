@@ -16,7 +16,7 @@ class CustomProjectTemplatesFinder < ::ProjectsFinder
 
     ::ProjectFeature::EXPORTABLE_FEATURES.reduce(scope) do |scope, feature|
       scope.with_feature_access_level(feature, ::ProjectFeature::DISABLED)
-        .or(scope.with_feature_available_for_user(feature, current_user))
+           .or(scope.with_feature_available_for_user(feature, current_user))
     end
   end
 
@@ -46,6 +46,6 @@ class CustomProjectTemplatesFinder < ::ProjectsFinder
 
   def templates
     @templates ||= ::Gitlab::CurrentSettings
-      .available_custom_project_templates(subgroup_id)
+                   .available_custom_project_templates(subgroup_id)
   end
 end

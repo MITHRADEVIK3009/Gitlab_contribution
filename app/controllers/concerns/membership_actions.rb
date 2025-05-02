@@ -12,8 +12,8 @@ module MembershipActions
   def update
     member = members_and_requesters.find(params[:id])
     result = Members::UpdateService
-      .new(current_user, update_params)
-      .execute(member)
+             .new(current_user, update_params)
+             .execute(member)
 
     if result[:status] == :success
       render json: update_success_response(result)
@@ -73,8 +73,8 @@ module MembershipActions
   def approve_access_request
     access_requester = requesters.find(params[:id])
     result = Members::ApproveAccessRequestService
-      .new(current_user, params)
-      .execute(access_requester)
+             .new(current_user, params)
+             .execute(access_requester)
 
     if result[:status] == :success
       redirect_to members_page_url

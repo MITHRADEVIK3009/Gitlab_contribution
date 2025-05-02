@@ -40,23 +40,23 @@ RSpec.describe Graphql::FieldSelection do
     })
 
     expect(selection.to_s).to eq(<<~FRAG.strip)
-    foo
-    bar
-    quux {
-     a
-     b {
-      x
-      y
-     }
-    }
-    qoox {
-     q
-     r {
-      s {
-       t
+      foo
+      bar
+      quux {
+       a
+       b {
+        x
+        y
+       }
       }
-     }
-    }
+      qoox {
+       q
+       r {
+        s {
+         t
+        }
+       }
+      }
     FRAG
   end
 end

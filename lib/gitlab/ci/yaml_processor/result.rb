@@ -94,8 +94,8 @@ module Gitlab
 
         def stage_builds_attributes(stage)
           jobs.values
-            .select { |job| job[:stage] == stage }
-            .map { |job| build_attributes(job[:name]) }
+              .select { |job| job[:stage] == stage }
+              .map { |job| build_attributes(job[:name]) }
         end
 
         def build_attributes(name)

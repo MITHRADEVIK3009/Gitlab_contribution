@@ -333,7 +333,7 @@ RSpec.describe Ci::RetryPipelineService, '#execute', feature_category: :continuo
       context 'without permission' do
         it 'does nothing to the bridge' do
           expect { service.execute(pipeline) }.to not_change { bridge.reload.status }
-           .and not_change { bridge.reload.user }
+            .and not_change { bridge.reload.user }
         end
       end
 

@@ -60,8 +60,8 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddProject, feature_category: :cont
           expect_next_instance_of(::Ci::JobTokenScope::AddProjectService) do |service|
             expect(service)
               .to receive(:validate_source_project_and_target_project_access!)
-            .with(project, target_project, current_user)
-            .and_raise(ActiveRecord::RecordNotUnique)
+              .with(project, target_project, current_user)
+              .and_raise(ActiveRecord::RecordNotUnique)
           end
 
           expect(::Gitlab::Audit::Auditor).not_to receive(:audit)

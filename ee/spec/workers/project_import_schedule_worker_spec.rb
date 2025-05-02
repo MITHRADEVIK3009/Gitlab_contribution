@@ -108,7 +108,7 @@ RSpec.describe ProjectImportScheduleWorker, feature_category: :source_code_manag
 
     it 'logs the error' do
       expect(subject).to receive(:log_extra_metadata_on_done)
-                           .with(:mirroring_skipped, 'Project does not support mirroring').and_call_original
+        .with(:mirroring_skipped, 'Project does not support mirroring').and_call_original
 
       subject.perform(project.id)
     end

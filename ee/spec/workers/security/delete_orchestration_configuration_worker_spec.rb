@@ -36,11 +36,19 @@ RSpec.describe Security::DeleteOrchestrationConfigurationWorker, "#perform", fea
   it 'deletes records' do
     expect { perform }
       .to change { record_exists?(policy_configuration) }.to(false)
-            .and change { record_exists?(read) }.to(false)
-            .and change { record_exists?(software_license_policy) }.to(false)
-            .and change { record_exists?(violation) }.to(false)
-            .and change { record_exists?(approval_project_rule) }.to(false)
-            .and change { record_exists?(approval_merge_request_rule) }.to(false)
+                                                         .and change { record_exists?(read) }.to(false)
+                                                                                             .and change {
+                                                                                                    record_exists?(software_license_policy)
+                                                                                                  }.to(false)
+                                                                                                   .and change {
+                                                                                                          record_exists?(violation)
+                                                                                                        }.to(false)
+                                                                                                         .and change {
+                                                                                                                record_exists?(approval_project_rule)
+                                                                                                              }.to(false)
+                                                                                                               .and change {
+                                                                                                                      record_exists?(approval_merge_request_rule)
+                                                                                                                    }.to(false)
   end
 
   it 'audits' do

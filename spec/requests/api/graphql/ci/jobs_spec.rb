@@ -169,45 +169,45 @@ RSpec.describe 'Query.project.pipeline', feature_category: :continuous_integrati
 
     let(:stage_fields) do
       <<~FIELDS
-      nodes {
-        name
-        groups {
-          nodes {
-            detailedStatus {
-              id
-            }
-            name
-            jobs {
-              nodes {
-                downstreamPipeline {
-                  id
-                  path
-                }
-                name
-                needs {
-                  nodes { #{all_graphql_fields_for('CiBuildNeed')} }
-                }
-                previousStageJobsOrNeeds {
-                  nodes {
-                      ... on CiBuildNeed {
-                        name
+        nodes {
+          name
+          groups {
+            nodes {
+              detailedStatus {
+                id
+              }
+              name
+              jobs {
+                nodes {
+                  downstreamPipeline {
+                    id
+                    path
+                  }
+                  name
+                  needs {
+                    nodes { #{all_graphql_fields_for('CiBuildNeed')} }
+                  }
+                  previousStageJobsOrNeeds {
+                    nodes {
+                        ... on CiBuildNeed {
+                          name
+                        }
+                        ... on CiJob {
+                          name
+                        }
                       }
-                      ... on CiJob {
-                        name
-                      }
-                    }
-                }
-                detailedStatus {
-                  id
-                }
-                pipeline {
-                  id
+                  }
+                  detailedStatus {
+                    id
+                  }
+                  pipeline {
+                    id
+                  }
                 }
               }
             }
           }
         }
-      }
       FIELDS
     end
 
@@ -638,21 +638,22 @@ RSpec.describe 'previousStageJobs', feature_category: :pipeline_composition do
 
   let(:query) do
     <<~QUERY
-    {
-      project(fullPath: "#{project.full_path}") {
-        pipeline(iid: "#{pipeline.iid}") {
-          stages {
-            nodes {
-              groups {
-                nodes {
-                  jobs {
-                    nodes {
-                      name
-                      previousStageJobs {
-                        nodes {
-                          name
-                          downstreamPipeline {
-                            id
+      {
+        project(fullPath: "#{project.full_path}") {
+          pipeline(iid: "#{pipeline.iid}") {
+            stages {
+              nodes {
+                groups {
+                  nodes {
+                    jobs {
+                      nodes {
+                        name
+                        previousStageJobs {
+                          nodes {
+                            name
+                            downstreamPipeline {
+                              id
+                            }
                           }
                         }
                       }
@@ -664,7 +665,6 @@ RSpec.describe 'previousStageJobs', feature_category: :pipeline_composition do
           }
         }
       }
-    }
     QUERY
   end
 

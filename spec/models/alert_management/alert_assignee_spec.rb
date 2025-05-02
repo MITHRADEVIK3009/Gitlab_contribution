@@ -8,7 +8,7 @@ RSpec.describe AlertManagement::AlertAssignee do
 
     it do
       is_expected.to belong_to(:assignee).class_name('User')
-        .with_foreign_key(:user_id).inverse_of(:alert_assignees)
+                                         .with_foreign_key(:user_id).inverse_of(:alert_assignees)
     end
   end
 

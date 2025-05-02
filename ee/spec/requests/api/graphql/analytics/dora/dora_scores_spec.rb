@@ -79,10 +79,10 @@ RSpec.describe 'Query.[group](fullPath).doraPerformanceScoreCounts', :freeze_tim
     it 'returns an error' do
       expect_next_instance_of(::Dora::AggregateScoresService) do |service|
         expect(service).to receive(:execute)
-        .and_return({
-          status: :error,
-          message: "oh noes!"
-        })
+          .and_return({
+            status: :error,
+            message: "oh noes!"
+          })
       end
 
       post_query

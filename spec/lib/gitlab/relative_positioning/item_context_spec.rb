@@ -141,13 +141,13 @@ RSpec.describe Gitlab::RelativePositioning::ItemContext do
 
       it 'finds the closest gap' do
         closest_gap_before = gaps
-          .map { |gap| gap[:before] }
-          .select { |gap| gap.start_pos <= subject.relative_position }
-          .max_by { |gap| gap.start_pos }
+                             .map { |gap| gap[:before] }
+                             .select { |gap| gap.start_pos <= subject.relative_position }
+                             .max_by { |gap| gap.start_pos }
         closest_gap_after = gaps
-          .map { |gap| gap[:after] }
-          .select { |gap| gap.start_pos >= subject.relative_position }
-          .min_by { |gap| gap.start_pos }
+                            .map { |gap| gap[:after] }
+                            .select { |gap| gap.start_pos >= subject.relative_position }
+                            .min_by { |gap| gap.start_pos }
 
         expect(subject).to have_attributes(
           find_next_gap_before: closest_gap_before,

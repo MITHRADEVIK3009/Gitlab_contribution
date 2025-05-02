@@ -62,9 +62,9 @@ RSpec.describe Ci::JobArtifacts::DestroyAssociationsService, feature_category: :
       ]
 
       expect(ProjectStatistics).to receive(:bulk_increment_statistic).once
-        .with(project_1, :build_artifacts_size, match_array(project1_increments))
+                                                                     .with(project_1, :build_artifacts_size, match_array(project1_increments))
       expect(ProjectStatistics).to receive(:bulk_increment_statistic).once
-        .with(project_2, :build_artifacts_size, match_array(project2_increments))
+                                                                     .with(project_2, :build_artifacts_size, match_array(project2_increments))
 
       service.update_statistics
     end

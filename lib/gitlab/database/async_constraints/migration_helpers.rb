@@ -18,8 +18,8 @@ module Gitlab
             end
 
             async_validation = PostgresAsyncConstraintValidation
-              .foreign_key_type
-              .find_or_create_by!(name: fk_name, table_name: table_name)
+                               .foreign_key_type
+                               .find_or_create_by!(name: fk_name, table_name: table_name)
 
             Gitlab::AppLogger.info(
               message: 'Prepared FK for async validation',
@@ -69,8 +69,8 @@ module Gitlab
             end
 
             async_validation = PostgresAsyncConstraintValidation
-              .check_constraint_type
-              .find_or_create_by!(name: name, table_name: table_name)
+                               .check_constraint_type
+                               .find_or_create_by!(name: name, table_name: table_name)
 
             Gitlab::AppLogger.info(
               message: 'Prepared check constraint for async validation',

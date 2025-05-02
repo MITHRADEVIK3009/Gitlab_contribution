@@ -85,7 +85,7 @@ RSpec.describe 'admin/application_settings/_ci_cd' do
         "Maximum number of downstream pipelines in a pipeline's hierarchy tree", type: 'number'
       )
       expect(page.find_field("Maximum number of downstream pipelines in a pipeline's hierarchy tree").value)
-      .to eq('300')
+        .to eq('300')
     end
 
     it 'does not display the plan name when there is only one plan' do

@@ -64,10 +64,10 @@ RSpec.describe 'autocomplete users for a project', feature_category: :team_plann
     let(:merge_request) { create(:merge_request, source_project: project) }
     let(:fields) do
       <<~FIELDS
-      id
-      mergeRequestInteraction(id: "#{merge_request.to_global_id}") {
-        canMerge
-      }
+        id
+        mergeRequestInteraction(id: "#{merge_request.to_global_id}") {
+          canMerge
+        }
       FIELDS
     end
 

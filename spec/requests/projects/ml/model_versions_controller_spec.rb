@@ -15,11 +15,11 @@ RSpec.describe Projects::Ml::ModelVersionsController, feature_category: :mlops d
   before do
     allow(Ability).to receive(:allowed?).and_call_original
     allow(Ability).to receive(:allowed?)
-                        .with(user, :read_model_registry, project)
-                        .and_return(read_model_registry)
+      .with(user, :read_model_registry, project)
+      .and_return(read_model_registry)
     allow(Ability).to receive(:allowed?)
-                        .with(user, :write_model_registry, project)
-                        .and_return(write_model_registry)
+      .with(user, :write_model_registry, project)
+      .and_return(write_model_registry)
 
     sign_in(user)
   end

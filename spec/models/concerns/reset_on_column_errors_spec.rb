@@ -49,32 +49,32 @@ RSpec.describe ResetOnColumnErrors, :delete, feature_category: :shared, query_an
 
   before(:context) do
     ApplicationRecord.connection.execute(<<~SQL)
-        CREATE TABLE _test_attribute_table (
-          id serial NOT NULL PRIMARY KEY,
-          created_at timestamptz NOT NULL
-        );
+      CREATE TABLE _test_attribute_table (
+        id serial NOT NULL PRIMARY KEY,
+        created_at timestamptz NOT NULL
+      );
 
-        CREATE TABLE _test_attribute_reviewers_table (
-          test_attribute_id bigint,
-          test_reviewer_id bigint
-        );
+      CREATE TABLE _test_attribute_reviewers_table (
+        test_attribute_id bigint,
+        test_reviewer_id bigint
+      );
 
-        CREATE TABLE _test_reviewers_table (
-          id serial NOT NULL PRIMARY KEY,
-          created_at timestamptz NOT NULL
-        );
+      CREATE TABLE _test_reviewers_table (
+        id serial NOT NULL PRIMARY KEY,
+        created_at timestamptz NOT NULL
+      );
 
-        CREATE UNIQUE INDEX index_test_attribute_reviewers_table_unique
-          ON _test_attribute_reviewers_table
-          USING btree (test_attribute_id, test_reviewer_id);
+      CREATE UNIQUE INDEX index_test_attribute_reviewers_table_unique
+        ON _test_attribute_reviewers_table
+        USING btree (test_attribute_id, test_reviewer_id);
     SQL
   end
 
   after(:context) do
     ApplicationRecord.connection.execute(<<~SQL)
-        DROP TABLE _test_attribute_table;
-        DROP TABLE _test_attribute_reviewers_table;
-        DROP TABLE _test_reviewers_table;
+      DROP TABLE _test_attribute_table;
+      DROP TABLE _test_attribute_reviewers_table;
+      DROP TABLE _test_reviewers_table;
     SQL
   end
 
@@ -112,7 +112,7 @@ RSpec.describe ResetOnColumnErrors, :delete, feature_category: :shared, query_an
           load_query
         end.to raise_error(ActiveRecord::StatementInvalid, expected_error_message)
           .and change { TestAttribute.column_names }
-            .from(%w[id created_at]).to(%w[id created_at _test_new_column])
+          .from(%w[id created_at]).to(%w[id created_at _test_new_column])
 
         # Subsequent query load from new schema cache, so no more error
         expect do
@@ -207,8 +207,8 @@ RSpec.describe ResetOnColumnErrors, :delete, feature_category: :shared, query_an
         expect do
           initialize_with_new_column
         end.to raise_error(ActiveModel::UnknownAttributeError, expected_error_message)
-              .and change { TestAttribute.column_names }
-                 .from(%w[id created_at]).to(%w[id created_at _test_new_column])
+          .and change { TestAttribute.column_names }
+          .from(%w[id created_at]).to(%w[id created_at _test_new_column])
 
         # Subsequent query load from new schema cache, so no more error
         expect do

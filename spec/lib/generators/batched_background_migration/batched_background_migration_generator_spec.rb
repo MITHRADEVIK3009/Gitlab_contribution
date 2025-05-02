@@ -108,6 +108,6 @@ RSpec.describe BatchedBackgroundMigration::BatchedBackgroundMigrationGenerator, 
 
   def fetch_migration_version
     @migration_version ||= migration_file_name('db/post_migrate/queue_my_batched_migration.rb')
-      .match(%r{post_migrate/([0-9]+)_queue_my_batched_migration.rb})[1]
+                           .match(%r{post_migrate/([0-9]+)_queue_my_batched_migration.rb})[1]
   end
 end

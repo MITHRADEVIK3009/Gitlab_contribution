@@ -132,8 +132,8 @@ RSpec.describe 'Projects > Show > User sees setup shortcut buttons', feature_cat
       context 'README button' do
         before do
           allow(Project).to receive(:find_by_full_path)
-                              .with(project.full_path, follow_redirects: true)
-                              .and_return(project)
+            .with(project.full_path, follow_redirects: true)
+            .and_return(project)
         end
 
         context 'when the project has a populated README' do

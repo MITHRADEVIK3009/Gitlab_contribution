@@ -23,8 +23,8 @@ module MergeTrains
 
       train.all_cars(limit: DEFAULT_CONCURRENCY).each do |car|
         result = MergeTrains::RefreshMergeRequestService
-          .new(car.target_project, car.user, require_recreate: require_next_recreate)
-          .execute(car.merge_request)
+                 .new(car.target_project, car.user, require_recreate: require_next_recreate)
+                 .execute(car.merge_request)
 
         require_next_recreate = (result[:status] == :error || result[:pipeline_created])
       end

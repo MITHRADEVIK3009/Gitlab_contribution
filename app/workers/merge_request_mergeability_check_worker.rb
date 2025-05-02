@@ -24,8 +24,8 @@ class MergeRequestMergeabilityCheckWorker
 
     result =
       ::MergeRequests::MergeabilityCheckService
-        .new(merge_request)
-        .execute(recheck: false, retry_lease: false)
+      .new(merge_request)
+      .execute(recheck: false, retry_lease: false)
 
     return unless result.error?
 

@@ -157,7 +157,7 @@ RSpec.shared_examples 'a controller that can serve LFS files' do |options = {}|
       expect(response).to have_gitlab_http_status(:ok)
       expect(response.header['Content-Type']).to eq('text/plain; charset=utf-8')
       expect(response.header['Content-Disposition'])
-          .to eq('inline')
+        .to eq('inline')
       expect(response.header[Gitlab::Workhorse::SEND_DATA_HEADER]).to start_with('git-blob:')
     end
   end

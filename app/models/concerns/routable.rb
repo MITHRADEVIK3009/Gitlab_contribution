@@ -98,8 +98,8 @@ module Routable
       source_type_condition = { source_type: route_scope.klass.base_class }
 
       routes_matching_condition = Route
-        .where(source_type_condition)
-        .where(path_condition)
+                                  .where(source_type_condition)
+                                  .where(path_condition)
 
       source_ids = routes_matching_condition.select(:source_id)
       result = route_scope.where(id: source_ids)

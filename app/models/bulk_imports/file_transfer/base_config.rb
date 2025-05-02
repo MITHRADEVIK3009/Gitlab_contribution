@@ -74,7 +74,7 @@ module BulkImports
 
       def portable_relations_tree
         @portable_relations_tree ||= attributes_finder
-          .find_relations_tree(portable_class_sym, include_import_only_tree: true).deep_stringify_keys
+                                     .find_relations_tree(portable_class_sym, include_import_only_tree: true).deep_stringify_keys
       end
 
       # Returns an export service class for the given relation.

@@ -27,9 +27,9 @@ module Gitlab
         # top N commonly used labels for Issues or MergeRequests ordered by usage
         def top_labels(limit = TOP_LABELS_COUNT)
           targets = finder
-            .execute
-            .order_by(:id_desc)
-            .limit(100)
+                    .execute
+                    .order_by(:id_desc)
+                    .limit(100)
 
           GroupLabel
             .top_labels_by_target(targets)

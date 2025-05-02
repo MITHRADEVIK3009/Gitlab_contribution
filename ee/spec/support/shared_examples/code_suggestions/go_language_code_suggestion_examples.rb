@@ -166,7 +166,7 @@ RSpec.shared_examples 'go language' do
       EXAMPLE
 
       <<~EXAMPLE,
-       func() {}(<CURSOR>)
+        func() {}(<CURSOR>)
       EXAMPLE
 
       <<~EXAMPLE,
@@ -174,11 +174,11 @@ RSpec.shared_examples 'go language' do
       EXAMPLE
 
       <<~EXAMPLE,
-       go func() {<CURSOR>}()
+        go func() {<CURSOR>}()
       EXAMPLE
 
       <<~EXAMPLE
-       go func(a int, b string) {<CURSOR>}(0, "")
+        go func(a int, b string) {<CURSOR>}(0, "")
       EXAMPLE
     ])
 

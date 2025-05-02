@@ -11,7 +11,7 @@ RSpec.describe PersonalAccessTokens::ExpiringWorker, type: :worker, feature_cate
         expiring_token = create(:resource_access_token, user: project_bot, expires_at: 5.days.from_now)
         expect_next_instance_of(NotificationService) do |notification_service|
           expect(notification_service).to receive(:bot_resource_access_token_about_to_expire)
-                                            .with(project_bot, expiring_token.name, a_hash_including(days_to_expire: 7))
+            .with(project_bot, expiring_token.name, a_hash_including(days_to_expire: 7))
         end
 
         worker.perform
@@ -28,7 +28,7 @@ RSpec.describe PersonalAccessTokens::ExpiringWorker, type: :worker, feature_cate
         expiring_token = create(:resource_access_token, user: project_bot, expires_at: 28.days.from_now)
         expect_next_instance_of(NotificationService) do |notification_service|
           expect(notification_service).to receive(:bot_resource_access_token_about_to_expire)
-                                            .with(project_bot, expiring_token.name, a_hash_including(days_to_expire: 30))
+            .with(project_bot, expiring_token.name, a_hash_including(days_to_expire: 30))
         end
 
         worker.perform
@@ -45,7 +45,7 @@ RSpec.describe PersonalAccessTokens::ExpiringWorker, type: :worker, feature_cate
         expiring_token = create(:resource_access_token, user: project_bot, expires_at: 57.days.from_now)
         expect_next_instance_of(NotificationService) do |notification_service|
           expect(notification_service).to receive(:bot_resource_access_token_about_to_expire)
-                                            .with(project_bot, expiring_token.name, a_hash_including(days_to_expire: 60))
+            .with(project_bot, expiring_token.name, a_hash_including(days_to_expire: 60))
         end
 
         worker.perform

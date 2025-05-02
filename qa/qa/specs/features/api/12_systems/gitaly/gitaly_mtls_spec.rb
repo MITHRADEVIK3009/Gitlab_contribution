@@ -40,8 +40,8 @@ module QA
 
         expect(project.commits.map { |commit| commit[:message].chomp })
           .to include(intial_commit_message)
-                .and include(first_added_commit_message)
-                       .and include(second_added_commit_message)
+          .and include(first_added_commit_message)
+          .and include(second_added_commit_message)
       end
     end
   end

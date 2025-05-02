@@ -7,19 +7,19 @@ RSpec.describe 'Query.group_standard_role', feature_category: :system_access do
 
   def standard_roles_query
     <<~QUERY
-    {
-      group(fullPath: "#{group_1.full_path}") {
-        standardRoles {
-          nodes {
-            accessLevel
-            name
-            membersCount
-            usersCount
-            detailsPath
+      {
+        group(fullPath: "#{group_1.full_path}") {
+          standardRoles {
+            nodes {
+              accessLevel
+              name
+              membersCount
+              usersCount
+              detailsPath
+            }
           }
         }
       }
-    }
     QUERY
   end
 

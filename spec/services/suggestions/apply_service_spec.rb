@@ -413,7 +413,7 @@ RSpec.describe Suggestions::ApplyService, feature_category: :code_review_workflo
 
         def fetch_raw_diff(suggestion)
           project.reload.commit(suggestion.commit_id)
-            .diffs.diff_files.first.diff.diff
+                 .diffs.diff_files.first.diff.diff
         end
 
         it 'applies multiple suggestions in subsequent versions correctly' do

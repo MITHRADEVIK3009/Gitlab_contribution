@@ -60,8 +60,8 @@ module Types
 
         def latest_event_result
           @latest_event ||= ::ErrorTracking::IssueLatestEventService
-            .new(object.work_item.project, current_user, issue_id: object.sentry_issue_identifier)
-            .execute
+                            .new(object.work_item.project, current_user, issue_id: object.sentry_issue_identifier)
+                            .execute
         end
       end
       # rubocop:enable Graphql/AuthorizeTypes

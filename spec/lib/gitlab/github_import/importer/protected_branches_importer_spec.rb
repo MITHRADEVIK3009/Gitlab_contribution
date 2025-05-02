@@ -116,12 +116,12 @@ RSpec.describe Gitlab::GithubImport::Importer::ProtectedBranchesImporter, featur
 
       expect(Gitlab::GithubImport::Importer::ProtectedBranchImporter)
         .to receive(:new)
-          .with(
-            an_instance_of(Gitlab::GithubImport::Representation::ProtectedBranch),
-            project,
-            client
-          )
-          .and_return(protected_branch_importer)
+        .with(
+          an_instance_of(Gitlab::GithubImport::Representation::ProtectedBranch),
+          project,
+          client
+        )
+        .and_return(protected_branch_importer)
 
       expect(protected_branch_importer).to receive(:execute)
       expect(Gitlab::GithubImport::ObjectCounter)
@@ -169,7 +169,8 @@ RSpec.describe Gitlab::GithubImport::Importer::ProtectedBranchesImporter, featur
 
     before do
       allow(client).to receive(:branches).with(project.import_source)
-        .and_return([protected_branch, second_protected_branch, unprotected_branch, unknown_protection_branch])
+                                         .and_return([protected_branch, second_protected_branch, unprotected_branch,
+                                           unknown_protection_branch])
       allow(client).to receive(:branch_protection)
         .with(project.import_source, anything)
         .and_return(github_protection_rule)

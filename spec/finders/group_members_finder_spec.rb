@@ -115,10 +115,10 @@ RSpec.describe GroupMembersFinder, '#execute', feature_category: :groups_and_pro
 
     it 'returns the correct access level of the members shared through group sharing' do
       shared_members_access = described_class
-                                .new(groups[:sub_group], user6)
-                                .execute(include_relations: [:shared_from_groups])
-                                .to_a
-                                .map(&:access_level)
+                              .new(groups[:sub_group], user6)
+                              .execute(include_relations: [:shared_from_groups])
+                              .to_a
+                              .map(&:access_level)
 
       correct_access_levels = ([Gitlab::Access::MAINTAINER] * 3) + [Gitlab::Access::GUEST, Gitlab::Access::REPORTER, Gitlab::Access::DEVELOPER]
       expect(shared_members_access).to match_array(correct_access_levels)

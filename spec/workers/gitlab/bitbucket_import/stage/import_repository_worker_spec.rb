@@ -36,7 +36,7 @@ RSpec.describe Gitlab::BitbucketImport::Stage::ImportRepositoryWorker, feature_c
   context 'when the FF is enabled' do
     it 'executes the importer and enqueues ImportUsersWorker' do
       expect(Gitlab::BitbucketImport::Stage::ImportUsersWorker).to receive(:perform_async).with(project.id)
-        .and_return(true).once
+                                                                                          .and_return(true).once
 
       worker.perform(project.id)
     end

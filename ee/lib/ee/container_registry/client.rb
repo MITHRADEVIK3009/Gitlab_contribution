@@ -9,8 +9,8 @@ module EE
 
       def push_blob(name, digest, blob_io, size)
         response = HTTP
-          .headers(base_headers.merge('Content-Length' => size))
-          .put(get_upload_url(name, digest), body: blob_io)
+                   .headers(base_headers.merge('Content-Length' => size))
+                   .put(get_upload_url(name, digest), body: blob_io)
 
         raise Error, "Push Blob error: #{response.body}" unless response.status.success?
 
@@ -39,8 +39,8 @@ module EE
         blob_url = "/v2/#{name}/blobs/#{digest}"
 
         response = HTTP
-          .headers(base_headers)
-          .get(::Gitlab::Utils.append_path(base_uri, blob_url))
+                   .headers(base_headers)
+                   .get(::Gitlab::Utils.append_path(base_uri, blob_url))
 
         if response.status.redirect?
           response = HTTP.get(response['Location'])

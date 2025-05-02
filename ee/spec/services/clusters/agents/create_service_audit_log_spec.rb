@@ -63,6 +63,6 @@ RSpec.describe Clusters::Agents::CreateService, feature_category: :deployment_ma
     }
 
     expect(::Gitlab::Audit::Auditor).to receive(:audit).with(audit_context)
-      .and_call_original
+                                                       .and_call_original
   end
 end

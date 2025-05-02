@@ -32,7 +32,7 @@ module Gitlab
 
           def get_completions_ai_gateway(search_documents)
             final_prompt = Gitlab::Llm::Anthropic::Templates::TanukiBot
-              .final_prompt(question: question, documents: search_documents)
+                           .final_prompt(question: question, documents: search_documents)
 
             final_prompt_result = ai_gateway_request.request(
               {

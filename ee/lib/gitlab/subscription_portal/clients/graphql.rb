@@ -139,11 +139,11 @@ module Gitlab
 
           def get_plans(tags:)
             query = <<~GQL
-            query getPlans($tags: [PlanTag!]) {
-              plans(planTags: $tags) {
-                id
+              query getPlans($tags: [PlanTag!]) {
+                plans(planTags: $tags) {
+                  id
+                }
               }
-            }
             GQL
 
             response = http_post('graphql', admin_headers, { query: query, variables: { tags: tags } })[:data]
@@ -159,13 +159,13 @@ module Gitlab
 
           def filter_purchase_eligible_namespaces(user, namespaces, plan_id: nil, any_self_service_plan: nil)
             query = <<~GQL
-            query FilterEligibleNamespaces($customerUid: Int!, $namespaces: [GitlabNamespaceInput!]!, $planId: ID, $eligibleForPurchase: Boolean) {
-              namespaceEligibility(customerUid: $customerUid, namespaces: $namespaces, planId: $planId, eligibleForPurchase: $eligibleForPurchase) {
-                id
-                accountId: zuoraAccountId
-                subscription { name }
+              query FilterEligibleNamespaces($customerUid: Int!, $namespaces: [GitlabNamespaceInput!]!, $planId: ID, $eligibleForPurchase: Boolean) {
+                namespaceEligibility(customerUid: $customerUid, namespaces: $namespaces, planId: $planId, eligibleForPurchase: $eligibleForPurchase) {
+                  id
+                  accountId: zuoraAccountId
+                  subscription { name }
+                }
               }
-            }
             GQL
 
             namespace_data = namespaces.map do |namespace|
@@ -285,20 +285,20 @@ module Gitlab
 
           def get_cloud_connector_access_data(license_key)
             query = <<~GQL
-            query cloudConnectorAccess($licenseKey: String!, $gitlabVersion: String!) {
-              cloudConnectorAccess(licenseKey: $licenseKey, gitlabVersion: $gitlabVersion) {
-                serviceToken {
-                  token
-                  expiresAt
+              query cloudConnectorAccess($licenseKey: String!, $gitlabVersion: String!) {
+                cloudConnectorAccess(licenseKey: $licenseKey, gitlabVersion: $gitlabVersion) {
+                  serviceToken {
+                    token
+                    expiresAt
+                  }
+                  availableServices {
+                    name
+                    serviceStartTime
+                    bundledWith
+                  }
+                  catalog
                 }
-                availableServices {
-                  name
-                  serviceStartTime
-                  bundledWith
-                }
-                catalog
               }
-            }
             GQL
 
             response = http_post('graphql',
@@ -333,11 +333,11 @@ module Gitlab
 
           def get_billing_account_details(user)
             query = <<~GQL
-            query getBillingAccount {
-              billingAccount {
-                zuoraAccountName
+              query getBillingAccount {
+                billingAccount {
+                  zuoraAccountName
+                }
               }
-            }
             GQL
 
             response = http_post('graphql',

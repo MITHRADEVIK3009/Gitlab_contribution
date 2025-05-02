@@ -356,7 +356,7 @@ RSpec.shared_examples 'includes ExternallyStreamable concern' do
 
           expect(headers_hash.length).to eq(1)
           expect(headers_hash[AuditEvents::ExternallyStreamable::STREAMING_TOKEN_HEADER_KEY])
-          .to eq(destination.secret_token)
+            .to eq(destination.secret_token)
         end
       end
     end

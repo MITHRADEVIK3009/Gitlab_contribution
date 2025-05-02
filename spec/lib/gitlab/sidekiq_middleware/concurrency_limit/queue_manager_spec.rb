@@ -131,7 +131,7 @@ RSpec.describe Gitlab::SidekiqMiddleware::ConcurrencyLimit::QueueManager,
 
       expect(Gitlab::SidekiqLogging::ConcurrencyLimitLogger.instance)
         .to receive(:resumed_log)
-              .with(worker_class_name, [[1], [2]])
+        .with(worker_class_name, [[1], [2]])
       expect(Gitlab::SafeRequestStore).to receive(:write).with(
         metadata_key,
         kind_of(Queue)

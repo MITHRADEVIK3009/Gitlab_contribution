@@ -26,7 +26,7 @@ RSpec.describe 'Delete a namespace filter for group level external audit event d
   shared_examples 'does not delete the namespace filter' do
     it do
       expect(::Gitlab::Audit::Auditor).not_to receive(:audit)
-                                                .with(a_hash_including(name: 'delete_http_namespace_filter'))
+        .with(a_hash_including(name: 'delete_http_namespace_filter'))
 
       expect { subject }.not_to change { destination.reload.namespace_filter }
     end

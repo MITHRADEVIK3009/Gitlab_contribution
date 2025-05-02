@@ -31,7 +31,7 @@ RSpec.describe ComplianceManagement::Standards::Gitlab::DastGroupWorker,
       it 'enqueues DastWorker' do
         expect(::ComplianceManagement::Standards::Gitlab::DastWorker)
           .to receive(:bulk_perform_async)
-                .with([[{ 'project_id' => project.id, 'user_id' => nil, 'track_progress' => true }]]).and_call_original
+          .with([[{ 'project_id' => project.id, 'user_id' => nil, 'track_progress' => true }]]).and_call_original
 
         worker.perform(job_args)
       end

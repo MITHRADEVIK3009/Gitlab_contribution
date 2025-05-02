@@ -38,8 +38,10 @@ RSpec.describe Packages::Protection::DeleteRuleService, '#execute', feature_cate
 
   it 'deletes the package protection rule in the database' do
     expect { service_execute }
-    .to change { project.reload.package_protection_rules }.from([package_protection_rule]).to([])
-    .and change { ::Packages::Protection::Rule.count }.from(1).to(0)
+      .to change { project.reload.package_protection_rules }.from([package_protection_rule]).to([])
+                                                            .and change {
+                                                                   ::Packages::Protection::Rule.count
+                                                                 }.from(1).to(0)
   end
 
   context 'with deleted package protection rule' do

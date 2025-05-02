@@ -71,8 +71,8 @@ module Gitlab
 
           def scan_templates
             @scan_templates ||= ::Security::SecurityOrchestrationPolicies::ScanPipelineService
-              .new(context)
-              .execute(active_scan_execution_actions)
+                                .new(context)
+                                .execute(active_scan_execution_actions)
           end
 
           ## Add `dast` to the end of stages if `dast` is not in stages already

@@ -30,8 +30,8 @@ module Preloaders
         end.join(' UNION ')
 
         deployments = Deployment
-                        .from("(#{union_sql}) #{::Deployment.table_name}")
-                        .preload(association_attributes)
+                      .from("(#{union_sql}) #{::Deployment.table_name}")
+                      .preload(association_attributes)
 
         deployments_by_environment_id = deployments.index_by(&:environment_id)
 

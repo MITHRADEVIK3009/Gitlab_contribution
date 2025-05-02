@@ -41,14 +41,14 @@ module Security
       # rubocop:disable CodeReuse/ActiveRecord -- too specific for a scope
       def developers_and_maintainers_without_group_access(policy_project)
         user_ids = ProjectAuthorization
-                     .where(project_id: container.id, access_level: ACCESS_LEVELS_TO_ADD)
-                     .where_not_exists(
-                       GroupMember
-                         .where("members.user_id = project_authorizations.user_id")
-                         .where(source_id: policy_project.namespace.self_and_ancestor_ids,
-                           access_level: ::Gitlab::Access::DEVELOPER...))
-                     .distinct
-                     .pluck(:user_id) # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- avoids cross-join
+                   .where(project_id: container.id, access_level: ACCESS_LEVELS_TO_ADD)
+                   .where_not_exists(
+                     GroupMember
+                       .where("members.user_id = project_authorizations.user_id")
+                       .where(source_id: policy_project.namespace.self_and_ancestor_ids,
+                         access_level: ::Gitlab::Access::DEVELOPER...))
+                   .distinct
+                   .pluck(:user_id) # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- avoids cross-join
 
         return User.none if user_ids.none?
 

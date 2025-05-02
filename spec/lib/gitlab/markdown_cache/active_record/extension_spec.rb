@@ -204,7 +204,7 @@ RSpec.describe Gitlab::MarkdownCache::ActiveRecord::Extension, feature_category:
       expect(thing).to receive(:persisted?).and_return(true)
 
       expect(thing).to receive(:update_columns)
-                         .with({ "title_html" => updated_html,
+        .with({ "title_html" => updated_html,
                                  "description_html" => "",
                                  "cached_markdown_version" => cache_version })
 

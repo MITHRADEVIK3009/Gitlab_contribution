@@ -420,7 +420,7 @@ RSpec.describe Profiles::TwoFactorAuthsController, feature_category: :system_acc
         go
 
         expect(flash[:notice])
-        .to eq _('One-time password authenticator has been deleted!')
+          .to eq _('One-time password authenticator has been deleted!')
       end
 
       it_behaves_like 'user must enter a valid current password'
@@ -452,7 +452,7 @@ RSpec.describe Profiles::TwoFactorAuthsController, feature_category: :system_acc
         go
 
         expect(flash[:alert])
-        .to eq _('This user does not have a one-time password authenticator registered.')
+          .to eq _('This user does not have a one-time password authenticator registered.')
       end
 
       it_behaves_like 'user must enter a valid current password'

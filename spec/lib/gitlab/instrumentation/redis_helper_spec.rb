@@ -125,7 +125,7 @@ RSpec.describe Gitlab::Instrumentation::RedisHelper, :request_store, feature_cat
       it 'calls instance_count_cluster_pipeline_redirection' do
         expect(Gitlab::Instrumentation::Redis::Cache)
           .to receive(:instance_count_cluster_pipeline_redirection)
-            .with(RedisClient::Cluster::Pipeline::RedirectionNeeded)
+          .with(RedisClient::Cluster::Pipeline::RedirectionNeeded)
 
         expect(Gitlab::Instrumentation::Redis::Cache).not_to receive(:instance_count_exception)
 

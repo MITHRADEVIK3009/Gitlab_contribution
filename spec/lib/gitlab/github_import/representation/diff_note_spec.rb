@@ -181,17 +181,17 @@ RSpec.describe Gitlab::GithubImport::Representation::DiffNote, feature_category:
         context 'when the note have a suggestion' do
           let(:note_body) do
             <<~BODY
-            ```suggestion
-            Hello World
-            ```
+              ```suggestion
+              Hello World
+              ```
             BODY
           end
 
           it 'returns the suggestion formatted in the note' do
             expect(note.note).to eq <<~BODY
-            ```suggestion:-0+0
-            Hello World
-            ```
+              ```suggestion:-0+0
+              Hello World
+              ```
             BODY
             expect(note.contains_suggestion?).to eq(true)
           end
@@ -202,17 +202,17 @@ RSpec.describe Gitlab::GithubImport::Representation::DiffNote, feature_category:
           let(:end_line) { 23 }
           let(:note_body) do
             <<~BODY
-            ```suggestion
-            Hello World
-            ```
+              ```suggestion
+              Hello World
+              ```
             BODY
           end
 
           it 'returns the multi-line suggestion formatted in the note' do
             expect(note.note).to eq <<~BODY
-            ```suggestion:-3+0
-            Hello World
-            ```
+              ```suggestion:-3+0
+              Hello World
+              ```
             BODY
             expect(note.contains_suggestion?).to eq(true)
           end

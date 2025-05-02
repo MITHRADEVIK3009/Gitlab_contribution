@@ -24,8 +24,8 @@ module GoogleApi
       # on success, the `code` param is returned
       elsif params[:code]
         token, expires_at = GoogleApi::CloudPlatform::Client
-          .new(nil, callback_google_api_auth_url)
-          .get_token(params[:code])
+                            .new(nil, callback_google_api_auth_url)
+                            .get_token(params[:code])
 
         session[GoogleApi::CloudPlatform::Client.session_key_for_token] = token
         session[GoogleApi::CloudPlatform::Client.session_key_for_expires_at] = expires_at.to_s

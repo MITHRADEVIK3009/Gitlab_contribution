@@ -96,7 +96,7 @@ module Resolvers
           owner_full_path: params[:owner_full_path],
           preload: {} # we'll handle preloading ourselves
         }.compact
-         .merge(parent_param)
+          .merge(parent_param)
       end
 
       def parent_param

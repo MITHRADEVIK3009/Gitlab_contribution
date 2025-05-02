@@ -20,7 +20,7 @@ RSpec.describe API::Features, stub_feature_flags: false, feature_category: :feat
   describe 'POST /feature' do
     let(:feature_name) do
       Feature::Definition.definitions
-        .values.find(&:development?).name
+                         .values.find(&:development?).name
     end
 
     it_behaves_like 'POST request permissions for admin mode' do

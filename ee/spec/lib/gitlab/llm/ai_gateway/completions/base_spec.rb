@@ -61,7 +61,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::Base, feature_category: :ai_
         end
 
         expect(response_modifier_class).to receive(:new).with(processed_response)
-          .and_return(response_modifier)
+                                                        .and_return(response_modifier)
         expect(Gitlab::Llm::GraphqlSubscriptionResponseService).to receive(:new)
           .with(user, resource, response_modifier, options: response_options).and_return(response_service)
         expect(response_service).to receive(:execute).and_return(result)

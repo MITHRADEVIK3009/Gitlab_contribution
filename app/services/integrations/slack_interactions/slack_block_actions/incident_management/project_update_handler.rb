@@ -53,11 +53,11 @@ module Integrations
               )
             rescue *::Gitlab::HTTP::HTTP_ERRORS => e
               return ServiceResponse
-                .error(message: 'HTTP exception when calling Slack API')
-                .track_exception(
-                  as: e.class,
-                  slack_workspace_id: view[:team_id]
-                )
+                     .error(message: 'HTTP exception when calling Slack API')
+                     .track_exception(
+                       as: e.class,
+                       slack_workspace_id: view[:team_id]
+                     )
             end
 
             return ServiceResponse.success(message: _('Modal updated')) if response['ok']
@@ -100,7 +100,7 @@ module Integrations
 
           def old_project
             old_project_id = Integrations::SlackInteractions::IncidentManagement::IncidentModalOpenedService
-              .cache_read(view[:id])
+                             .cache_read(view[:id])
 
             Project.find(old_project_id) if old_project_id
           end

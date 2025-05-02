@@ -7,12 +7,12 @@ namespace :duo_pro do
 
     unless file_path
       raise <<~ERROR_MESSAGE.strip
-      ================================================================================
-      ## ERROR ##
-      File path is not provided.#{' '}
-      Please set the DUO_PRO_BULK_USER_FILE_PATH environment variable#{' '}
-      or provide it as an argument.
-      ================================================================================
+        ================================================================================
+        ## ERROR ##
+        File path is not provided.#{' '}
+        Please set the DUO_PRO_BULK_USER_FILE_PATH environment variable#{' '}
+        or provide it as an argument.
+        ================================================================================
       ERROR_MESSAGE
     end
 
@@ -21,11 +21,11 @@ namespace :duo_pro do
 
     unless add_on_purchase
       raise <<~ERROR_MESSAGE.strip
-      ================================================================================
-      ## ERROR ##
-      Unable to find Duo Pro AddOn purchase.#{' '}
-      Please ensure the necessary AddOn is already purchased and exists.
-      ================================================================================
+        ================================================================================
+        ## ERROR ##
+        Unable to find Duo Pro AddOn purchase.#{' '}
+        Please ensure the necessary AddOn is already purchased and exists.
+        ================================================================================
       ERROR_MESSAGE
     end
 

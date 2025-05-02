@@ -173,12 +173,12 @@ RSpec.describe RuboCop::CopTodo, feature_category: :tooling do
 
       it 'sorts excludes alphabetically' do
         expect(yaml).to eq(<<~YAML)
-        ---
-        #{cop_name}:
-          Exclude:
-            - 'a.rb'
-            - 'b.rb'
-            - 'c.rb'
+          ---
+          #{cop_name}:
+            Exclude:
+              - 'a.rb'
+              - 'b.rb'
+              - 'c.rb'
         YAML
       end
     end

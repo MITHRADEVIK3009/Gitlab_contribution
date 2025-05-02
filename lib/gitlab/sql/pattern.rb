@@ -71,8 +71,8 @@ module Gitlab
             # No words of at least 3 chars, but we can search for an exact
             # case insensitive match with the query as a whole
             Arel::Nodes::NamedFunction
-                .new('LOWER', [arel_column])
-                .eq(query)
+              .new('LOWER', [arel_column])
+              .eq(query)
           else
             arel_column.matches(sanitize_sql_like(query))
           end

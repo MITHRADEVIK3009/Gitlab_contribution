@@ -94,12 +94,12 @@ RSpec.describe SnippetsFinder do
           project.add_maintainer(user)
 
           allow(Ability).to receive(:allowed?)
-                          .with(user, :read_all_resources)
-                          .and_return(false)
+            .with(user, :read_all_resources)
+            .and_return(false)
 
           allow(Ability).to receive(:allowed?)
-                          .with(user, :read_cross_project)
-                          .and_return(false)
+            .with(user, :read_cross_project)
+            .and_return(false)
         end
 
         it 'returns only user personal snippets' do

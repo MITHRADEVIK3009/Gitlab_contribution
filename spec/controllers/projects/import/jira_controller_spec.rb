@@ -91,7 +91,7 @@ RSpec.describe Projects::Import::JiraController do
 
         before do
           WebMock.stub_request(:get, 'https://jira.example.com/rest/api/2/serverInfo')
-            .to_raise(JIRA::HTTPError.new(double(message: 'Some failure.')))
+                 .to_raise(JIRA::HTTPError.new(double(message: 'Some failure.')))
         end
 
         it_behaves_like 'template with no message'

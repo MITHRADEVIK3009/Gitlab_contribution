@@ -10,19 +10,19 @@ RSpec.describe Packages::Conan::PackageReference, type: :model, feature_category
 
     it 'belongs to recipe_revision' do
       is_expected.to belong_to(:recipe_revision).class_name('Packages::Conan::RecipeRevision')
-        .inverse_of(:conan_package_references)
+                                                .inverse_of(:conan_package_references)
     end
 
     it { is_expected.to belong_to(:project) }
 
     it 'has many package_revisions' do
       is_expected.to have_many(:package_revisions).inverse_of(:package_reference)
-        .class_name('Packages::Conan::PackageRevision')
+                                                  .class_name('Packages::Conan::PackageRevision')
     end
 
     it 'has many file_metadata' do
       is_expected.to have_many(:file_metadata).inverse_of(:package_reference)
-        .class_name('Packages::Conan::FileMetadatum')
+                                              .class_name('Packages::Conan::FileMetadatum')
     end
   end
 

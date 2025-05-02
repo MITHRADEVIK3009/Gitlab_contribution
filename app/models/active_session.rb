@@ -306,8 +306,8 @@ class ActiveSession
 
     # remove sessions if there are more than ALLOWED_NUMBER_OF_ACTIVE_SESSIONS.
     destroyable_session_ids = sessions
-      .drop(ALLOWED_NUMBER_OF_ACTIVE_SESSIONS)
-      .flat_map(&:ids)
+                              .drop(ALLOWED_NUMBER_OF_ACTIVE_SESSIONS)
+                              .flat_map(&:ids)
 
     destroy_sessions(redis, user, destroyable_session_ids)
   end

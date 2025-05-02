@@ -67,7 +67,9 @@ RSpec.describe Security::OrchestrationConfigurationRemoveBotWorker, feature_cate
 
           it 'removes the bot together with its membership' do
             expect { run_worker }.to change { project.security_policy_bot }.to(nil)
-              .and(change { project.member(security_policy_bot) }.to(nil))
+                                                                           .and(change {
+                                                                                  project.member(security_policy_bot)
+                                                                                }.to(nil))
           end
         end
       end

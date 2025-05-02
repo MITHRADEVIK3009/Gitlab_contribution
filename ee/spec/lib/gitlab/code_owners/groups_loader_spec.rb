@@ -5,9 +5,9 @@ require 'spec_helper'
 RSpec.describe Gitlab::CodeOwners::GroupsLoader, feature_category: :source_code_management do
   let(:text) do
     <<~TXT
-    This is a long text that mentions some groups.
-    @group-1 and @group-doesnt-exist take a walk in the park.
-    There they meet @group-2 and @group-1/with-nested/Group-3
+      This is a long text that mentions some groups.
+      @group-1 and @group-doesnt-exist take a walk in the park.
+      There they meet @group-2 and @group-1/with-nested/Group-3
     TXT
   end
 

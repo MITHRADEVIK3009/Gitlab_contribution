@@ -94,9 +94,9 @@ class GeoNode < ApplicationRecord
       status_table = GeoNodeStatus.arel_table
 
       query = status_table[:id].eq(nil)
-        .or(status_table[:cursor_last_event_id].eq(nil))
-        .or(status_table[:last_successful_status_check_at].eq(nil))
-        .or(status_table[:last_successful_status_check_at].lt(1.hour.ago))
+                               .or(status_table[:cursor_last_event_id].eq(nil))
+                               .or(status_table[:last_successful_status_check_at].eq(nil))
+                               .or(status_table[:last_successful_status_check_at].lt(1.hour.ago))
 
       left_join_status.where(query)
     end
@@ -118,7 +118,7 @@ class GeoNode < ApplicationRecord
 
     def left_join_status
       join_statement = arel_table.join(GeoNodeStatus.arel_table, Arel::Nodes::OuterJoin)
-        .on(arel_table[:id].eq(GeoNodeStatus.arel_table[:geo_node_id]))
+                                 .on(arel_table[:id].eq(GeoNodeStatus.arel_table[:geo_node_id]))
 
       joins(join_statement.join_sources)
     end

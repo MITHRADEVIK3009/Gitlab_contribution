@@ -108,8 +108,8 @@ RSpec.describe Groups::Analytics::ProductivityAnalyticsController, feature_categ
       end
       allow(ProductivityAnalytics)
         .to receive(:new)
-              .with(merge_requests: merge_requests, sort: params[:sort])
-              .and_return(analytics_mock)
+        .with(merge_requests: merge_requests, sort: params[:sort])
+        .and_return(analytics_mock)
     end
 
     context 'when feature is not licensed' do
@@ -183,8 +183,8 @@ RSpec.describe Groups::Analytics::ProductivityAnalyticsController, feature_categ
           allow(BaseSerializer).to receive(:new).with(current_user: current_user).and_return(serializer_mock)
           allow(analytics_mock).to receive(:merge_requests_extended).and_return(MergeRequest.all)
           allow(serializer_mock).to receive(:represent)
-                                      .with(merge_request, {}, ProductivityAnalyticsMergeRequestEntity)
-                                      .and_return('mr_representation')
+            .with(merge_request, {}, ProductivityAnalyticsMergeRequestEntity)
+            .and_return('mr_representation')
         end
 
         it 'serializes whatever analytics returns with ProductivityAnalyticsMergeRequestEntity' do

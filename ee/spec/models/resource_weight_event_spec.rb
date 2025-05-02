@@ -83,8 +83,8 @@ RSpec.describe ResourceWeightEvent, feature_category: :team_planning, type: :mod
 
     it 'returns the expected id' do
       allow(Digest::SHA1).to receive(:hexdigest)
-                               .with("ResourceWeightEvent-#{event.id}-#{user1.id}")
-                               .and_return('73d167c478')
+        .with("ResourceWeightEvent-#{event.id}-#{user1.id}")
+        .and_return('73d167c478')
 
       expect(event.discussion_id).to eq('73d167c478')
     end

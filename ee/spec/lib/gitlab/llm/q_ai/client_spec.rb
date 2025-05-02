@@ -26,11 +26,11 @@ RSpec.describe Gitlab::Llm::QAi::Client, feature_category: :ai_agents do
   describe '#create_event' do
     subject(:create_event) do
       described_class.new(user)
-        .create_event(
-          payload: {},
-          role_arn: '5678',
-          event_id: event_id
-        )
+                     .create_event(
+                       payload: {},
+                       role_arn: '5678',
+                       event_id: event_id
+                     )
     end
 
     let(:status) { 204 }
@@ -176,7 +176,7 @@ RSpec.describe Gitlab::Llm::QAi::Client, feature_category: :ai_agents do
   describe '#perform_create_auth_application' do
     subject(:perform_create_auth_application) do
       described_class.new(user)
-        .perform_create_auth_application(oauth_app, secret, role_arn)
+                     .perform_create_auth_application(oauth_app, secret, role_arn)
     end
 
     before do

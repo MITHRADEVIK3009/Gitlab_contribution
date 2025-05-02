@@ -282,14 +282,14 @@ RSpec.describe QA::Resource::ApiFabricator do
       context 'when creating a resource' do
         before do
           allow(subject).to receive(:post).with(resource_web_url, { query: subject.api_post_body }, {})
-            .and_return(raw_post)
+                                          .and_return(raw_post)
         end
 
         it 'returns the resource URL' do
           expect(api_request).to receive(:new).with(api_client_instance, subject.api_post_path)
-            .and_return(double(url: resource_web_url))
+                                              .and_return(double(url: resource_web_url))
           expect(subject).to receive(:post).with(resource_web_url, { query: subject.api_post_body }, {})
-            .and_return(raw_post)
+                                           .and_return(raw_post)
 
           expect(subject.fabricate_via_api!).to eq(resource_web_url)
         end

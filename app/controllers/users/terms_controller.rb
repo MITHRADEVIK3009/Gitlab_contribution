@@ -27,7 +27,7 @@ module Users
 
     def accept
       agreement = Users::RespondToTermsService.new(current_user, viewed_term)
-                    .execute(accepted: true)
+                                              .execute(accepted: true)
 
       if agreement.persisted?
         redirect_to redirect_path
@@ -39,7 +39,7 @@ module Users
 
     def decline
       agreement = Users::RespondToTermsService.new(current_user, viewed_term)
-                    .execute(accepted: false)
+                                              .execute(accepted: false)
 
       if agreement.persisted?
         sign_out(current_user)

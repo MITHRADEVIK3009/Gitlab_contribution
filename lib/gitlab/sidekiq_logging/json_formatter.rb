@@ -67,7 +67,7 @@ module Gitlab
         return unless payload['args']
 
         payload['args'] = ::Gitlab::ErrorTracking::Processor::SidekiqProcessor
-                            .loggable_arguments(payload['args'], payload['class'])
+                          .loggable_arguments(payload['args'], payload['class'])
       end
     end
   end

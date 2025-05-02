@@ -5,8 +5,8 @@ require 'spec_helper'
 RSpec.describe Gitlab::Database::Migrations::BatchedBackgroundMigrationHelpers, feature_category: :database do
   let(:migration_class) do
     Class.new(ActiveRecord::Migration[6.1])
-      .include(described_class)
-      .include(Gitlab::Database::Migrations::ReestablishedConnectionStack)
+         .include(described_class)
+         .include(Gitlab::Database::Migrations::ReestablishedConnectionStack)
   end
 
   let(:migration) do

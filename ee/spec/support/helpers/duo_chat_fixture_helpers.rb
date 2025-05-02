@@ -117,10 +117,10 @@ module DuoChatFixtureHelpers
 
   def create_users(issuable)
     users_to_create = issuable[:note_authors]
-      .append(issuable[:author])
-      .uniq { |author| author[:id] }
-      # The user might have been created already from another fixture.
-      .reject { |author| User.exists?(author[:id]) }
+                      .append(issuable[:author])
+                      .uniq { |author| author[:id] }
+                      # The user might have been created already from another fixture.
+                      .reject { |author| User.exists?(author[:id]) }
 
     users_to_create.each do |user_attrs|
       # The current User model prohibits a special character (e.g., _ or -) as the trailing character -
@@ -135,10 +135,10 @@ module DuoChatFixtureHelpers
     fixture_path = File.join(fixture_dir, object_type)
 
     Dir.entries(fixture_path)
-      .select { |f| f.match(/.json/) }
-      .map { |f| File.join(fixture_path, f) }
-      .map { |f| Gitlab::Json.parse(File.read(f)) }
-      .map(&:deep_symbolize_keys)
+       .select { |f| f.match(/.json/) }
+       .map { |f| File.join(fixture_path, f) }
+       .map { |f| Gitlab::Json.parse(File.read(f)) }
+       .map(&:deep_symbolize_keys)
   end
 
   def vertex_embedding_fixture

@@ -41,7 +41,7 @@ RSpec.describe RepositoryUpdateRemoteMirrorWorker, :clean_gitlab_redis_shared_st
 
       expect(described_class)
         .to receive(:perform_in)
-              .with(remote_mirror.backoff_delay, remote_mirror.id, kind_of(Time), 1)
+        .with(remote_mirror.backoff_delay, remote_mirror.id, kind_of(Time), 1)
 
       subject.perform(remote_mirror.id, scheduled_time)
     end

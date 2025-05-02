@@ -94,7 +94,7 @@ namespace :gitlab do
             path_info = "(at #{err.path.join('.')})" if err.path
 
             warn(<<~MSG)
-            #{Rainbow('ERROR').red} #{defn.file}: #{err.message} #{path_info}
+              #{Rainbow('ERROR').red} #{defn.file}: #{err.message} #{path_info}
             MSG
           end
         end

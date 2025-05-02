@@ -590,9 +590,9 @@ RSpec.describe GroupsController, :with_current_organization, factory_default: :k
 
             # FIXME: Replace `group.marked_for_deletion_on` with `group` after https://gitlab.com/gitlab-org/gitlab/-/work_items/527085
             expect(json_response['message'])
-            .to eq(
-              "'#{group.name}' has been scheduled for deletion and will be deleted on " \
-                "#{permanent_deletion_date_formatted(group.marked_for_deletion_on)}.")
+              .to eq(
+                "'#{group.name}' has been scheduled for deletion and will be deleted on " \
+                  "#{permanent_deletion_date_formatted(group.marked_for_deletion_on)}.")
           end
         end
       end
@@ -904,9 +904,9 @@ RSpec.describe GroupsController, :with_current_organization, factory_default: :k
 
       it "updates the attribute" do
         expect { subject }
-            .to change { group.namespace_settings.reload.resource_access_token_creation_allowed }
-            .from(true)
-            .to(false)
+          .to change { group.namespace_settings.reload.resource_access_token_creation_allowed }
+          .from(true)
+          .to(false)
 
         expect(response).to have_gitlab_http_status(:found)
       end
@@ -941,9 +941,9 @@ RSpec.describe GroupsController, :with_current_organization, factory_default: :k
 
       it 'updates the attribute' do
         expect { subject }
-            .to change { group.namespace_settings.reload.prevent_sharing_groups_outside_hierarchy }
-            .from(false)
-            .to(true)
+          .to change { group.namespace_settings.reload.prevent_sharing_groups_outside_hierarchy }
+          .from(false)
+          .to(true)
 
         expect(response).to have_gitlab_http_status(:found)
       end
@@ -1401,8 +1401,8 @@ RSpec.describe GroupsController, :with_current_organization, factory_default: :k
 
         allow_next_instance_of(Gitlab::ApplicationRateLimiter::BaseStrategy) do |strategy|
           allow(strategy)
-          .to receive(:increment)
-          .and_return(Gitlab::ApplicationRateLimiter.rate_limits[:group_download_export][:threshold].call + 1)
+            .to receive(:increment)
+            .and_return(Gitlab::ApplicationRateLimiter.rate_limits[:group_download_export][:threshold].call + 1)
         end
       end
 

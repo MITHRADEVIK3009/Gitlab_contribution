@@ -93,9 +93,9 @@ RSpec.describe Gitlab::Instrumentation::RedisClientMiddleware, :request_store, f
 
         it 'counts exception' do
           expect(instrumentation_class).to receive(exception_counter)
-                                             .with(instance_of(Redis::CommandError)).and_call_original
+            .with(instance_of(Redis::CommandError)).and_call_original
           expect(instrumentation_class).to receive(:log_exception)
-                                             .with(instance_of(Redis::CommandError)).and_call_original
+            .with(instance_of(Redis::CommandError)).and_call_original
           expect(instrumentation_class).to receive(:instance_count_request).and_call_original
 
           expect do
@@ -170,7 +170,7 @@ RSpec.describe Gitlab::Instrumentation::RedisClientMiddleware, :request_store, f
       with_them do
         it 'measures requests we want in the apdex' do
           expect(instrumentation_class).to receive(:instance_observe_duration).with(a_value > 0)
-            .and_call_original
+                                                                              .and_call_original
 
           redis_store_class.with { |redis| redis.call(*command) }
         end
@@ -179,7 +179,7 @@ RSpec.describe Gitlab::Instrumentation::RedisClientMiddleware, :request_store, f
       context 'with pipelined commands' do
         it 'measures requests that do not have blocking commands' do
           expect(instrumentation_class).to receive(:instance_observe_duration).twice.with(a_value > 0)
-            .and_call_original
+                                                                              .and_call_original
 
           redis_store_class.with do |redis|
             redis.pipelined do |pipeline|

@@ -12,7 +12,7 @@ module Gitlab
               super
 
               @limit = Gitlab::Ci::Pipeline::Quota::Size
-                .new(project.namespace, pipeline, command)
+                       .new(project.namespace, pipeline, command)
             end
 
             def perform!

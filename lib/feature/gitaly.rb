@@ -39,10 +39,10 @@ module Feature
         actors = [repository, user, project, group].compact
 
         Feature.persisted_names
-          .select { |f| f.start_with?(PREFIX) }
-          .to_h do |f|
-            ["gitaly-feature-#{f.delete_prefix(PREFIX).tr('_', '-')}", enabled_for_any?(f, *actors).to_s]
-          end
+               .select { |f| f.start_with?(PREFIX) }
+               .to_h do |f|
+          ["gitaly-feature-#{f.delete_prefix(PREFIX).tr('_', '-')}", enabled_for_any?(f, *actors).to_s]
+        end
       end
 
       def user_actor(user = nil)

@@ -68,7 +68,7 @@ class SoftwareLicensePolicy < ApplicationRecord
     license_names = Array(license_names).map(&:downcase)
 
     custom_software_licenses = joins(:custom_software_license)
-      .where(Security::CustomSoftwareLicense.arel_table[:name].lower.in(license_names))
+                               .where(Security::CustomSoftwareLicense.arel_table[:name].lower.in(license_names))
 
     SoftwareLicensePolicy.from_union([software_licenses, custom_software_licenses])
   end

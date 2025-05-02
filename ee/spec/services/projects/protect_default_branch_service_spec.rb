@@ -10,7 +10,7 @@ RSpec.describe Projects::ProtectDefaultBranchService do
     before do
       allow(Security::OrchestrationPolicyConfiguration)
         .to receive(:exists?)
-              .and_return(true)
+        .and_return(true)
     end
   end
 
@@ -26,7 +26,7 @@ RSpec.describe Projects::ProtectDefaultBranchService do
         stub_licensed_features(code_owner_approval_required: true)
         allow(project.namespace)
           .to receive(:default_branch_protection_settings)
-                .and_return(Gitlab::Access::BranchProtection.protection_none)
+          .and_return(Gitlab::Access::BranchProtection.protection_none)
       end
 
       it 'calls code_owner_approval_required? of Gitlab::Access::DefaultBranchProtection and returns correct value',
@@ -65,7 +65,7 @@ RSpec.describe Projects::ProtectDefaultBranchService do
       before do
         allow(project.namespace)
           .to receive(:default_branch_protection_settings)
-                .and_return(Gitlab::Access::BranchProtection.protection_partial)
+          .and_return(Gitlab::Access::BranchProtection.protection_partial)
       end
 
       it 'returns DEVELOPER access level' do
@@ -87,7 +87,7 @@ RSpec.describe Projects::ProtectDefaultBranchService do
       before do
         allow(project.namespace)
           .to receive(:default_branch_protection_settings)
-                .and_return(Gitlab::Access::BranchProtection.protected_against_developer_pushes)
+          .and_return(Gitlab::Access::BranchProtection.protected_against_developer_pushes)
       end
 
       it 'returns DEVELOPER access level' do

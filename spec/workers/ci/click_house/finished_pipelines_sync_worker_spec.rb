@@ -95,9 +95,9 @@ RSpec.describe Ci::ClickHouse::FinishedPipelinesSyncWorker, :click_house, :freez
         upper_bound = ((worker_index + 1) * partition_count / params[:total_workers]).to_i
         pipeline_ids =
           Ci::FinishedPipelineChSyncEvent
-            .where(modulus_arel.gteq(lower_bound))
-            .where(modulus_arel.lt(upper_bound))
-            .map(&:pipeline_id)
+          .where(modulus_arel.gteq(lower_bound))
+          .where(modulus_arel.lt(upper_bound))
+          .map(&:pipeline_id)
 
         expect(worker).to receive(:log_extra_metadata_on_done)
           .with(:result, { reached_end_of_table: true, records_inserted: pipeline_ids.count }.merge(params))

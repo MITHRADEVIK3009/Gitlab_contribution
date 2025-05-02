@@ -39,9 +39,9 @@ module Ci
 
     def bulk_fail_for(klass, pipelines, attributes)
       klass.in_pipelines(pipelines)
-        .cancelable
-        .in_batches(of: 150) # rubocop:disable Cop/InBatches
-        .update_all(attributes)
+           .cancelable
+           .in_batches(of: 150) # rubocop:disable Cop/InBatches
+           .update_all(attributes)
     end
   end
 end

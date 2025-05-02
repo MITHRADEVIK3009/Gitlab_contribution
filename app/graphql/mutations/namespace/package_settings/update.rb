@@ -116,8 +116,8 @@ module Mutations
           namespace = authorized_find!(namespace_path: namespace_path)
 
           result = ::Namespaces::PackageSettings::UpdateService
-            .new(container: namespace, current_user: current_user, params: args)
-            .execute
+                   .new(container: namespace, current_user: current_user, params: args)
+                   .execute
 
           {
             package_settings: result.payload[:package_settings],

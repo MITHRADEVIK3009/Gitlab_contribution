@@ -82,7 +82,7 @@ RSpec.describe ::Search::Zoekt::Router, feature_category: :global_search do
       it 'returns nodes that are associated with relevant zoekt indices' do
         expect(described_class).to receive(:fetch_indices_for_indexing).with(project_1.id,
           root_namespace_id: namespace.id)
-          .and_return(Search::Zoekt::Index.where(id: zoekt_node_1.indices.select(:id)))
+                                                                       .and_return(Search::Zoekt::Index.where(id: zoekt_node_1.indices.select(:id)))
 
         expect(result).to match_array([zoekt_node_1])
       end

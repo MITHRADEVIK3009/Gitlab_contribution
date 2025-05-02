@@ -25,8 +25,8 @@ class Groups::BillingsController < Groups::ApplicationController
     relevant_group = (@top_level_group || @group)
     current_plan = relevant_group.plan_name_for_upgrading
     @plans_data = GitlabSubscriptions::FetchSubscriptionPlansService
-      .new(plan: current_plan, namespace_id: relevant_group.id)
-      .execute
+                  .new(plan: current_plan, namespace_id: relevant_group.id)
+                  .execute
     @show_targetted_message = show_targetted_message?
 
     unless @plans_data

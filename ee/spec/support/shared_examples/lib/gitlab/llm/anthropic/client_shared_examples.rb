@@ -61,7 +61,7 @@ RSpec.shared_examples 'anthropic client' do
     available_service_data = instance_double(CloudConnector::BaseAvailableServiceData, name: service_name,
       access_token: api_key)
     allow(::CloudConnector::AvailableServices).to receive(:find_by_name).with(service_name)
-      .and_return(available_service_data)
+                                                                        .and_return(available_service_data)
     allow(user).to receive(:allowed_to_use).and_return(auth_response)
 
     stub_request(:post, "#{ai_gateway_url}/v1/proxy/anthropic/v1/complete")
@@ -82,7 +82,7 @@ RSpec.shared_examples 'anthropic client' do
   describe '#complete' do
     subject(:complete) do
       described_class.new(user, unit_primitive: unit_primitive, tracking_context: tracking_context)
-        .complete(prompt: 'anything', **options)
+                     .complete(prompt: 'anything', **options)
     end
 
     context 'when measuring request success' do
@@ -227,7 +227,7 @@ RSpec.shared_examples 'anthropic client' do
   describe '#stream' do
     subject do
       described_class.new(user, unit_primitive: unit_primitive, tracking_context: tracking_context)
-        .stream(prompt: 'anything', **options)
+                     .stream(prompt: 'anything', **options)
     end
 
     context 'when streaming the request' do
@@ -443,7 +443,7 @@ RSpec.shared_examples 'anthropic client' do
 
     subject(:messages_complete) do
       described_class.new(user, unit_primitive: unit_primitive, tracking_context: tracking_context)
-        .messages_complete(messages: 'anything', **options)
+                     .messages_complete(messages: 'anything', **options)
     end
 
     context 'when measuring request success' do
@@ -640,8 +640,8 @@ RSpec.shared_examples 'anthropic client' do
 
         it 'returns response' do
           expect(Gitlab::HTTP).to receive(:post)
-                                    .with(anything, hash_including(timeout: described_class::DEFAULT_TIMEOUT))
-                                    .and_call_original
+            .with(anything, hash_including(timeout: described_class::DEFAULT_TIMEOUT))
+            .and_call_original
 
           expect(
             described_class.new(user, unit_primitive: unit_primitive).messages_stream(messages: 'anything', **options)
@@ -664,8 +664,8 @@ RSpec.shared_examples 'anthropic client' do
 
           it 'uses the timeout for the request' do
             expect(Gitlab::HTTP).to receive(:post)
-                                      .with(anything, hash_including(timeout: 50.seconds))
-                                      .and_call_original
+              .with(anything, hash_including(timeout: 50.seconds))
+              .and_call_original
 
             described_class.new(user, unit_primitive: unit_primitive).messages_stream(messages: 'anything', **options)
           end

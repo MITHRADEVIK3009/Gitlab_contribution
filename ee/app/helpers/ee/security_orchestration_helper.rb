@@ -57,7 +57,7 @@ module EE::SecurityOrchestrationHelper
       max_scan_execution_policies_allowed: Security::ScanExecutionPolicy::POLICY_LIMIT,
       max_ci_component_publishing_policies_allowed: Security::CiComponentPublishingPolicy::POLICY_LIMIT,
       max_ci_component_publishing_policies_reached: max_active_ci_component_publishing_policies_reached?(container)
-                                                      .to_s,
+                  .to_s,
       max_active_pipeline_execution_policies_reached: max_active_pipeline_execution_policies_reached?(container).to_s,
       max_pipeline_execution_policies_allowed: pipeline_execution_policies_per_configuration_limit(container),
       max_active_vulnerability_management_policies_reached:

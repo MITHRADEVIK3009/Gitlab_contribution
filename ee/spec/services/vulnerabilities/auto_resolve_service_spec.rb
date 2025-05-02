@@ -198,10 +198,10 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
               namespace: project.namespace,
               additional_properties: additional_properties
             ).and increment_usage_metrics(distinct_count_weekly).by(1)
-              .and increment_usage_metrics(distinct_count_monthly).by(1)
-              .and increment_usage_metrics(total_count_weekly).by(2)
-              .and increment_usage_metrics(total_count_monthly).by(2)
-              .and increment_usage_metrics(total_count).by(2)
+                                                                .and increment_usage_metrics(distinct_count_monthly).by(1)
+                                                                                                                    .and increment_usage_metrics(total_count_weekly).by(2)
+                                                                                                                                                                    .and increment_usage_metrics(total_count_monthly).by(2)
+                                                                                                                                                                                                                     .and increment_usage_metrics(total_count).by(2)
         end
       end
 

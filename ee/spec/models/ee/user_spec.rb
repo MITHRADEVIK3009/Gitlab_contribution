@@ -55,7 +55,7 @@ RSpec.describe User, feature_category: :system_access do
     it do
       is_expected
         .to delegate_method(:onboarding_status_initial_registration_type=)
-              .to(:user_detail).with_arguments('_type_').allow_nil
+        .to(:user_detail).with_arguments('_type_').allow_nil
     end
 
     it do
@@ -2240,7 +2240,7 @@ RSpec.describe User, feature_category: :system_access do
         before do
           allow(Gitlab::CurrentSettings)
             .to receive(:should_check_namespace_plan?)
-                  .and_return(false)
+            .and_return(false)
         end
 
         it { is_expected.to contain_exactly private_group, project_group, minimal_access_group }
@@ -2254,7 +2254,7 @@ RSpec.describe User, feature_category: :system_access do
         before do
           allow(Gitlab::CurrentSettings)
             .to receive(:should_check_namespace_plan?)
-                  .and_return(true)
+            .and_return(true)
           create(:gitlab_subscription, :ultimate, namespace: minimal_access_group)
           create(:group_member, :minimal_access, user: user, source: create(:group))
         end

@@ -14,8 +14,8 @@ module Issuables
       return if group_ids.empty?
 
       groups_with_ancestors = Gitlab::ObjectHierarchy
-        .new(Group.by_id(group_ids))
-        .base_and_ancestors
+                              .new(Group.by_id(group_ids))
+                              .base_and_ancestors
 
       clear_cached_count(groups_with_ancestors)
     end

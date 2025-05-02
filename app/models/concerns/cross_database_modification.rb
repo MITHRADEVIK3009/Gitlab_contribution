@@ -23,8 +23,12 @@ module CrossDatabaseModification
       message += " in example #{example}" if example
 
       cleaned_backtrace = Gitlab::BacktraceCleaner.clean_backtrace(caller)
-        .reject { |line| EXCLUDE_DEBUG_TRACE.any? { |exclusion| line.include?(exclusion) } }
-        .first(5)
+                                                  .reject do |line|
+        EXCLUDE_DEBUG_TRACE.any? do |exclusion|
+          line.include?(exclusion)
+        end
+      end
+                                                  .first(5)
 
       logger.warn({
         message: message,

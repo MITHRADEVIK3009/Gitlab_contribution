@@ -25,7 +25,7 @@ module Security
 
       def extract_analyzers_from_config(config)
         artifact_reports = config.select { |_key, entry| entry.is_a?(Hash) && entry[:artifacts].present? }
-              .map { |_key, entry| entry.dig(:artifacts, :reports) }
+                                 .map { |_key, entry| entry.dig(:artifacts, :reports) }
 
         artifact_reports.each_with_object({}) do |reports, obj|
           reports.each do |report_type, path|

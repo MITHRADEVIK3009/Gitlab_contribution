@@ -45,7 +45,7 @@ module API
         allow_public_access_for_enabled_project_features: :package_registry
       get ':id/packages/:package_id/package_files' do
         package = ::Packages::PackageFinder
-          .new(user_project, params[:package_id]).execute
+                  .new(user_project, params[:package_id]).execute
 
         package_files = package.installable_package_files
                                .preload_pipelines
@@ -74,7 +74,7 @@ module API
         # We want to make sure the file belongs to the declared package
         # so we look up the package before looking up the file.
         package = ::Packages::PackageFinder
-          .new(user_project, params[:package_id]).execute
+                  .new(user_project, params[:package_id]).execute
 
         not_found! unless package
 

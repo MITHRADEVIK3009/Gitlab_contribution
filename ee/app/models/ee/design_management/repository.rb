@@ -24,7 +24,7 @@ module EE
         scope :checksummed, -> {
           joins(:design_management_repository_state)
             .where
-              .not(design_management_repository_states: { verification_checksum: nil })
+            .not(design_management_repository_states: { verification_checksum: nil })
         }
 
         scope :not_checksummed, -> {

@@ -1330,9 +1330,9 @@ RSpec.describe QuickActions::InterpretService, feature_category: :text_editors d
 
       context 'with a not-yet-persisted merge request and a preceding assign_reviewer command' do
         let(:content) do
-          <<-QUICKACTION
-/assign_reviewer #{developer.to_reference}
-/unassign_reviewer #{developer.to_reference}
+          <<~QUICKACTION
+            /assign_reviewer #{developer.to_reference}
+            /unassign_reviewer #{developer.to_reference}
           QUICKACTION
         end
 

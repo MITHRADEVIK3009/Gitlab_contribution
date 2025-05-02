@@ -13,9 +13,9 @@ RSpec.describe Gitlab::Llm::Utils::CodeSuggestionFormatter, feature_category: :c
 
       it 'appends code suggestion formatting instruction' do
         expect(append_prompt).to include <<~NOTE_CONTENT
-        Hello!
+          Hello!
 
-        When you are responding with a code suggestion, format your code suggestion as follows:
+          When you are responding with a code suggestion, format your code suggestion as follows:
         NOTE_CONTENT
       end
     end
@@ -36,19 +36,19 @@ RSpec.describe Gitlab::Llm::Utils::CodeSuggestionFormatter, feature_category: :c
       context 'with text only comment' do
         let(:body) do
           <<~RESPONSE
-          First line of comment
-          Second line of comment
+            First line of comment
+            Second line of comment
 
-          Third line of comment
+            Third line of comment
           RESPONSE
         end
 
         it 'returns the expected comment' do
           expect(parse).to eq <<~NOTE_CONTENT
-          First line of comment
-          Second line of comment
+            First line of comment
+            Second line of comment
 
-          Third line of comment
+            Third line of comment
           NOTE_CONTENT
         end
       end
@@ -56,62 +56,62 @@ RSpec.describe Gitlab::Llm::Utils::CodeSuggestionFormatter, feature_category: :c
       context 'with code suggestion' do
         let(:body) do
           <<~RESPONSE
-          First comment with suggestions
-          <from>
-              first offending line
-          </from>
-          <to>
-              first improved line
-          </to>
-          Some more comments
+            First comment with suggestions
+            <from>
+                first offending line
+            </from>
+            <to>
+                first improved line
+            </to>
+            Some more comments
           RESPONSE
         end
 
         it 'returns the expected comment' do
           expect(parse).to eq <<~NOTE_CONTENT
-          First comment with suggestions
-          ```suggestion:-0+0
-              first improved line
-          ```
-          Some more comments
+            First comment with suggestions
+            ```suggestion:-0+0
+                first improved line
+            ```
+            Some more comments
           NOTE_CONTENT
         end
 
         context 'when <from> and <to> tags are inlined' do
           let(:body) do
             <<~RESPONSE
-            First comment with suggestions
-            <from>    first offending line</from>
-            <to>    first improved line</to>
-            Some more comments
+              First comment with suggestions
+              <from>    first offending line</from>
+              <to>    first improved line</to>
+              Some more comments
             RESPONSE
           end
 
           it 'returns the expected comment' do
             expect(parse).to eq <<~NOTE_CONTENT
-            First comment with suggestions
-            ```suggestion:-0+0
-                first improved line
-            ```
-            Some more comments
+              First comment with suggestions
+              ```suggestion:-0+0
+                  first improved line
+              ```
+              Some more comments
             NOTE_CONTENT
           end
 
           context 'when from and to are the same' do
             let(:body) do
               <<~RESPONSE
-              First comment with suggestions
-              <from>    first offending line</from>
-              <to>    first offending line</to>
-              Some more comments
+                First comment with suggestions
+                <from>    first offending line</from>
+                <to>    first offending line</to>
+                Some more comments
               RESPONSE
             end
 
             it 'returns the comment without the suggestions' do
               expect(parse).to eq <<~NOTE_CONTENT
-              First comment with suggestions
+                First comment with suggestions
 
-              Some more comments
+                Some more comments
               NOTE_CONTENT
             end
           end
@@ -120,38 +120,6 @@ RSpec.describe Gitlab::Llm::Utils::CodeSuggestionFormatter, feature_category: :c
         context 'when the response contains a multiline suggestion' do
           let(:body) do
             <<~RESPONSE
-            First comment with a suggestion
-            <from>
-                first offending line
-                second offending line
-                third offending line
-            </from>
-            <to>
-                first improved line
-                second improved line
-                  third improved line
-                  fourth improved line
-            </to>
-            Some more comments
-            RESPONSE
-          end
-
-          it 'returns the expected comment' do
-            expect(parse).to eq <<~NOTE_CONTENT
-            First comment with a suggestion
-            ```suggestion:-0+2
-                first improved line
-                second improved line
-                  third improved line
-                  fourth improved line
-            ```
-            Some more comments
-            NOTE_CONTENT
-          end
-
-          context 'when from and to are the same' do
-            let(:body) do
-              <<~RESPONSE
               First comment with a suggestion
               <from>
                   first offending line
@@ -159,19 +127,51 @@ RSpec.describe Gitlab::Llm::Utils::CodeSuggestionFormatter, feature_category: :c
                   third offending line
               </from>
               <to>
-                  first offending line
-                  second offending line
-                  third offending line
+                  first improved line
+                  second improved line
+                    third improved line
+                    fourth improved line
               </to>
               Some more comments
+            RESPONSE
+          end
+
+          it 'returns the expected comment' do
+            expect(parse).to eq <<~NOTE_CONTENT
+              First comment with a suggestion
+              ```suggestion:-0+2
+                  first improved line
+                  second improved line
+                    third improved line
+                    fourth improved line
+              ```
+              Some more comments
+            NOTE_CONTENT
+          end
+
+          context 'when from and to are the same' do
+            let(:body) do
+              <<~RESPONSE
+                First comment with a suggestion
+                <from>
+                    first offending line
+                    second offending line
+                    third offending line
+                </from>
+                <to>
+                    first offending line
+                    second offending line
+                    third offending line
+                </to>
+                Some more comments
               RESPONSE
             end
 
             it 'returns the comment without the suggestions' do
               expect(parse).to eq <<~NOTE_CONTENT
-              First comment with a suggestion
+                First comment with a suggestion
 
-              Some more comments
+                Some more comments
               NOTE_CONTENT
             end
           end
@@ -180,79 +180,79 @@ RSpec.describe Gitlab::Llm::Utils::CodeSuggestionFormatter, feature_category: :c
         context 'when the response contains multiple suggestions in one comment' do
           let(:body) do
             <<~RESPONSE
-            First comment with a suggestion
-            <from>
-                first offending line
-            </from>
-            <to>
-                first improved line
-            </to>
+              First comment with a suggestion
+              <from>
+                  first offending line
+              </from>
+              <to>
+                  first improved line
+              </to>
 
-            Alternative suggestion
-            <from>
-                first offending line
-                second offending line
-            </from>
-            <to>
-                second improved line
-                third improved line
-            </to>
+              Alternative suggestion
+              <from>
+                  first offending line
+                  second offending line
+              </from>
+              <to>
+                  second improved line
+                  third improved line
+              </to>
 
-            Some more comments
+              Some more comments
             RESPONSE
           end
 
           it 'parses both suggestions correctly' do
             expect(parse).to eq <<~NOTE_CONTENT
-            First comment with a suggestion
-            ```suggestion:-0+0
-                first improved line
-            ```
+              First comment with a suggestion
+              ```suggestion:-0+0
+                  first improved line
+              ```
 
-            Alternative suggestion
-            ```suggestion:-0+1
-                second improved line
-                third improved line
-            ```
+              Alternative suggestion
+              ```suggestion:-0+1
+                  second improved line
+                  third improved line
+              ```
 
-            Some more comments
+              Some more comments
             NOTE_CONTENT
           end
 
           context 'when from and to are the same' do
             let(:body) do
               <<~RESPONSE
-              First comment with a suggestion
-              <from>
-                  first offending line
-              </from>
-              <to>
-                  first offending line
-              </to>
+                First comment with a suggestion
+                <from>
+                    first offending line
+                </from>
+                <to>
+                    first offending line
+                </to>
 
-              Alternative suggestion
-              <from>
-                  first offending line
-                  second offending line
-              </from>
-              <to>
-                  first offending line
-                  second offending line
-              </to>
+                Alternative suggestion
+                <from>
+                    first offending line
+                    second offending line
+                </from>
+                <to>
+                    first offending line
+                    second offending line
+                </to>
 
-              Some more comments
+                Some more comments
               RESPONSE
             end
 
             it 'returns the comment without the suggestions' do
               expect(parse).to eq <<~NOTE_CONTENT
-              First comment with a suggestion
+                First comment with a suggestion
 
 
-              Alternative suggestion
+                Alternative suggestion
 
 
-              Some more comments
+                Some more comments
               NOTE_CONTENT
             end
           end
@@ -415,36 +415,36 @@ RSpec.describe Gitlab::Llm::Utils::CodeSuggestionFormatter, feature_category: :c
         context 'when the suggestion contains any reserved XML characters' do
           let(:body) do
             <<~RESPONSE
-            First comment with suggestions
-            <from>
-              a && b
-            </from>
-            <to>
-              a && b < c
-            </to>
+              First comment with suggestions
+              <from>
+                a && b
+              </from>
+              <to>
+                a && b < c
+              </to>
             RESPONSE
           end
 
           it 'returns the expected comment' do
             expect(parse).to eq <<~NOTE_CONTENT
-            First comment with suggestions
-            ```suggestion:-0+0
-              a && b < c
-            ```
+              First comment with suggestions
+              ```suggestion:-0+0
+                a && b < c
+              ```
             NOTE_CONTENT
           end
 
           context 'when from and to are the same' do
             let(:body) do
               <<~RESPONSE
-              First comment with suggestions
-              <from>
-                a && b
-              </from>
-              <to>
-                a && b
-              </to>
-              Some more comment
+                First comment with suggestions
+                <from>
+                  a && b
+                </from>
+                <to>
+                  a && b
+                </to>
+                Some more comment
               RESPONSE
             end
 
@@ -461,30 +461,6 @@ RSpec.describe Gitlab::Llm::Utils::CodeSuggestionFormatter, feature_category: :c
         context 'when the code suggestion contains line breaks only' do
           let(:body) do
             <<~RESPONSE
-            Please remove extra lines
-            <from>
-
-
-
-            </from>
-            <to>
-
-            </to>
-            RESPONSE
-          end
-
-          it 'returns the expected comment' do
-            expect(parse).to eq <<~NOTE_CONTENT
-            Please remove extra lines
-            ```suggestion:-0+2
-
-            ```
-            NOTE_CONTENT
-          end
-
-          context 'when from and to are the same' do
-            let(:body) do
-              <<~RESPONSE
               Please remove extra lines
               <from>
 
@@ -493,10 +469,34 @@ RSpec.describe Gitlab::Llm::Utils::CodeSuggestionFormatter, feature_category: :c
               </from>
               <to>
 
-
-
               </to>
-              Some more comment
+            RESPONSE
+          end
+
+          it 'returns the expected comment' do
+            expect(parse).to eq <<~NOTE_CONTENT
+              Please remove extra lines
+              ```suggestion:-0+2
+
+              ```
+            NOTE_CONTENT
+          end
+
+          context 'when from and to are the same' do
+            let(:body) do
+              <<~RESPONSE
+                Please remove extra lines
+                <from>
+
+
+
+                </from>
+                <to>
+
+
+
+                </to>
+                Some more comment
               RESPONSE
             end
 

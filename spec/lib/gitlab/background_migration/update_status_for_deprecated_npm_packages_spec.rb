@@ -16,21 +16,21 @@ RSpec.describe Gitlab::BackgroundMigration::UpdateStatusForDeprecatedNpmPackages
 
   let!(:package_1) do
     table(:packages_packages).create!(name: 'test', version: '1.0.0', package_type: 2, project_id: project.id)
-      .tap do |package|
+                             .tap do |package|
       table(:packages_npm_metadata).create!(package_json: { deprecated: 'not supported' }, package_id: package.id)
     end
   end
 
   let!(:package_2) do
     table(:packages_packages).create!(name: 'test', version: '2.0.0', package_type: 2, project_id: project.id)
-      .tap do |package|
+                             .tap do |package|
       table(:packages_npm_metadata).create!(package_json: { deprecated: 'not supported' }, package_id: package.id)
     end
   end
 
   let!(:package_3) do
     table(:packages_packages).create!(name: 'test', version: '3.0.0', package_type: 2, project_id: project.id)
-      .tap do |package|
+                             .tap do |package|
       table(:packages_npm_metadata).create!(package_json: {}, package_id: package.id)
     end
   end

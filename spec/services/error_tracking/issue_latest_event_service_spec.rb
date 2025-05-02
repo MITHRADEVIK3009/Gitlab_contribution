@@ -58,7 +58,7 @@ RSpec.describe ErrorTracking::IssueLatestEventService, feature_category: :observ
 
           before do
             allow(error_repository).to receive(:last_event_for).with(issue_id)
-              .and_raise(Gitlab::ErrorTracking::ErrorRepository::DatabaseError.new('Error not found'))
+                                                               .and_raise(Gitlab::ErrorTracking::ErrorRepository::DatabaseError.new('Error not found'))
           end
 
           it 'returns the error in detailed format' do

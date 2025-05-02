@@ -116,7 +116,7 @@ RSpec.describe Users::Abuse::GitAbuse::ApplicationThrottleService, feature_categ
             }
 
             expect(Notify).to receive(:user_auto_banned_email).with(recipient.id, user.id, opts)
-              .once.and_return(mail_instance)
+                                                              .once.and_return(mail_instance)
             expect(mail_instance).to receive(:deliver_later)
 
             expect(Notify).not_to receive(:user_auto_banned_email).with(inactive_admin.id, user.id, opts)

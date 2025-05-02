@@ -48,7 +48,7 @@ RSpec.describe Gitlab::ImportExport::Group::TreeSaver do
       it 'has one group per line' do
         groups_catalog =
           File.readlines(exported_path_for('_all.ndjson'))
-          .map { |line| Integer(line) }
+              .map { |line| Integer(line) }
 
         expect(groups_catalog.size).to eq(3)
         expect(groups_catalog).to eq(

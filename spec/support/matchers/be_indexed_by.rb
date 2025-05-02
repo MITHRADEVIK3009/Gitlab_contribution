@@ -25,13 +25,13 @@ RSpec::Matchers.define :be_indexed_by do |indexed_columns|
   end
   failure_message do |foreign_key|
     <<~MESSAGE
-    Missing a required index for:
+      Missing a required index for:
 
-      table: #{foreign_key.from_table.split('.').last}
-      column: (#{Array.wrap(foreign_key.column).join(',')})
+        table: #{foreign_key.from_table.split('.').last}
+        column: (#{Array.wrap(foreign_key.column).join(',')})
 
-    All foreign keys must have indexes per
-    https://docs.gitlab.com/development/database/foreign_keys/#indexes
+      All foreign keys must have indexes per
+      https://docs.gitlab.com/development/database/foreign_keys/#indexes
     MESSAGE
   end
 end

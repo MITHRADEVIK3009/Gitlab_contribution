@@ -120,8 +120,8 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
 
     it 'logs request and response' do
       expect(Gitlab::HTTP).to receive(:post)
-                                .with(anything, hash_including(timeout: timeout))
-                                .and_call_original
+        .with(anything, hash_including(timeout: timeout))
+        .and_call_original
       expect(complete).to be_a(HTTParty::Response)
       expect(complete.code).to eq(200)
 
@@ -254,7 +254,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
 
         before do
           allow(Gitlab::HTTP).to receive(:post).and_return(success)
-            .and_yield("Hello").and_yield(" ").and_yield("World")
+                                               .and_yield("Hello").and_yield(" ").and_yield("World")
         end
 
         it 'provides parsed streamed response' do

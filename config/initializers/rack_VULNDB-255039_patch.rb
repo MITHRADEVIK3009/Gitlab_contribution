@@ -2,10 +2,10 @@
 
 if Gem.loaded_specs['rack'].version >= Gem::Version.new("3.0.0")
   raise <<~ERR
-  This patch is unnecessary in Rack versions 3.0.0 or newer.
-  Please remove this file and the associated spec.
+    This patch is unnecessary in Rack versions 3.0.0 or newer.
+    Please remove this file and the associated spec.
 
-  See https://github.com/rack/rack/blob/main/CHANGELOG.md#security (issue #1733)
+    See https://github.com/rack/rack/blob/main/CHANGELOG.md#security (issue #1733)
   ERR
 end
 

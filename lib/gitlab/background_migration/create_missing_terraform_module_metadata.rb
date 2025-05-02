@@ -27,8 +27,8 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           subquery = Packages::TerraformModule::Metadatum
-                       .select(1)
-                       .where('packages_terraform_module_metadata.package_id = packages_packages.id')
+                     .select(1)
+                     .where('packages_terraform_module_metadata.package_id = packages_packages.id')
 
           sub_batch
             .joins('INNER JOIN packages_package_files ON packages_package_files.package_id = packages_packages.id')

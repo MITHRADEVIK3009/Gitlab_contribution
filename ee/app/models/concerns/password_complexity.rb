@@ -14,9 +14,9 @@ module PasswordComplexity
       return true unless ::License.feature_available?(:password_complexity)
 
       ::Password::ComplexityValidator.required_complexity_rules
-        .all? do |regex, _error|
-          regex.match?(password)
-        end
+                                     .all? do |regex, _error|
+        regex.match?(password)
+      end
     end
   end
 

@@ -9,8 +9,8 @@ module Clusters
 
       def execute
         agent.activity_events
-          .recorded_before(remove_events_before)
-          .each_batch { |batch| batch.delete_all }
+             .recorded_before(remove_events_before)
+             .each_batch { |batch| batch.delete_all }
       end
 
       private

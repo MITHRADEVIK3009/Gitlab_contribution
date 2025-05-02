@@ -14,10 +14,10 @@ RSpec.describe 'getting task completion status information', feature_category: :
 
   let(:fields) do
     <<~QUERY
-    taskCompletionStatus {
-      count,
-      completedCount
-    }
+      taskCompletionStatus {
+        count,
+        completedCount
+      }
     QUERY
   end
 

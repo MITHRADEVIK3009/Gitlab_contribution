@@ -150,9 +150,9 @@ module Geo
       config = object_storage_config[:connection].to_hash.deep_symbolize_keys
 
       ::Fog::Storage.new(config)
-        .directories.new(key: object_storage_config[:remote_directory])
-        .files
-        .head(object_file_path)
+                    .directories.new(key: object_storage_config[:remote_directory])
+                    .files
+                    .head(object_file_path)
     end
 
     def object_file_path

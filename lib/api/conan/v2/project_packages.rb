@@ -215,8 +215,8 @@ module API
                         not_found!('Package') unless package
 
                         revision = package.conan_package_revisions
-                          .by_recipe_revision_and_package_reference(params[:recipe_revision],
-                            params[:conan_package_reference]).order_by_id_desc.first
+                                          .by_recipe_revision_and_package_reference(params[:recipe_revision],
+                                            params[:conan_package_reference]).order_by_id_desc.first
 
                         not_found!('Revision') unless revision.present?
 

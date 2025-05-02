@@ -308,7 +308,7 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
 
       it "unblocks fail-open rules" do
         expect { subject }.to change { fail_open_rule.reload.approvals_required }
-        .and not_change { fail_closed_rule.reload.approvals_required }
+          .and not_change { fail_closed_rule.reload.approvals_required }
       end
 
       it "persists the violations", :aggregate_failures do

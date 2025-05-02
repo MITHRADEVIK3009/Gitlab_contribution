@@ -173,10 +173,10 @@ module QA
         # @return [String]
         def executable_qa_suites
           @executable_qa_suites ||= scenario_runtimes
-            # shorten suite klass name if it matches pattern
-            # fallback to klass.to_s simplifies testing with anonymous classes
-            .filter_map { |klass, runtime| klass.to_s.match(/^QA::.*(Test\S+)$/)&.[](1) || klass.to_s if runtime > 0 }
-            .join(",")
+                                    # shorten suite klass name if it matches pattern
+                                    # fallback to klass.to_s simplifies testing with anonymous classes
+                                    .filter_map { |klass, runtime| klass.to_s.match(/^QA::.*(Test\S+)$/)&.[](1) || klass.to_s if runtime > 0 }
+                                    .join(",")
         end
 
         # Total runtime value for each scenario that has pipeline mapping defined
@@ -184,18 +184,20 @@ module QA
         # @return [Hash<Class, Number>]
         def scenario_runtimes
           @scenario_runtimes ||= scenario_examples
-            .each_with_object(Hash.new { |hsh, key| hsh[key] = 0 }) do |(scenario, examples), runtimes|
-              next unless scenario.pipeline_mapping
+                                 .each_with_object(Hash.new do |hsh, key|
+                                                     hsh[key] = 0
+                                                   end) do |(scenario, examples), runtimes|
+            next unless scenario.pipeline_mapping
 
-              executable_examples = examples.reject { |example| example[:status] == "pending" }
-              # set runtime to 0 if particular scenario would skip all tests
-              next runtimes[scenario] = 0 if executable_examples.empty?
+            executable_examples = examples.reject { |example| example[:status] == "pending" }
+            # set runtime to 0 if particular scenario would skip all tests
+            next runtimes[scenario] = 0 if executable_examples.empty?
 
-              # Sum total runtime for all examples in scenario
-              # Default to small value if runtimes report has no value for particular example
-              # in order to not skip scenario entirely if report simply hasn't runtime data yet
-              executable_examples.each { |example| runtimes[scenario] += example_runtimes[example[:id]] || 0.01 }
-            end
+            # Sum total runtime for all examples in scenario
+            # Default to small value if runtimes report has no value for particular example
+            # in order to not skip scenario entirely if report simply hasn't runtime data yet
+            executable_examples.each { |example| runtimes[scenario] += example_runtimes[example[:id]] || 0.01 }
+          end
         end
 
         # Pipeline job runtimes

@@ -24,8 +24,8 @@ module Projects
       return unless user
 
       response = ::Projects::DeregisterSuggestedReviewersProjectService
-        .new(project: project, current_user: user)
-        .execute
+                 .new(project: project, current_user: user)
+                 .execute
 
       handle_result(response, project_id)
     end

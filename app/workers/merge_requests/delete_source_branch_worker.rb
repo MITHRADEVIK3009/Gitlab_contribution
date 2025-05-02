@@ -19,7 +19,7 @@ class MergeRequests::DeleteSourceBranchWorker
     return if merge_request.source_branch_sha != source_branch_sha
 
     ::MergeRequests::RetargetChainService.new(project: merge_request.source_project, current_user: user)
-            .execute(merge_request)
+                                         .execute(merge_request)
 
     ::Projects::DeleteBranchWorker.new.perform(merge_request.source_project.id, user_id, merge_request.source_branch)
   rescue ActiveRecord::RecordNotFound

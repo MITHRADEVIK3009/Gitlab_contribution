@@ -27,8 +27,8 @@ module Mutations
         end
 
         result = ::SecretsManagement::InitializeProjectSecretsManagerService
-          .new(project, current_user)
-          .execute
+                 .new(project, current_user)
+                 .execute
 
         if result.success?
           track_event(project)

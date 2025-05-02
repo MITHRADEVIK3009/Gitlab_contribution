@@ -46,8 +46,8 @@ module Geo
         except_ids = scheduled_replicable_ids(replicator_class.replicable_name)
 
         jobs << replicator_class
-                  .find_registries_never_attempted_sync(batch_size: batch_size, except_ids: except_ids)
-                  .map { |registry| [replicator_class.replicable_name, registry.model_record_id] }
+                .find_registries_never_attempted_sync(batch_size: batch_size, except_ids: except_ids)
+                .map { |registry| [replicator_class.replicable_name, registry.model_record_id] }
       end
 
       take_batch(*jobs, batch_size: batch_size)
@@ -62,8 +62,8 @@ module Geo
         except_ids = scheduled_replicable_ids(replicator_class.replicable_name)
 
         jobs << replicator_class
-                  .find_registries_needs_sync_again(batch_size: batch_size, except_ids: except_ids)
-                  .map { |registry| [replicator_class.replicable_name, registry.model_record_id] }
+                .find_registries_needs_sync_again(batch_size: batch_size, except_ids: except_ids)
+                .map { |registry| [replicator_class.replicable_name, registry.model_record_id] }
       end
 
       take_batch(*jobs, batch_size: batch_size)

@@ -65,9 +65,9 @@ RSpec.describe Network::Graph, feature_category: :source_code_management do
 
     it 'only fetches the commits once using `list_all`', :request_store do
       expect(Gitlab::Git::Commit).to receive(:list_all)
-                                       .with(project.repository.raw_repository, opts)
-                                       .once
-                                       .and_call_original
+        .with(project.repository.raw_repository, opts)
+        .once
+        .and_call_original
 
       graph
     end

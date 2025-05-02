@@ -40,9 +40,9 @@ RSpec.describe 'Two merge requests on a merge train', feature_category: :merge_t
     allow(merge_request_2).to receive(:diff_head_pipeline) { head_pipeline }
 
     AutoMergeService.new(project, maintainer_1, { sha: merge_request_1.diff_head_sha })
-      .execute(merge_request_1, AutoMergeService::STRATEGY_MERGE_TRAIN)
+                    .execute(merge_request_1, AutoMergeService::STRATEGY_MERGE_TRAIN)
     AutoMergeService.new(project, maintainer_2, { sha: merge_request_2.diff_head_sha })
-      .execute(merge_request_2, AutoMergeService::STRATEGY_MERGE_TRAIN)
+                    .execute(merge_request_2, AutoMergeService::STRATEGY_MERGE_TRAIN)
 
     merge_request_1.reload
     merge_request_2.reload
@@ -181,7 +181,7 @@ RSpec.describe 'Two merge requests on a merge train', feature_category: :merge_t
       create_file_in_repo(project, 'refs/heads/feature', 'refs/heads/feature', 'test.txt', 'This is test')
       newrev = project.repository.commit('feature').sha
       MergeRequests::RefreshService.new(project: project, current_user: maintainer_1)
-        .execute(oldrev, newrev, 'refs/heads/feature')
+                                   .execute(oldrev, newrev, 'refs/heads/feature')
 
       merge_request_1.reload
       merge_request_2.reload

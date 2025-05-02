@@ -721,7 +721,7 @@ RSpec.describe API::Ci::JobArtifacts, feature_category: :job_artifacts do
         it 'returns a specific artifact file for a valid path', :sidekiq_might_not_need_inline do
           expect(Gitlab::Workhorse)
             .to receive(:send_artifacts_entry)
-                  .and_call_original
+            .and_call_original
 
           get_artifact_file(artifact)
 

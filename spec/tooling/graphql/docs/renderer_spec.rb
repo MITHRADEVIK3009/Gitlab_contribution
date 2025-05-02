@@ -235,17 +235,17 @@ RSpec.describe Tooling::Graphql::Docs::Renderer do
 
       let(:section) do
         <<~DOC
-         ##### `DeprecatedTest.foo`
+          ##### `DeprecatedTest.foo`
 
-         A description.
+          A description.
 
-         Returns [`String!`](#string).
+          Returns [`String!`](#string).
 
-         ###### Arguments
+          ###### Arguments
 
-         | Name | Type | Description |
-         | ---- | ---- | ----------- |
-         | <a id="deprecatedtestfoofooarg"></a>`fooArg` {{< icon name="warning-solid" >}} | [`String`](#string) | **Deprecated** in GitLab 101.2. Bad argument. |
+          | Name | Type | Description |
+          | ---- | ---- | ----------- |
+          | <a id="deprecatedtestfoofooarg"></a>`fooArg` {{< icon name="warning-solid" >}} | [`String`](#string) | **Deprecated** in GitLab 101.2. Bad argument. |
         DOC
       end
 
@@ -371,17 +371,17 @@ RSpec.describe Tooling::Graphql::Docs::Renderer do
 
       let(:section) do
         <<~DOC
-         ##### `AlphaTest.foo`
+          ##### `AlphaTest.foo`
 
-         A description.
+          A description.
 
-         Returns [`String!`](#string).
+          Returns [`String!`](#string).
 
-         ###### Arguments
+          ###### Arguments
 
-         | Name | Type | Description |
-         | ---- | ---- | ----------- |
-         | <a id="alphatestfoofooarg"></a>`fooArg` {{< icon name="warning-solid" >}} | [`String`](#string) | **Introduced** in GitLab 101.2. **Status**: Experiment. Argument description. |
+          | Name | Type | Description |
+          | ---- | ---- | ----------- |
+          | <a id="alphatestfoofooarg"></a>`fooArg` {{< icon name="warning-solid" >}} | [`String`](#string) | **Introduced** in GitLab 101.2. **Status**: Experiment. Argument description. |
         DOC
       end
 

@@ -46,10 +46,10 @@ RSpec.describe 'Contributions Calendar', :js, feature_category: :user_profile do
 
   def get_days_of_week
     page.all('[data-testid="user-contrib-cell-group"]')[1]
-      .all('[data-testid="user-contrib-cell"]')
-      .map do |node|
-        node[:title].match(/(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/)[0]
-      end
+        .all('[data-testid="user-contrib-cell"]')
+        .map do |node|
+      node[:title].match(/(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/)[0]
+    end
   end
 
   def push_code_contribution

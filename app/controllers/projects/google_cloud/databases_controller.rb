@@ -47,16 +47,16 @@ module Projects
 
       def create
         enable_response = ::CloudSeed::GoogleCloud::EnableCloudsqlService
-                            .new(project, current_user, enable_service_params)
-                            .execute
+                          .new(project, current_user, enable_service_params)
+                          .execute
 
         if enable_response[:status] == :error
           track_event(:error_enable_cloudsql_services)
           flash[:alert] = error_message(enable_response[:message])
         else
           create_response = ::CloudSeed::GoogleCloud::CreateCloudsqlInstanceService
-                              .new(project, current_user, create_service_params)
-                              .execute
+                            .new(project, current_user, create_service_params)
+                            .execute
 
           if create_response[:status] == :error
             track_event(:error_create_cloudsql_instance)

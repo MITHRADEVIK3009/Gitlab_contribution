@@ -1117,8 +1117,8 @@ RSpec.describe MergeRequestsFinder, feature_category: :code_review_workflow do
 
         it 'filters merge requests deployed after a given date' do
           mrs = described_class
-            .new(user, deployed_after: '2020-10-01 12:00')
-            .execute
+                .new(user, deployed_after: '2020-10-01 12:00')
+                .execute
 
           expect(mrs).to eq([mr2])
         end

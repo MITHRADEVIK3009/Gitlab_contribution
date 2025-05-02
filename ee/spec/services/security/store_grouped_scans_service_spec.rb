@@ -265,8 +265,8 @@ RSpec.describe Security::StoreGroupedScansService, feature_category: :vulnerabil
           it 'emits error rate' do
             labels = { scan_type: report_type, feature_category: 'dynamic_application_security_testing' }
             expect(Gitlab::Metrics::SecurityScanSlis.error_rate).to receive(:increment)
-                                                                      .with(error: false, labels: labels)
-                                                                      .twice
+              .with(error: false, labels: labels)
+              .twice
 
             store_scan_group
           end

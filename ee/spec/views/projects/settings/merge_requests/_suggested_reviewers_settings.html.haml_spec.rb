@@ -29,8 +29,8 @@ RSpec.describe 'projects/settings/merge_requests/_suggested_reviewers_settings',
 
     it 'renders the settings form', :aggregate_failures do
       expect(view).to receive(:gitlab_ui_form_for)
-                        .with(project, a_hash_including(url: project_settings_merge_requests_path(project)))
-                        .and_call_original
+        .with(project, a_hash_including(url: project_settings_merge_requests_path(project)))
+        .and_call_original
 
       render
 

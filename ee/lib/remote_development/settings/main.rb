@@ -16,19 +16,19 @@ module RemoteDevelopment
         # overridden by subsequent steps, and any env vars override previous steps.
         result =
           initial_result
-            .map(SettingsInitializer.method(:init))
-            .and_then(CurrentSettingsReader.method(:read))
-            # NOTE: EnvVarOverrideProcessor is kept as last settings processing step, so it can always be used
-            #       to easily overrideany settings for local or temporary testing, but still before all validators.
-            .and_then(Gitlab::Fp::Settings::EnvVarOverrideProcessor.method(:process))
-            .and_then(RemoteDevelopment::Settings::ReconciliationIntervalSecondsValidator.method(:validate))
-            .and_then(RemoteDevelopment::Settings::NetworkPolicyEgressValidator.method(:validate))
-            .map(
-              # As the final step, return the settings in a SettingsGetSuccessful message
-              ->(context) do
-                SettingsGetSuccessful.new(settings: context.fetch(:settings))
-              end
-            )
+          .map(SettingsInitializer.method(:init))
+          .and_then(CurrentSettingsReader.method(:read))
+          # NOTE: EnvVarOverrideProcessor is kept as last settings processing step, so it can always be used
+          #       to easily overrideany settings for local or temporary testing, but still before all validators.
+          .and_then(Gitlab::Fp::Settings::EnvVarOverrideProcessor.method(:process))
+          .and_then(RemoteDevelopment::Settings::ReconciliationIntervalSecondsValidator.method(:validate))
+          .and_then(RemoteDevelopment::Settings::NetworkPolicyEgressValidator.method(:validate))
+          .map(
+            # As the final step, return the settings in a SettingsGetSuccessful message
+            ->(context) do
+              SettingsGetSuccessful.new(settings: context.fetch(:settings))
+            end
+          )
         # rubocop:disable Lint/DuplicateBranch -- Rubocop doesn't know the branches are different due to destructuring
         case result
         in { err: SettingsEnvironmentVariableOverrideFailed => message }

@@ -23,10 +23,10 @@ module RuboCop
         ACTIVERECORD_MIGRATION_CLASS = 'ActiveRecord::Migration'
 
         def_node_search :includes_helpers?, <<~PATTERN
-        (send nil? :include
-          (const
+          (send nil? :include
             (const
-              (const nil? :Gitlab) :Database) :MigrationHelpers))
+              (const
+                (const nil? :Gitlab) :Database) :MigrationHelpers))
         PATTERN
 
         def on_class(node)

@@ -34,9 +34,9 @@ module Gitlab
 
         # rubocop: disable CodeReuse/ActiveRecord
         @project.merge_requests
-          .with_state(:locked)
-          .where(in_progress_merge_commit_sha: @newrev, target_branch: @branch_name)
-          .exists?
+                .with_state(:locked)
+                .where(in_progress_merge_commit_sha: @newrev, target_branch: @branch_name)
+                .exists?
         # rubocop: enable CodeReuse/ActiveRecord
       end
 

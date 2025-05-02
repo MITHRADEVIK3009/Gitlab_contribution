@@ -27,7 +27,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::GroupProtectedBranchesDe
   before do
     allow_next_found_instance_of(Security::OrchestrationPolicyConfiguration) do |repo|
       allow(repo).to receive(:policy_blob)
-                       .and_return(policy_yaml)
+        .and_return(policy_yaml)
     end
   end
 

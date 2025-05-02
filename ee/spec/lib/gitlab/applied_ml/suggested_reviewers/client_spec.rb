@@ -21,11 +21,11 @@ RSpec.describe Gitlab::AppliedMl::SuggestedReviewers::Client, feature_category: 
       subject
 
       expect(stub_class).to have_received(:new)
-                              .with(
-                                rpc_url,
-                                instance_of(GRPC::Core::ChannelCredentials),
-                                timeout: described_class::DEFAULT_TIMEOUT
-                              )
+        .with(
+          rpc_url,
+          instance_of(GRPC::Core::ChannelCredentials),
+          timeout: described_class::DEFAULT_TIMEOUT
+        )
     end
 
     it 'uses a CallCredentials object' do

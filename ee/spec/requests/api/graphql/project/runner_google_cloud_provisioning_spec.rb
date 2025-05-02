@@ -165,7 +165,7 @@ RSpec.describe 'runnerGoogleCloudProvisioning', feature_category: :runner do
         before do
           allow(Ability).to receive(:allowed?).and_call_original
           allow(Ability).to receive(:allowed?).with(current_user, :provision_cloud_runner, container)
-            .and_return(false)
+                                              .and_return(false)
         end
 
         it 'returns an error' do

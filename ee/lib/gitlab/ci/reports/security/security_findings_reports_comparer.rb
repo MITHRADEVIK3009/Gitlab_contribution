@@ -42,8 +42,8 @@ module Gitlab
             uuids = findings.map(&:uuid)
 
             query = Vulnerability
-              .present_on_default_branch.with_findings_by_uuid_and_state(uuids, :dismissed)
-              .limit(limit)
+                    .present_on_default_branch.with_findings_by_uuid_and_state(uuids, :dismissed)
+                    .limit(limit)
 
             dismissed_uuids = ::Gitlab::Metrics.measure(VULNERABILITY_FILTER_METRIC_KEY) do
               query.pluck(:uuid)

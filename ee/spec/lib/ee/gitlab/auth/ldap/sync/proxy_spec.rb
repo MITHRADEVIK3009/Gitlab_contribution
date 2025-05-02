@@ -203,8 +203,8 @@ RSpec.describe EE::Gitlab::Auth::Ldap::Sync::Proxy do
       it 'retrieves the DN from the identity' do
         expect(Identity)
           .to receive(:with_secondary_extern_uid)
-                .with(sync_proxy.provider, user.username)
-                .once.and_call_original
+          .with(sync_proxy.provider, user.username)
+          .once.and_call_original
       end
     end
 

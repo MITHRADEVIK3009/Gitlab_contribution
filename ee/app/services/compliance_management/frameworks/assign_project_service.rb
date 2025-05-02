@@ -35,7 +35,7 @@ module ComplianceManagement
         return error unless framework
 
         framework_setting = ComplianceManagement::ComplianceFramework::ProjectSettings
-          .find_or_create_by_project(project, framework)
+                            .find_or_create_by_project(project, framework)
 
         ComplianceManagement::ProjectComplianceEvaluatorWorker.schedule_compliance_evaluation(
           framework.id, [project.id]

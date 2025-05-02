@@ -46,9 +46,9 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
     it do
       is_expected.to have_many(:bot_user_details)
-                       .class_name('UserDetail')
-                       .with_foreign_key(:bot_namespace_id)
-                       .inverse_of(:bot_namespace)
+        .class_name('UserDetail')
+        .with_foreign_key(:bot_namespace_id)
+        .inverse_of(:bot_namespace)
     end
 
     it do
@@ -655,17 +655,17 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
     it do
       is_expected.to delegate_method(:prevent_sharing_groups_outside_hierarchy=).to(:namespace_settings)
-                       .with_arguments(:args).allow_nil
+                                                                                .with_arguments(:args).allow_nil
     end
 
     it do
       is_expected.to delegate_method(:runner_registration_enabled=).to(:namespace_settings)
-                       .with_arguments(:args)
+                                                                   .with_arguments(:args)
     end
 
     it do
       is_expected.to delegate_method(:allow_runner_registration_token=).to(:namespace_settings)
-                       .with_arguments(:args)
+                                                                       .with_arguments(:args)
     end
 
     describe '#allow_runner_registration_token?' do

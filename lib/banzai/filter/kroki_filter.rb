@@ -18,10 +18,10 @@ module Banzai
         return doc unless settings.kroki_enabled
 
         diagram_selectors = ::Gitlab::Kroki.formats(settings)
-                                .map do |diagram_type|
-                                  %(pre[data-canonical-lang="#{diagram_type}"] > code,
+                                           .map do |diagram_type|
+          %(pre[data-canonical-lang="#{diagram_type}"] > code,
                                   pre > code[data-canonical-lang="#{diagram_type}"])
-                                end
+        end
                                 .join(', ')
 
         xpath = Gitlab::Utils::Nokogiri.css_to_xpath(diagram_selectors)
@@ -56,7 +56,7 @@ module Banzai
 
       def create_image_src(type, format, text)
         ::AsciidoctorExtensions::KrokiDiagram.new(type, format, text)
-          .get_diagram_uri(settings.kroki_url)
+                                             .get_diagram_uri(settings.kroki_url)
       end
 
       def settings

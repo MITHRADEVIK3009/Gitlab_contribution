@@ -80,9 +80,9 @@ module Gitlab
         return unless response.parsed_response.is_a?(Array)
 
         releases = response.parsed_response
-          .map { |release| parse_runner_release(release) }
-          .select(&:valid?)
-          .sort
+                           .map { |release| parse_runner_release(release) }
+                           .select(&:valid?)
+                           .sort
 
         return if releases.empty? && response.parsed_response.present?
 
@@ -97,8 +97,8 @@ module Gitlab
         return MAX_BACKOFF if @backoff_count >= 11 # optimization to prevent expensive exponentiation and possible overflows
 
         backoff = (INITIAL_BACKOFF * (BACKOFF_GROWTH_FACTOR**@backoff_count))
-          .clamp(INITIAL_BACKOFF, MAX_BACKOFF)
-          .seconds
+                  .clamp(INITIAL_BACKOFF, MAX_BACKOFF)
+                  .seconds
         @backoff_count += 1
 
         backoff

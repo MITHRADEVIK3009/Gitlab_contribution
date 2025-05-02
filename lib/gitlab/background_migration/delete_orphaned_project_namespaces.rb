@@ -20,10 +20,10 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           sub_batch
-          .joins("LEFT JOIN namespaces AS parent ON namespaces.parent_id = parent.id")
-          .where.not(parent_id: nil)
-          .where(parent: { id: nil })
-          .pluck(:id).each do |orphaned_namespace_id|
+            .joins("LEFT JOIN namespaces AS parent ON namespaces.parent_id = parent.id")
+            .where.not(parent_id: nil)
+            .where(parent: { id: nil })
+            .pluck(:id).each do |orphaned_namespace_id|
             next if Project.exists?(project_namespace_id: orphaned_namespace_id)
 
             ProjectNamespace.delete(orphaned_namespace_id)

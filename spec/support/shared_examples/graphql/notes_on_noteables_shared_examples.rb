@@ -27,22 +27,22 @@ RSpec.shared_context 'exposing regular notes on a noteable in GraphQL' do
 
     let(:query) do
       note_fields = <<~NOTES
-      notes #{filters} {
-        count
-        edges {
-          node {
-            #{all_graphql_fields_for('Note', max_depth: 1)}
-            awardEmoji {
-              nodes {
-                name
-                user {
+        notes #{filters} {
+          count
+          edges {
+            node {
+              #{all_graphql_fields_for('Note', max_depth: 1)}
+              awardEmoji {
+                nodes {
                   name
+                  user {
+                    name
+                  }
                 }
               }
             }
           }
         }
-      }
       NOTES
 
       noteable_query(note_fields)
@@ -129,13 +129,13 @@ RSpec.shared_context 'exposing regular notes on a noteable in GraphQL' do
   context "for discussions" do
     let(:query) do
       discussion_fields = <<~DISCUSSIONS
-      discussions {
-        edges {
-          node {
-            #{all_graphql_fields_for('Discussion', max_depth: 4, excluded: ['productAnalyticsState'])}
+        discussions {
+          edges {
+            node {
+              #{all_graphql_fields_for('Discussion', max_depth: 4, excluded: ['productAnalyticsState'])}
+            }
           }
         }
-      }
       DISCUSSIONS
 
       noteable_query(discussion_fields)

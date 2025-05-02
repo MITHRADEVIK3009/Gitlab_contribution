@@ -10,7 +10,7 @@ RSpec.describe UrlHelper, feature_category: :integrations do
 
     it 'escapes XSS injection' do
       expect(helper.escaped_url('https://example.com?injected_here"+eval(1)+"'))
-      .to eq('https://example.com?injected_here%22+eval(1)+%22')
+        .to eq('https://example.com?injected_here%22+eval(1)+%22')
     end
 
     it 'returns nil if url is nil' do
@@ -19,7 +19,7 @@ RSpec.describe UrlHelper, feature_category: :integrations do
 
     it 'returns nil when url is invalid' do
       expect(helper.escaped_url('https://?&*^invalid-url'))
-      .to be_nil
+        .to be_nil
     end
   end
 end

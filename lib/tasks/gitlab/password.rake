@@ -48,7 +48,7 @@ namespace :gitlab do
           begin
             hash = user.encrypted_password
             salt_len = Devise::Pbkdf2Encryptable::Encryptors::Pbkdf2Sha512
-              .split_digest(hash)[:salt].length
+                       .split_digest(hash)[:salt].length
           rescue StandardError => e
             puts("Error getting salt for user #{user.username}: #{e.message}")
             next

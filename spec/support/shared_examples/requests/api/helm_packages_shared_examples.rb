@@ -99,8 +99,8 @@ RSpec.shared_examples 'process helm upload' do |user_type, status|
     it 'creates package files' do
       expect(::Packages::Helm::ExtractionWorker).to receive(:perform_async).once
       expect { subject }
-          .to change { project.packages.count }.by(1)
-          .and change { Packages::PackageFile.count }.by(1)
+        .to change { project.packages.count }.by(1)
+                                             .and change { Packages::PackageFile.count }.by(1)
       expect(response).to have_gitlab_http_status(status)
 
       package_file = project.packages.last.package_files.reload.last

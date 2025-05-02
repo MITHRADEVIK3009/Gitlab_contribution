@@ -10,17 +10,17 @@ RSpec.describe Packages::Conan::FileMetadatum, type: :model, feature_category: :
 
     it 'belongs to recipe_revision' do
       is_expected.to belong_to(:recipe_revision).class_name('Packages::Conan::RecipeRevision')
-        .inverse_of(:file_metadata)
+                                                .inverse_of(:file_metadata)
     end
 
     it 'belongs to package_revision' do
       is_expected.to belong_to(:package_revision).class_name('Packages::Conan::PackageRevision')
-        .inverse_of(:file_metadata)
+                                                 .inverse_of(:file_metadata)
     end
 
     it 'belongs to package_reference' do
       is_expected.to belong_to(:package_reference).class_name('Packages::Conan::PackageReference')
-        .inverse_of(:file_metadata)
+                                                  .inverse_of(:file_metadata)
     end
   end
 

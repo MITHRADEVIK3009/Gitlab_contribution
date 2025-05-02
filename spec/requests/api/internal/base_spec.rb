@@ -1564,7 +1564,7 @@ RSpec.describe API::Internal::Base, feature_category: :system_access do
 
     it 'decreases the reference counter and returns the result' do
       expect(Gitlab::ReferenceCounter).to receive(:new).with(gl_repository)
-        .and_return(reference_counter)
+                                                       .and_return(reference_counter)
       expect(reference_counter).to receive(:increase).and_return(true)
 
       post api("/internal/pre_receive"), params: valid_params, headers: gitlab_shell_internal_api_request_header

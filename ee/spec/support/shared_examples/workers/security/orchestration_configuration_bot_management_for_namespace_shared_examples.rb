@@ -49,8 +49,8 @@ RSpec.shared_examples 'bot management worker examples' do
         it 'enqueues a worker for each projects', :aggregate_failures do
           expect(management_worker)
             .to receive(:bulk_perform_in_with_contexts)
-                  .with(kind_of(Integer), namespace_project_ids,
-                    { arguments_proc: kind_of(Proc), context_proc: kind_of(Proc) })
+            .with(kind_of(Integer), namespace_project_ids,
+              { arguments_proc: kind_of(Proc), context_proc: kind_of(Proc) })
 
           run_worker
         end

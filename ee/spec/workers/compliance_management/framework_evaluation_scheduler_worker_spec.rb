@@ -70,7 +70,7 @@ RSpec.describe ComplianceManagement::FrameworkEvaluationSchedulerWorker, feature
 
           expect(ComplianceManagement::ProjectComplianceEvaluatorWorker)
             .not_to receive(:perform_async)
-                      .with(framework_without_projects.id, anything)
+            .with(framework_without_projects.id, anything)
 
           worker.perform
         end
@@ -80,7 +80,7 @@ RSpec.describe ComplianceManagement::FrameworkEvaluationSchedulerWorker, feature
         before do
           allow(ComplianceManagement::Framework)
             .to receive(:with_active_controls)
-                  .and_return(ComplianceManagement::Framework.none)
+            .and_return(ComplianceManagement::Framework.none)
         end
 
         it 'does not schedule any jobs' do

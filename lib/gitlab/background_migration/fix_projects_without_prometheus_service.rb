@@ -172,9 +172,9 @@ module Gitlab
 
       def select_insert_values_sql(from_id, to_id)
         scope = Migratable::Project
-                  .select_for_insert
-                  .with_prometheus_services(from_id, to_id)
-                  .where("projects.id BETWEEN ? AND ? AND services.id IS NULL", Integer(from_id), Integer(to_id))
+                .select_for_insert
+                .with_prometheus_services(from_id, to_id)
+                .where("projects.id BETWEEN ? AND ? AND services.id IS NULL", Integer(from_id), Integer(to_id))
 
         return scope.to_sql if migrate_instance_cluster?
 

@@ -36,9 +36,9 @@ class ContainerRepository < ApplicationRecord
   scope :with_api_entity_associations, -> { preload(project: [:route, { namespace: :route }]) }
   scope :for_group_and_its_subgroups, ->(group) do
     project_scope = Project
-      .for_group_and_its_subgroups(group)
-      .with_feature_enabled(:container_registry)
-      .select(:id)
+                    .for_group_and_its_subgroups(group)
+                    .with_feature_enabled(:container_registry)
+                    .select(:id)
 
     joins("INNER JOIN (#{project_scope.to_sql}) projects on projects.id=container_repositories.project_id")
   end
@@ -105,7 +105,7 @@ class ContainerRepository < ApplicationRecord
 
   def path
     @path ||= [project.full_path, name]
-      .select(&:present?).join('/').downcase
+              .select(&:present?).join('/').downcase
   end
 
   def location

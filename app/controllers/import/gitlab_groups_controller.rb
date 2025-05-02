@@ -16,12 +16,13 @@ class Import::GitlabGroupsController < ApplicationController
     end
 
     group_data = group_params
-      .except(:file)
-      .merge(
-        visibility_level: closest_allowed_visibility_level,
-        import_export_upload: ImportExportUpload.new(import_file: group_params[:file], user: current_user)
-      )
-      .with_defaults(organization_id: Current.organization.id)
+                 .except(:file)
+                 .merge(
+                   visibility_level: closest_allowed_visibility_level,
+                   import_export_upload: ImportExportUpload.new(import_file: group_params[:file],
+                     user: current_user)
+                 )
+                 .with_defaults(organization_id: Current.organization.id)
 
     response = ::Groups::CreateService.new(current_user, group_data).execute
 

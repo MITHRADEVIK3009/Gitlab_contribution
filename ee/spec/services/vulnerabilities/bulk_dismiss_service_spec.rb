@@ -102,7 +102,7 @@ RSpec.describe Vulnerabilities::BulkDismissService, feature_category: :vulnerabi
       context 'when an error occurs' do
         before do
           allow(SecApplicationRecord).to receive(:transaction)
-                                                             .and_raise(ActiveRecord::RecordNotUnique)
+            .and_raise(ActiveRecord::RecordNotUnique)
         end
 
         it 'does not bubble up the error' do

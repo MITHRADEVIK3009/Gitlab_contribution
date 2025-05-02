@@ -247,8 +247,8 @@ RSpec.describe Gitlab::I18n::PoLinter do
       allow(linter).to receive(:translation_entries) { [fake_invalid_entry] }
 
       expect(linter).to receive(:validate_entry)
-                          .with(fake_invalid_entry)
-                          .and_call_original
+        .with(fake_invalid_entry)
+        .and_call_original
 
       expect(linter.validate_entries).to include("Hello %{world}" => an_instance_of(Array))
     end
@@ -304,11 +304,11 @@ RSpec.describe Gitlab::I18n::PoLinter do
       )
 
       expect(linter).to receive(:validate_variables_in_message)
-                          .with([], 'Hello %{world}', 'Bonjour %{world}')
-                          .and_call_original
+        .with([], 'Hello %{world}', 'Bonjour %{world}')
+        .and_call_original
       expect(linter).to receive(:validate_variables_in_message)
-                          .with([], 'Hello all %{world}', 'Bonjour tous %{world}')
-                          .and_call_original
+        .with([], 'Hello all %{world}', 'Bonjour tous %{world}')
+        .and_call_original
 
       linter.validate_variables([], pluralized_entry)
     end
@@ -321,7 +321,7 @@ RSpec.describe Gitlab::I18n::PoLinter do
       )
 
       expect(linter).to receive(:validate_variables_in_message)
-                          .with([], 'Hello all %{world}', 'Bonjour %{world}')
+        .with([], 'Hello all %{world}', 'Bonjour %{world}')
 
       linter.validate_variables([], pluralized_entry)
     end
@@ -330,7 +330,7 @@ RSpec.describe Gitlab::I18n::PoLinter do
       entry = fake_translation(msgid: 'Hello', translation: 'Bonjour')
 
       expect(linter).to receive(:validate_variables_in_message)
-                          .with([], 'Hello', 'Bonjour')
+        .with([], 'Hello', 'Bonjour')
 
       linter.validate_variables([], entry)
     end
@@ -344,11 +344,11 @@ RSpec.describe Gitlab::I18n::PoLinter do
       )
 
       expect(linter).to receive(:validate_variables_in_message)
-                          .with([], 'Hello %{world}', 'Hello %{world}')
-                          .and_call_original
+        .with([], 'Hello %{world}', 'Hello %{world}')
+        .and_call_original
       expect(linter).to receive(:validate_variables_in_message)
-                          .with([], 'Hello all %{world}', 'Hello all %{world}')
-                          .and_call_original
+        .with([], 'Hello all %{world}', 'Hello all %{world}')
+        .and_call_original
 
       linter.validate_variables([], entry)
     end

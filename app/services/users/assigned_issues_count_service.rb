@@ -24,10 +24,10 @@ module Users
       # iterate through the first 100 issues, sorted by ID desc, assigned to the user using `issue_assignees` table.
       # For each issue iterated, use IssuesFinder to check if the issue should be counted.
       initializer = IssueAssignee
-        .select(:issue_id).joins(", LATERAL (#{finder_constraint.to_sql}) as issues")
-        .where(user_id: @current_user.id)
-        .order(issue_id: :desc)
-        .limit(1)
+                    .select(:issue_id).joins(", LATERAL (#{finder_constraint.to_sql}) as issues")
+                    .where(user_id: @current_user.id)
+                    .order(issue_id: :desc)
+                    .limit(1)
       recursive_finder = initializer.where("issue_assignees.issue_id < assigned_issues.issue_id")
 
       cte = <<~SQL

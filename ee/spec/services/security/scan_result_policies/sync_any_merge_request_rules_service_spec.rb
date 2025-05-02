@@ -221,8 +221,8 @@ RSpec.describe Security::ScanResultPolicies::SyncAnyMergeRequestRulesService, fe
           it 'persists violation details' do
             expect { execute }
               .to change { merge_request.scan_result_policy_violations.last&.violation_data }
-                              .from(nil)
-                              .to('violations' => { 'any_merge_request' => { 'commits' => expected_violation } })
+              .from(nil)
+              .to('violations' => { 'any_merge_request' => { 'commits' => expected_violation } })
           end
 
           it_behaves_like 'when no policy is applicable due to the policy scope' do

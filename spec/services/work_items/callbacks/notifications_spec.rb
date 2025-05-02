@@ -48,7 +48,9 @@ RSpec.describe WorkItems::Callbacks::Notifications, feature_category: :team_plan
           update_notifications
           subscription.reload
         end.to change { subscription.subscribed }.to(expected)
-          .and(change { work_item.subscribed?(current_user, project) }.to(expected))
+                                                 .and(change {
+                                                        work_item.subscribed?(current_user, project)
+                                                      }.to(expected))
       end
     end
 

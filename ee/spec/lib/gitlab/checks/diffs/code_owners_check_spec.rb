@@ -15,9 +15,9 @@ RSpec.describe Gitlab::Checks::Diffs::CodeOwnersCheck, feature_category: :source
   let_it_be(:test_owner) { create(:user, username: 'test-owner') }
   let_it_be(:codeowner_content) do
     <<~CODEOWNERS
-    docs/* @documentation-owner
-    docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
-    spec/* @test-owner @test-group @test-group/nested-group
+      docs/* @documentation-owner
+      docs/CODEOWNERS @owner-1 owner2@gitlab.org @owner-3 @documentation-owner
+      spec/* @test-owner @test-group @test-group/nested-group
     CODEOWNERS
   end
 

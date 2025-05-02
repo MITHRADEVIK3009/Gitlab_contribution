@@ -45,8 +45,8 @@ module Mutations
           target_project = Project.find_by_full_path(target_project_path)
 
           result = ::Ci::JobTokenScope::RemoveProjectService
-            .new(project, current_user)
-            .execute(target_project, direction)
+                   .new(project, current_user)
+                   .execute(target_project, direction)
 
           if result.success?
             {

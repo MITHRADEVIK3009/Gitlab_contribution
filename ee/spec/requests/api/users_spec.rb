@@ -133,7 +133,7 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
           expect do
             put api("/users/#{user.id}", admin, admin_mode: true), params: { shared_runners_minutes_limit: 133 }
           end.to change { user.reload.shared_runners_minutes_limit }
-                   .from(nil).to(133)
+            .from(nil).to(133)
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['shared_runners_minutes_limit']).to eq(133)
@@ -163,8 +163,8 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
           expect do
             put api("/users/#{user.id}", admin, admin_mode: true), params: { auditor: true }
           end.to change { user.reload.auditor }
-                   .from(false)
-                   .to(true)
+            .from(false)
+            .to(true)
 
           expect(response).to have_gitlab_http_status(:success)
           expect(json_response['is_auditor']).to eq(true)

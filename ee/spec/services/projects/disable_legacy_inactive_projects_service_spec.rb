@@ -49,7 +49,7 @@ RSpec.describe Projects::DisableLegacyInactiveProjectsService, feature_category:
         unmigrated_projects_count = inactive_public_projects.size - described_class::LOOP_LIMIT
 
         all_licenses = inactive_public_projects
-          .map { |inactive_public_project| updated_license(inactive_public_project) }
+                       .map { |inactive_public_project| updated_license(inactive_public_project) }
 
         expect(all_licenses.count(false)).to eq(migrated_projects_count)
         expect(all_licenses.count(true)).to eq(unmigrated_projects_count)

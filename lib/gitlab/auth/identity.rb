@@ -63,8 +63,8 @@ module Gitlab
 
       def self.currently_linked
         user = ::Gitlab::SafeRequestStore
-          .store[COMPOSITE_IDENTITY_USERS_KEY]
-          .to_a.first
+               .store[COMPOSITE_IDENTITY_USERS_KEY]
+               .to_a.first
 
         return unless user.present?
 

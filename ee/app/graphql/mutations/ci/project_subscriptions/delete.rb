@@ -23,7 +23,7 @@ module Mutations
           @subscription = authorized_find!(id: subscription_id)
 
           response = ::Ci::DeleteProjectSubscriptionService
-                       .new(subscription: subscription, user: current_user).execute
+                     .new(subscription: subscription, user: current_user).execute
 
           if response.error?
             result(errors: response.errors)

@@ -74,7 +74,7 @@ RSpec.describe Namespace::AggregationSchedule, :clean_gitlab_redis_shared_state,
         expect(Namespaces::RootStatisticsWorker)
           .to receive(:perform_in).once
           .with(default_timeout, aggregation_schedule.namespace_id)
-          .and_return(nil)
+                                  .and_return(nil)
 
         # Scheduling workers for the first time
         aggregation_schedule.schedule_root_storage_statistics

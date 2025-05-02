@@ -59,9 +59,9 @@ module Llm
       return unless resource_path.start_with?("blob/")
 
       resource_path = resource_path
-                        .sub('blob/', '') # Trim `blob/`
-                        .split(%r{\#|\?}, 2) # Extract up to the first occurence of # or ? (URL anchor/param)
-                        .first.tap { |blob_path| blob_path || "" }
+                      .sub('blob/', '') # Trim `blob/`
+                      .split(%r{\#|\?}, 2) # Extract up to the first occurence of # or ? (URL anchor/param)
+                      .first.tap { |blob_path| blob_path || "" }
       return if resource_path.empty?
 
       ExtractsRef::RefExtractor.new(@project, {}).extract_ref(resource_path)

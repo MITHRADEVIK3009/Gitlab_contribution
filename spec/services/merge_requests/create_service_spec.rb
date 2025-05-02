@@ -161,8 +161,8 @@ RSpec.describe MergeRequests::CreateService, :clean_gitlab_redis_shared_state, f
         before do
           # rubocop: disable Cop/DestroyAll
           project.merge_requests
-            .where(source_branch: opts[:source_branch], target_branch: opts[:target_branch])
-            .destroy_all
+                 .where(source_branch: opts[:source_branch], target_branch: opts[:target_branch])
+                 .destroy_all
           # rubocop: enable Cop/DestroyAll
         end
 

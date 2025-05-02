@@ -60,8 +60,8 @@ module Git
       return if removing_ref?
 
       response = Ci::CreatePipelineService
-          .new(project, current_user, pipeline_params)
-          .execute(:push, **pipeline_options)
+                 .new(project, current_user, pipeline_params)
+                 .execute(:push, **pipeline_options)
 
       log_pipeline_errors(response.message) unless response.payload.persisted?
     end

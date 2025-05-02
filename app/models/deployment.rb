@@ -163,10 +163,10 @@ class Deployment < ApplicationRecord
 
   def self.archivables_in(project, limit:)
     start_iid = project.deployments.order(iid: :desc).limit(1)
-      .select("(iid - #{ARCHIVABLE_OFFSET}) AS start_iid")
+                       .select("(iid - #{ARCHIVABLE_OFFSET}) AS start_iid")
 
     project.deployments.preload(:environment).where('iid <= (?)', start_iid)
-      .where(archived: false).limit(limit)
+           .where(archived: false).limit(limit)
   end
 
   def self.last_for_environment(environment)
@@ -312,9 +312,9 @@ class Deployment < ApplicationRecord
     return unless environment.production? && success?
 
     merge_requests = project.merge_requests
-                     .joins(:metrics)
-                     .where(target_branch: ref, merge_request_metrics: { first_deployed_to_production_at: nil })
-                     .where("merge_request_metrics.merged_at <= ?", finished_at)
+                            .joins(:metrics)
+                            .where(target_branch: ref, merge_request_metrics: { first_deployed_to_production_at: nil })
+                            .where("merge_request_metrics.merged_at <= ?", finished_at)
 
     if previous_deployment
       merge_requests = merge_requests.where("merge_request_metrics.merged_at >= ?", previous_deployment.finished_at)
@@ -328,10 +328,10 @@ class Deployment < ApplicationRecord
   def previous_deployment
     @previous_deployment ||=
       self.class.for_environment(environment_id)
-        .success
-        .where('id < ?', id)
-        .order(id: :desc)
-        .take
+          .success
+          .where('id < ?', id)
+          .order(id: :desc)
+          .take
   end
 
   def stop_action

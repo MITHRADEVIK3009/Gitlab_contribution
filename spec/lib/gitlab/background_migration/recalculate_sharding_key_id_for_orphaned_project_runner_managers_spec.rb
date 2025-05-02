@@ -57,10 +57,14 @@ RSpec.describe Gitlab::BackgroundMigration::RecalculateShardingKeyIdForOrphanedP
         .and not_change { runner_machines.find_by_id(project_runner1_machines.second.id) }
         # Orphaned runner manager will take the fallback owner
         .and change { project_runner2_machine.reload.sharding_key_id }.from(10).to(11)
-        # Owned project runner manager is not affected
-        .and not_change { project_runner3_machine.reload.sharding_key_id }.from(11)
-        # Group runner manager with same numeric ID is not affected
-        .and not_change { group_runner1_machine.reload.sharding_key_id }.from(10)
+                                                                      # Owned project runner manager is not affected
+                                                                      .and not_change {
+                                                                             project_runner3_machine.reload.sharding_key_id
+                                                                           }.from(11)
+                                                                            # Group runner manager with same numeric ID is not affected
+                                                                            .and not_change {
+                                                                                   group_runner1_machine.reload.sharding_key_id
+                                                                                 }.from(10)
     end
   end
 end

@@ -14,42 +14,42 @@ module GoogleApi
 
     def stub_cloud_platform_projects_list(options)
       WebMock.stub_request(:get, cloud_platform_projects_list_url)
-        .to_return(cloud_platform_response(cloud_platform_projects_body(options)))
+             .to_return(cloud_platform_response(cloud_platform_projects_body(options)))
     end
 
     def stub_cloud_platform_projects_get_billing_info(project_id, billing_enabled)
       WebMock.stub_request(:get, cloud_platform_projects_get_billing_info_url(project_id))
-        .to_return(cloud_platform_response(cloud_platform_projects_billing_info_body(project_id, billing_enabled)))
+             .to_return(cloud_platform_response(cloud_platform_projects_billing_info_body(project_id, billing_enabled)))
     end
 
     def stub_cloud_platform_get_zone_cluster(project_id, zone, cluster_id, options = {})
       WebMock.stub_request(:get, cloud_platform_get_zone_cluster_url(project_id, zone, cluster_id))
-        .to_return(cloud_platform_response(cloud_platform_cluster_body(options)))
+             .to_return(cloud_platform_response(cloud_platform_cluster_body(options)))
     end
 
     def stub_cloud_platform_get_zone_cluster_error(project_id, zone, cluster_id)
       WebMock.stub_request(:get, cloud_platform_get_zone_cluster_url(project_id, zone, cluster_id))
-        .to_return(status: [500, "Internal Server Error"])
+             .to_return(status: [500, "Internal Server Error"])
     end
 
     def stub_cloud_platform_create_cluster(project_id, zone, options = {})
       WebMock.stub_request(:post, cloud_platform_create_cluster_url(project_id, zone))
-        .to_return(cloud_platform_response(cloud_platform_operation_body(options)))
+             .to_return(cloud_platform_response(cloud_platform_operation_body(options)))
     end
 
     def stub_cloud_platform_create_cluster_error(project_id, zone)
       WebMock.stub_request(:post, cloud_platform_create_cluster_url(project_id, zone))
-        .to_return(status: [500, "Internal Server Error"])
+             .to_return(status: [500, "Internal Server Error"])
     end
 
     def stub_cloud_platform_get_zone_operation(project_id, zone, operation_id, options = {})
       WebMock.stub_request(:get, cloud_platform_get_zone_operation_url(project_id, zone, operation_id))
-        .to_return(cloud_platform_response(cloud_platform_operation_body(options)))
+             .to_return(cloud_platform_response(cloud_platform_operation_body(options)))
     end
 
     def stub_cloud_platform_get_zone_operation_error(project_id, zone, operation_id)
       WebMock.stub_request(:get, cloud_platform_get_zone_operation_url(project_id, zone, operation_id))
-        .to_return(status: [500, "Internal Server Error"])
+             .to_return(status: [500, "Internal Server Error"])
     end
 
     def cloud_platform_projects_list_url

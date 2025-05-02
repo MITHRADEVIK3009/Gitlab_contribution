@@ -17,28 +17,28 @@ RSpec.describe RuboCop::Cop::Migration::EnsureFactoryForTable, feature_category:
 
       it 'registers an offense when a table does not have a corresponding factory' do
         expect_offense(<<~RUBY)
-        create_table :users do |t|
-                     ^^^^^^ No factory found for the table `users`.
-          t.string :name
-          t.timestamps
-        end
+          create_table :users do |t|
+                       ^^^^^^ No factory found for the table `users`.
+            t.string :name
+            t.timestamps
+          end
 
-        create_table "users" do |t|
-                     ^^^^^^^ No factory found for the table `users`.
-          t.string :name
-          t.timestamps
-        end
+          create_table "users" do |t|
+                       ^^^^^^^ No factory found for the table `users`.
+            t.string :name
+            t.timestamps
+          end
         RUBY
       end
 
       it 'does not register an offense for non-string and non-symbol table name' do
         expect_no_offenses(<<~RUBY)
-        TABLE = :users
+          TABLE = :users
 
-        create_table TABLE do |t|
-          t.string :name
-          t.timestamps
-        end
+          create_table TABLE do |t|
+            t.string :name
+            t.timestamps
+          end
         RUBY
       end
 
@@ -47,10 +47,10 @@ RSpec.describe RuboCop::Cop::Migration::EnsureFactoryForTable, feature_category:
 
         it 'does not register an offense' do
           expect_no_offenses(<<~RUBY)
-          create_table :users do |t|
-            t.string :name
-            t.timestamps
-          end
+            create_table :users do |t|
+              t.string :name
+              t.timestamps
+            end
           RUBY
         end
 
@@ -88,10 +88,10 @@ RSpec.describe RuboCop::Cop::Migration::EnsureFactoryForTable, feature_category:
 
         it 'does not register an offense when a table has a corresponding factory' do
           expect_no_offenses(<<~RUBY)
-          create_table :users do |t|
-            t.string :name
-            t.timestamps
-          end
+            create_table :users do |t|
+              t.string :name
+              t.timestamps
+            end
           RUBY
         end
       end
@@ -101,10 +101,10 @@ RSpec.describe RuboCop::Cop::Migration::EnsureFactoryForTable, feature_category:
 
         it 'does not register an offense when a table has a corresponding factory' do
           expect_no_offenses(<<~RUBY)
-          create_table :p_users do |t|
-            t.string :name
-            t.timestamps
-          end
+            create_table :p_users do |t|
+              t.string :name
+              t.timestamps
+            end
           RUBY
         end
       end

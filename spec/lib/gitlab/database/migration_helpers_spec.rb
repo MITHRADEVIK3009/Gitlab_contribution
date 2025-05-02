@@ -1850,7 +1850,7 @@ RSpec.describe Gitlab::Database::MigrationHelpers, feature_category: :database d
           orders: [])
 
         allow(model).to receive(:indexes_for).with(:vulnerability_occurrences, 'uuid')
-          .and_return([index])
+                                             .and_return([index])
 
         expect(model).to receive(:add_concurrent_index)
           .with(:vulnerability_occurrences,
@@ -1879,7 +1879,7 @@ RSpec.describe Gitlab::Database::MigrationHelpers, feature_category: :database d
           orders: [])
 
         allow(model).to receive(:indexes_for).with(:issues, 'project_id')
-          .and_return([index])
+                                             .and_return([index])
 
         expect(model).to receive(:add_concurrent_index)
           .with(:issues,
@@ -1908,7 +1908,7 @@ RSpec.describe Gitlab::Database::MigrationHelpers, feature_category: :database d
           orders: [])
 
         allow(model).to receive(:indexes_for).with(:issues, 'project_id')
-          .and_return([index])
+                                             .and_return([index])
 
         expect(model).to receive(:add_concurrent_index)
           .with(:issues,
@@ -1937,7 +1937,7 @@ RSpec.describe Gitlab::Database::MigrationHelpers, feature_category: :database d
           orders: [])
 
         allow(model).to receive(:indexes_for).with(:issues, 'project_id')
-          .and_return([index])
+                                             .and_return([index])
 
         expect(model).to receive(:add_concurrent_index)
           .with(:issues,
@@ -1967,7 +1967,7 @@ RSpec.describe Gitlab::Database::MigrationHelpers, feature_category: :database d
           orders: [])
 
         allow(model).to receive(:indexes_for).with(:issues, 'project_id')
-          .and_return([index])
+                                             .and_return([index])
 
         expect(model).to receive(:add_concurrent_index)
           .with(:issues,
@@ -1997,7 +1997,7 @@ RSpec.describe Gitlab::Database::MigrationHelpers, feature_category: :database d
           orders: [])
 
         allow(model).to receive(:indexes_for).with(:issues, 'project_id')
-          .and_return([index])
+                                             .and_return([index])
 
         expect(model).to receive(:add_concurrent_index)
           .with(:issues,
@@ -2029,7 +2029,7 @@ RSpec.describe Gitlab::Database::MigrationHelpers, feature_category: :database d
           })
 
         allow(model).to receive(:indexes_for).with(:issues, 'project_id')
-          .and_return([index])
+                                             .and_return([index])
 
         expect(model).to receive(:add_concurrent_index)
           .with(:issues,
@@ -2062,7 +2062,7 @@ RSpec.describe Gitlab::Database::MigrationHelpers, feature_category: :database d
           })
 
         allow(model).to receive(:indexes_for).with(:issues, 'project_id')
-          .and_return([index])
+                                             .and_return([index])
 
         expect(model).to receive(:add_concurrent_index)
           .with(:issues,
@@ -2093,7 +2093,7 @@ RSpec.describe Gitlab::Database::MigrationHelpers, feature_category: :database d
           orders: [])
 
         allow(model).to receive(:indexes_for).with(:issues, 'project_id')
-          .and_return([index])
+                                             .and_return([index])
 
         expect { model.copy_indexes(:issues, :project_id, :gl_project_id) }
           .to raise_error(RuntimeError)
@@ -2109,7 +2109,7 @@ RSpec.describe Gitlab::Database::MigrationHelpers, feature_category: :database d
         on_delete: :cascade)
 
       allow(model).to receive(:foreign_keys_for).with(:issues, :project_id)
-        .and_return([fk])
+                                                .and_return([fk])
 
       expect(model).to receive(:add_concurrent_foreign_key)
         .with('issues', 'projects', column: :gl_project_id, on_delete: :cascade)

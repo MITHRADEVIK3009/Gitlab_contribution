@@ -55,7 +55,7 @@ module QA
           create(:issue_note, project: issue.project, issue: issue)
 
           expect { smocker.events(session).size }.to eventually_eq(2)
-                                                .within(max_duration: 30, sleep_interval: 2),
+            .within(max_duration: 30, sleep_interval: 2),
             -> { "Should have 2 events, got: #{smocker.stringified_history(session)}" }
 
           events = smocker.events(session)
@@ -117,7 +117,7 @@ module QA
             end
 
             expect { smocker.events(session).size }.to eventually_eq(disabled_after)
-                                                  .within(max_duration: 30, sleep_interval: 2),
+              .within(max_duration: 30, sleep_interval: 2),
               -> { "Should have #{disabled_after} events, got: #{smocker.events(session).size}" }
 
             webhook.reload!
@@ -132,7 +132,7 @@ module QA
 
     def expect_web_hook_single_event_success(webhook, smocker, type:)
       expect { smocker.events(session).size }.to eventually_eq(1)
-                                                    .within(max_duration: 30, sleep_interval: 2),
+        .within(max_duration: 30, sleep_interval: 2),
         -> { "Should have 1 events, got: #{smocker.stringified_history(session)}" }
 
       event = smocker.events(session).first

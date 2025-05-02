@@ -541,7 +541,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   context 'validation' do
     it "ensures max_pages_size is an integer greater than 0 (or equal to 0 to indicate unlimited/maximum)" do
       is_expected.to validate_numericality_of(:max_pages_size).only_integer.is_greater_than_or_equal_to(0)
-                       .is_less_than(::Gitlab::Pages::MAX_SIZE / 1.megabyte)
+                                                              .is_less_than(::Gitlab::Pages::MAX_SIZE / 1.megabyte)
     end
   end
 
@@ -1535,7 +1535,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       it 'returns both projects for ratio: 0.8' do
         expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 0.8))
-        .to match_array([project_1, project_2])
+          .to match_array([project_1, project_2])
       end
     end
 
@@ -1551,7 +1551,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       it 'returns only one project for ratio: 0.8' do
         expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 0.8))
-        .to match_array([project_2])
+          .to match_array([project_2])
       end
     end
 
@@ -1562,12 +1562,12 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       it 'returns only one project for ratio: 1' do
         expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 1))
-        .to match_array([project_1])
+          .to match_array([project_1])
       end
 
       it 'returns both projects for ratio: 0.1' do
         expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 0.1))
-        .to match_array([project_1, project_2])
+          .to match_array([project_1, project_2])
       end
     end
   end

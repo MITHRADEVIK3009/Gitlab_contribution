@@ -61,9 +61,9 @@ RSpec.describe Mutations::Ci::JobTokenScope::AutopopulateAllowlist, feature_cate
               label: 'ui'
             }
           ).exactly(:once)
-          .and increment_usage_metrics(
-            'counts.count_total_allowlist_autopopulation'
-          ).by(1)
+            .and increment_usage_metrics(
+              'counts.count_total_allowlist_autopopulation'
+            ).by(1)
         end
 
         context 'when the clear service returns an error' do

@@ -12,14 +12,14 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
       context 'with text only comment' do
         let(:body) do
           <<~RESPONSE
-          <review>
-          <comment file="example.rb" priority="3" old_line="1" new_line="2">
-          First line of comment
-          Second line of comment
+            <review>
+            <comment file="example.rb" priority="3" old_line="1" new_line="2">
+            First line of comment
+            Second line of comment
 
-          Third line of comment
-          </comment>
-          </review>
+            Third line of comment
+            </comment>
+            </review>
           RESPONSE
         end
 
@@ -31,10 +31,10 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
           expect(comment.new_line).to eq 2
           expect(comment.file).to eq "example.rb"
           expect(comment.content).to eq <<~NOTE_CONTENT
-          First line of comment
-          Second line of comment
+            First line of comment
+            Second line of comment
 
-          Third line of comment
+            Third line of comment
           NOTE_CONTENT
         end
       end
@@ -58,7 +58,7 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
           expect(comment.new_line).to be 2
           expect(comment.file).to eq "example.rb"
           expect(comment.content).to eq <<~NOTE_CONTENT
-          Example comment
+            Example comment
           NOTE_CONTENT
         end
       end
@@ -82,7 +82,7 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
           expect(comment.new_line).to be_nil
           expect(comment.file).to eq "example.rb"
           expect(comment.content).to eq <<~NOTE_CONTENT
-          Example comment
+            Example comment
           NOTE_CONTENT
         end
       end
@@ -90,18 +90,18 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
       context 'with code suggestion' do
         let(:body) do
           <<~RESPONSE
-          <review>
-          <comment file="example.rb" priority="3" old_line="1" new_line="2">
-          First comment with suggestions
-          <from>
-              first offending line
-          </from>
-          <to>
-              first improved line
-          </to>
-          Some more comments
-          </comment>
-          </review>
+            <review>
+            <comment file="example.rb" priority="3" old_line="1" new_line="2">
+            First comment with suggestions
+            <from>
+                first offending line
+            </from>
+            <to>
+                first improved line
+            </to>
+            Some more comments
+            </comment>
+            </review>
           RESPONSE
         end
 
@@ -109,25 +109,25 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
           comment = parser.comments.sole
           expect(comment.file).to eq "example.rb"
           expect(comment.content).to eq <<~NOTE_CONTENT
-          First comment with suggestions
-          ```suggestion:-0+0
-              first improved line
-          ```
-          Some more comments
+            First comment with suggestions
+            ```suggestion:-0+0
+                first improved line
+            ```
+            Some more comments
           NOTE_CONTENT
         end
 
         context 'when <from> and <to> tags are inlined' do
           let(:body) do
             <<~RESPONSE
-            <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
-            First comment with suggestions
-            <from>    first offending line</from>
-            <to>    first improved line</to>
-            Some more comments
-            </comment>
-            </review>
+              <review>
+              <comment file="example.rb" priority="3" old_line="1" new_line="2">
+              First comment with suggestions
+              <from>    first offending line</from>
+              <to>    first improved line</to>
+              Some more comments
+              </comment>
+              </review>
             RESPONSE
           end
 
@@ -135,11 +135,11 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
             comment = parser.comments.sole
             expect(comment.file).to eq "example.rb"
             expect(comment.content).to eq <<~NOTE_CONTENT
-            First comment with suggestions
-            ```suggestion:-0+0
-                first improved line
-            ```
-            Some more comments
+              First comment with suggestions
+              ```suggestion:-0+0
+                  first improved line
+              ```
+              Some more comments
             NOTE_CONTENT
           end
         end
@@ -147,23 +147,23 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
         context 'when the response contains a multiline suggestion' do
           let(:body) do
             <<~RESPONSE
-            <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
-            First comment with a suggestion
-            <from>
-                first offending line
-                second offending line
-                third offending line
-            </from>
-            <to>
-                first improved line
-                second improved line
-                  third improved line
-                  fourth improved line
-            </to>
-            Some more comments
-            </comment>
-            </review>
+              <review>
+              <comment file="example.rb" priority="3" old_line="1" new_line="2">
+              First comment with a suggestion
+              <from>
+                  first offending line
+                  second offending line
+                  third offending line
+              </from>
+              <to>
+                  first improved line
+                  second improved line
+                    third improved line
+                    fourth improved line
+              </to>
+              Some more comments
+              </comment>
+              </review>
             RESPONSE
           end
 
@@ -171,14 +171,14 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
             comment = parser.comments.sole
             expect(comment.file).to eq "example.rb"
             expect(comment.content).to eq <<~NOTE_CONTENT
-            First comment with a suggestion
-            ```suggestion:-0+2
-                first improved line
-                second improved line
-                  third improved line
-                  fourth improved line
-            ```
-            Some more comments
+              First comment with a suggestion
+              ```suggestion:-0+2
+                  first improved line
+                  second improved line
+                    third improved line
+                    fourth improved line
+              ```
+              Some more comments
             NOTE_CONTENT
           end
         end
@@ -186,30 +186,30 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
         context 'when the response contains multiple comments for different files' do
           let(:body) do
             <<~RESPONSE
-            <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
-            First comment with a suggestion
-            <from>
-                first offending line
-            </from>
-            <to>
-                first improved line
-            </to>
-            </comment>
-            <comment file="other.rb" priority="2" old_line="" new_line="5">
-            Second comment with a suggestion
-            <from>
-                first offending line
-                second offending line
-            </from>
-            <to>
-                second improved line
-                third improved line
-            </to>
+              <review>
+              <comment file="example.rb" priority="3" old_line="1" new_line="2">
+              First comment with a suggestion
+              <from>
+                  first offending line
+              </from>
+              <to>
+                  first improved line
+              </to>
+              </comment>
+              <comment file="other.rb" priority="2" old_line="" new_line="5">
+              Second comment with a suggestion
+              <from>
+                  first offending line
+                  second offending line
+              </from>
+              <to>
+                  second improved line
+                  third improved line
+              </to>
 
-            Some more comments
-            </comment>
-            </review>
+              Some more comments
+              </comment>
+              </review>
             RESPONSE
           end
 
@@ -222,10 +222,10 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
             expect(first_comment.new_line).to eq 2
             expect(first_comment.file).to eq "example.rb"
             expect(first_comment.content).to eq <<~NOTE_CONTENT
-            First comment with a suggestion
-            ```suggestion:-0+0
-                first improved line
-            ```
+              First comment with a suggestion
+              ```suggestion:-0+0
+                  first improved line
+              ```
             NOTE_CONTENT
 
             second_comment = parser.comments[1]
@@ -234,13 +234,13 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
             expect(second_comment.new_line).to be 5
             expect(second_comment.file).to eq "other.rb"
             expect(second_comment.content).to eq <<~NOTE_CONTENT
-            Second comment with a suggestion
-            ```suggestion:-0+1
-                second improved line
-                third improved line
-            ```
+              Second comment with a suggestion
+              ```suggestion:-0+1
+                  second improved line
+                  third improved line
+              ```
 
-            Some more comments
+              Some more comments
             NOTE_CONTENT
           end
         end
@@ -248,29 +248,29 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
         context 'when the response contains multiple suggestions in one comment' do
           let(:body) do
             <<~RESPONSE
-            <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
-            First comment with a suggestion
-            <from>
-                first offending line
-            </from>
-            <to>
-                first improved line
-            </to>
+              <review>
+              <comment file="example.rb" priority="3" old_line="1" new_line="2">
+              First comment with a suggestion
+              <from>
+                  first offending line
+              </from>
+              <to>
+                  first improved line
+              </to>
 
-            Alternative suggestion
-            <from>
-                first offending line
-                second offending line
-            </from>
-            <to>
-                second improved line
-                third improved line
-            </to>
+              Alternative suggestion
+              <from>
+                  first offending line
+                  second offending line
+              </from>
+              <to>
+                  second improved line
+                  third improved line
+              </to>
 
-            Some more comments
-            </comment>
-            </review>
+              Some more comments
+              </comment>
+              </review>
             RESPONSE
           end
 
@@ -278,18 +278,18 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
             comment = parser.comments.sole
             expect(comment.file).to eq "example.rb"
             expect(comment.content).to eq <<~NOTE_CONTENT
-            First comment with a suggestion
-            ```suggestion:-0+0
-                first improved line
-            ```
+              First comment with a suggestion
+              ```suggestion:-0+0
+                  first improved line
+              ```
 
-            Alternative suggestion
-            ```suggestion:-0+1
-                second improved line
-                third improved line
-            ```
+              Alternative suggestion
+              ```suggestion:-0+1
+                  second improved line
+                  third improved line
+              ```
 
-            Some more comments
+              Some more comments
             NOTE_CONTENT
           end
         end
@@ -392,17 +392,17 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
         context 'when the suggestion contains any reserved XML characters' do
           let(:body) do
             <<~RESPONSE
-            <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
-            First comment with suggestions
-            <from>
-              a && b
-            </from>
-            <to>
-              a && b < c
-            </to>
-            </comment>
-            </review>
+              <review>
+              <comment file="example.rb" priority="3" old_line="1" new_line="2">
+              First comment with suggestions
+              <from>
+                a && b
+              </from>
+              <to>
+                a && b < c
+              </to>
+              </comment>
+              </review>
             RESPONSE
           end
 
@@ -410,10 +410,10 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
             comment = parser.comments.sole
             expect(comment.file).to eq "example.rb"
             expect(comment.content).to eq <<~NOTE_CONTENT
-            First comment with suggestions
-            ```suggestion:-0+0
-              a && b < c
-            ```
+              First comment with suggestions
+              ```suggestion:-0+0
+                a && b < c
+              ```
             NOTE_CONTENT
           end
         end
@@ -421,19 +421,19 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
         context 'when the code suggestion contains line breaks only' do
           let(:body) do
             <<~RESPONSE
-            <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
-            Please remove extra lines
-            <from>
+              <review>
+              <comment file="example.rb" priority="3" old_line="1" new_line="2">
+              Please remove extra lines
+              <from>
 
 
 
-            </from>
-            <to>
+              </from>
+              <to>
 
-            </to>
-            </comment>
-            </review>
+              </to>
+              </comment>
+              </review>
             RESPONSE
           end
 
@@ -441,10 +441,10 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::Response
             comment = parser.comments.sole
             expect(comment.file).to eq "example.rb"
             expect(comment.content).to eq <<~NOTE_CONTENT
-            Please remove extra lines
-            ```suggestion:-0+2
+              Please remove extra lines
+              ```suggestion:-0+2
 
-            ```
+              ```
             NOTE_CONTENT
           end
         end

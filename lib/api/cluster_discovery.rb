@@ -45,16 +45,16 @@ module API
       # rubocop: disable CodeReuse/ActiveRecord -- This entire endpoint is temporary and this implementation is the
       # boring solution, so let's just do the query directly here without "abstracting" it into the model or something.
       group_clusters = ::Clusters::Cluster.group_type
-        .joins(:cluster_groups)
-        .includes(cluster_groups: { group: :route })
-        .where(cluster_groups: { group_id: Group.where(id: groups) })
-        .group_by { |cluster| cluster.group.full_path }
+                                          .joins(:cluster_groups)
+                                          .includes(cluster_groups: { group: :route })
+                                          .where(cluster_groups: { group_id: Group.where(id: groups) })
+                                          .group_by { |cluster| cluster.group.full_path }
 
       project_clusters = ::Clusters::Cluster.project_type
-        .joins(:cluster_project)
-        .includes(cluster_project: { project: :route })
-        .where(cluster_projects: { project_id: Project.where(id: projects) })
-        .group_by { |cluster| cluster.project.path_with_namespace }
+                                            .joins(:cluster_project)
+                                            .includes(cluster_project: { project: :route })
+                                            .where(cluster_projects: { project_id: Project.where(id: projects) })
+                                            .group_by { |cluster| cluster.project.path_with_namespace }
       # rubocop: enable CodeReuse/ActiveRecord
 
       present({ groups: group_clusters, projects: project_clusters }, with: Entities::DiscoveredClusters)

@@ -40,7 +40,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::ConnectionProxy do
         session = Gitlab::Database::LoadBalancing::Session.new
 
         allow(Gitlab::Database::LoadBalancing::SessionMap).to receive(:current).with(load_balancer)
-          .and_return(session)
+                                                                               .and_return(session)
 
         expect(session).to receive(:write!)
 
@@ -232,7 +232,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::ConnectionProxy do
 
       before do
         allow(Gitlab::Database::LoadBalancing::SessionMap).to receive(:current).with(load_balancer)
-          .and_return(session)
+                                                                               .and_return(session)
         allow(session).to receive(:fallback_to_replicas_for_ambiguous_queries?).and_return(true)
         allow(session).to receive(:use_primary?).and_return(false)
       end
@@ -260,7 +260,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::ConnectionProxy do
 
     before do
       allow(Gitlab::Database::LoadBalancing::SessionMap).to receive(:current).with(load_balancer)
-        .and_return(session)
+                                                                             .and_return(session)
     end
 
     context 'with a regular session' do
@@ -320,7 +320,7 @@ RSpec.describe Gitlab::Database::LoadBalancing::ConnectionProxy do
 
     before do
       allow(Gitlab::Database::LoadBalancing::SessionMap).to receive(:current).with(load_balancer)
-        .and_return(session)
+                                                                             .and_return(session)
     end
 
     it 'uses but does not stick to the primary' do

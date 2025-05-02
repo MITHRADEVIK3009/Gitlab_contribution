@@ -45,7 +45,7 @@ class Projects::WorkItemsController < Projects::ApplicationController
     return if show_params[:iid] == 'new'
 
     @work_item = ::WorkItems::WorkItemsFinder.new(current_user, project_id: project.id)
-      .execute.with_work_item_type.find_by_iid(show_params[:iid])
+                                             .execute.with_work_item_type.find_by_iid(show_params[:iid])
   end
 
   private

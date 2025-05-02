@@ -30,10 +30,10 @@ module Ci
       return unless can?(trigger.owner, :read_project, project)
 
       response = Ci::CreatePipelineService
-        .new(project, trigger.owner, ref: params[:ref], variables_attributes: variables)
-        .execute(:trigger, ignore_skip_ci: true, inputs: inputs) do |pipeline|
-          pipeline.trigger = trigger
-        end
+                 .new(project, trigger.owner, ref: params[:ref], variables_attributes: variables)
+                 .execute(:trigger, ignore_skip_ci: true, inputs: inputs) do |pipeline|
+        pipeline.trigger = trigger
+      end
 
       pipeline_service_response(response.payload)
     end
@@ -60,16 +60,16 @@ module Ci
       return unless can?(job.user, :read_project, project)
 
       response = Ci::CreatePipelineService
-        .new(project, job.user, ref: params[:ref], variables_attributes: variables)
-        .execute(:pipeline, ignore_skip_ci: true, inputs: inputs) do |pipeline|
-          source = job.sourced_pipelines.build(
-            source_pipeline: job.pipeline,
-            source_project: job.project,
-            pipeline: pipeline,
-            project: project)
+                 .new(project, job.user, ref: params[:ref], variables_attributes: variables)
+                 .execute(:pipeline, ignore_skip_ci: true, inputs: inputs) do |pipeline|
+        source = job.sourced_pipelines.build(
+          source_pipeline: job.pipeline,
+          source_project: job.project,
+          pipeline: pipeline,
+          project: project)
 
-          pipeline.source_pipeline = source
-        end
+        pipeline.source_pipeline = source
+      end
 
       log_downstream_pipeline_creation(response.payload)
       pipeline_service_response(response.payload)

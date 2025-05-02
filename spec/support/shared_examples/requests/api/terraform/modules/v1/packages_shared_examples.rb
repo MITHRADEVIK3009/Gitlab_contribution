@@ -206,8 +206,8 @@ RSpec.shared_examples 'process terraform module upload' do |user_type, status, a
   RSpec.shared_examples 'creates terraform module package files' do
     it 'creates package files', :aggregate_failures do
       expect { subject }
-          .to change { project.packages.count }.by(1)
-          .and change { Packages::PackageFile.count }.by(1)
+        .to change { project.packages.count }.by(1)
+                                             .and change { Packages::PackageFile.count }.by(1)
       expect(response).to have_gitlab_http_status(status)
 
       package_file = project.packages.last.package_files.reload.last

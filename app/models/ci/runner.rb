@@ -467,9 +467,9 @@ module Ci
 
     def predefined_variables
       Gitlab::Ci::Variables::Collection.new
-        .append(key: 'CI_RUNNER_ID', value: id.to_s)
-        .append(key: 'CI_RUNNER_DESCRIPTION', value: description)
-        .append(key: 'CI_RUNNER_TAGS', value: tag_list.to_a.to_s)
+                                       .append(key: 'CI_RUNNER_ID', value: id.to_s)
+                                       .append(key: 'CI_RUNNER_DESCRIPTION', value: description)
+                                       .append(key: 'CI_RUNNER_TAGS', value: tag_list.to_a.to_s)
     end
 
     def tick_runner_queue
@@ -609,14 +609,14 @@ module Ci
 
     def compute_token_expiration_group
       ::Group.id_in(runner_namespaces.map(&:namespace_id))
-        .filter_map(&:effective_runner_token_expiration_interval)
-        .min&.from_now
+             .filter_map(&:effective_runner_token_expiration_interval)
+             .min&.from_now
     end
 
     def compute_token_expiration_project
       Project.id_in(runner_projects.map(&:project_id))
-        .filter_map(&:effective_runner_token_expiration_interval)
-        .min&.from_now
+             .filter_map(&:effective_runner_token_expiration_interval)
+             .min&.from_now
     end
 
     def cleanup_runner_queue

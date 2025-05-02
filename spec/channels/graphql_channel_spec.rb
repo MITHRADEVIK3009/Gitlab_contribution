@@ -17,11 +17,11 @@ RSpec.describe GraphqlChannel, feature_category: :api do
   describe '#subscribed' do
     let(:query) do
       <<~GRAPHQL
-      subscription mergeRequestReviewersUpdated($issuableId: IssuableID!) {
-        mergeRequestReviewersUpdated(issuableId: $issuableId) {
-          ... on MergeRequest { id title }
+        subscription mergeRequestReviewersUpdated($issuableId: IssuableID!) {
+          mergeRequestReviewersUpdated(issuableId: $issuableId) {
+            ... on MergeRequest { id title }
+          }
         }
-      }
       GRAPHQL
     end
 

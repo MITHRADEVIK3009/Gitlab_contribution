@@ -37,7 +37,9 @@ RSpec.describe Packages::MarkPackagesForDestructionService, :sidekiq_inline, fea
           expect(::Packages::Npm::CreateMetadataCacheService).not_to receive(:new)
 
           expect { subject }.to change { ::Packages::Package.pending_destruction.count }.from(0).to(3)
-                                  .and change { Packages::PackageFile.pending_destruction.count }.from(0).to(3)
+                                                                                        .and change {
+                                                                                               Packages::PackageFile.pending_destruction.count
+                                                                                             }.from(0).to(3)
           packages.each { |pkg| expect(pkg.reload).to be_pending_destruction }
         end
 
@@ -51,7 +53,9 @@ RSpec.describe Packages::MarkPackagesForDestructionService, :sidekiq_inline, fea
             expect(::Packages::Maven::Metadata::SyncService).to receive(:new).once.and_call_original
 
             expect { subject }.to change { ::Packages::Package.pending_destruction.count }.from(0).to(3)
-                                    .and change { Packages::PackageFile.pending_destruction.count }.from(0).to(9)
+                                                                                          .and change {
+                                                                                                 Packages::PackageFile.pending_destruction.count
+                                                                                               }.from(0).to(9)
             packages.each { |pkg| expect(pkg.reload).to be_pending_destruction }
           end
 
@@ -67,7 +71,9 @@ RSpec.describe Packages::MarkPackagesForDestructionService, :sidekiq_inline, fea
               expect(::Packages::Maven::Metadata::SyncService).not_to receive(:new)
 
               expect { subject }.to change { ::Packages::Package.pending_destruction.count }.from(0).to(3)
-                                      .and change { Packages::PackageFile.pending_destruction.count }.from(0).to(9)
+                                                                                            .and change {
+                                                                                                   Packages::PackageFile.pending_destruction.count
+                                                                                                 }.from(0).to(9)
               packages.each { |pkg| expect(pkg.reload).to be_pending_destruction }
             end
 
@@ -83,7 +89,9 @@ RSpec.describe Packages::MarkPackagesForDestructionService, :sidekiq_inline, fea
             expect(::Packages::Npm::CreateMetadataCacheService).to receive(:new).once.and_call_original
 
             expect { subject }.to change { ::Packages::Package.pending_destruction.count }.from(0).to(3)
-                                    .and change { Packages::PackageFile.pending_destruction.count }.from(0).to(3)
+                                                                                          .and change {
+                                                                                                 Packages::PackageFile.pending_destruction.count
+                                                                                               }.from(0).to(3)
             packages.each { |package| expect(package.reload).to be_pending_destruction }
           end
 
@@ -106,7 +114,7 @@ RSpec.describe Packages::MarkPackagesForDestructionService, :sidekiq_inline, fea
           )
 
           expect { subject }.to not_change { ::Packages::Package.pending_destruction.count }
-                                  .and not_change { ::Packages::PackageFile.pending_destruction.count }
+            .and not_change { ::Packages::PackageFile.pending_destruction.count }
         end
 
         it_behaves_like 'returning service response', status: :error,
@@ -121,7 +129,7 @@ RSpec.describe Packages::MarkPackagesForDestructionService, :sidekiq_inline, fea
         expect(::Packages::Maven::Metadata::SyncService).not_to receive(:new)
 
         expect { subject }.to not_change { ::Packages::Package.pending_destruction.count }
-                                .and not_change { ::Packages::PackageFile.pending_destruction.count }
+          .and not_change { ::Packages::PackageFile.pending_destruction.count }
       end
 
       it_behaves_like 'returning service response', status: :error, reason: :unauthorized,

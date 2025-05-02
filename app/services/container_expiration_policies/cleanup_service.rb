@@ -23,8 +23,8 @@ module ContainerExpirationPolicies
 
       begin
         service_result = Projects::ContainerRepository::CleanupTagsService
-                           .new(container_repository: repository, params: policy_params.merge('container_expiration_policy' => true))
-                           .execute
+                         .new(container_repository: repository, params: policy_params.merge('container_expiration_policy' => true))
+                         .execute
       rescue StandardError
         repository.cleanup_unfinished!
 

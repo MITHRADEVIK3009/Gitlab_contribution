@@ -12,14 +12,14 @@ RSpec.describe Packages::Conan::PackageRevision, type: :model, feature_category:
 
     it 'belongs to package_reference' do
       is_expected.to belong_to(:package_reference).class_name('Packages::Conan::PackageReference')
-        .inverse_of(:package_revisions)
+                                                  .inverse_of(:package_revisions)
     end
 
     it { is_expected.to belong_to(:project) }
 
     it 'has many file_metadata' do
       is_expected.to have_many(:file_metadata).inverse_of(:package_revision)
-        .class_name('Packages::Conan::FileMetadatum')
+                                              .class_name('Packages::Conan::FileMetadatum')
     end
   end
 
@@ -34,7 +34,7 @@ RSpec.describe Packages::Conan::PackageRevision, type: :model, feature_category:
     it 'has unique revision scoped to package_id and package_reference_id' do
       # ignore case, same revision string with different case are converted to same hexa binary
       is_expected.to validate_uniqueness_of(:revision).scoped_to([:package_id, :package_reference_id]).case_insensitive
-        .on(%i[create update])
+                                                      .on(%i[create update])
     end
 
     context 'when validating hex format and length' do

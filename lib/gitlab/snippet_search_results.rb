@@ -21,9 +21,9 @@ module Gitlab
     # rubocop: disable CodeReuse/ActiveRecord
     def snippets
       SnippetsFinder.new(current_user, finder_params)
-        .execute
-        .includes(:author)
-        .reorder(updated_at: :desc)
+                    .execute
+                    .includes(:author)
+                    .reorder(updated_at: :desc)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 

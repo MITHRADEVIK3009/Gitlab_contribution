@@ -23,7 +23,7 @@ module Projects
 
       def project_without_auth
         @project ||= Project
-          .find_by_full_path("#{params[:namespace_id]}/#{params[:project_id]}")
+                     .find_by_full_path("#{params[:namespace_id]}/#{params[:project_id]}")
       end
 
       def webhook_processor

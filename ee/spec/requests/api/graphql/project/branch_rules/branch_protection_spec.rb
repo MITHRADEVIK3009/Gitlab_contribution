@@ -19,17 +19,17 @@ RSpec.describe 'getting branch protection for a branch rule', feature_category: 
 
   let(:query) do
     <<~GQL
-    query($path: ID!) {
-      project(fullPath: $path) {
-        branchRules(first: 2) {
-          nodes {
-            branchProtection {
-              #{fields}
+      query($path: ID!) {
+        project(fullPath: $path) {
+          branchRules(first: 2) {
+            nodes {
+              branchProtection {
+                #{fields}
+              }
             }
           }
         }
       }
-    }
     GQL
   end
 

@@ -23,14 +23,14 @@ RSpec.describe 'Creating the packages protection rule', :aggregate_failures, fea
   let(:mutation) do
     graphql_mutation(:create_packages_protection_rule, kwargs,
       <<~QUERY
-      packageProtectionRule {
-        id
-        packageNamePattern
-        packageType
-        minimumAccessLevelForDelete
-        minimumAccessLevelForPush
-      }
-      errors
+        packageProtectionRule {
+          id
+          packageNamePattern
+          packageType
+          minimumAccessLevelForDelete
+          minimumAccessLevelForPush
+        }
+        errors
       QUERY
     )
   end

@@ -8,24 +8,24 @@ module Resolvers
       type: ::Types::GlobalIDType[::Group],
       required: false,
       description: <<~DESC
-               The global ID of the group the authored merge requests should be in.
-               Merge requests in subgroups are included.
+        The global ID of the group the authored merge requests should be in.
+        Merge requests in subgroups are included.
       DESC
 
     argument :project_path,
       type: GraphQL::Types::String,
       required: false,
       description: <<~DESC
-               The full-path of the project the authored merge requests should be in.
-               Incompatible with projectId.
+        The full-path of the project the authored merge requests should be in.
+        Incompatible with projectId.
       DESC
 
     argument :project_id,
       type: ::Types::GlobalIDType[::Project],
       required: false,
       description: <<~DESC
-               The global ID of the project the authored merge requests should be in.
-               Incompatible with projectPath.
+        The global ID of the project the authored merge requests should be in.
+        Incompatible with projectPath.
       DESC
 
     argument :include_archived, GraphQL::Types::Boolean,

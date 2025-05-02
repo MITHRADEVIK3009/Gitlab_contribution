@@ -59,7 +59,7 @@ RSpec.describe Clusters::Agents::ManagedResources::DeleteService, feature_catego
 
       before do
         allow(kas_client).to receive(:delete_environment).with(managed_resource: managed_resource)
-          .and_return(kas_response)
+                                                         .and_return(kas_response)
       end
 
       it 'queues a worker for the next deletion attempt' do
@@ -97,7 +97,7 @@ RSpec.describe Clusters::Agents::ManagedResources::DeleteService, feature_catego
 
       it 'sets the status to deleted' do
         expect(kas_client).to receive(:delete_environment).with(managed_resource: managed_resource)
-          .and_return(kas_response)
+                                                          .and_return(kas_response)
 
         execute
 
@@ -127,7 +127,7 @@ RSpec.describe Clusters::Agents::ManagedResources::DeleteService, feature_catego
 
       it 'queues a worker for the next deletion attempt' do
         expect(kas_client).to receive(:delete_environment).with(managed_resource: managed_resource)
-          .and_return(kas_response)
+                                                          .and_return(kas_response)
 
         expect(Clusters::Agents::ManagedResources::DeleteWorker).to receive(:perform_in)
           .with(described_class::POLLING_SCHEDULE.first, managed_resource.id, attempt_count)
@@ -146,7 +146,7 @@ RSpec.describe Clusters::Agents::ManagedResources::DeleteService, feature_catego
 
         it 'sets the status to delete_failed' do
           expect(kas_client).to receive(:delete_environment).with(managed_resource: managed_resource)
-            .and_return(kas_response)
+                                                            .and_return(kas_response)
 
           expect(Clusters::Agents::ManagedResources::DeleteWorker).not_to receive(:perform_in)
 

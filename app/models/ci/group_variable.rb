@@ -34,8 +34,8 @@ module Ci
 
     scope :environment_scope_names, -> do
       group(:environment_scope)
-      .order(:environment_scope)
-      .pluck(:environment_scope)
+        .order(:environment_scope)
+        .pluck(:environment_scope)
     end
 
     # Sorting

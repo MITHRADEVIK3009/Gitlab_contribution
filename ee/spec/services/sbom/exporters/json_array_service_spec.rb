@@ -28,10 +28,10 @@ RSpec.describe Sbom::Exporters::JsonArrayService, feature_category: :dependency_
     it 'combines the parts into a flat array' do
       expect(combined_parts).to eq(
         <<~JSON
-        [
-          {"a": "b"},
-          {"b": "c"}
-        ]
+          [
+            {"a": "b"},
+            {"b": "c"}
+          ]
         JSON
       )
     end

@@ -8,7 +8,7 @@ RSpec.describe Ci::Sources::Pipeline, feature_category: :continuous_integration 
 
   it do
     is_expected.to belong_to(:build).class_name('Ci::Build')
-      .with_foreign_key(:source_job_id).inverse_of(:sourced_pipelines)
+                                    .with_foreign_key(:source_job_id).inverse_of(:sourced_pipelines)
   end
 
   it { is_expected.to belong_to(:source_project).class_name('::Project') }

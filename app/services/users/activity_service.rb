@@ -21,7 +21,7 @@ module Users
       return if user.last_activity_on == Date.today
 
       ::Gitlab::Database::LoadBalancing::SessionMap.current(user.load_balancer)
-              .without_sticky_writes { record_activity }
+                                                   .without_sticky_writes { record_activity }
     end
 
     private

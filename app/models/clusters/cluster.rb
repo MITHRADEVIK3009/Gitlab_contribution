@@ -323,8 +323,8 @@ module Clusters
       return unless management_project
 
       duplicate_management_clusters = management_project.management_clusters
-        .where(environment_scope: environment_scope)
-        .where.not(id: id)
+                                                        .where(environment_scope: environment_scope)
+                                                        .where.not(id: id)
 
       errors.add(:environment_scope, 'cannot add duplicated environment scope') if duplicate_management_clusters.any?
     end

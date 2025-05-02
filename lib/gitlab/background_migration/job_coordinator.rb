@@ -31,10 +31,10 @@ module Gitlab
 
         def worker_for_tracking_database
           @worker_for_tracking_database ||= worker_classes
-            .select { |worker_class| Gitlab::Database.has_config?(worker_class.tracking_database) }
-            .index_by(&:tracking_database)
-            .with_indifferent_access
-            .freeze
+                                            .select { |worker_class| Gitlab::Database.has_config?(worker_class.tracking_database) }
+                                            .index_by(&:tracking_database)
+                                            .with_indifferent_access
+                                            .freeze
         end
       end
 
@@ -173,9 +173,9 @@ module Gitlab
 
       def connection
         @connection ||= Gitlab::Database
-          .database_base_models
-          .fetch(worker_class.tracking_database)
-          .connection
+                        .database_base_models
+                        .fetch(worker_class.tracking_database)
+                        .connection
       end
     end
   end

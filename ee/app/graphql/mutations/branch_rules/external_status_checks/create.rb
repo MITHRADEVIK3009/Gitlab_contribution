@@ -30,8 +30,8 @@ module Mutations
           branch_rule = authorized_find!(id: branch_rule_id)
 
           service_response = ::BranchRules::ExternalStatusChecks::CreateService
-                               .new(branch_rule, current_user, params.merge(skip_authorization: true))
-                               .execute
+                             .new(branch_rule, current_user, params.merge(skip_authorization: true))
+                             .execute
 
           status_check = service_response.payload[:rule]
 

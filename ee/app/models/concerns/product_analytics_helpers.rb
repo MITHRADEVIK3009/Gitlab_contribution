@@ -23,10 +23,10 @@ module ProductAnalyticsHelpers
     return unless product_analytics_billing_enabled?
 
     analytics_addon_quantity = GitlabSubscriptions::AddOnPurchase
-                                 .active
-                                 .for_product_analytics
-                                 .by_namespace(self)
-                                 .sum(:quantity)
+                               .active
+                               .for_product_analytics
+                               .by_namespace(self)
+                               .sum(:quantity)
 
     analytics_addon_quantity * EVENTS_PER_ADD_ON_PURCHASE
   end

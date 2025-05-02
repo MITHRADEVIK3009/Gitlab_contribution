@@ -146,7 +146,7 @@ RSpec.describe Gitlab::Authz::Ldap::Sync::AdminRole, feature_category: :permissi
 
         before do
           allow(ldap_proxy).to receive(:dns_for_filter).with('(a=b)')
-            .and_return([user_dn(user_1.username), user_dn(user_2.username)])
+                                                       .and_return([user_dn(user_1.username), user_dn(user_2.username)])
         end
 
         it_behaves_like 'syncing admin roles'

@@ -38,7 +38,7 @@ RSpec.describe Namespaces::Export::MembershipCollector, feature_category: :syste
 
       expect(GroupMembersFinder).to receive(:new).with(group, current_user).and_return(finder)
       expect(finder).to receive(:execute).with(include_relations: [:direct, :shared_from_groups])
-        .and_return(members_relation)
+                                         .and_return(members_relation)
 
       expect(members_relation).to receive(:including_source).and_return(members_relation)
       expect(members_relation).to receive(:including_user).and_return(members)
@@ -55,7 +55,7 @@ RSpec.describe Namespaces::Export::MembershipCollector, feature_category: :syste
 
       expect(MembersFinder).to receive(:new).with(project, current_user).and_return(finder)
       expect(finder).to receive(:execute).with(include_relations: [:direct])
-        .and_return(members_relation)
+                                         .and_return(members_relation)
 
       expect(members_relation).to receive(:including_source).and_return(members_relation)
       expect(members_relation).to receive(:including_user).and_return(members)

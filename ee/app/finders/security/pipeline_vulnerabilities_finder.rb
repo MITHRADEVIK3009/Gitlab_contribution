@@ -78,7 +78,7 @@ module Security
     def normalize_report_findings(report_findings, vulnerabilities)
       report_findings.map do |report_finding|
         finding_hash = report_finding.to_hash
-          .except(:confidence, :compare_key, :identifiers, :location, :scanner, :links, :signatures, :flags, :evidence)
+                                     .except(:confidence, :compare_key, :identifiers, :location, :scanner, :links, :signatures, :flags, :evidence)
 
         finding = Vulnerabilities::Finding.new(finding_hash)
         # assigning Vulnerabilities to Findings to enable the computed state
@@ -162,8 +162,8 @@ module Security
     def all_dismissal_feedbacks
       strong_memoize(:all_dismissal_feedbacks) do
         pipeline.project
-          .vulnerability_feedback
-          .for_dismissal
+                .vulnerability_feedback
+                .for_dismissal
       end
     end
 

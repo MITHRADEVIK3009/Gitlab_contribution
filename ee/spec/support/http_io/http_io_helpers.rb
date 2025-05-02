@@ -3,17 +3,17 @@
 module HttpIOHelpers
   def stub_remote_trace_206
     WebMock.stub_request(:get, remote_trace_url)
-      .to_return { |request| remote_trace_response(request, 206) }
+           .to_return { |request| remote_trace_response(request, 206) }
   end
 
   def stub_remote_trace_200
     WebMock.stub_request(:get, remote_trace_url)
-      .to_return { |request| remote_trace_response(request, 200) }
+           .to_return { |request| remote_trace_response(request, 200) }
   end
 
   def stub_remote_trace_500
     WebMock.stub_request(:get, remote_trace_url)
-      .to_return(status: [500, "Internal Server Error"])
+           .to_return(status: [500, "Internal Server Error"])
   end
 
   def remote_trace_url

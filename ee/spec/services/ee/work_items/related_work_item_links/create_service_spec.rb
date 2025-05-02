@@ -214,9 +214,13 @@ RSpec.describe WorkItems::RelatedWorkItemLinks::CreateService, feature_category:
 
       it 'creates notes only for work item', :sidekiq_inline do
         expect { link_items }.to change { Epic::RelatedEpicLink.count }.by(2)
-          .and change { link_class.count }.by(2)
-          .and change { work_item.notes.count }.by(1)
-          .and not_change { epic_a.own_notes.count }
+                                                                       .and change { link_class.count }.by(2)
+                                                                                                       .and change {
+                                                                                                              work_item.notes.count
+                                                                                                            }.by(1)
+                                                                                                             .and not_change {
+                                                                                                                    epic_a.own_notes.count
+                                                                                                                  }
           .and not_change { epic_b.own_notes.count }
 
         expect(work_item.notes.last.note).to eq(

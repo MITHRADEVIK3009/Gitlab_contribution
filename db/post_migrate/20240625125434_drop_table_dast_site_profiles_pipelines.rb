@@ -33,7 +33,7 @@ class DropTableDastSiteProfilesPipelines < Gitlab::Database::Migration[2.2]
       name: :fk_cf05cf8fe1)
 
     execute(<<~SQL)
-     COMMENT ON TABLE dast_site_profiles_pipelines IS '{"owner":"group::dynamic analysis","description":"Join table between DAST Site Profiles and CI Pipelines"}';
+      COMMENT ON TABLE dast_site_profiles_pipelines IS '{"owner":"group::dynamic analysis","description":"Join table between DAST Site Profiles and CI Pipelines"}';
     SQL
   end
 end

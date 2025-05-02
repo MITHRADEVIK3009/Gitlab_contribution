@@ -645,10 +645,10 @@ RSpec.describe Admin::UsersController, :with_current_organization, feature_categ
           post :create, params: { user: user_params.merge(access_level: user_access_level) }
 
           access_level = Organizations::OrganizationUser
-           .joins(:user)
-           .where(users: { email: user_params[:email] })
-           .where(organization_id: Current.organization.id)
-           .pick(:access_level)
+                         .joins(:user)
+                         .where(users: { email: user_params[:email] })
+                         .where(organization_id: Current.organization.id)
+                         .pick(:access_level)
 
           expect(access_level).to eq(organization_access_level)
         end

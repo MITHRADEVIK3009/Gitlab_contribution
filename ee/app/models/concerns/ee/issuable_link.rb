@@ -64,8 +64,8 @@ module EE
 
       def blocked_or_blocking_issuables(issuables_ids)
         where(link_type: ::IssuableLink::TYPE_BLOCKS).where(target_id: issuables_ids)
-          .joins(:source)
-          .where(source: { state_id: ::Issuable::STATE_ID_MAP[:opened] })
+                                                     .joins(:source)
+                                                     .where(source: { state_id: ::Issuable::STATE_ID_MAP[:opened] })
       end
     end
   end

@@ -433,11 +433,11 @@ RSpec.describe Ci::Bridge, feature_category: :continuous_integration do
 
       it 'correctly expands variables with interpolation' do
         expanded_values = pipeline
-          .persisted_variables
-          .to_hash
-          .transform_keys { |key| "UPSTREAM_#{key}" }
-          .map { |key, value| { key: key, value: value } }
-          .push(key: 'EXPANDED', value: 'cross-bridge')
+                          .persisted_variables
+                          .to_hash
+                          .transform_keys { |key| "UPSTREAM_#{key}" }
+                          .map { |key, value| { key: key, value: value } }
+                          .push(key: 'EXPANDED', value: 'cross-bridge')
 
         expect(bridge.downstream_variables)
           .to match(a_collection_including(*expanded_values))

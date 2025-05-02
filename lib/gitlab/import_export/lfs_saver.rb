@@ -65,10 +65,10 @@ module Gitlab
 
       def append_lfs_json_for_batch(lfs_objects_batch)
         lfs_objects_projects = LfsObjectsProject
-                                .select('lfs_objects.oid, array_agg(distinct lfs_objects_projects.repository_type) as repository_types')
-                                .joins(:lfs_object)
-                                .where(project: project, lfs_object: lfs_objects_batch)
-                                .group('lfs_objects.oid')
+                               .select('lfs_objects.oid, array_agg(distinct lfs_objects_projects.repository_type) as repository_types')
+                               .joins(:lfs_object)
+                               .where(project: project, lfs_object: lfs_objects_batch)
+                               .group('lfs_objects.oid')
 
         lfs_objects_projects.each do |group|
           oid = group.oid

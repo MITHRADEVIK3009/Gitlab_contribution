@@ -56,9 +56,9 @@ RSpec.describe AddressableUrlValidator do
       end
 
       expect(Gitlab::HTTP_V2::UrlBlocker)
-          .to receive(:validate!)
-                  .with(badge.link_url, expected_opts)
-                  .and_return(true)
+        .to receive(:validate!)
+        .with(badge.link_url, expected_opts)
+        .and_return(true)
 
       subject
 
@@ -187,7 +187,7 @@ RSpec.describe AddressableUrlValidator do
       it 'does not block urls pointing to localhost' do
         expect(described_class)
           .to receive(:allow_setting_local_requests?)
-            .and_return(true)
+          .and_return(true)
 
         badge.link_url = 'https://127.0.0.1'
 
@@ -213,7 +213,7 @@ RSpec.describe AddressableUrlValidator do
       it 'does not block urls pointing to local network' do
         expect(described_class)
           .to receive(:allow_setting_local_requests?)
-            .and_return(true)
+          .and_return(true)
 
         badge.link_url = 'https://192.168.1.1'
 

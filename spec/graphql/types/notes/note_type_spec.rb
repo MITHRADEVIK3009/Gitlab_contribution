@@ -133,7 +133,7 @@ RSpec.describe GitlabSchema.types['Note'], feature_category: :team_planning do
 
     it 'fetches the project' do
       expect(Gitlab::Graphql::Loaders::BatchModelLoader).to receive(:new).with(Project, project.id)
-        .and_return(batch_loader)
+                                                                         .and_return(batch_loader)
       expect(batch_loader).to receive(:find)
 
       note_project
@@ -145,7 +145,7 @@ RSpec.describe GitlabSchema.types['Note'], feature_category: :team_planning do
 
     it 'fetches the author' do
       expect(Gitlab::Graphql::Loaders::BatchModelLoader).to receive(:new).with(User, note.author.id)
-        .and_return(batch_loader)
+                                                                         .and_return(batch_loader)
       expect(batch_loader).to receive(:find)
 
       note_author

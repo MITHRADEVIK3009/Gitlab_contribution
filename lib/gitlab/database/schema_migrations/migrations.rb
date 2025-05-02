@@ -31,9 +31,9 @@ module Gitlab
           values = version_filenames.map { |vf| "('#{@context.connection.quote_string(vf)}')" }
 
           @context.connection.execute(<<~SQL)
-          INSERT INTO schema_migrations (version)
-          VALUES #{values.join(',')}
-          ON CONFLICT DO NOTHING
+            INSERT INTO schema_migrations (version)
+            VALUES #{values.join(',')}
+            ON CONFLICT DO NOTHING
           SQL
         end
 

@@ -17,12 +17,12 @@ module EE
         def perform
           each_sub_batch do |sub_batch|
             connection.execute(<<~SQL)
-            UPDATE #{sub_batch.table_name} cv
-            SET target_project_id = mr.target_project_id
-            FROM merge_requests mr
-            WHERE cv.id IN (#{sub_batch.select(:id).to_sql})
-              AND cv.merge_request_id = mr.id
-              AND cv.target_project_id IS NULL
+              UPDATE #{sub_batch.table_name} cv
+              SET target_project_id = mr.target_project_id
+              FROM merge_requests mr
+              WHERE cv.id IN (#{sub_batch.select(:id).to_sql})
+                AND cv.merge_request_id = mr.id
+                AND cv.target_project_id IS NULL
             SQL
           end
         end

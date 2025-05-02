@@ -22,12 +22,12 @@ module Preloaders
       project_authorizations = ProjectAuthorization.arel_table
 
       auths = @projects
-                .select(
-                  Project.default_select_columns,
-                  project_authorizations[:user_id],
-                  project_authorizations[:access_level]
-                )
-                .joins(project_auth_join)
+              .select(
+                Project.default_select_columns,
+                project_authorizations[:user_id],
+                project_authorizations[:access_level]
+              )
+              .joins(project_auth_join)
 
       auths.each do |project|
         access_level = project.access_level || Gitlab::Access::NO_ACCESS

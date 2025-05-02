@@ -173,7 +173,9 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
     it 'creates a new link if one does not exist' do
       expect { policy.link_project!(project) }.to change { Security::PolicyProjectLink.count }.by(1)
-        .and change { Security::ApprovalPolicyRuleProjectLink.count }.by(1)
+                                                                                              .and change {
+                                                                                                     Security::ApprovalPolicyRuleProjectLink.count
+                                                                                                   }.by(1)
     end
 
     it 'does not create a duplicate link' do
@@ -202,7 +204,9 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         pending "schedule creation not currently in place"
 
         expect { policy.link_project!(project) }.to change { Security::PolicyProjectLink.count }.by(1)
-        .and change { Security::PipelineExecutionProjectSchedule.count }.by(1)
+                                                                                                .and change {
+                                                                                                       Security::PipelineExecutionProjectSchedule.count
+                                                                                                     }.by(1)
 
         schedule = policy.security_pipeline_execution_project_schedules.first
 
@@ -246,7 +250,9 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
       it 'removes the schedule' do
         expect { policy.unlink_project!(project) }.to change { Security::PolicyProjectLink.count }.by(-1)
-        .and change { Security::PipelineExecutionProjectSchedule.count }.by(-1)
+                                                                                                  .and change {
+                                                                                                         Security::PipelineExecutionProjectSchedule.count
+                                                                                                       }.by(-1)
       end
     end
   end
@@ -635,10 +641,18 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
     it 'deletes all associations and approval_policy_rule' do
       expect { policy.delete_approval_policy_rules }.to change { ApprovalProjectRule.count }.by(-1)
-        .and change { ApprovalMergeRequestRule.count }.by(-1)
-        .and change { Security::ScanResultPolicyViolation.count }.by(-1)
-        .and change { SoftwareLicensePolicy.count }.by(-1)
-        .and change { Security::ApprovalPolicyRule.count }.by(-1)
+                                                                                            .and change {
+                                                                                                   ApprovalMergeRequestRule.count
+                                                                                                 }.by(-1)
+                                                                                                  .and change {
+                                                                                                         Security::ScanResultPolicyViolation.count
+                                                                                                       }.by(-1)
+                                                                                                        .and change {
+                                                                                                               SoftwareLicensePolicy.count
+                                                                                                             }.by(-1)
+                                                                                                              .and change {
+                                                                                                                     Security::ApprovalPolicyRule.count
+                                                                                                                   }.by(-1)
     end
 
     it 'does not delete approval_policy_rules from other policies' do
@@ -779,9 +793,13 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
       expect do
         policy.delete_approval_policy_rules_for_project(project, rules)
       end.to change { ApprovalProjectRule.count }.by(-1)
-        .and change { ApprovalMergeRequestRule.count }.by(-1)
-        .and change { SoftwareLicensePolicy.count }.by(-1)
-        .and change { Security::ScanResultPolicyViolation.count }.by(-1)
+                                                 .and change { ApprovalMergeRequestRule.count }.by(-1)
+                                                                                               .and change {
+                                                                                                      SoftwareLicensePolicy.count
+                                                                                                    }.by(-1)
+                                                                                                     .and change {
+                                                                                                            Security::ScanResultPolicyViolation.count
+                                                                                                          }.by(-1)
     end
 
     it 'does not delete records from other approval policy rules' do

@@ -87,7 +87,7 @@ RSpec.describe Groups::AutocompleteService, feature_category: :groups_and_projec
       confidential_epic = create(:epic, :confidential, group: group)
 
       result = subject.epics(confidential_only: true)
-                 .map { |epic| epic.slice(expected_attributes) }
+                      .map { |epic| epic.slice(expected_attributes) }
 
       expect(result).to contain_exactly(confidential_epic.slice(expected_attributes))
     end

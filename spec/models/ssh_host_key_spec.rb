@@ -92,16 +92,16 @@ RSpec.describe SshHostKey do
       stub_reactive_cache(ssh_host_key, known_hosts: known_hosts)
 
       expected = [ssh_key1, ssh_key2]
-        .each_with_index
-        .map do |key, i|
-          {
-            bits: key.bits,
-            fingerprint: key.fingerprint,
-            fingerprint_sha256: key.fingerprint_sha256,
-            type: key.type,
-            index: i
-          }
-        end
+                 .each_with_index
+                 .map do |key, i|
+        {
+          bits: key.bits,
+          fingerprint: key.fingerprint,
+          fingerprint_sha256: key.fingerprint_sha256,
+          type: key.type,
+          index: i
+        }
+      end
 
       expect(ssh_host_key.fingerprints.as_json).to eq(expected)
     end

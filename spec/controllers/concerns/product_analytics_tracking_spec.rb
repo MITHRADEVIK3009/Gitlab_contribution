@@ -191,7 +191,7 @@ RSpec.describe ProductAnalyticsTracking, :snowplow, feature_category: :product_a
 
     def expect_redis_hll_tracking
       expect(Gitlab::UsageDataCounters::HLLRedisCounter).to have_received(:track_event)
-                                                              .with(event_name, values: instance_of(String))
+        .with(event_name, values: instance_of(String))
     end
 
     def expect_snowplow_tracking(user)

@@ -12,7 +12,7 @@ module QA
 
       def pathname
         @pathname ||= ::Pathname.new(::File.join(__dir__, '../../../', @path))
-          .cleanpath.expand_path
+                                .cleanpath.expand_path
       end
 
       def errors

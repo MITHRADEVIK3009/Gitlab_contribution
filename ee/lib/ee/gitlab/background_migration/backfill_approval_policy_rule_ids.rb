@@ -268,9 +268,9 @@ module EE
           def find_or_create_approval_policy_rule
             policy_configuration = security_orchestration_policy_configuration
             security_policies = project.security_policies
-              .where(security_orchestration_policy_configuration_id: policy_configuration.id, type: 0)
-              .order(policy_index: :asc)
-              .limit(5)
+                                       .where(security_orchestration_policy_configuration_id: policy_configuration.id, type: 0)
+                                       .order(policy_index: :asc)
+                                       .limit(5)
 
             security_policy = security_policies.find { |policy| policy.policy_index == orchestration_policy_idx }
 
@@ -387,12 +387,12 @@ module EE
         def perform
           each_sub_batch do |sub_batch|
             ScanResultPolicy.id_in(sub_batch)
-              .where(approval_policy_rule_id: nil).where.not(project_id: nil).find_each do |scan_result_policy|
-                approval_policy_rule = scan_result_policy.find_or_create_approval_policy_rule
-                next unless approval_policy_rule
+                            .where(approval_policy_rule_id: nil).where.not(project_id: nil).find_each do |scan_result_policy|
+              approval_policy_rule = scan_result_policy.find_or_create_approval_policy_rule
+              next unless approval_policy_rule
 
-                backfill_approval_policy_rule_ids(scan_result_policy, approval_policy_rule)
-              end
+              backfill_approval_policy_rule_ids(scan_result_policy, approval_policy_rule)
+            end
           end
         end
 
@@ -422,9 +422,9 @@ module EE
 
           loop do
             update_count = records
-              .where(approval_policy_rule_id: nil)
-              .limit(1000)
-              .update_all(approval_policy_rule_id: approval_policy_rule.id)
+                           .where(approval_policy_rule_id: nil)
+                           .limit(1000)
+                           .update_all(approval_policy_rule_id: approval_policy_rule.id)
 
             break if update_count == 0
           end

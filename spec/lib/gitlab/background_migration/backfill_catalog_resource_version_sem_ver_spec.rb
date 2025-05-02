@@ -65,8 +65,8 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillCatalogResourceVersionSemVer
     perform_migration
 
     query = versions_table
-              .joins('INNER JOIN releases ON releases.id = catalog_resource_versions.release_id')
-              .select('catalog_resource_versions.*, releases.tag')
+            .joins('INNER JOIN releases ON releases.id = catalog_resource_versions.release_id')
+            .select('catalog_resource_versions.*, releases.tag')
 
     results = query.each_with_object({}) do |row, obj|
       obj[row.tag] = [row.semver_major, row.semver_minor, row.semver_patch, row.semver_prerelease]

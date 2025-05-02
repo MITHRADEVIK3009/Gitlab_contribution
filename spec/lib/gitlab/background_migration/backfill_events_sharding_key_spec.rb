@@ -90,14 +90,30 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillEventsShardingKey, :migratio
       )
 
       expect { migration.perform }.to change { for_note_without_project.reload.project_id }.from(nil).to(project.id)
-        .and change { for_mr_without_project.reload.project_id }.from(nil).to(project.id)
-        .and change { for_design_without_project.reload.project_id }.from(nil).to(project.id)
-        .and change { for_issue_without_project.reload.project_id }.from(nil).to(project.id)
-        .and change { for_milestone_without_project.reload.project_id }.from(nil).to(project.id)
-        .and change { for_wiki_page_meta_without_project.reload.project_id }.from(nil).to(project.id)
-        .and change { for_wiki_page_meta_without_group.reload.group_id }.from(nil).to(namespace.id)
-        .and change { for_epic_without_group.reload.group_id }.from(nil).to(namespace.id)
-        .and change { needs_personal_namespace.reload.personal_namespace_id }.from(nil).to(personal_namespace.id)
+                                                                                           .and change {
+                                                                                                  for_mr_without_project.reload.project_id
+                                                                                                }.from(nil).to(project.id)
+                                                                                                           .and change {
+                                                                                                                  for_design_without_project.reload.project_id
+                                                                                                                }.from(nil).to(project.id)
+                                                                                                                           .and change {
+                                                                                                                                  for_issue_without_project.reload.project_id
+                                                                                                                                }.from(nil).to(project.id)
+                                                                                                                                           .and change {
+                                                                                                                                                  for_milestone_without_project.reload.project_id
+                                                                                                                                                }.from(nil).to(project.id)
+                                                                                                                                                           .and change {
+                                                                                                                                                                  for_wiki_page_meta_without_project.reload.project_id
+                                                                                                                                                                }.from(nil).to(project.id)
+                                                                                                                                                                           .and change {
+                                                                                                                                                                                  for_wiki_page_meta_without_group.reload.group_id
+                                                                                                                                                                                }.from(nil).to(namespace.id)
+                                                                                                                                                                                           .and change {
+                                                                                                                                                                                                  for_epic_without_group.reload.group_id
+                                                                                                                                                                                                }.from(nil).to(namespace.id)
+                                                                                                                                                                                                           .and change {
+                                                                                                                                                                                                                  needs_personal_namespace.reload.personal_namespace_id
+                                                                                                                                                                                                                }.from(nil).to(personal_namespace.id)
 
       expect(events.find_by_id(with_project.id)).to be_present
       expect(events.find_by_id(with_group.id)).to be_present

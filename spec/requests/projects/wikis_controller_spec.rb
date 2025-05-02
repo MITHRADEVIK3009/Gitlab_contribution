@@ -36,8 +36,8 @@ RSpec.describe Projects::WikisController, feature_category: :wiki do
     context 'when diagrams.net disabled' do
       it 'drawio frame-src directive to the Content Security Policy header' do
         frame_src = response.headers['Content-Security-Policy'].split(';')
-          .map(&:strip)
-          .find { |entry| entry.starts_with?('frame-src') }
+                            .map(&:strip)
+                            .find { |entry| entry.starts_with?('frame-src') }
 
         expect(frame_src).not_to include(diagramsnet_url)
       end
@@ -48,8 +48,8 @@ RSpec.describe Projects::WikisController, feature_category: :wiki do
 
       it 'drawio frame-src directive to the Content Security Policy header' do
         frame_src = response.headers['Content-Security-Policy'].split(';')
-          .map(&:strip)
-          .find { |entry| entry.starts_with?('frame-src') }
+                            .map(&:strip)
+                            .find { |entry| entry.starts_with?('frame-src') }
 
         expect(frame_src).to include(diagramsnet_url)
       end

@@ -29,15 +29,15 @@ RSpec.describe 'package details', feature_category: :package_registry do
 
   let(:query) do
     graphql_query_for(:package, { id: package_global_id }, <<~FIELDS)
-    #{all_graphql_fields_for('PackageDetailsType', max_depth: depth, excluded: excluded)}
-    metadata {
-      #{metadata}
-    }
-    packageFiles {
-      nodes {
-        #{package_files}
+      #{all_graphql_fields_for('PackageDetailsType', max_depth: depth, excluded: excluded)}
+      metadata {
+        #{metadata}
       }
-    }
+      packageFiles {
+        nodes {
+          #{package_files}
+        }
+      }
     FIELDS
   end
 
@@ -147,10 +147,10 @@ RSpec.describe 'package details', feature_category: :package_registry do
 
       let(:batch_query) do
         <<~QUERY
-        {
-          a: package(id: "#{global_id_of(composer_package)}") { name }
-          b: package(id: "#{global_id_of(conan_package)}") { name }
-        }
+          {
+            a: package(id: "#{global_id_of(composer_package)}") { name }
+            b: package(id: "#{global_id_of(conan_package)}") { name }
+          }
         QUERY
       end
 
@@ -173,7 +173,7 @@ RSpec.describe 'package details', feature_category: :package_registry do
 
       def run_query
         versions_nodes = <<~QUERY
-        nodes { id }
+          nodes { id }
         QUERY
 
         query = graphql_query_for(:package, { id: package_global_id }, query_graphql_field("versions", {}, versions_nodes))
@@ -201,13 +201,13 @@ RSpec.describe 'package details', feature_category: :package_registry do
 
       def run_query(args)
         pipelines_nodes = <<~QUERY
-        nodes {
-          id
-        }
-        pageInfo {
-          startCursor
-          endCursor
-        }
+          nodes {
+            id
+          }
+          pageInfo {
+            startCursor
+            endCursor
+          }
         QUERY
 
         query = graphql_query_for(:package, { id: package_global_id }, query_graphql_field("pipelines", args, pipelines_nodes))

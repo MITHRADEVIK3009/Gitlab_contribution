@@ -90,27 +90,27 @@ module Keeps
     def change_description(migration_record, job_name, last_migration_file)
       # rubocop:disable Gitlab/DocumentationLinks/HardcodedUrl -- Not running inside rails application
       <<~MARKDOWN
-      #{migration_code_not_present_message unless migration_code_present?(job_name)}
-      This migration was finished at `#{migration_record.finished_at || migration_record.updated_at}`, you can confirm
-      the status using our
-      [batched background migration chatops commands](https://docs.gitlab.com/ee/development/database/batched_background_migrations.html#monitor-the-progress-and-status-of-a-batched-background-migration).
-        To confirm it is finished you can run:
+        #{migration_code_not_present_message unless migration_code_present?(job_name)}
+        This migration was finished at `#{migration_record.finished_at || migration_record.updated_at}`, you can confirm
+        the status using our
+        [batched background migration chatops commands](https://docs.gitlab.com/ee/development/database/batched_background_migrations.html#monitor-the-progress-and-status-of-a-batched-background-migration).
+          To confirm it is finished you can run:
 
-      ```
-      /chatops run batched_background_migrations status #{migration_record.id} --database #{database_name(migration_record)}
-      ```
+        ```
+        /chatops run batched_background_migrations status #{migration_record.id} --database #{database_name(migration_record)}
+        ```
 
-      The last time this background migration was triggered was in
-      [#{last_migration_file}](https://gitlab.com/gitlab-org/gitlab/-/blob/master/#{last_migration_file})
+        The last time this background migration was triggered was in
+        [#{last_migration_file}](https://gitlab.com/gitlab-org/gitlab/-/blob/master/#{last_migration_file})
 
-      You can read more about the process for finalizing batched background migrations in
-      https://docs.gitlab.com/ee/development/database/batched_background_migrations.html .
+        You can read more about the process for finalizing batched background migrations in
+        https://docs.gitlab.com/ee/development/database/batched_background_migrations.html .
 
-      As part of our process we want to ensure all batched background migrations
-      have had at least one
-      [required stop](https://docs.gitlab.com/ee/development/database/required_stops.html)
-      to process the migration. Therefore we can finalize any batched background migration that was added before the
-      last required stop.
+        As part of our process we want to ensure all batched background migrations
+        have had at least one
+        [required stop](https://docs.gitlab.com/ee/development/database/required_stops.html)
+        to process the migration. Therefore we can finalize any batched background migration that was added before the
+        last required stop.
       MARKDOWN
       # rubocop:enable Gitlab/DocumentationLinks/HardcodedUrl
     end
@@ -134,7 +134,7 @@ module Keeps
 
     def last_migration_for_job(job_name)
       files = ::Gitlab::Housekeeper::Shell.execute('git', 'grep', '--name-only', "MIGRATION = .#{job_name}.")
-        .each_line.map(&:chomp)
+                                          .each_line.map(&:chomp)
 
       result = files.select do |file|
         File.read(file).include?('queue_batched_background_migration')
@@ -165,19 +165,19 @@ module Keeps
       gitlab_schema = migration_record.gitlab_schema
 
       added_content = <<~RUBY.strip
-      disable_ddl_transaction!
+        disable_ddl_transaction!
 
-      restrict_gitlab_migration gitlab_schema: :#{gitlab_schema}
+        restrict_gitlab_migration gitlab_schema: :#{gitlab_schema}
 
-        def up
-          ensure_batched_background_migration_is_finished(
-            job_class_name: '#{job_name}',
-            table_name: #{table_name.source},
-            column_name: #{column_name.source},
-            job_arguments: [#{job_arguments.map(&:source).join(', ')}],
-            finalize: true
-          )
-        end
+          def up
+            ensure_batched_background_migration_is_finished(
+              job_class_name: '#{job_name}',
+              table_name: #{table_name.source},
+              column_name: #{column_name.source},
+              job_arguments: [#{job_arguments.map(&:source).join(', ')}],
+              finalize: true
+            )
+          end
       RUBY
 
       rewriter.replace(up_method.loc.expression, added_content)
@@ -253,11 +253,11 @@ module Keeps
 
     def migration_code_not_present_message
       <<~MARKDOWN
-      ### Warning
+        ### Warning
 
-      The migration code was **not found** in the codebase, the finalization cannot complete without it.
+        The migration code was **not found** in the codebase, the finalization cannot complete without it.
 
-      Please re-add the background migration code to this merge request and start database testing pipeline
+        Please re-add the background migration code to this merge request and start database testing pipeline
       MARKDOWN
     end
 

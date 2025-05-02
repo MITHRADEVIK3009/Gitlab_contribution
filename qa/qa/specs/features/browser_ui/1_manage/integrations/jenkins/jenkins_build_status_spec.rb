@@ -109,7 +109,7 @@ module QA
         return host_name unless host_name.include?('localhost')
 
         ip_address = `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' #{container_name}`
-                       .strip
+                     .strip
         host_name.gsub('localhost', ip_address)
       end
 

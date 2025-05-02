@@ -55,15 +55,15 @@ module Geo::SelectiveSync
     cte = Gitlab::SQL::RecursiveCTE.new(:base_and_descendants)
 
     cte << geo_node_namespace_links
-      .select(geo_node_namespace_links.arel_table[:namespace_id].as('id'))
-      .except(:order)
+           .select(geo_node_namespace_links.arel_table[:namespace_id].as('id'))
+           .except(:order)
 
     # Recursively get all the descendants of the base set.
     cte << Namespace
-      .select(namespaces_table[:id])
-      .from([namespaces_table, cte.table])
-      .where(namespaces_table[:parent_id].eq(cte.table[:id]))
-      .except(:order)
+           .select(namespaces_table[:id])
+           .from([namespaces_table, cte.table])
+           .where(namespaces_table[:parent_id].eq(cte.table[:id]))
+           .except(:order)
 
     cte
   end
@@ -85,15 +85,15 @@ module Geo::SelectiveSync
     cte = Gitlab::SQL::RecursiveCTE.new(:base_and_ancestors)
 
     cte << Namespace
-      .select(namespaces_table[:id], namespaces_table[:parent_id])
-      .where(id: ::Project.selective_sync_scope(self).select(:namespace_id))
+           .select(namespaces_table[:id], namespaces_table[:parent_id])
+           .where(id: ::Project.selective_sync_scope(self).select(:namespace_id))
 
     # Recursively get all the ancestors of the base set.
     cte << Namespace
-      .select(namespaces_table[:id], namespaces_table[:parent_id])
-      .from([namespaces_table, cte.table])
-      .where(namespaces_table[:id].eq(cte.table[:parent_id]))
-      .except(:order)
+           .select(namespaces_table[:id], namespaces_table[:parent_id])
+           .from([namespaces_table, cte.table])
+           .where(namespaces_table[:id].eq(cte.table[:parent_id]))
+           .except(:order)
 
     cte
   end

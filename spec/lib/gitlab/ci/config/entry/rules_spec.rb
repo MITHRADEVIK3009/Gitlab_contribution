@@ -6,8 +6,8 @@ require_dependency 'active_model'
 RSpec.describe Gitlab::Ci::Config::Entry::Rules, feature_category: :pipeline_composition do
   let(:factory) do
     Gitlab::Config::Entry::Factory.new(described_class)
-      .metadata(metadata)
-      .value(config)
+                                  .metadata(metadata)
+                                  .value(config)
   end
 
   let(:metadata) do

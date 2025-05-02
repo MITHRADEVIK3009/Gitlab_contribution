@@ -129,7 +129,7 @@ RSpec.describe BulkImports::PipelineWorker, feature_category: :importers do
 
       expect_next_instance_of(described_class) do |worker|
         expect(worker).to receive(:perform_failure).with(pipeline_tracker.id, entity.id, StandardError)
-          .and_call_original
+                                                   .and_call_original
         allow(worker).to receive(:jid).and_return('jid')
       end
 
@@ -244,10 +244,10 @@ RSpec.describe BulkImports::PipelineWorker, feature_category: :importers do
       expect(described_class).not_to receive(:run)
 
       expect(Gitlab::ErrorTracking).to receive(:log_exception)
-      .with(
-        instance_of(BulkImports::Pipeline::FailedError),
-        a_hash_including(tracker_state: 'created')
-      ).and_call_original
+        .with(
+          instance_of(BulkImports::Pipeline::FailedError),
+          a_hash_including(tracker_state: 'created')
+        ).and_call_original
 
       worker.perform(pipeline_tracker.id, pipeline_tracker.stage, entity.id)
     end
@@ -690,17 +690,17 @@ RSpec.describe BulkImports::PipelineWorker, feature_category: :importers do
 
         it 'mark corresponding tracker batch to failed' do
           expect(BulkImports::Failure)
-          .to receive(:create)
-          .with(
-            a_hash_including(
-              bulk_import_entity_id: entity.id,
-              pipeline_class: pipeline_tracker.pipeline_name,
-              pipeline_step: 'pipeline_worker_run',
-              exception_class: '',
-              exception_message: 'Batch export 2 from source instance failed: Failed',
-              correlation_id_value: anything
+            .to receive(:create)
+            .with(
+              a_hash_including(
+                bulk_import_entity_id: entity.id,
+                pipeline_class: pipeline_tracker.pipeline_name,
+                pipeline_step: 'pipeline_worker_run',
+                exception_class: '',
+                exception_message: 'Batch export 2 from source instance failed: Failed',
+                correlation_id_value: anything
+              )
             )
-          )
           worker.perform(pipeline_tracker.id, pipeline_tracker.stage, entity.id)
 
           pipeline_tracker.reload

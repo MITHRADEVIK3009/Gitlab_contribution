@@ -68,10 +68,10 @@ module Gitlab
         recursive_scope = build_recursive_query(cursor, of, first_iteration)
 
         row = Namespace
-          .select(*PROJECTIONS)
-          .from(recursive_scope.arel.as(Namespace.table_name)).order(count: :desc)
-          .limit(1)
-          .first
+              .select(*PROJECTIONS)
+              .from(recursive_scope.arel.as(Namespace.table_name)).order(count: :desc)
+              .limit(1)
+              .first
 
         return [] unless row
 
@@ -132,7 +132,7 @@ module Gitlab
           Arel.sql('1::bigint AS count'),
           Arel.sql('0::bigint AS index')
         ).from('(VALUES (1)) AS initializer_row')
-          .where_exists(namespace_exists_query)
+                                             .where_exists(namespace_exists_query)
 
         cte = Gitlab::SQL::CTE.new(:cte, base_namespace_class.select('result.*').from('result'))
 
@@ -147,10 +147,10 @@ module Gitlab
         recursive_cte << union_query
 
         base_namespace_class.with
-          .recursive(recursive_cte.to_arel)
-          .from(recursive_cte.alias_to(namespace_class.arel_table))
-          .select(*PROJECTIONS)
-          .limit(of + 1)
+                            .recursive(recursive_cte.to_arel)
+                            .from(recursive_cte.alias_to(namespace_class.arel_table))
+                            .select(*PROJECTIONS)
+                            .limit(of + 1)
       end
 
       def namespace_exists_query
@@ -159,10 +159,10 @@ module Gitlab
 
       def walk_down
         lateral_query = namespace_class
-          .select(:id)
-          .where('parent_id = cte.current_id')
-          .order(:id)
-          .limit(1)
+                        .select(:id)
+                        .where('parent_id = cte.current_id')
+                        .order(:id)
+                        .limit(1)
 
         base_namespace_class.select(
           base_namespace_class.arel_table[:id].as('current_id'),
@@ -175,11 +175,11 @@ module Gitlab
 
       def next_elements
         lateral_query = namespace_class
-          .select(:id)
-          .where("#{base_namespace_table}.parent_id = cte.depth[array_length(cte.depth, 1) - 1]")
-          .where("#{base_namespace_table}.id > cte.depth[array_length(cte.depth, 1)]")
-          .order(:id)
-          .limit(1)
+                        .select(:id)
+                        .where("#{base_namespace_table}.parent_id = cte.depth[array_length(cte.depth, 1) - 1]")
+                        .where("#{base_namespace_table}.id > cte.depth[array_length(cte.depth, 1)]")
+                        .order(:id)
+                        .limit(1)
 
         base_namespace_class.select(
           base_namespace_class.arel_table[:id].as('current_id'),
@@ -198,8 +198,8 @@ module Gitlab
           Arel.sql('cte.count + 1').as('count'),
           Arel.sql('3::bigint AS index')
         ).from('cte')
-          .where("cte.depth <> '{}'")
-          .limit(1)
+                 .where("cte.depth <> '{}'")
+                 .limit(1)
       end
 
       def base_namespace_class

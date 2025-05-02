@@ -149,10 +149,10 @@ module EE
                 members = relation.load
 
                 identities = ::Identity
-                  .with_provider(provider)
-                  .iwhere(extern_uid: access_levels.keys)
-                  .for_user_ids(members.map(&:user_id))
-                  .group_by(&:user_id)
+                             .with_provider(provider)
+                             .iwhere(extern_uid: access_levels.keys)
+                             .for_user_ids(members.map(&:user_id))
+                             .group_by(&:user_id)
 
                 members.each do |member|
                   identities_for_user = identities[member.user_id] || []
@@ -286,8 +286,8 @@ module EE
             # rubocop: disable CodeReuse/ActiveRecord
             def select_and_preload_group_members(group)
               group.members.select(:id, :access_level, :user_id, :ldap, :override)
-                .with_identity_provider(provider).preload(:user)
-                .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/422405")
+                   .with_identity_provider(provider).preload(:user)
+                   .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/422405")
             end
             # rubocop: enable CodeReuse/ActiveRecord
           end

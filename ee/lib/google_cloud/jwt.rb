@@ -37,8 +37,8 @@ module GoogleCloud
 
     def project_claims
       ::JSONWebToken::ProjectTokenClaims
-       .new(project: project, user: user)
-       .generate
+        .new(project: project, user: user)
+        .generate
     end
 
     override :issuer

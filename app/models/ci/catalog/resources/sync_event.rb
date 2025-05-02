@@ -33,11 +33,11 @@ module Ci
         partitioned_by :partition_id, strategy: :sliding_list,
           next_partition_if: ->(active_partition) do
             oldest_record_in_partition = Ci::Catalog::Resources::SyncEvent
-              .select(:id, :created_at)
-              .for_partition(active_partition.value)
-              .order(:id)
-              .limit(1)
-              .take
+                                         .select(:id, :created_at)
+                                         .for_partition(active_partition.value)
+                                         .order(:id)
+                                         .limit(1)
+                                         .take
 
             oldest_record_in_partition.present? &&
               oldest_record_in_partition.created_at < PARTITION_DURATION.ago
@@ -72,8 +72,8 @@ module Ci
           def update_by_partition(records)
             records.group_by(&:partition).each do |partition, records_within_partition|
               partitioned_scope = status_pending
-                .for_partition(partition)
-                .where(id: records_within_partition.map(&:id))
+                                  .for_partition(partition)
+                                  .where(id: records_within_partition.map(&:id))
 
               yield(partitioned_scope)
             end

@@ -45,10 +45,10 @@ module Security
           # `limit` call is also omitted since we have a set batch finding map size. Additionally, there's a unique
           # index on the project_id and id, so we're not expected to see more results than the given batch size.
           @existing_scanners_by_project_id ||= Vulnerabilities::Scanner
-            .for_projects(project_ids)
-            .with_external_id(Gitlab::VulnerabilityScanning::SecurityScanner::EXTERNAL_ID)
-            .pluck(:project_id, :id)
-            .to_h
+                                               .for_projects(project_ids)
+                                               .with_external_id(Gitlab::VulnerabilityScanning::SecurityScanner::EXTERNAL_ID)
+                                               .pluck(:project_id, :id)
+                                               .to_h
           # rubocop:enable CodeReuse/ActiveRecord, Database/AvoidUsingPluckWithoutLimit
         end
 

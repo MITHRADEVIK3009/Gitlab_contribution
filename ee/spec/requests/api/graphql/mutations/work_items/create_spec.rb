@@ -767,23 +767,23 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
 
         let(:fields) do
           <<~FIELDS
-          workItem {
-            workItemType {
-              name
-            }
-            widgets {
-              type
-              ... on WorkItemWidgetLinkedItems {
-                linkedItems {
-                  nodes {
-                    linkType
-                    workItem { id }
+            workItem {
+              workItemType {
+                name
+              }
+              widgets {
+                type
+                ... on WorkItemWidgetLinkedItems {
+                  linkedItems {
+                    nodes {
+                      linkType
+                      workItem { id }
+                    }
                   }
                 }
               }
             }
-          }
-          errors
+            errors
           FIELDS
         end
 

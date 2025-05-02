@@ -67,14 +67,14 @@ module API
           diffs_and_paths = parse_raw_diffs(declared_params[:diffs])
 
           prompt = ::Gitlab::Llm::Templates::ReviewMergeRequest
-            .new(
-              mr_title: declared_params[:mr_title],
-              mr_description: declared_params[:mr_description],
-              diffs_and_paths: diffs_and_paths,
-              files_content: declared_params[:file_contents],
-              user: current_user
-            )
-            .to_prompt
+                   .new(
+                     mr_title: declared_params[:mr_title],
+                     mr_description: declared_params[:mr_description],
+                     diffs_and_paths: diffs_and_paths,
+                     files_content: declared_params[:file_contents],
+                     user: current_user
+                   )
+                   .to_prompt
 
           response = ::Gitlab::Llm::Anthropic::Client.new(
             current_user,

@@ -13,7 +13,7 @@ module EE
 
       scope :on_epic_board, ->(epic_board_id) do
         joins(epic_lists: :epic_board).merge(::Boards::EpicList.movable)
-          .where(boards_epic_boards: { id: epic_board_id })
+                                      .where(boards_epic_boards: { id: epic_board_id })
       end
 
       def self.ids_on_epic_board(epic_board_id)

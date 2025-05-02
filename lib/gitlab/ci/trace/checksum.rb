@@ -65,7 +65,7 @@ module Gitlab
           strong_memoize(:trace_chunks) do
             ::Ci::BuildTraceChunk.with_read_consistency(build) do
               build.trace_chunks.persisted
-                .select(::Ci::BuildTraceChunk.metadata_attributes)
+                   .select(::Ci::BuildTraceChunk.metadata_attributes)
             end
           end
         end

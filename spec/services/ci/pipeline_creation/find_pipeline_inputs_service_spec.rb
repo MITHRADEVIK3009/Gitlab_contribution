@@ -16,20 +16,20 @@ RSpec.describe Ci::PipelineCreation::FindPipelineInputsService, feature_category
   describe '#execute' do
     let(:config_yaml_without_inputs) do
       <<~YAML
-      job:
-        script: echo hello world
+        job:
+          script: echo hello world
       YAML
     end
 
     let(:config_yaml) do
       <<~YAML
-      spec:
-        inputs:
-          foo:
-            default: bar
-      ---
-      job:
-        script: echo hello world
+        spec:
+          inputs:
+            foo:
+              default: bar
+        ---
+        job:
+          script: echo hello world
       YAML
     end
 
@@ -134,8 +134,8 @@ RSpec.describe Ci::PipelineCreation::FindPipelineInputsService, feature_category
         context 'when an error occurs during yaml processing' do
           let(:config_yaml) do
             <<~YAML
-            a*
-            test: <<a
+              a*
+              test: <<a
             YAML
           end
 

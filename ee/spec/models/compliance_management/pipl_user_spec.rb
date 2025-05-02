@@ -420,8 +420,8 @@ RSpec.describe ComplianceManagement::PiplUser,
     it 'sets the timestamp to nil', :freeze_time do
       expect { reset_notification! }
         .to change { pipl_user.reload.initial_email_sent_at }
-              .from(Time.zone.today)
-              .to(nil)
+        .from(Time.zone.today)
+        .to(nil)
     end
   end
 
@@ -433,8 +433,8 @@ RSpec.describe ComplianceManagement::PiplUser,
     it 'sets the timestamp to the current time' do
       expect { notification_sent! }
         .to change { pipl_user.reload.initial_email_sent_at }
-              .from(nil)
-              .to(Time.current)
+        .from(nil)
+        .to(Time.current)
     end
   end
 

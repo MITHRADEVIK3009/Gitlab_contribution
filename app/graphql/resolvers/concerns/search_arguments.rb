@@ -11,8 +11,8 @@ module SearchArguments
     argument :in, [Types::IssuableSearchableFieldEnum],
       required: false,
       description: <<~DESC
-               Specify the fields to perform the search in.
-               Defaults to `[TITLE, DESCRIPTION]`. Requires the `search` argument.'
+        Specify the fields to perform the search in.
+        Defaults to `[TITLE, DESCRIPTION]`. Requires the `search` argument.'
       DESC
   end
 

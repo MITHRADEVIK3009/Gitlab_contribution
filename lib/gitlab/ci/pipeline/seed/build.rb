@@ -25,13 +25,13 @@ module Gitlab
             @using_except = attributes.key?(:except)
 
             @only = Gitlab::Ci::Build::Policy
-              .fabricate(attributes.delete(:only))
+                    .fabricate(attributes.delete(:only))
             @except = Gitlab::Ci::Build::Policy
-              .fabricate(attributes.delete(:except))
+                      .fabricate(attributes.delete(:except))
             @rules = Gitlab::Ci::Build::Rules
-              .new(attributes.delete(:rules), default_when: attributes[:when])
+                     .new(attributes.delete(:rules), default_when: attributes[:when])
             @cache = Gitlab::Ci::Build::Cache
-              .new(attributes.delete(:cache), @pipeline)
+                     .new(attributes.delete(:cache), @pipeline)
 
             calculate_yaml_variables!
           end

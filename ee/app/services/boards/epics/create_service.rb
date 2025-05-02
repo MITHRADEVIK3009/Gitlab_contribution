@@ -19,8 +19,8 @@ module Boards
         end
 
         epic = ::WorkItems::LegacyEpics::CreateService
-                 .new(group: group, current_user: current_user, params: params.merge(epic_params))
-                 .execute
+               .new(group: group, current_user: current_user, params: params.merge(epic_params))
+               .execute
 
         return ServiceResponse.success(payload: epic) if epic.persisted?
 
@@ -37,9 +37,9 @@ module Boards
 
       def board
         @board ||= Boards::EpicBoardsFinder
-          .new(group, include_ancestor_groups: true, id: params.delete(:board_id))
-          .execute
-          .first
+                   .new(group, include_ancestor_groups: true, id: params.delete(:board_id))
+                   .execute
+                   .first
       end
 
       def list

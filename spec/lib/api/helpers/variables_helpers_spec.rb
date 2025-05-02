@@ -25,7 +25,7 @@ RSpec.describe API::Helpers::VariablesHelpers do
 
     before do
       expect(Ci::VariablesFinder).to receive(:new).with(owner, params)
-        .and_return(double(execute: variables))
+                                                  .and_return(double(execute: variables))
     end
 
     it { is_expected.to eq(variables.first) }

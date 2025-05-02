@@ -43,8 +43,8 @@ module ComplianceManagement
 
     scope :with_projects, ->(project_ids) {
       includes(:projects)
-      .where(projects: { id: project_ids })
-      .ordered_by_addition_time_and_pipeline_existence
+        .where(projects: { id: project_ids })
+        .ordered_by_addition_time_and_pipeline_existence
     }
     scope :with_namespaces, ->(namespace_ids) { includes(:namespace).where(namespaces: { id: namespace_ids }) }
     scope :ordered_by_addition_time_and_pipeline_existence, -> {

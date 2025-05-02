@@ -12,7 +12,7 @@ RSpec.describe Mutations::Todos::DeleteAllDone, feature_category: :notifications
   describe '#resolve', :freeze_time do
     it 'schedules deleting worker' do
       expect(::Todos::DeleteAllDoneWorker).to receive(:perform_async)
-                                                .with(current_user.id, Time.now.utc.to_datetime.to_s)
+        .with(current_user.id, Time.now.utc.to_datetime.to_s)
 
       mutation.resolve
     end

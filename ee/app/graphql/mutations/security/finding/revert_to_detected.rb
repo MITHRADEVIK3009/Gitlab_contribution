@@ -34,8 +34,8 @@ module Mutations
               ::Vulnerabilities::RevertToDetectedService.new(current_user, vulnerability, comment).execute
             elsif dismissal_feedback # eslif to be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/324899
               VulnerabilityFeedback::DestroyService
-              .new(project, current_user, dismissal_feedback, revert_vulnerability_state: false)
-              .execute
+                .new(project, current_user, dismissal_feedback, revert_vulnerability_state: false)
+                .execute
             end
 
           {

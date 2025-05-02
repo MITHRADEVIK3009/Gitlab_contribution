@@ -34,7 +34,7 @@ module ComplianceManagement
     def valid_project_control_compliance_status?
       control_id, project_id = @args.values_at(:control_id, :project_id)
       @project_control_compliance_status = ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus
-                                             .for_project_and_control(project_id, control_id).last
+                                           .for_project_and_control(project_id, control_id).last
 
       @project_control_compliance_status.present?
     end

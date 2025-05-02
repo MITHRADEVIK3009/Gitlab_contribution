@@ -41,9 +41,9 @@ module API
       get ':id/protected_branches' do
         protected_branches =
           ProtectedBranchesFinder
-            .new(user_group, params)
-            .execute
-            .preload_access_levels
+          .new(user_group, params)
+          .execute
+          .preload_access_levels
 
         present paginate(protected_branches), with: Entities::GroupProtectedBranch
       end

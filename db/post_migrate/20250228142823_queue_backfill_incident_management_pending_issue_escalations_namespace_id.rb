@@ -12,8 +12,8 @@ class QueueBackfillIncidentManagementPendingIssueEscalationsNamespaceId < Gitlab
 
   def up
     (max_id, max_order) = define_batchable_model('incident_management_pending_issue_escalations')
-                            .order(id: :desc, process_at: :desc)
-                            .pick(:id, :process_at)
+                          .order(id: :desc, process_at: :desc)
+                          .pick(:id, :process_at)
 
     max_id ||= 0
     max_order ||= Time.current.to_s

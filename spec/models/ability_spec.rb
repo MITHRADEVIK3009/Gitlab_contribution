@@ -118,7 +118,7 @@ RSpec.describe Ability, feature_category: :system_access do
         user = build(:user, admin: true)
 
         expect(described_class.users_that_can_read_project([user], project))
-            .to eq([])
+          .to eq([])
       end
 
       it 'returns external users if they are the project owner' do
@@ -234,7 +234,7 @@ RSpec.describe Ability, feature_category: :system_access do
         visible_merge_request = build(:merge_request, source_project: build(:project, :public))
 
         merge_requests = described_class
-            .merge_requests_readable_by_user([hidden_merge_request, visible_merge_request], user)
+                         .merge_requests_readable_by_user([hidden_merge_request, visible_merge_request], user)
 
         expect(merge_requests).to eq([visible_merge_request])
       end
@@ -246,7 +246,7 @@ RSpec.describe Ability, feature_category: :system_access do
         visible_merge_request = build(:merge_request, source_project: build(:project, :public))
 
         merge_requests = described_class
-                           .merge_requests_readable_by_user([hidden_merge_request, visible_merge_request])
+                         .merge_requests_readable_by_user([hidden_merge_request, visible_merge_request])
 
         expect(merge_requests).to eq([visible_merge_request])
       end
@@ -368,7 +368,7 @@ RSpec.describe Ability, feature_category: :system_access do
         expect(visible_issue).to receive(:publicly_visible?).and_return(true)
 
         issues = described_class
-          .issues_readable_by_user([hidden_issue, visible_issue])
+                 .issues_readable_by_user([hidden_issue, visible_issue])
 
         expect(issues).to eq([visible_issue])
       end
@@ -405,7 +405,7 @@ RSpec.describe Ability, feature_category: :system_access do
         feature_flag_2 = build(:operations_feature_flag, project: build(:project, :public))
 
         feature_flags = described_class
-            .feature_flags_readable_by_user([feature_flag_1, feature_flag_2])
+                        .feature_flags_readable_by_user([feature_flag_1, feature_flag_2])
 
         expect(feature_flags).to eq([])
       end

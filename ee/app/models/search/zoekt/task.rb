@@ -52,10 +52,10 @@ module Search
 
       def self.next_partition?(active_partition)
         oldest_record_in_partition = Task
-          .select(:id, :created_at)
-          .for_partition(active_partition.value)
-          .order(:id)
-          .first
+                                     .select(:id, :created_at)
+                                     .for_partition(active_partition.value)
+                                     .order(:id)
+                                     .first
 
         oldest_record_in_partition.present? && oldest_record_in_partition.created_at < PARTITION_DURATION.ago
       end

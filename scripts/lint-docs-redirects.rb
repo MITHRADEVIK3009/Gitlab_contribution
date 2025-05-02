@@ -95,9 +95,9 @@ class LintDocsRedirect
     # 2. gsub(/_?index\.md/, '') - Removes both index.md and _index.md
     # 3. gsub('.md', '/') - Converts .md to a trailing slash
     file_sub = file["old_path"]
-      .gsub(docs_path, project_slug)
-      .gsub(/_?index\.md/, '')
-      .gsub('.md', '/')
+               .gsub(docs_path, project_slug)
+               .gsub(/_?index\.md/, '')
+               .gsub('.md', '/')
 
     result = navigation_file.include?("'#{file_sub}'")
     return unless result
@@ -254,9 +254,9 @@ class LintDocsRedirect
   # '+' prefix. If not found, skip and go to next file.
   def redirect_to(diff_file)
     redirect_to = diff_file["diff"]
-                    .lines
-                    .find { |e| e.include?('+redirect_to') }
-                    &.delete_prefix('+')
+                  .lines
+                  .find { |e| e.include?('+redirect_to') }
+                  &.delete_prefix('+')
 
     return if redirect_to.nil?
 

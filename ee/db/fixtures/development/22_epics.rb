@@ -16,7 +16,7 @@ Gitlab::Seeder.quiet do
       params[:closed_at] = rand(days_ago).days.ago if params[:state] == 'closed'
 
       epic = WorkItems::LegacyEpics::CreateService
-              .new(group: group, current_user: group.users.sample, params: params).execute_without_rate_limiting
+             .new(group: group, current_user: group.users.sample, params: params).execute_without_rate_limiting
 
       print '.' if epic.persisted?
     end

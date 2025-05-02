@@ -42,7 +42,7 @@ RSpec.describe Security::Ingestion::Tasks::IngestIdentifiers, feature_category: 
 
       it 'creates records for multiple projects' do
         expect { ingest_identifiers }.to change { project_identifiers.count }.from(0).to(10)
-          .and change { other_project_identifiers.count }.from(0).to(10)
+                                                                             .and change { other_project_identifiers.count }.from(0).to(10)
       end
     end
 

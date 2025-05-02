@@ -10,7 +10,7 @@ RSpec.shared_examples 'tracking unique visits' do |method|
 
     ids.each do |id|
       expect(Gitlab::Redis::HLL)
-      .to receive(:add).with(hash_including(key: a_string_including(id)))
+        .to receive(:add).with(hash_including(key: a_string_including(id)))
     end
 
     # allow other method calls in addition to the expected one
@@ -26,10 +26,10 @@ RSpec.shared_examples 'tracking unique visits' do |method|
     ids.each do |id|
       expect(Gitlab::Redis::HLL)
         .to receive(:add)
-          .with(hash_including(
-            key: a_string_including(id),
-            value: anything
-          ))
+        .with(hash_including(
+          key: a_string_including(id),
+          value: anything
+        ))
     end
 
     # allow other method calls in addition to the expected one

@@ -149,11 +149,11 @@ RSpec.describe Tooling::Danger::StableBranch, feature_category: :delivery do
         allow(fake_helper).to receive(:mr_has_labels?).with('type::feature').and_return(feature_label_present)
         allow(fake_helper).to receive(:mr_has_labels?).with('type::bug').and_return(bug_label_present)
         allow(fake_helper).to receive(:mr_has_labels?).with('pipeline::expedited')
-          .and_return(pipeline_expedite_label_present)
+                                                      .and_return(pipeline_expedite_label_present)
         allow(fake_helper).to receive(:mr_has_labels?).with('pipeline:expedite')
-          .and_return(pipeline_expedite_label_present)
+                                                      .and_return(pipeline_expedite_label_present)
         allow(fake_helper).to receive(:mr_has_labels?).with('failure::flaky-test')
-          .and_return(flaky_test_label_present)
+                                                      .and_return(flaky_test_label_present)
         allow(fake_helper).to receive(:changes_by_category).and_return(changes_by_category_response)
         allow(HTTParty).to receive(:get).with(/page=1/).and_return(version_response)
         allow(fake_helper).to receive(:api).and_return(fake_api)
@@ -161,7 +161,7 @@ RSpec.describe Tooling::Danger::StableBranch, feature_category: :delivery do
         allow(gitlab_gem_client).to receive(:mr_json).and_return({ 'head_pipeline' => { 'id' => '1' } })
         allow(gitlab_gem_client).to receive(:api).and_return(fake_api)
         allow(fake_api).to receive(:pipeline_bridges).with(1, '1')
-          .and_return(pipeline_bridges_response)
+                                                     .and_return(pipeline_bridges_response)
         allow(fake_helper).to receive(:mr_description).and_return(mr_description_response)
       end
 

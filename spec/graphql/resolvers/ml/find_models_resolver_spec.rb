@@ -18,8 +18,8 @@ RSpec.describe Resolvers::Ml::FindModelsResolver, feature_category: :mlops do
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :read_model_registry, project)
-                          .and_return(read_model_registry)
+        .with(current_user, :read_model_registry, project)
+        .and_return(read_model_registry)
     end
 
     subject(:resolve_models) do
@@ -31,9 +31,9 @@ RSpec.describe Resolvers::Ml::FindModelsResolver, feature_category: :mlops do
 
       it 'only passes name, sort_by and order to finder' do
         expect(::Projects::Ml::ModelFinder).to receive(:new)
-                                                 .with(project, { name: 'model', order_by: 'created_at',
+          .with(project, { name: 'model', order_by: 'created_at',
 sort: 'desc' })
-                                                 .and_call_original
+          .and_call_original
 
         resolve_models
       end
@@ -43,9 +43,9 @@ sort: 'desc' })
 
         it 'processes the request' do
           expect(::Projects::Ml::ModelFinder).to receive(:new)
-                                                   .with(project, { name: 'model', order_by: 'created_at',
+            .with(project, { name: 'model', order_by: 'created_at',
                                                                     sort: 'desc' })
-                                                   .and_call_original
+            .and_call_original
 
           resolve_models
         end

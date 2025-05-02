@@ -43,8 +43,8 @@ module Ci
         # Feb: no activity (no pipelines, no data read)
         # Mar: reset and update purchased minutes to (1_000 + 500 - 1_200) = 300
         previous_amount_used = Ci::Minutes::NamespaceMonthlyUsage
-          .previous_usage(namespace)
-          &.amount_used.to_i
+                               .previous_usage(namespace)
+                               &.amount_used.to_i
 
         return unless previous_amount_used > 0
 

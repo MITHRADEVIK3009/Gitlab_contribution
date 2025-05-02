@@ -16,7 +16,7 @@ module Gitlab
 
         config.each_with_object({}) do |(dashboard, config), new_config|
           charts = Array(config[:charts])
-            .select { |chart| !has_dora_data_source?(chart) }
+                   .select { |chart| !has_dora_data_source?(chart) }
 
           new_config[dashboard] = config.merge(charts: charts) if charts.any?
         end

@@ -50,13 +50,13 @@ module Graphql
 
         def note_deleted_subscription_query(name, noteable)
           <<~SUBSCRIPTION
-                      subscription {
-                        #{name}(noteableId: \"#{noteable.to_gid}\") {
-                          id
-                          discussionId
-                          lastDiscussionNote
-                        }
-                      }
+            subscription {
+              #{name}(noteableId: \"#{noteable.to_gid}\") {
+                id
+                discussionId
+                lastDiscussionNote
+              }
+            }
           SUBSCRIPTION
         end
 

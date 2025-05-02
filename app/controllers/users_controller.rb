@@ -274,8 +274,8 @@ class UsersController < ApplicationController
 
   def load_projects
     @projects = personal_projects
-      .page(params[:page])
-      .per(params[:limit])
+                .page(params[:page])
+                .per(params[:limit])
 
     prepare_projects_for_rendering(@projects)
   end
@@ -301,9 +301,9 @@ class UsersController < ApplicationController
 
   def load_snippets
     @snippets = SnippetsFinder.new(current_user, author: user, scope: params[:scope])
-      .execute
-      .page(params[:page])
-      .inc_author
+                              .execute
+                              .page(params[:page])
+                              .inc_author
 
     @noteable_meta_data = noteable_meta_data(@snippets, 'Snippet')
   end

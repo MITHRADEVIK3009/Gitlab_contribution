@@ -17,8 +17,8 @@ module Projects
 
       def show
         find_params = params
-                        .transform_keys(&:underscore)
-                        .permit(:name, :order_by, :sort, :order_by_type)
+                      .transform_keys(&:underscore)
+                      .permit(:name, :order_by, :sort, :order_by_type)
 
         finder = CandidateFinder.new(@experiment, find_params)
 

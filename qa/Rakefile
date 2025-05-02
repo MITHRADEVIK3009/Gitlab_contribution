@@ -106,8 +106,8 @@ task :generate_direct_transfer_test_group, [:project_tar_paths, :group_path, :pr
 
   numeric_args = { project_copies: Integer(args[:project_copies], exception: false) }.compact
   string_args = args.to_h
-    .slice(:project_tar_paths, :group_path)
-    .compact_blank
+                    .slice(:project_tar_paths, :group_path)
+                    .compact_blank
 
   QA::Tools::GenerateImportTestGroup.new(**string_args, **numeric_args).generate
 end

@@ -256,10 +256,10 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::PipelineExecutionPolicies::ApplyPoli
 
           it 'triggers one event per job' do
             expect { run_chain }.to trigger_internal_events('execute_job_pipeline_execution_policy')
-                                    .with(category: described_class.name,
-                                      project: project,
-                                      namespace:  project.group)
-                                    .exactly(2).times
+              .with(category: described_class.name,
+                project: project,
+                namespace:  project.group)
+              .exactly(2).times
           end
         end
       end
@@ -385,7 +385,7 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::PipelineExecutionPolicies::ApplyPoli
         before do
           allow(command.pipeline_policy_context.pipeline_execution_context)
             .to receive(:override_policy_stages)
-                  .and_return(%w[.pipeline-policy-pre .pre policy-test .post .pipeline-policy-post])
+            .and_return(%w[.pipeline-policy-pre .pre policy-test .post .pipeline-policy-post])
         end
 
         it 'uses override_policy_stages to inject jobs' do
@@ -448,7 +448,7 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::PipelineExecutionPolicies::ApplyPoli
 
         it 'adds policy stages to the pipeline_policy_context' do
           expect { run_chain }.to change { command.pipeline_policy_context.override_policy_stages }
-                                    .to(%w[.pipeline-policy-pre .pre test policy-test .post .pipeline-policy-post])
+            .to(%w[.pipeline-policy-pre .pre test policy-test .post .pipeline-policy-post])
         end
 
         context 'when stages are incompatible with other policy' do

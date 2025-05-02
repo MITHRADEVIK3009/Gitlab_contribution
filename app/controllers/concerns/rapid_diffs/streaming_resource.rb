@@ -99,7 +99,7 @@ module RapidDiffs
 
     def render_diff_files_collection(diff_files, view_context)
       ::RapidDiffs::DiffFileComponent.with_collection(diff_files, parallel_view: view == :parallel)
-        .render_in(view_context)
+                                     .render_in(view_context)
     end
 
     def stream_diff_blobs(options, view_context)

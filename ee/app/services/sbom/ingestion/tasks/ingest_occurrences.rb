@@ -146,9 +146,9 @@ module Sbom
             )
             finder.fetch.each_with_object({}) do |result, hash|
               licenses = result
-                           .fetch(:licenses, [])
-                           .filter_map { |license| map_from(license) }
-                           .sort_by { |license| license[:spdx_identifier] }
+                         .fetch(:licenses, [])
+                         .filter_map { |license| map_from(license) }
+                         .sort_by { |license| license[:spdx_identifier] }
               hash[key_for(result)] = licenses if licenses.present?
             end
           end

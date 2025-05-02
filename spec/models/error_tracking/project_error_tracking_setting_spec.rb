@@ -207,7 +207,7 @@ RSpec.describe ErrorTracking::ProjectErrorTrackingSetting, feature_category: :ob
 
       it 'returns cached issues' do
         expect(sentry_client).to receive(:list_issues).with(opts)
-          .and_return(issues: issues, pagination: {})
+                                                      .and_return(issues: issues, pagination: {})
 
         expect(result).to eq(issues: issues, pagination: {})
       end
@@ -245,7 +245,7 @@ RSpec.describe ErrorTracking::ProjectErrorTrackingSetting, feature_category: :ob
       with_them do
         it 'returns an error' do
           allow(sentry_client).to receive(:list_issues).with(opts)
-            .and_raise(exception, msg)
+                                                       .and_raise(exception, msg)
 
           expected_result = {
             error: error_message,

@@ -20,7 +20,7 @@ RSpec.describe Packages::Nuget::ExtractRemoteMetadataFileService, feature_catego
     context 'when the package file is corrupted' do
       before do
         allow(Gitlab::HTTP).to receive(:get).with(remote_url, stream_body: true, allow_object_storage: true)
-          .and_yield('corrupted data')
+                                            .and_yield('corrupted data')
       end
 
       it { is_expected.to be_error.and have_attributes(message: 'nuspec file not found') }
@@ -29,8 +29,8 @@ RSpec.describe Packages::Nuget::ExtractRemoteMetadataFileService, feature_catego
     context 'when reaching the maximum received fragments' do
       before do
         allow(Gitlab::HTTP).to receive(:get).with(remote_url, stream_body: true, allow_object_storage: true)
-          .and_yield('Fragment 1').and_yield('Fragment 2').and_yield('Fragment 3').and_yield('Fragment 4')
-          .and_yield('Fragment 5').and_yield(fixture_file(nupkg_filepath))
+                                            .and_yield('Fragment 1').and_yield('Fragment 2').and_yield('Fragment 3').and_yield('Fragment 4')
+                                            .and_yield('Fragment 5').and_yield(fixture_file(nupkg_filepath))
       end
 
       it { is_expected.to be_error.and have_attributes(message: 'nuspec file not found') }
@@ -39,7 +39,7 @@ RSpec.describe Packages::Nuget::ExtractRemoteMetadataFileService, feature_catego
     context 'when nuspec file is too big' do
       before do
         allow(Gitlab::HTTP).to receive(:get).with(remote_url, stream_body: true, allow_object_storage: true)
-          .and_yield(fixture_file(nupkg_filepath))
+                                            .and_yield(fixture_file(nupkg_filepath))
         allow_next_instance_of(Zip::Entry) do |instance|
           allow(instance).to receive(:size).and_return(6.megabytes)
         end
@@ -56,7 +56,7 @@ RSpec.describe Packages::Nuget::ExtractRemoteMetadataFileService, feature_catego
 
       before do
         allow(Gitlab::HTTP).to receive(:get).with(remote_url, stream_body: true, allow_object_storage: true)
-          .and_yield(fragments[0]).and_yield(fragments[1])
+                                            .and_yield(fragments[0]).and_yield(fragments[1])
       end
 
       after do
@@ -77,7 +77,7 @@ RSpec.describe Packages::Nuget::ExtractRemoteMetadataFileService, feature_catego
 
       before do
         allow(Gitlab::HTTP).to receive(:get).with(remote_url, stream_body: true, allow_object_storage: true)
-          .and_yield(fragments[0]).and_yield(fragments[1]).and_yield(fragments[2]).and_yield(fragments[3])
+                                            .and_yield(fragments[0]).and_yield(fragments[1]).and_yield(fragments[2]).and_yield(fragments[3])
       end
 
       it 'returns a success response with the nuspec file content' do
@@ -92,7 +92,7 @@ RSpec.describe Packages::Nuget::ExtractRemoteMetadataFileService, feature_catego
     context 'with a corrupted nupkg file with a wrong entry size' do
       before do
         allow(Gitlab::HTTP).to receive(:get).with(remote_url, stream_body: true, allow_object_storage: true)
-          .and_yield(fixture_file(nupkg_filepath))
+                                            .and_yield(fixture_file(nupkg_filepath))
         allow_next_instance_of(Zip::Entry) do |instance|
           allow(instance).to receive(:extract).and_raise(Zip::EntrySizeError)
         end
@@ -104,7 +104,7 @@ RSpec.describe Packages::Nuget::ExtractRemoteMetadataFileService, feature_catego
     context 'with a Zip::Error exception' do
       before do
         allow(Gitlab::HTTP).to receive(:get).with(remote_url, stream_body: true, allow_object_storage: true)
-          .and_yield(fixture_file(nupkg_filepath))
+                                            .and_yield(fixture_file(nupkg_filepath))
         allow(Zip::InputStream).to receive(:open).and_raise(Zip::Error)
       end
 

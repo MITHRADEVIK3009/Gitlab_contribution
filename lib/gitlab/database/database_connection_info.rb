@@ -43,9 +43,9 @@ module Gitlab
       strong_memoize_attr def order
         # Retain order of configurations as they are defined in `config/database.yml`
         ActiveRecord::Base.configurations
-          .configs_for(env_name: Rails.env)
-          .map(&:name)
-          .index(name.to_s) || 1_000
+                          .configs_for(env_name: Rails.env)
+                          .map(&:name)
+                          .index(name.to_s) || 1_000
       end
 
       def connection_class_or_fallback(all_databases)
@@ -53,7 +53,7 @@ module Gitlab
           connection_class
         elsif fallback_database
           all_databases.fetch(fallback_database)
-            .connection_class_or_fallback(all_databases)
+                       .connection_class_or_fallback(all_databases)
         end
       end
 

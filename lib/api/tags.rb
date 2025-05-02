@@ -104,7 +104,7 @@ module API
         authorize_admin_tag
 
         result = ::Tags::CreateService.new(user_project, current_user)
-          .execute(params[:tag_name], params[:ref], params[:message])
+                                      .execute(params[:tag_name], params[:ref], params[:message])
 
         if result[:status] == :success
           present result[:tag],

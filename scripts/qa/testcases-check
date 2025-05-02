@@ -44,8 +44,8 @@ tests.each do |test|
     unless TESTCASE_FORMAT.match?(test['testcase'])
       testcase_format_errors.push(
         <<~FORMAT_ERRORS
-           ==> #{test['testcase']} in file: #{test['id']} with title:
-               #{test['full_description']}
+          ==> #{test['testcase']} in file: #{test['id']} with title:
+              #{test['full_description']}
         FORMAT_ERRORS
       )
     end

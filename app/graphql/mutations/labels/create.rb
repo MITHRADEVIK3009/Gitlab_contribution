@@ -28,8 +28,8 @@ module Mutations
             'https://developer.mozilla.org/en-US/docs/Web/CSS/color_value#Color_keywords'
         },
         description: <<~DESC
-                 The color of the label given in 6-digit hex notation with leading '#' sign
-                 (for example, `#FFAABB`) or one of the CSS color names.
+          The color of the label given in 6-digit hex notation with leading '#' sign
+          (for example, `#FFAABB`) or one of the CSS color names.
         DESC
 
       authorize :admin_label

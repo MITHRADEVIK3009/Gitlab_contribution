@@ -16,7 +16,7 @@ module Resolvers
       def find_protected_environments
         BatchLoader::GraphQL.for(object).batch do |environments, loader|
           Preloaders::Environments::ProtectedEnvironmentPreloader.new(environments)
-            .execute(protected_environment_associations)
+                                                                 .execute(protected_environment_associations)
 
           environments.each do |environment|
             loader.call(environment, environment.associated_protected_environments)

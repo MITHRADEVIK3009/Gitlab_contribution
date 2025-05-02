@@ -55,9 +55,9 @@ module Timebox
       ])
 
       Arel::SelectManager.new
-        .with(materialized_ctes)
-        .project(Arel.star)
-        .from("((#{union.to_sql}) ORDER BY created_at, id LIMIT #{EVENT_COUNT_LIMIT + 1}) resource_events_union").to_sql
+                         .with(materialized_ctes)
+                         .project(Arel.star)
+                         .from("((#{union.to_sql}) ORDER BY created_at, id LIMIT #{EVENT_COUNT_LIMIT + 1}) resource_events_union").to_sql
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -82,26 +82,26 @@ module Timebox
 
     def resource_timebox_events
       resource_timebox_event_class.by_created_at_earlier_or_equal_to(end_time).by_issue_ids(in_scoped_issue_ids)
-        .aliased_for_timebox_report
-        .limit(SINGLE_EVENT_COUNT_LIMIT)
+                                  .aliased_for_timebox_report
+                                  .limit(SINGLE_EVENT_COUNT_LIMIT)
     end
 
     def state_events
       ResourceStateEvent.by_created_at_earlier_or_equal_to(end_time).by_issue_ids(in_scoped_issue_ids)
-        .aliased_for_timebox_report
-        .limit(SINGLE_EVENT_COUNT_LIMIT)
+                        .aliased_for_timebox_report
+                        .limit(SINGLE_EVENT_COUNT_LIMIT)
     end
 
     def weight_events
       ResourceWeightEvent.by_created_at_earlier_or_equal_to(end_time).by_issue_ids(in_scoped_issue_ids)
-        .aliased_for_timebox_report
-        .limit(SINGLE_EVENT_COUNT_LIMIT)
+                         .aliased_for_timebox_report
+                         .limit(SINGLE_EVENT_COUNT_LIMIT)
     end
 
     def resource_link_events
       WorkItems::ResourceLinkEvent.by_created_at_earlier_or_equal_to(end_time).by_issue_ids(in_scoped_issue_ids)
-        .aliased_for_timebox_report
-        .limit(SINGLE_EVENT_COUNT_LIMIT)
+                                  .aliased_for_timebox_report
+                                  .limit(SINGLE_EVENT_COUNT_LIMIT)
     end
 
     def in_scoped_issue_ids

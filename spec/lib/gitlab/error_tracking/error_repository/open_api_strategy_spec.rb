@@ -63,7 +63,7 @@ RSpec.describe Gitlab::ErrorTracking::ErrorRepository::OpenApiStrategy do
     before do
       allow_next_instance_of(ErrorTrackingOpenAPI::ErrorsApi) do |open_api|
         allow(open_api).to receive(:get_error).with(project.id, error.fingerprint)
-          .and_return(error)
+                                              .and_return(error)
 
         allow(open_api).to receive(:list_events)
           .with(project.id, error.fingerprint, { sort: 'occurred_at_asc', limit: 1 })
@@ -349,10 +349,10 @@ RSpec.describe Gitlab::ErrorTracking::ErrorRepository::OpenApiStrategy do
       before do
         allow_next_instance_of(ErrorTrackingOpenAPI::ErrorsApi) do |open_api|
           allow(open_api).to receive(:list_events).with(project.id, error.fingerprint, params)
-            .and_return([event])
+                                                  .and_return([event])
 
           allow(open_api).to receive(:get_error).with(project.id, error.fingerprint)
-            .and_return(error)
+                                                .and_return(error)
         end
       end
 
@@ -395,10 +395,10 @@ RSpec.describe Gitlab::ErrorTracking::ErrorRepository::OpenApiStrategy do
       before do
         allow_next_instance_of(ErrorTrackingOpenAPI::ErrorsApi) do |open_api|
           allow(open_api).to receive(:list_events).with(project.id, error.fingerprint, params)
-            .and_return([event])
+                                                  .and_return([event])
 
           allow(open_api).to receive(:get_error).with(project.id, error.fingerprint)
-            .and_return(nil)
+                                                .and_return(nil)
         end
       end
 
@@ -411,10 +411,10 @@ RSpec.describe Gitlab::ErrorTracking::ErrorRepository::OpenApiStrategy do
       before do
         allow_next_instance_of(ErrorTrackingOpenAPI::ErrorsApi) do |open_api|
           allow(open_api).to receive(:list_events).with(project.id, error.fingerprint, params)
-            .and_return([event])
+                                                  .and_return([event])
 
           allow(open_api).to receive(:get_error).with(project.id, error.fingerprint)
-            .and_raise(api_exception)
+                                                .and_raise(api_exception)
         end
       end
 

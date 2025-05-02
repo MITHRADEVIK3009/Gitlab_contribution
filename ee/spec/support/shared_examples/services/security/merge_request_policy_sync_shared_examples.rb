@@ -44,7 +44,7 @@ RSpec.shared_examples_for 'synchronizes policies for a merge request' do
 
     it 'schedules background job to check for unenforceable policy rules' do
       expect(::Security::UnenforceablePolicyRulesNotificationWorker).to receive(:perform_async)
-                                                                          .with(merge_request.id)
+        .with(merge_request.id)
 
       execute
     end

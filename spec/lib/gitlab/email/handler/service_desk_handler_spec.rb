@@ -61,7 +61,7 @@ RSpec.describe Gitlab::Email::Handler::ServiceDeskHandler, feature_category: :se
 
       it 'sends thank you email' do
         expect(Notify).to receive(:service_desk_thank_you_email).once
-          .and_return(instance_double(ActionMailer::MessageDelivery, deliver_later: true))
+                                                                .and_return(instance_double(ActionMailer::MessageDelivery, deliver_later: true))
 
         receiver.execute
       end
@@ -71,7 +71,7 @@ RSpec.describe Gitlab::Email::Handler::ServiceDeskHandler, feature_category: :se
         allow(::Gitlab::Metrics::BackgroundTransaction).to receive(:current).and_return(metric_transaction)
         # Because IssueEmailParticipants::CreateService sends new_participant email
         expect(metric_transaction).to receive(:add_event).with(:service_desk_new_participant_email)
-          .exactly(issue_email_participants_count - 1).times
+                                                         .exactly(issue_email_participants_count - 1).times
         expect(metric_transaction).to receive(:add_event).with(:receive_email_service_desk, {
           handler: 'Gitlab::Email::Handler::ServiceDeskHandler'
         })
@@ -182,21 +182,21 @@ RSpec.describe Gitlab::Email::Handler::ServiceDeskHandler, feature_category: :se
           let(:expected_subject) { "Issue title" }
           let(:expected_description) do
             <<~DESC
-            Issue description
+              Issue description
 
-            ![image](uploads/image.png)
+              ![image](uploads/image.png)
             DESC
           end
 
           let(:email_raw) do
             <<~EMAIL
-            From: #{author_email}
-            To: #{to_address}
-            Cc: #{cc_addresses}
-            Message-ID: <#{message_id}>
-            Subject: #{expected_subject}
+              From: #{author_email}
+              To: #{to_address}
+              Cc: #{cc_addresses}
+              Message-ID: <#{message_id}>
+              Subject: #{expected_subject}
 
-            Issue description
+              Issue description
             EMAIL
           end
 
@@ -209,11 +209,11 @@ RSpec.describe Gitlab::Email::Handler::ServiceDeskHandler, feature_category: :se
         context 'when no CC header is present' do
           let(:email_raw) do
             <<~EMAIL
-            From: from@example.com
-            To: #{to_address}
-            Subject: Issue title
+              From: from@example.com
+              To: #{to_address}
+              Subject: Issue title
 
-            Issue description
+              Issue description
             EMAIL
           end
 
@@ -224,12 +224,12 @@ RSpec.describe Gitlab::Email::Handler::ServiceDeskHandler, feature_category: :se
           let(:cc_address) { ::ServiceDesk::Emails.new(project).send(:incoming_address) }
           let(:email_raw) do
             <<~EMAIL
-            From: from@example.com
-            To: #{to_address}
-            Cc: #{cc_address}
-            Subject: Issue title
+              From: from@example.com
+              To: #{to_address}
+              Cc: #{cc_address}
+              Subject: Issue title
 
-            Issue description
+              Issue description
             EMAIL
           end
 
@@ -340,7 +340,7 @@ RSpec.describe Gitlab::Email::Handler::ServiceDeskHandler, feature_category: :se
 
           it 'sends thank you email once' do
             expect(Notify).to receive(:service_desk_thank_you_email).once
-              .and_return(instance_double(ActionMailer::MessageDelivery, deliver_later: true))
+                                                                    .and_return(instance_double(ActionMailer::MessageDelivery, deliver_later: true))
 
             subject
           end

@@ -49,8 +49,8 @@ RSpec.describe Issues::PlacementWorker, feature_category: :team_planning do
 
         it 'limits the sweep to QUERY_LIMIT records, and reschedules placement' do
           expect(Issue).to receive(:move_nulls_to_end)
-                             .with(have_attributes(count: described_class::QUERY_LIMIT))
-                             .and_call_original
+            .with(have_attributes(count: described_class::QUERY_LIMIT))
+            .and_call_original
 
           expect(described_class).to receive(:perform_async).with(nil, project.id)
 

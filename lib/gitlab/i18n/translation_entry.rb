@@ -145,7 +145,7 @@ module Gitlab
 
       def translation_entries
         @translation_entries ||= entry_data.fetch_values(*translation_keys)
-                                   .reject(&:empty?)
+                                           .reject(&:empty?)
       end
 
       def translation_keys

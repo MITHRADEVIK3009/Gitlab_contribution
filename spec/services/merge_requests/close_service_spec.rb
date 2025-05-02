@@ -39,7 +39,7 @@ RSpec.describe MergeRequests::CloseService, feature_category: :code_review_workf
 
       it 'executes hooks with close action' do
         expect(service).to have_received(:execute_hooks)
-                             .with(@merge_request, 'close')
+          .with(@merge_request, 'close')
       end
 
       it 'sends email to user2 about assign of new merge_request', :sidekiq_inline do
@@ -107,7 +107,7 @@ RSpec.describe MergeRequests::CloseService, feature_category: :code_review_workf
     it 'triggers deletion of related Pages deployments' do
       expect(Pages::DeactivateMrDeploymentsWorker)
         .to receive(:perform_async)
-          .with(merge_request.id)
+        .with(merge_request.id)
 
       execute
     end

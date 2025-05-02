@@ -181,15 +181,15 @@ RSpec.describe 'getting pipeline information nested in a project', feature_categ
 
     let(:query) do
       <<~GQL
-      query($path: ID!, $pipelineIID: ID!, $status: CiJobStatus!) {
-        project(fullPath: $path) {
-          pipeline(iid: $pipelineIID) {
-            jobs(statuses: [$status]) {
-              nodes { id }
+        query($path: ID!, $pipelineIID: ID!, $status: CiJobStatus!) {
+          project(fullPath: $path) {
+            pipeline(iid: $pipelineIID) {
+              jobs(statuses: [$status]) {
+                nodes { id }
+              }
             }
           }
         }
-      }
       GQL
     end
 
@@ -215,15 +215,15 @@ RSpec.describe 'getting pipeline information nested in a project', feature_categ
 
     let(:query) do
       <<~GQL
-      query($path: ID!, $pipelineIID: ID!, $jobName: String, $jobID: JobID) {
-        project(fullPath: $path) {
-          pipeline(iid: $pipelineIID) {
-            job(id: $jobID, name: $jobName) {
-              #{build_fields}
+        query($path: ID!, $pipelineIID: ID!, $jobName: String, $jobID: JobID) {
+          project(fullPath: $path) {
+            pipeline(iid: $pipelineIID) {
+              job(id: $jobID, name: $jobName) {
+                #{build_fields}
+              }
             }
           }
         }
-      }
       GQL
     end
 
@@ -302,15 +302,15 @@ RSpec.describe 'getting pipeline information nested in a project', feature_categ
 
     let(:query) do
       <<~GQL
-      query($path: ID!, $pipelineIID: ID!, $buildIds: [ID!]!) {
-        project(fullPath: $path) {
-          pipeline(iid: $pipelineIID) {
-            testSuite(buildIds: $buildIds) {
-              name
+        query($path: ID!, $pipelineIID: ID!, $buildIds: [ID!]!) {
+          project(fullPath: $path) {
+            pipeline(iid: $pipelineIID) {
+              testSuite(buildIds: $buildIds) {
+                name
+              }
             }
           }
         }
-      }
       GQL
     end
 
@@ -340,22 +340,23 @@ RSpec.describe 'getting pipeline information nested in a project', feature_categ
 
     let(:fields) do
       <<~FIELDS
-      stages {
-        nodes {
-          groups {
-            nodes {
-              jobs {
-                nodes {
-                  previousStageJobsOrNeeds {
-                    nodes {
-                      ... on JobNeedUnion {
-                        ... on CiBuildNeed {
-                          id
-                          name
-                        }
-                        ... on CiJob {
-                          id
-                          name
+        stages {
+          nodes {
+            groups {
+              nodes {
+                jobs {
+                  nodes {
+                    previousStageJobsOrNeeds {
+                      nodes {
+                        ... on JobNeedUnion {
+                          ... on CiBuildNeed {
+                            id
+                            name
+                          }
+                          ... on CiJob {
+                            id
+                            name
+                          }
                         }
                       }
                     }
@@ -365,7 +366,6 @@ RSpec.describe 'getting pipeline information nested in a project', feature_categ
             }
           }
         }
-      }
       FIELDS
     end
 
@@ -400,29 +400,30 @@ RSpec.describe 'getting pipeline information nested in a project', feature_categ
     let(:depth) { 5 }
     let(:fields) do
       <<~FIELDS
-      stages {
-        nodes {
-          name
-          groups {
-            nodes {
-              name
-              jobs {
-                nodes {
-                  name
-                  needs {
-                    nodes {
-                      name
+        stages {
+          nodes {
+            name
+            groups {
+              nodes {
+                name
+                jobs {
+                  nodes {
+                    name
+                    needs {
+                      nodes {
+                        name
+                      }
                     }
-                  }
-                  status: detailedStatus {
-                    tooltip
-                    hasDetails
-                    detailsPath
-                    action {
-                      buttonTitle
-                      path
-                      title
-                      confirmationMessage
+                    status: detailedStatus {
+                      tooltip
+                      hasDetails
+                      detailsPath
+                      action {
+                        buttonTitle
+                        path
+                        title
+                        confirmationMessage
+                      }
                     }
                   }
                 }
@@ -430,7 +431,6 @@ RSpec.describe 'getting pipeline information nested in a project', feature_categ
             }
           }
         }
-      }
       FIELDS
     end
 
@@ -469,13 +469,13 @@ RSpec.describe 'getting pipeline information nested in a project', feature_categ
 
     let(:query) do
       <<~GQL
-      query($path: ID!) {
-        project(fullPath: $path) {
-          pipeline {
-            id
+        query($path: ID!) {
+          project(fullPath: $path) {
+            pipeline {
+              id
+            }
           }
         }
-      }
       GQL
     end
 
@@ -496,13 +496,13 @@ RSpec.describe 'getting pipeline information nested in a project', feature_categ
 
     let(:query) do
       <<~GQL
-      query($path: ID!, $sha: String!) {
-        project(fullPath: $path) {
-          pipeline(sha: $sha) {
-            id
+        query($path: ID!, $sha: String!) {
+          project(fullPath: $path) {
+            pipeline(sha: $sha) {
+              id
+            }
           }
         }
-      }
       GQL
     end
 

@@ -198,9 +198,9 @@ RSpec.describe Gitlab::BackgroundMigration::FixSyncedEpicWorkItemParentLinks, fe
 
     let(:issue_parent_links_without_legacy_epics) do
       work_item_parent_links.joins('LEFT JOIN epics ON epics.issue_id = work_item_parent_links.work_item_parent_id')
-        .joins('JOIN issues ON work_item_parent_links.work_item_id = issues.id')
-        .where(epics: { id: nil })
-        .where(issues: { work_item_type_id: issue_work_item_type_id })
+                            .joins('JOIN issues ON work_item_parent_links.work_item_id = issues.id')
+                            .where(epics: { id: nil })
+                            .where(issues: { work_item_type_id: issue_work_item_type_id })
     end
 
     let(:epic_parent_links) do

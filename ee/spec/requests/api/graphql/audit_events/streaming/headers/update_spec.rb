@@ -74,8 +74,8 @@ RSpec.describe 'Update an external audit event destination header', feature_cate
         it 'updates the header with the correct attributes', :aggregate_failures do
           expect { subject }.to change { header.reload.key }.from('key-1').to('new-key')
                                                             .and change { header.reload.value }
-                                                                   .from('bar').to('new-value')
-                                                            .and change { header.reload.active }.from(true).to(false)
+            .from('bar').to('new-value')
+            .and change { header.reload.active }.from(true).to(false)
         end
       end
 

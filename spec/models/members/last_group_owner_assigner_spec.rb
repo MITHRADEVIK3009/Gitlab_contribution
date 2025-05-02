@@ -23,7 +23,7 @@ RSpec.describe LastGroupOwnerAssigner, feature_category: :groups_and_projects do
       context "with one unblocked owner" do
         specify do
           expect { assigner.execute }.to change(group_member, :last_owner)
-                                           .from(nil).to(true)
+            .from(nil).to(true)
         end
       end
 
@@ -32,16 +32,16 @@ RSpec.describe LastGroupOwnerAssigner, feature_category: :groups_and_projects do
 
         specify do
           expect { assigner.execute }.to change(group_member, :last_owner)
-                                           .from(nil).to(false)
+            .from(nil).to(false)
         end
 
         it "has many members passed" do
           assigner = described_class.new(group, [unblocked_owner_member, group_member])
 
           expect { assigner.execute }.to change(group_member, :last_owner)
-                                           .from(nil).to(false)
-                                                  .and change(unblocked_owner_member, :last_owner)
-                                                         .from(nil).to(false)
+            .from(nil).to(false)
+            .and change(unblocked_owner_member, :last_owner)
+            .from(nil).to(false)
         end
       end
 
@@ -84,7 +84,7 @@ RSpec.describe LastGroupOwnerAssigner, feature_category: :groups_and_projects do
       context "with one blocked owner" do
         specify do
           expect { assigner.execute }.to change(group_member, :last_owner)
-                                           .from(nil).to(true)
+            .from(nil).to(true)
         end
       end
 
@@ -93,7 +93,7 @@ RSpec.describe LastGroupOwnerAssigner, feature_category: :groups_and_projects do
           create_list(:group_member, 2, :owner, source: group)
 
           expect { assigner.execute }.to change(group_member, :last_owner)
-                                           .from(nil).to(false)
+            .from(nil).to(false)
         end
       end
 
@@ -102,7 +102,7 @@ RSpec.describe LastGroupOwnerAssigner, feature_category: :groups_and_projects do
           create(:group_member, :owner, :blocked, source: group)
 
           expect { assigner.execute }.to change(group_member, :last_owner)
-                                           .from(nil).to(false)
+            .from(nil).to(false)
         end
       end
 

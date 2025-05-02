@@ -12,9 +12,9 @@ RSpec.describe Deployments::UpdateEnvironmentWorker, feature_category: :continuo
       service = instance_double(Deployments::UpdateEnvironmentService)
 
       expect(Deployments::UpdateEnvironmentService)
-          .to receive(:new)
-                  .with(deployment)
-                  .and_return(service)
+        .to receive(:new)
+        .with(deployment)
+        .and_return(service)
 
       expect(service).to receive(:execute)
 
@@ -56,7 +56,7 @@ RSpec.describe Deployments::UpdateEnvironmentWorker, feature_category: :continuo
         subject
 
         expect(merge_request.reload.metrics.first_deployed_to_production_at)
-            .to be_like_time(deployment.finished_at)
+          .to be_like_time(deployment.finished_at)
       end
     end
   end

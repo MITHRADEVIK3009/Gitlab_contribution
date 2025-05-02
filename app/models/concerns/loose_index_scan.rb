@@ -35,9 +35,9 @@ module LooseIndexScan
       cte = Gitlab::SQL::RecursiveCTE.new(:loose_index_scan_cte, union_args: { remove_order: false })
 
       cte_query = except(:select)
-        .select(column_for_select)
-        .order(column_alias => order)
-        .limit(1)
+                  .select(column_for_select)
+                  .order(column_alias => order)
+                  .limit(1)
 
       inner_query = except(:select)
 
@@ -51,12 +51,12 @@ module LooseIndexScan
                     end
 
       inner_query = inner_query
-        .select(column_for_select)
-        .order(column_alias => order)
-        .limit(1)
+                    .select(column_for_select)
+                    .order(column_alias => order)
+                    .limit(1)
 
       cte << cte.table
-        .project(Arel::Nodes::Grouping.new(Arel.sql(inner_query.to_sql)).as(column_alias))
+                .project(Arel::Nodes::Grouping.new(Arel.sql(inner_query.to_sql)).as(column_alias))
 
       unscoped do
         select(column_alias)

@@ -38,8 +38,8 @@ module Mutations
           group = authorized_find!(group_path: group_path)
 
           result = ::DependencyProxy::GroupSettings::UpdateService
-            .new(container: group, current_user: current_user, params: args)
-            .execute
+                   .new(container: group, current_user: current_user, params: args)
+                   .execute
 
           {
             dependency_proxy_setting: result.payload[:dependency_proxy_setting],

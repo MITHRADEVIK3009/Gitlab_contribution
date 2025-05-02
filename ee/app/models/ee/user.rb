@@ -164,9 +164,9 @@ module EE
 
       scope :excluding_guests_and_requests, -> do
         subquery = ::Member
-          .select(1)
-          .where(::Member.arel_table[:user_id].eq(::User.arel_table[:id]))
-          .with_elevated_guests
+                   .select(1)
+                   .where(::Member.arel_table[:user_id].eq(::User.arel_table[:id]))
+                   .with_elevated_guests
 
         subquery = subquery.non_request
 
@@ -176,8 +176,8 @@ module EE
 
       scope :guests_with_elevating_role, -> do
         joins(:user_highest_role).joins(:elevated_members)
-          .where(user_highest_role: { highest_access_level: ::Gitlab::Access::GUEST })
-          .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
+                                 .where(user_highest_role: { highest_access_level: ::Gitlab::Access::GUEST })
+                                 .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
       end
 
       scope :subscribed_for_admin_email, -> { where(admin_email_unsubscribed_at: nil) }
@@ -276,7 +276,7 @@ module EE
 
         scope = active.without_bots
         billable_user_ids_excluding_lte_guests_and_requests = ::User.select(:id).where(id: user_ids)
-                                                       .excluding_guests_and_requests
+                                                                    .excluding_guests_and_requests
         scope.where(id: user_ids).where.not(id: billable_user_ids_excluding_lte_guests_and_requests)
       end
 
@@ -440,23 +440,23 @@ module EE
         }
 
         ::GroupsFinder.new(self, params)
-          .execute
-          .preload(:projects)
-          .joins(:projects)
-          .reorder(nil)
-          .distinct
+                      .execute
+                      .preload(:projects)
+                      .joins(:projects)
+                      .reorder(nil)
+                      .distinct
       else
         params = {
           min_access_level: ::Gitlab::Access::REPORTER
         }
 
         ::GroupsFinder.new(self, params)
-          .execute
-          .where(id: found_groups.select(:custom_project_templates_group_id))
-          .preload(:projects)
-          .joins(:projects)
-          .reorder(nil)
-          .distinct
+                      .execute
+                      .where(id: found_groups.select(:custom_project_templates_group_id))
+                      .preload(:projects)
+                      .joins(:projects)
+                      .reorder(nil)
+                      .distinct
       end
     end
 
@@ -712,22 +712,22 @@ module EE
 
     def contributed_epic_groups
       contributed_group_ids = ::Event.select(:group_id)
-        .epic_contributions
-        .where(author_id: self)
-        .created_after(Time.current - 1.year)
-        .distinct
-        .reorder(nil)
+                                     .epic_contributions
+                                     .where(author_id: self)
+                                     .created_after(Time.current - 1.year)
+                                     .distinct
+                                     .reorder(nil)
 
       ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
     end
 
     def contributed_note_groups
       contributed_group_ids = ::Event.select(:group_id)
-        .group_note_contributions
-        .where(author_id: self)
-        .created_after(Time.current - 1.year)
-        .distinct
-        .reorder(nil)
+                                     .group_note_contributions
+                                     .where(author_id: self)
+                                     .created_after(Time.current - 1.year)
+                                     .distinct
+                                     .reorder(nil)
 
       ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
     end
@@ -798,16 +798,16 @@ module EE
       paid_hosted_plans = ::Plan::PAID_HOSTED_PLANS & plans
 
       namespaces_with_plans = ::Namespace
-        .from("(#{namespace_union_for_reporter_developer_maintainer_owned}) #{::Namespace.table_name}")
-        .include_gitlab_subscription
-        .where(gitlab_subscriptions: { hosted_plan: ::Plan.where(name: paid_hosted_plans) })
-        .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
+                              .from("(#{namespace_union_for_reporter_developer_maintainer_owned}) #{::Namespace.table_name}")
+                              .include_gitlab_subscription
+                              .where(gitlab_subscriptions: { hosted_plan: ::Plan.where(name: paid_hosted_plans) })
+                              .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
 
       if exclude_trials
         return namespaces_with_plans
-          .where(gitlab_subscriptions: { trial: [nil, false] })
-          .or(namespaces_with_plans.where(gitlab_subscriptions: { trial_ends_on: ..Date.yesterday }))
-          .select(:id)
+               .where(gitlab_subscriptions: { trial: [nil, false] })
+               .or(namespaces_with_plans.where(gitlab_subscriptions: { trial_ends_on: ..Date.yesterday }))
+               .select(:id)
       end
 
       namespaces_with_plans.select(:id)

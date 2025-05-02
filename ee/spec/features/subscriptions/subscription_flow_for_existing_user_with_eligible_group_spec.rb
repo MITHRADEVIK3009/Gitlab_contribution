@@ -27,10 +27,10 @@ RSpec.describe 'Subscription flow for existing user with eligible group', :js, f
   def stub_eligible_namespaces
     allow(Gitlab::SubscriptionPortal::Client)
       .to receive(:filter_purchase_eligible_namespaces)
-            .and_return(
-              success: true,
-              data: [
-                { 'id' => group.id, 'accountId' => nil, 'subscription' => nil }
-              ])
+      .and_return(
+        success: true,
+        data: [
+          { 'id' => group.id, 'accountId' => nil, 'subscription' => nil }
+        ])
   end
 end

@@ -48,9 +48,9 @@ module Namespaces
 
     def sync_attributes_from_project(project)
       attributes_to_sync = project
-                             .changes
-                             .slice(*SYNCED_ATTRIBUTES)
-                             .transform_values { |val| val[1] }
+                           .changes
+                           .slice(*SYNCED_ATTRIBUTES)
+                           .transform_values { |val| val[1] }
 
       # if visibility_level is not set explicitly for project, it defaults to 0,
       # but for namespace visibility_level defaults to 20,

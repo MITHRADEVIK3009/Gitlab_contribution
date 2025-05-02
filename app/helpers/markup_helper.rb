@@ -112,8 +112,8 @@ module MarkupHelper
     prepare_asciidoc_context(file_name, context)
 
     html = Markup::RenderingService
-             .new(text, file_name: file_name, context: context, postprocess_context: postprocess_context)
-             .execute
+           .new(text, file_name: file_name, context: context, postprocess_context: postprocess_context)
+           .execute
 
     Hamlit::RailsHelpers.preserve(html)
   end
@@ -126,8 +126,8 @@ module MarkupHelper
     prepare_asciidoc_context(wiki_page.path, context)
 
     html = Markup::RenderingService
-             .new(text, file_name: wiki_page.path, context: context, postprocess_context: postprocess_context)
-             .execute
+           .new(text, file_name: wiki_page.path, context: context, postprocess_context: postprocess_context)
+           .execute
 
     Hamlit::RailsHelpers.preserve(html)
   end

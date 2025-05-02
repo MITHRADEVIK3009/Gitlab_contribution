@@ -277,7 +277,7 @@ RSpec.describe ::ComplianceManagement::MergeRequestApprovalSettings::Resolver, f
     with_them do
       before do
         group.group_merge_request_approval_setting
-          .update!(require_reauthentication_to_approve: !!group_requires_reauth)
+             .update!(require_reauthentication_to_approve: !!group_requires_reauth)
         project.update!(require_reauthentication_to_approve: project_requires_reauth)
       end
 

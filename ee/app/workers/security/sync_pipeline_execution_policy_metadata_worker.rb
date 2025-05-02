@@ -16,10 +16,10 @@ module Security
       user = User.find_by_id(user_id) || return
 
       result = Security::SecurityOrchestrationPolicies::AnalyzePipelineExecutionPolicyConfigService
-        .new(project: config_project,
-          current_user: user,
-          params: { content: content }
-        ).execute
+               .new(project: config_project,
+                 current_user: user,
+                 params: { content: content }
+               ).execute
 
       unless result.success?
         logger.warn(build_structured_payload(

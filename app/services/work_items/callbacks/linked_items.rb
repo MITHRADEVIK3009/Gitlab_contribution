@@ -16,8 +16,8 @@ module WorkItems
         items_to_link = WorkItem.id_in(item_ids)
 
         result = ::WorkItems::RelatedWorkItemLinks::CreateService
-                  .new(work_item, current_user, { target_issuable: items_to_link, link_type: link_type })
-                  .execute
+                 .new(work_item, current_user, { target_issuable: items_to_link, link_type: link_type })
+                 .execute
 
         raise_error(result[:message]) if result[:status] == :error
       end

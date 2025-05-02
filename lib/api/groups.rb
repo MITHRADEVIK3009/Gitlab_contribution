@@ -712,23 +712,23 @@ module API
       # rubocop: enable CodeReuse/ActiveRecord
 
       desc 'Revoke a single token' do
-        detail <<-DETAIL
-Revoke a token, if it has access to the group or any of its subgroups
-and projects. If the token is revoked, or was already revoked, its
-details are returned in the response.
+        detail <<~DETAIL
+          Revoke a token, if it has access to the group or any of its subgroups
+          and projects. If the token is revoked, or was already revoked, its
+          details are returned in the response.
 
-The following criteria must be met:
+          The following criteria must be met:
 
-- The group must be a top-level group.
-- You must have Owner permission in the group.
-- The token type is one of:
-  - Personal access token
-  - Group access token
-  - Project access token
-  - Group deploy token
-  - User feed token
+          - The group must be a top-level group.
+          - You must have Owner permission in the group.
+          - The token type is one of:
+            - Personal access token
+            - Group access token
+            - Project access token
+            - Group deploy token
+            - User feed token
 
-This feature is gated by the :group_agnostic_token_revocation feature flag.
+          This feature is gated by the :group_agnostic_token_revocation feature flag.
         DETAIL
       end
       params do

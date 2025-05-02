@@ -55,8 +55,10 @@ RSpec.describe Ci::ExternalPullRequests::ProcessGithubEventService, feature_cate
 
           it 'enqueues Ci::ExternalPullRequests::CreatePipelineWorker' do
             expect { subject.execute(params) }
-             .to change { ::Ci::ExternalPullRequest.count }.by(1)
-             .and change { ::Ci::ExternalPullRequests::CreatePipelineWorker.jobs.count }.by(1)
+              .to change { ::Ci::ExternalPullRequest.count }.by(1)
+                                                            .and change {
+                                                                   ::Ci::ExternalPullRequests::CreatePipelineWorker.jobs.count
+                                                                 }.by(1)
 
             args = ::Ci::ExternalPullRequests::CreatePipelineWorker.jobs.last['args']
             pull_request = ::Ci::ExternalPullRequest.last

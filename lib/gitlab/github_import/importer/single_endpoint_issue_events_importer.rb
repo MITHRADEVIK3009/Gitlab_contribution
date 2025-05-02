@@ -116,7 +116,7 @@ module Gitlab
           return if events.empty?
 
           hash = Representation::ReplayEvent.new(issuable_type: parent.class.name.to_s, issuable_iid: parent.iid)
-            .to_hash.deep_stringify_keys
+                                            .to_hash.deep_stringify_keys
           ReplayEventsWorker.perform_async(project.id, hash, job_waiter.key.to_s)
           job_waiter.jobs_remaining = Gitlab::Cache::Import::Caching.increment(job_waiter_remaining_cache_key)
         end

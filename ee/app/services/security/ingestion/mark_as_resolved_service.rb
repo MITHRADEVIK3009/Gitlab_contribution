@@ -69,10 +69,10 @@ module Security
         return if missing_ids.blank?
 
         no_longer_detected_vulnerability_ids = Vulnerability
-                  .id_in(missing_ids)
-                  .with_resolution(false)
-                  .not_requiring_manual_resolution
-                  .pluck_primary_key
+                                               .id_in(missing_ids)
+                                               .with_resolution(false)
+                                               .not_requiring_manual_resolution
+                                               .pluck_primary_key
 
         Vulnerability.id_in(no_longer_detected_vulnerability_ids).update_all(resolved_on_default_branch: true)
 
@@ -109,8 +109,8 @@ module Security
 
       def cvs_scanner_id
         ::Vulnerabilities::Scanner.for_projects(project.id)
-          .with_external_id(CVS_SCANNER_EXTERNAL_ID)
-          .pluck_primary_key
+                                  .with_external_id(CVS_SCANNER_EXTERNAL_ID)
+                                  .pluck_primary_key
       end
 
       def scanner_for_container_scanning?

@@ -70,7 +70,7 @@ class PagesDomain < ApplicationRecord
     user_provided = enabled_and_not_failed.certificate_user_provided
     certificate_not_valid = enabled_and_not_failed.where(certificate_valid_not_after: nil)
     certificate_expiring = enabled_and_not_failed
-                             .where(arel_table[:certificate_valid_not_after].lt(SSL_RENEWAL_THRESHOLD.from_now))
+                           .where(arel_table[:certificate_valid_not_after].lt(SSL_RENEWAL_THRESHOLD.from_now))
 
     from_union([user_provided, certificate_not_valid, certificate_expiring])
   end

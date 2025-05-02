@@ -75,8 +75,8 @@ module RuboCop
 
             if args&.any?
               args = unwrap_args(args)
-                .then { |args| use_tag_pair(args) }
-                .then { |args| sourcify_args(args) }
+                     .then { |args| use_tag_pair(args) }
+                     .then { |args| sourcify_args(args) }
 
               corrector.replace(node, "safe_format(#{receiver}, #{args})")
             else

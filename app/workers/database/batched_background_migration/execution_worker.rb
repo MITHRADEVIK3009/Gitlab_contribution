@@ -103,7 +103,7 @@ module Database
 
       def run_migration_job
         Gitlab::Database::BackgroundMigration::BatchedMigrationRunner.new(connection: base_model.connection)
-          .run_migration_job(migration)
+                                                                     .run_migration_job(migration)
       end
     end
   end

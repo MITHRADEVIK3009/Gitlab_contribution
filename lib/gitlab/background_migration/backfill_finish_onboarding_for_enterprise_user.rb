@@ -19,9 +19,9 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           user_ids = UserDetail
-            .where(user: sub_batch.where(onboarding_in_progress: true))
-            .where.not(enterprise_group_id: nil)
-            .pluck(:user_id)
+                     .where(user: sub_batch.where(onboarding_in_progress: true))
+                     .where.not(enterprise_group_id: nil)
+                     .pluck(:user_id)
 
           User.where(id: user_ids).update_all(onboarding_in_progress: false)
         end

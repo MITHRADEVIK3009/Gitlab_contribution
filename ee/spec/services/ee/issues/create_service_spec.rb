@@ -266,7 +266,7 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
 
         it 'creates one requirement and one requirement issue' do
           expect { service.execute }.to change { Issue.count }.by(1)
-            .and change { RequirementsManagement::Requirement.count }.by(1)
+                                                              .and change { RequirementsManagement::Requirement.count }.by(1)
         end
 
         it 'creates a requirement object with same parameters' do
@@ -290,7 +290,7 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
             end
 
             expect { service.execute }.to change { Issue.count }.by(0)
-              .and change { RequirementsManagement::Requirement.count }.by(0)
+                                                                .and change { RequirementsManagement::Requirement.count }.by(0)
           end
         end
 
@@ -301,7 +301,7 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
             end
 
             expect { service.execute }.to change { Issue.count }.by(0)
-              .and change { RequirementsManagement::Requirement.count }.by(0)
+                                                                .and change { RequirementsManagement::Requirement.count }.by(0)
           end
         end
 
@@ -312,7 +312,7 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
 
           it 'creates a issue work item' do
             expect { service.execute }.to change { Issue.with_issue_type(:issue).count }.by(1)
-              .and change { RequirementsManagement::Requirement.count }.by(0)
+                                                                                        .and change { RequirementsManagement::Requirement.count }.by(0)
           end
         end
       end

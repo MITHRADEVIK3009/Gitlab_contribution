@@ -18,7 +18,7 @@ RSpec.describe EE::PackagesHelper, feature_category: :package_registry do
       before do
         allow(Ability).to receive(:allowed?).with(user, :admin_dependency_proxy_packages_settings,
           project.dependency_proxy_packages_setting)
-          .and_return(false)
+                                            .and_return(false)
       end
 
       it 'returns the settings data' do
@@ -32,7 +32,7 @@ RSpec.describe EE::PackagesHelper, feature_category: :package_registry do
       before do
         allow(Ability).to receive(:allowed?).with(user, :admin_dependency_proxy_packages_settings,
           project.dependency_proxy_packages_setting)
-          .and_return(true)
+                                            .and_return(true)
       end
 
       it 'returns the settings data with show_dependency_proxy_settings set to true' do
@@ -58,7 +58,7 @@ RSpec.describe EE::PackagesHelper, feature_category: :package_registry do
       before do
         stub_saas_features(google_cloud_support: true)
         allow(Ability).to receive(:allowed?).with(user, :admin_google_cloud_artifact_registry, project)
-          .and_return(true)
+                                            .and_return(true)
       end
 
       it do

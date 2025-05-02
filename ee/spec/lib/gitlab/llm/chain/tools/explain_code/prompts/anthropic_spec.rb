@@ -17,14 +17,14 @@ RSpec.describe Gitlab::Llm::Chain::Tools::ExplainCode::Prompts::Anthropic, featu
       expected_system_prompt = "You are a software developer.\nYou can explain code snippets.\nlanguage\n"
 
       expected_user_prompt = <<~PROMPT.chomp
-            file content
-            Here is the code user selected:
-            <selected_code>
-              selected text
-            </selected_code>
+        file content
+        Here is the code user selected:
+        <selected_code>
+          selected text
+        </selected_code>
 
-            question
-            Any code blocks in response should be formatted in markdown.
+        question
+        Any code blocks in response should be formatted in markdown.
       PROMPT
 
       expected_prompt = [

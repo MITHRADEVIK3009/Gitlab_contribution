@@ -39,11 +39,11 @@ RSpec.describe 'getting a collection of projects', feature_category: :source_cod
       post_graphql(query, current_user: current_user)
 
       expect(graphql_data_at(:projects, :nodes))
-      .to contain_exactly(
-        *projects.map { |project| a_graphql_entity_for(project) },
-        a_graphql_entity_for(other_project),
-        a_graphql_entity_for(archived_project)
-      )
+        .to contain_exactly(
+          *projects.map { |project| a_graphql_entity_for(project) },
+          a_graphql_entity_for(other_project),
+          a_graphql_entity_for(archived_project)
+        )
     end
   end
 
@@ -54,10 +54,10 @@ RSpec.describe 'getting a collection of projects', feature_category: :source_cod
       post_graphql(query, current_user: current_user)
 
       expect(graphql_data_at(:projects, :nodes))
-      .to contain_exactly(
-        *projects.map { |project| a_graphql_entity_for(project) },
-        a_graphql_entity_for(other_project)
-      )
+        .to contain_exactly(
+          *projects.map { |project| a_graphql_entity_for(project) },
+          a_graphql_entity_for(other_project)
+        )
     end
   end
 
@@ -86,11 +86,11 @@ RSpec.describe 'getting a collection of projects', feature_category: :source_cod
         post_graphql(query, current_user: current_user)
 
         expect(graphql_data_at(:projects, :nodes))
-        .to contain_exactly(
-          *projects.map { |project| a_graphql_entity_for(project) },
-          a_graphql_entity_for(other_project),
-          a_graphql_entity_for(project_with_owner_access)
-        )
+          .to contain_exactly(
+            *projects.map { |project| a_graphql_entity_for(project) },
+            a_graphql_entity_for(other_project),
+            a_graphql_entity_for(project_with_owner_access)
+          )
       end
     end
   end

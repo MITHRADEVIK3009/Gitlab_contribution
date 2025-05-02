@@ -52,8 +52,8 @@ module API
           service_params = declared_params.merge({ organization_id: organization_id, namespace_id: params[:id] })
 
           response = ::Namespaces::ServiceAccounts::CreateService
-                       .new(current_user, service_params)
-                       .execute
+                     .new(current_user, service_params)
+                     .execute
 
           if response.status == :success
             present response.payload[:user], with: Entities::ServiceAccount, current_user: current_user
@@ -115,8 +115,8 @@ module API
 
           destroy_conditionally!(user) do
             ::Namespaces::ServiceAccounts::DeleteService
-            .new(current_user, user)
-            .execute(delete_params)
+              .new(current_user, user)
+              .execute(delete_params)
           end
         end
 
@@ -143,8 +143,8 @@ module API
           update_params = declared_params(include_missing: false)
 
           response = ::Namespaces::ServiceAccounts::UpdateService
-                       .new(current_user, user, update_params)
-                       .execute
+                     .new(current_user, user, update_params)
+                     .execute
 
           if response.success?
             present response.payload[:user], with: Entities::ServiceAccount, current_user: current_user
@@ -245,8 +245,8 @@ module API
 
             if token&.user == user
               response = ::PersonalAccessTokens::RotateService
-                           .new(current_user, token, nil, declared_params)
-                           .execute
+                         .new(current_user, token, nil, declared_params)
+                         .execute
 
               if response.success?
                 status :ok

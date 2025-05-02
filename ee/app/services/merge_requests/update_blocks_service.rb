@@ -48,13 +48,13 @@ module MergeRequests
       if errors.present?
         docs_link =
           Rails
-            .application
-            .routes
-            .url_helpers
-            .help_page_url(
-              'user/project/merge_requests/dependencies.md',
-              anchor: 'complex-merge-order-dependencies-are-unsupported'
-            )
+          .application
+          .routes
+          .url_helpers
+          .help_page_url(
+            'user/project/merge_requests/dependencies.md',
+            anchor: 'complex-merge-order-dependencies-are-unsupported'
+          )
 
         merge_request
           .errors

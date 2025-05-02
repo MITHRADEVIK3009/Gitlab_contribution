@@ -290,7 +290,7 @@ RSpec.describe Projects::ImportService, feature_category: :importers do
         it 'imports successfully' do
           expect(project.repository)
             .to receive(:import_repository)
-                  .and_return(true)
+            .and_return(true)
           expect(subject.execute[:status]).to eq(:success)
         end
       end
@@ -413,7 +413,7 @@ RSpec.describe Projects::ImportService, feature_category: :importers do
                 deny_all_requests_except_allowed: false,
                 outbound_local_requests_allowlist: []
               )
-             .and_return([Addressable::URI.parse('https://[2606:4700:90:0:f22e:fbec:5bed:a9b9]/gitlab-org/gitlab-development-kit'), 'gitlab.com'])
+              .and_return([Addressable::URI.parse('https://[2606:4700:90:0:f22e:fbec:5bed:a9b9]/gitlab-org/gitlab-development-kit'), 'gitlab.com'])
           end
 
           it 'imports repository with url and additional resolved bare IPv6 address' do

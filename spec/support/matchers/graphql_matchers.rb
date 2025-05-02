@@ -120,23 +120,23 @@ RSpec::Matchers.define :have_graphql_arguments do |*expected|
     missing_values = expected_values - actual_values
 
     message = <<~MESSAGE
-    expected #{field.name} to have the following arguments:
-    #{expected_values.inspect}
-    but it has
-    #{actual_values.inspect}
+      expected #{field.name} to have the following arguments:
+      #{expected_values.inspect}
+      but it has
+      #{actual_values.inspect}
     MESSAGE
 
     if extra_values.present?
       message += <<~MESSAGE
-      \n Extra values:
-      #{extra_values.inspect}
+        \n Extra values:
+        #{extra_values.inspect}
       MESSAGE
     end
 
     if missing_values.present?
       message += <<~MESSAGE
-      \n Missing values:
-      #{missing_values.inspect}
+        \n Missing values:
+        #{missing_values.inspect}
       MESSAGE
     end
 

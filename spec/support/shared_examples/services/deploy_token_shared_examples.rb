@@ -80,7 +80,7 @@ RSpec.shared_examples 'a deploy token deletion service' do
 
     it "destroys a token record and it's associated DeployToken" do
       expect { subject }.to change { deploy_token_class.count }.by(-1)
-        .and change { DeployToken.count }.by(-1)
+                                                               .and change { DeployToken.count }.by(-1)
     end
 
     context 'with invalid token id' do

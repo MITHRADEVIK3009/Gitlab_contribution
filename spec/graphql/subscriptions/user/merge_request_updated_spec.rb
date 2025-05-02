@@ -53,8 +53,8 @@ RSpec.describe Subscriptions::User::MergeRequestUpdated, feature_category: :code
       context 'when user can not read the merge request' do
         before do
           allow(Ability).to receive(:allowed?)
-                  .with(current_user, :read_merge_request, merge_request)
-                  .and_return(false)
+            .with(current_user, :read_merge_request, merge_request)
+            .and_return(false)
         end
 
         it 'unsubscribes the user' do

@@ -60,7 +60,7 @@ class EventsFinder
   # rubocop: disable CodeReuse/ActiveRecord
   def by_current_user_access(events)
     events.merge(Project.public_or_visible_to_user(current_user))
-      .joins(:project)
+          .joins(:project)
   end
   # rubocop: enable CodeReuse/ActiveRecord
 

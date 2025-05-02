@@ -74,11 +74,11 @@ RSpec.describe 'getting the project compliance standards adherence',
       'id' => project_adherence.to_global_id.to_s,
       'updatedAt' => project_adherence.updated_at.iso8601,
       'status' => ::Types::Projects::ComplianceStandards::AdherenceStatusEnum
-                    .values[project_adherence.status.upcase].graphql_name,
+        .values[project_adherence.status.upcase].graphql_name,
       'checkName' => ::Types::Projects::ComplianceStandards::AdherenceCheckNameEnum
-                    .values[project_adherence.check_name.upcase].graphql_name,
+        .values[project_adherence.check_name.upcase].graphql_name,
       'standard' => ::Types::Projects::ComplianceStandards::AdherenceStandardEnum
-                       .values[project_adherence.standard.upcase].graphql_name,
+        .values[project_adherence.standard.upcase].graphql_name,
       'project' => {
         'id' => project_adherence.project.to_global_id.to_s,
         'name' => project_adherence.project.name

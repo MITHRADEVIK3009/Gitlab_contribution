@@ -49,10 +49,10 @@ module Gitlab
 
         def build_module_for_load
           optimized_scope = build_optimized_scope
-            .includes(scope.includes_values)
-            .preload(scope.preload_values)
-            .eager_load(scope.eager_load_values)
-            .select(scope.select_values)
+                            .includes(scope.includes_values)
+                            .preload(scope.preload_values)
+                            .eager_load(scope.eager_load_values)
+                            .select(scope.select_values)
 
           # Extend the current ActiveRecord::Relation and override the load method where we
           # use our optimized query to load the actual records.
@@ -83,9 +83,9 @@ module Gitlab
 
         def build_optimized_scope
           index_only_scan_query = Arel::Table.new(CTE_NAME)
-            .project(*keyset_order_by_columns.map(&:attribute_name))
-            .as(SUBQUERY_NAME.to_s)
-            .to_sql
+                                             .project(*keyset_order_by_columns.map(&:attribute_name))
+                                             .as(SUBQUERY_NAME.to_s)
+                                             .to_sql
 
           row_loader_query = select_rows_from_cte
           from = [
@@ -148,8 +148,8 @@ module Gitlab
           return @keyset_aware_scope if defined?(@keyset_aware_scope)
 
           order, success = Gitlab::Pagination::Keyset::SimpleOrderBuilder
-            .new(scope: scope)
-            .build_order
+                           .new(scope: scope)
+                           .build_order
 
           @keyset_aware_scope = scope.reorder(order) if success
         end

@@ -42,7 +42,7 @@ module Gitlab
           gitlab_schema, job_class_name, table_name, column_name, job_arguments, include_compatible: false
         ) do
           relation = where(job_class_name: job_class_name, table_name: table_name, column_name: column_name)
-            .where("job_arguments = ?", job_arguments.to_json) # rubocop:disable Rails/WhereEquals
+                     .where("job_arguments = ?", job_arguments.to_json) # rubocop:disable Rails/WhereEquals
 
           # This method is called from migrations older than the gitlab_schema column,
           # check and add this filter only if the column exists.
@@ -140,9 +140,9 @@ module Gitlab
 
         def self.active_migrations_distinct_on_table(connection:, limit:)
           distinct_on_table = select('DISTINCT ON (table_name) id')
-            .for_gitlab_schema(Gitlab::Database.gitlab_schemas_for_connection(connection))
-            .executable
-            .order(table_name: :asc, id: :asc)
+                              .for_gitlab_schema(Gitlab::Database.gitlab_schemas_for_connection(connection))
+                              .executable
+                              .order(table_name: :asc, id: :asc)
 
           where(id: distinct_on_table).queue_order.limit(limit)
         end

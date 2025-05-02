@@ -272,8 +272,8 @@ module Ci
           end
 
         Gitlab::Ci::Variables::Collection.new
-         .concat(bridge_variables)
-         .concat(pipeline.persisted_variables)
+                                         .concat(bridge_variables)
+                                         .concat(pipeline.persisted_variables)
       end
     end
 

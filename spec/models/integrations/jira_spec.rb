@@ -1250,7 +1250,7 @@ RSpec.describe Integrations::Jira, feature_category: :integrations do
         error_message = 'Some specific failure.'
 
         WebMock.stub_request(:get, test_url).with(basic_auth: [username, password])
-          .to_raise(JIRA::HTTPError.new(double(message: error_message, code: '403')))
+               .to_raise(JIRA::HTTPError.new(double(message: error_message, code: '403')))
 
         expect(jira_integration).to receive(:log_exception).with(
           kind_of(JIRA::HTTPError),

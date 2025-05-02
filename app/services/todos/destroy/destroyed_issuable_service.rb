@@ -19,9 +19,9 @@ module Todos
         inner_query = Todo.select(:id).for_target(target_id).for_type(target_type).limit(BATCH_SIZE)
 
         delete_query = <<~SQL
-        DELETE FROM "#{Todo.table_name}"
-        WHERE id IN (#{inner_query.to_sql})
-        RETURNING user_id
+          DELETE FROM "#{Todo.table_name}"
+          WHERE id IN (#{inner_query.to_sql})
+          RETURNING user_id
         SQL
 
         loop do

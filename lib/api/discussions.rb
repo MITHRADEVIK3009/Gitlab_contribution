@@ -248,10 +248,10 @@ module API
       # rubocop: disable CodeReuse/ActiveRecord
       def readable_discussion_notes(noteable, discussion_ids)
         notes = noteable.notes
-          .with_discussion_ids(discussion_ids)
-          .inc_relations_for_view(noteable)
-          .includes(:noteable)
-          .fresh
+                        .with_discussion_ids(discussion_ids)
+                        .inc_relations_for_view(noteable)
+                        .includes(:noteable)
+                        .fresh
 
         # Without RendersActions#prepare_notes_for_rendering,
         # Note#system_note_visible_for? will attempt to render

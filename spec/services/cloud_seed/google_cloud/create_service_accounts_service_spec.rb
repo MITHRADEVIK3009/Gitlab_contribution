@@ -6,19 +6,19 @@ RSpec.describe CloudSeed::GoogleCloud::CreateServiceAccountsService, feature_cat
   describe '#execute' do
     before do
       mock_google_oauth2_creds = Struct.new(:app_id, :app_secret)
-                                      .new('mock-app-id', 'mock-app-secret')
+                                       .new('mock-app-id', 'mock-app-secret')
       allow(Gitlab::Auth::OAuth::Provider).to receive(:config_for)
-                                                .with('google_oauth2')
-                                                .and_return(mock_google_oauth2_creds)
+        .with('google_oauth2')
+        .and_return(mock_google_oauth2_creds)
 
       allow_next_instance_of(GoogleApi::CloudPlatform::Client) do |client|
         mock_service_account = Struct.new(:project_id, :unique_id, :email)
                                      .new('mock-project-id', 'mock-unique-id', 'mock-email')
         allow(client).to receive(:create_service_account)
-                           .and_return(mock_service_account)
+          .and_return(mock_service_account)
 
         allow(client).to receive(:create_service_account_key)
-                           .and_return('mock-key')
+          .and_return('mock-key')
 
         allow(client)
           .to receive(:grant_service_account_roles)

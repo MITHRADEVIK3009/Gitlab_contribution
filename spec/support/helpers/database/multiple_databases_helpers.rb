@@ -92,9 +92,9 @@ module Database
     #
     def with_reestablished_active_record_base(reconnect: true)
       connection_classes = ActiveRecord::Base
-        .connection_handler
-        .connection_pool_names
-        .map(&:constantize)
+                           .connection_handler
+                           .connection_pool_names
+                           .map(&:constantize)
 
       connection_classes.delete(ActiveRecord::PendingMigrationConnection) if ::Gitlab.next_rails?
 

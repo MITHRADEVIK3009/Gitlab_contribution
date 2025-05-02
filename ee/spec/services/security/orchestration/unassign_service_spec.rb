@@ -119,7 +119,7 @@ RSpec.describe Security::Orchestration::UnassignService, :sidekiq_inline, featur
 
         it 'unassigns policy project and enqueues the bot removal worker', :aggregate_failures do
           expect(Security::OrchestrationConfigurationRemoveBotWorker).to receive(:perform_async)
-                                                                           .with(container.id, current_user.id)
+            .with(container.id, current_user.id)
           expect(result).to be_success
 
           exists = Security::OrchestrationPolicyConfiguration.exists?(

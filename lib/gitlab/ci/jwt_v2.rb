@@ -21,7 +21,7 @@ module Gitlab
 
         @aud = aud
         @sub = sub_components.select { |claim_name| custom_claims[claim_name] }
-          .flat_map { |claim_name| [claim_name, custom_claims[claim_name]] }.join(':')
+                             .flat_map { |claim_name| [claim_name, custom_claims[claim_name]] }.join(':')
         @target_audience = target_audience
       end
 

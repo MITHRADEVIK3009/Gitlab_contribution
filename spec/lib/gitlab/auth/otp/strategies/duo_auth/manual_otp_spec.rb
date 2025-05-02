@@ -70,8 +70,8 @@ RSpec.describe Gitlab::Auth::Otp::Strategies::DuoAuth::ManualOtp, feature_catego
   context 'when unexpected error' do
     before do
       allow(duo_client).to receive(:request)
-      .with("POST", "/auth/v2/auth", params)
-      .and_return(duo_response_builder.new('aaa'))
+        .with("POST", "/auth/v2/auth", params)
+        .and_return(duo_response_builder.new('aaa'))
 
       allow(manual_otp).to receive(:duo_client).and_return(duo_client)
     end

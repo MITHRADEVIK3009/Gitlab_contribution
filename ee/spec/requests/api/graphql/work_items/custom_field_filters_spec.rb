@@ -171,8 +171,8 @@ RSpec.describe 'Custom field filters', feature_category: :team_planning do
 
     let(:items) do
       graphql_data.dig('project', 'boards', 'nodes')[0]
-        .dig('lists', 'nodes')[0]
-        .dig('issues', 'nodes')
+                  .dig('lists', 'nodes')[0]
+                  .dig('issues', 'nodes')
     end
 
     it_behaves_like 'returns filtered items'
@@ -204,8 +204,8 @@ RSpec.describe 'Custom field filters', feature_category: :team_planning do
 
     let(:items) do
       graphql_data.dig('group', 'boards', 'nodes')[0]
-        .dig('lists', 'nodes')[0]
-        .dig('issues', 'nodes')
+                  .dig('lists', 'nodes')[0]
+                  .dig('issues', 'nodes')
     end
 
     it_behaves_like 'returns filtered items'

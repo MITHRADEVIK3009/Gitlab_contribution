@@ -1081,9 +1081,9 @@ RSpec.describe Gitlab::GitAccess, feature_category: :system_access do
           let(:protected_branch) { build(:protected_branch, authorize_group_to_push: group, name: protected_branch_name, project: project) }
 
           permissions = permissions_matrix.except(:admin_with_admin_mode, :admin_without_admin_mode)
-                            .deep_merge(developer: { push_protected_branch: true, push_all: true, merge_into_protected_branch: true },
-                              guest: { push_protected_branch: false, merge_into_protected_branch: false },
-                              reporter: { push_protected_branch: false, merge_into_protected_branch: false })
+                                          .deep_merge(developer: { push_protected_branch: true, push_all: true, merge_into_protected_branch: true },
+                                            guest: { push_protected_branch: false, merge_into_protected_branch: false },
+                                            reporter: { push_protected_branch: false, merge_into_protected_branch: false })
 
           run_group_permission_checks(permissions)
         end
@@ -1096,10 +1096,10 @@ RSpec.describe Gitlab::GitAccess, feature_category: :system_access do
           end
 
           permissions = permissions_matrix.except(:admin_with_admin_mode, :admin_without_admin_mode)
-                            .deep_merge(maintainer: { push_protected_branch: false, push_all: false, merge_into_protected_branch: true },
-                              developer: { push_protected_branch: false, push_all: false, merge_into_protected_branch: true },
-                              guest: { push_protected_branch: false, merge_into_protected_branch: false },
-                              reporter: { push_protected_branch: false, merge_into_protected_branch: false })
+                                          .deep_merge(maintainer: { push_protected_branch: false, push_all: false, merge_into_protected_branch: true },
+                                            developer: { push_protected_branch: false, push_all: false, merge_into_protected_branch: true },
+                                            guest: { push_protected_branch: false, merge_into_protected_branch: false },
+                                            reporter: { push_protected_branch: false, merge_into_protected_branch: false })
 
           run_group_permission_checks(permissions)
         end
@@ -1112,9 +1112,9 @@ RSpec.describe Gitlab::GitAccess, feature_category: :system_access do
           end
 
           permissions = permissions_matrix.except(:admin_with_admin_mode, :admin_without_admin_mode)
-                            .deep_merge(developer: { push_protected_branch: true, push_all: true, merge_into_protected_branch: true },
-                              guest: { push_protected_branch: false, merge_into_protected_branch: false },
-                              reporter: { push_protected_branch: false, merge_into_protected_branch: false })
+                                          .deep_merge(developer: { push_protected_branch: true, push_all: true, merge_into_protected_branch: true },
+                                            guest: { push_protected_branch: false, merge_into_protected_branch: false },
+                                            reporter: { push_protected_branch: false, merge_into_protected_branch: false })
 
           run_group_permission_checks(permissions)
         end

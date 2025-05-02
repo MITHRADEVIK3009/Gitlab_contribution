@@ -93,8 +93,8 @@ module API
               build: current_authenticated_job
             )
             package_file = ::Packages::Generic::CreatePackageFileService
-              .new(project, current_user, create_package_file_params)
-              .execute
+                           .new(project, current_user, create_package_file_params)
+                           .execute
 
             if params[:select] == 'package_file'
               present package_file

@@ -27,7 +27,7 @@ module Clusters
 
     def validate_params(cluster)
       ::Clusters::Management::ValidateManagementProjectPermissionsService.new(current_user)
-        .execute(cluster, params[:management_project_id])
+                                                                         .execute(cluster, params[:management_project_id])
     end
   end
 end

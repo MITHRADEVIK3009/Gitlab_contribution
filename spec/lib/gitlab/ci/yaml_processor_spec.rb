@@ -1310,12 +1310,12 @@ module Gitlab
         context 'when image has pull_policy' do
           let(:config) do
             <<~YAML
-            image:
-              name: ruby:2.7
-              pull_policy: if-not-present
+              image:
+                name: ruby:2.7
+                pull_policy: if-not-present
 
-            test:
-              script: exit 0
+              test:
+                script: exit 0
             YAML
           end
 
@@ -1343,12 +1343,12 @@ module Gitlab
         context 'when a service has pull_policy' do
           let(:config) do
             <<~YAML
-            services:
-              - name: postgres:11.9
-                pull_policy: if-not-present
+              services:
+                - name: postgres:11.9
+                  pull_policy: if-not-present
 
-            test:
-              script: exit 0
+              test:
+                script: exit 0
             YAML
           end
 
@@ -1376,18 +1376,18 @@ module Gitlab
         context 'when image and service have docker options' do
           let(:config) do
             <<~YAML
-            test:
-              script: exit 0
-              image:
-                name: ruby:2.7
-                docker:
-                  platform: linux/amd64
-                  user: dave
-              services:
-                - name: postgres:11.9
+              test:
+                script: exit 0
+                image:
+                  name: ruby:2.7
                   docker:
                     platform: linux/amd64
-                    user: john
+                    user: dave
+                services:
+                  - name: postgres:11.9
+                    docker:
+                      platform: linux/amd64
+                      user: john
             YAML
           end
 
@@ -1427,14 +1427,14 @@ module Gitlab
         context 'when global variables are defined' do
           let(:config) do
             <<~YAML
-            variables:
-              VAR1: value1
-              VAR2: value2
+              variables:
+                VAR1: value1
+                VAR2: value2
 
-            before_script: [pwd]
+              before_script: [pwd]
 
-            rspec:
-              script: rspec
+              rspec:
+                script: rspec
             YAML
           end
 
@@ -1448,13 +1448,13 @@ module Gitlab
           context 'when syntax is correct' do
             let(:config) do
               <<~YAML
-              before_script: [pwd]
+                before_script: [pwd]
 
-              rspec:
-                script: rspec
-                variables:
-                  VAR1: value1
-                  VAR2: value2
+                rspec:
+                  script: rspec
+                  variables:
+                    VAR1: value1
+                    VAR2: value2
               YAML
             end
 
@@ -1471,11 +1471,11 @@ module Gitlab
             context 'when variables defined but invalid' do
               let(:config) do
                 <<~YAML
-                before_script: [pwd]
+                  before_script: [pwd]
 
-                rspec:
-                  script: rspec
-                  variables: [VAR1 value1 VAR2 value2]
+                  rspec:
+                    script: rspec
+                    variables: [VAR1 value1 VAR2 value2]
                 YAML
               end
 
@@ -1485,11 +1485,11 @@ module Gitlab
             context 'when variables key defined but value not specified' do
               let(:config) do
                 <<~YAML
-                before_script: [pwd]
+                  before_script: [pwd]
 
-                rspec:
-                  script: rspec
-                  variables: null
+                  rspec:
+                    script: rspec
+                    variables: null
                 YAML
               end
 
@@ -1508,10 +1508,10 @@ module Gitlab
         context 'when job variables are not defined' do
           let(:config) do
             <<~YAML
-            before_script: ['pwd']
+              before_script: ['pwd']
 
-            rspec:
-              script: rspec
+              rspec:
+                script: rspec
             YAML
           end
 
@@ -1524,14 +1524,14 @@ module Gitlab
         context 'when variables have different type of values' do
           let(:config) do
             <<~YAML
-            before_script: [pwd]
+              before_script: [pwd]
 
-            rspec:
-              variables:
-                VAR1: value1
-                VAR2: :value2
-                VAR3: 123
-              script: rspec
+              rspec:
+                variables:
+                  VAR1: value1
+                  VAR2: :value2
+                  VAR3: 123
+                script: rspec
             YAML
           end
 
@@ -1548,25 +1548,25 @@ module Gitlab
         context 'when variables have data other than value' do
           let(:config) do
             <<~YAML
-            variables:
-              VAR1: value1
-              VAR2:
-                value: value2
-                description: description2
-              VAR3:
-                value: value3
-                expand: false
-
-            rspec:
-              script: rspec
               variables:
-                VAR4: value4
-                VAR5:
-                  value: value5
+                VAR1: value1
+                VAR2:
+                  value: value2
+                  description: description2
+                VAR3:
+                  value: value3
                   expand: false
-                VAR6:
-                  value: value6
-                  expand: true
+
+              rspec:
+                script: rspec
+                variables:
+                  VAR4: value4
+                  VAR5:
+                    value: value5
+                    expand: false
+                  VAR6:
+                    value: value6
+                    expand: true
             YAML
           end
 
@@ -1769,8 +1769,8 @@ module Gitlab
             let(:project_files) do
               {
                 'local.gitlab-ci.yml' => <<~YAML
-                job1:
-                  script: hello
+                  job1:
+                    script: hello
                 YAML
               }
             end
@@ -2250,12 +2250,12 @@ module Gitlab
         context 'when artifacts syntax is wrong' do
           let(:config) do
             <<~YAML
-            test:
-              script:
-                - echo "Hello world"
-              artifacts:
-                - paths:
-                - test/
+              test:
+                script:
+                  - echo "Hello world"
+                artifacts:
+                  - paths:
+                  - test/
             YAML
           end
 
@@ -2973,12 +2973,12 @@ module Gitlab
         context 'when configuration is valid' do
           let(:config) do
             <<~YAML
-            rspec:
-              stage: test
-              script: rspec
-              needs:
-                - pipeline: $THE_PIPELINE_ID
-                  job: dependency-job
+              rspec:
+                stage: test
+                script: rspec
+                needs:
+                  - pipeline: $THE_PIPELINE_ID
+                    job: dependency-job
             YAML
           end
 
@@ -2994,12 +2994,12 @@ module Gitlab
           context 'when pipeline ID is hard-coded' do
             let(:config) do
               <<~YAML
-              rspec:
-                stage: test
-                script: rspec
-                needs:
-                  - pipeline: "123"
-                    job: dependency-job
+                rspec:
+                  stage: test
+                  script: rspec
+                  needs:
+                    - pipeline: "123"
+                      job: dependency-job
               YAML
             end
 
@@ -3017,13 +3017,13 @@ module Gitlab
         context 'when configuration is not valid' do
           let(:config) do
             <<~YAML
-            rspec:
-              stage: test
-              script: rspec
-              needs:
-                - pipeline: $THE_PIPELINE_ID
-                  job: dependency-job
-                  something: else
+              rspec:
+                stage: test
+                script: rspec
+                needs:
+                  - pipeline: $THE_PIPELINE_ID
+                    job: dependency-job
+                    something: else
             YAML
           end
 
@@ -3124,11 +3124,11 @@ module Gitlab
         context 'when template is a job' do
           let(:config) do
             <<~EOT
-            job1: &JOBTMPL
-              stage: build
-              script: execute-script-for-job
+              job1: &JOBTMPL
+                stage: build
+                script: execute-script-for-job
 
-            job2: *JOBTMPL
+              job2: *JOBTMPL
             EOT
           end
 
@@ -3138,13 +3138,13 @@ module Gitlab
         context 'when template is a hidden job' do
           let(:config) do
             <<~EOT
-            .template: &JOBTMPL
-              stage: build
-              script: execute-script-for-job
+              .template: &JOBTMPL
+                stage: build
+                script: execute-script-for-job
 
-            job1: *JOBTMPL
+              job1: *JOBTMPL
 
-            job2: *JOBTMPL
+              job2: *JOBTMPL
             EOT
           end
 
@@ -3154,16 +3154,16 @@ module Gitlab
         context 'when job adds its own keys to a template definition' do
           let(:config) do
             <<~EOT
-            .template: &JOBTMPL
-              stage: build
+              .template: &JOBTMPL
+                stage: build
 
-            job1:
-              <<: *JOBTMPL
-              script: execute-script-for-job
+              job1:
+                <<: *JOBTMPL
+                script: execute-script-for-job
 
-            job2:
-              <<: *JOBTMPL
-              script: execute-script-for-job
+              job2:
+                <<: *JOBTMPL
+                script: execute-script-for-job
             EOT
           end
 
@@ -3517,20 +3517,20 @@ module Gitlab
         context 'when the pipeline has a circular dependency' do
           let(:config) do
             <<~YAML
-            job_a:
-              stage: test
-              script: build
-              needs: [job_c]
+              job_a:
+                stage: test
+                script: build
+                needs: [job_c]
 
-            job_b:
-              stage: test
-              script: test
-              needs: [job_a]
+              job_b:
+                stage: test
+                script: test
+                needs: [job_a]
 
-            job_c:
-              stage: test
-              script: deploy
-              needs: [job_b]
+              job_c:
+                stage: test
+                script: deploy
+                needs: [job_b]
             YAML
           end
 
@@ -3539,14 +3539,14 @@ module Gitlab
           context 'when a job has a self-dependency' do
             let(:config) do
               <<~YAML
-              job_0:
-                stage: test
-                script: build
+                job_0:
+                  stage: test
+                  script: build
 
-              job:
-                stage: test
-                script: build
-                needs: [job_0, job]
+                job:
+                  stage: test
+                  script: build
+                  needs: [job_0, job]
               YAML
             end
 
@@ -3559,10 +3559,10 @@ module Gitlab
         context 'changes' do
           let(:config) do
             <<~YAML
-            rspec:
-              script: exit 0
-              rules:
-                - changes: [README.md]
+              rspec:
+                script: exit 0
+                rules:
+                  - changes: [README.md]
             YAML
           end
 
@@ -3579,11 +3579,11 @@ module Gitlab
           context 'with paths' do
             let(:config) do
               <<~YAML
-              rspec:
-                script: exit 0
-                rules:
-                  - changes:
-                      paths: [README.md]
+                rspec:
+                  script: exit 0
+                  rules:
+                    - changes:
+                        paths: [README.md]
               YAML
             end
 
@@ -3604,12 +3604,12 @@ module Gitlab
         context 'changes' do
           let(:config) do
             <<~YAML
-            workflow:
-              rules:
-                - changes: [README.md]
+              workflow:
+                rules:
+                  - changes: [README.md]
 
-            rspec:
-              script: exit 0
+              rspec:
+                script: exit 0
             YAML
           end
 
@@ -3623,13 +3623,13 @@ module Gitlab
           context 'with paths' do
             let(:config) do
               <<~YAML
-              workflow:
-                rules:
-                - changes:
-                    paths: [README.md]
+                workflow:
+                  rules:
+                  - changes:
+                      paths: [README.md]
 
-              rspec:
-                script: exit 0
+                rspec:
+                  script: exit 0
               YAML
             end
 

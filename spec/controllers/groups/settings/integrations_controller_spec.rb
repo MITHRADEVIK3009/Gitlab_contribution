@@ -149,7 +149,9 @@ RSpec.describe Groups::Settings::IntegrationsController, feature_category: :inte
 
       it 'deletes the integration and all inheriting integrations' do
         expect { subject }.to change { Integrations::Jira.for_group(group.id).count }.by(-1)
-          .and change { Integrations::Jira.inherit_from_id(integration.id).count }.by(-1)
+                                                                                     .and change {
+                                                                                            Integrations::Jira.inherit_from_id(integration.id).count
+                                                                                          }.by(-1)
       end
 
       context 'when integration does not allow manual activation' do

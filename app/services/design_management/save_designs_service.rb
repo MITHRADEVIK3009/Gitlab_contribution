@@ -90,9 +90,9 @@ module DesignManagement
 
     def commit_message
       <<~MSG
-      Updated #{files.size} #{'designs'.pluralize(files.size)}
+        Updated #{files.size} #{'designs'.pluralize(files.size)}
 
-      #{formatted_file_list}
+        #{formatted_file_list}
       MSG
     end
 

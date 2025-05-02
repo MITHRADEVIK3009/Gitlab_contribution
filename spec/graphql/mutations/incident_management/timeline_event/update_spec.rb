@@ -58,7 +58,9 @@ RSpec.describe Mutations::IncidentManagement::TimelineEvent::Update, feature_cat
       context 'when timeline event exists' do
         it 'updates the timeline event' do
           expect { resolve }.to change { timeline_event.reload.note }.to(note)
-            .and change { timeline_event.reload.occurred_at.to_s }.to(occurred_at.to_s)
+                                                                     .and change {
+                                                                            timeline_event.reload.occurred_at.to_s
+                                                                          }.to(occurred_at.to_s)
         end
 
         it 'returns updated timeline event' do

@@ -16,21 +16,21 @@ RSpec.describe Gitlab::Database::PostgresConstraint, type: :model do
 
   before do
     ActiveRecord::Base.connection.execute(<<~SQL)
-    create table #{referenced_name} (
-      id bigserial primary key not null
-    );
+      create table #{referenced_name} (
+        id bigserial primary key not null
+      );
 
-    create table #{table_name} (
-      id bigserial not null,
-      referenced_id bigint not null references #{referenced_name}(id),
-      a integer unique,
-      b integer,
-      primary key (id, referenced_id),
-      constraint #{check_constraint_a_positive} check (a > 0),
-      constraint #{check_constraint_a_gt_b} check (a > b)
-    );
+      create table #{table_name} (
+        id bigserial not null,
+        referenced_id bigint not null references #{referenced_name}(id),
+        a integer unique,
+        b integer,
+        primary key (id, referenced_id),
+        constraint #{check_constraint_a_positive} check (a > 0),
+        constraint #{check_constraint_a_gt_b} check (a > b)
+      );
 
-    alter table #{table_name} add constraint #{invalid_constraint_a} CHECK (a > 1) NOT VALID;
+      alter table #{table_name} add constraint #{invalid_constraint_a} CHECK (a > 1) NOT VALID;
     SQL
   end
 

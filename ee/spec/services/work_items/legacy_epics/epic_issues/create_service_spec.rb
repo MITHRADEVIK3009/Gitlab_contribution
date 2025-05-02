@@ -114,7 +114,7 @@ RSpec.describe WorkItems::LegacyEpics::EpicIssues::CreateService, feature_catego
 
         it 'sets the parent correctly' do
           expect { execute }.to change { EpicIssue.count }.by(1)
-            .and(change { WorkItems::ParentLink.count }.by(1))
+                                                          .and(change { WorkItems::ParentLink.count }.by(1))
 
           expect(execute[:status]).to eq(:success)
         end

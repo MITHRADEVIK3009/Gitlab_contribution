@@ -10,7 +10,7 @@ RSpec.describe Deployments::ArchiveInProjectWorker, feature_category: :continuou
 
     it 'executes Deployments::ArchiveInProjectService' do
       expect(Deployments::ArchiveInProjectService)
-          .to receive(:new).with(deployment.project, nil).and_call_original
+        .to receive(:new).with(deployment.project, nil).and_call_original
 
       subject
     end

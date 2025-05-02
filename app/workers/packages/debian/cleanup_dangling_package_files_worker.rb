@@ -23,7 +23,7 @@ module Packages
                                              .installable
 
         Packages::MarkPackageFilesForDestructionService.new(package_files)
-          .execute(batch_deadline: Time.zone.now + BATCH_TIMEOUT)
+                                                       .execute(batch_deadline: Time.zone.now + BATCH_TIMEOUT)
       rescue StandardError => e
         Gitlab::ErrorTracking.log_exception(e)
       end

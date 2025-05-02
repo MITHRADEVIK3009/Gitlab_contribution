@@ -125,7 +125,7 @@ RSpec.describe 'RunnerGkeProvisioning', feature_category: :runner do
         before do
           allow(Ability).to receive(:allowed?).and_call_original
           allow(Ability).to receive(:allowed?).with(current_user, :provision_gke_runner, container)
-            .and_return(false)
+                                              .and_return(false)
         end
 
         it 'returns null' do

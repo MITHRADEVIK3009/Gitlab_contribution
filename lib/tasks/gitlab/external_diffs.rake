@@ -19,9 +19,9 @@ namespace :gitlab do
       # table by that and filter out those we don't want on each relation
       MergeRequestDiff.in_batches(of: batch, start: start_id, finish: end_id) do |relation| # rubocop:disable Cop/InBatches
         count = relation
-          .except(:order)
-          .where(stored_externally: true, external_diff_store: ExternalDiffUploader::Store::LOCAL)
-          .update_all(external_diff_store: ExternalDiffUploader::Store::REMOTE)
+                .except(:order)
+                .where(stored_externally: true, external_diff_store: ExternalDiffUploader::Store::LOCAL)
+                .update_all(external_diff_store: ExternalDiffUploader::Store::REMOTE)
 
         total += count
 

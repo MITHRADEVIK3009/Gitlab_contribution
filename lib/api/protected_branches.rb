@@ -35,9 +35,9 @@ module API
 
         protected_branches =
           ProtectedBranchesFinder
-            .new(user_project, params)
-            .execute
-            .preload(:push_access_levels, :merge_access_levels)
+          .new(user_project, params)
+          .execute
+          .preload(:push_access_levels, :merge_access_levels)
 
         present paginate(protected_branches), with: Entities::ProtectedBranch, project: user_project
       end

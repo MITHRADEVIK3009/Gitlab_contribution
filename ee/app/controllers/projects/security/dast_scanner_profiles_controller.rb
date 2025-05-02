@@ -16,8 +16,8 @@ module Projects
 
       def edit
         @scanner_profile = @project
-          .dast_scanner_profiles
-          .find(params.permit(:id)[:id])
+                           .dast_scanner_profiles
+                           .find(params.permit(:id)[:id])
 
         render_404 unless @scanner_profile&.can_edit_profile?(current_user)
       end

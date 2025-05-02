@@ -500,7 +500,9 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
         it 'sets the used_storage_bytes to default 1 kilobytes', :freeze_time do
           expect { zoekt_index.update_storage_bytes_and_watermark_level! }
             .to change { zoekt_index.used_storage_bytes }.from(0).to(described_class::DEFAULT_USED_STORAGE_BYTES)
-              .and change { zoekt_index.used_storage_bytes_updated_at }.to(Time.zone.now)
+                                                         .and change {
+                                                                zoekt_index.used_storage_bytes_updated_at
+                                                              }.to(Time.zone.now)
         end
       end
 
@@ -517,7 +519,9 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
           it 'sets the used_storage_bytes to default 1 kilobytes', :freeze_time do
             expect { zoekt_index.update_storage_bytes_and_watermark_level! }
               .to change { zoekt_index.used_storage_bytes }.from(0).to(described_class::DEFAULT_USED_STORAGE_BYTES)
-                .and change { zoekt_index.used_storage_bytes_updated_at }.to(Time.zone.now)
+                                                           .and change {
+                                                                  zoekt_index.used_storage_bytes_updated_at
+                                                                }.to(Time.zone.now)
           end
         end
 
@@ -525,7 +529,9 @@ RSpec.describe Search::Zoekt::Index, feature_category: :global_search do
           it 'sets the used_storage_bytes to sum of size_bytes', :freeze_time do
             expect { zoekt_index.update_storage_bytes_and_watermark_level! }
               .to change { zoekt_index.used_storage_bytes }.from(0).to(zoekt_index.zoekt_repositories.sum(:size_bytes))
-                .and change { zoekt_index.used_storage_bytes_updated_at }.to(Time.zone.now)
+                                                           .and change {
+                                                                  zoekt_index.used_storage_bytes_updated_at
+                                                                }.to(Time.zone.now)
           end
         end
       end

@@ -25,9 +25,9 @@ module Gitlab
         return unless replication_enabled?
 
         ApplicationRecord.connection
-          .execute(db_replication_lag_seconds_query)
-          .first
-          .fetch('replication_lag').to_i
+                         .execute(db_replication_lag_seconds_query)
+                         .first
+                         .fetch('replication_lag').to_i
       end
 
       def replication_enabled?
@@ -116,23 +116,23 @@ module Gitlab
 
       def streaming_replication_enabled?
         !ApplicationRecord.connection
-          .execute("SELECT * FROM pg_last_wal_receive_lsn() as result")
-          .first['result']
-          .nil?
+                          .execute("SELECT * FROM pg_last_wal_receive_lsn() as result")
+                          .first['result']
+                          .nil?
       end
 
       def some_replication_active?
         # Is some sort of replication active?
         !ApplicationRecord.connection
-          .execute("SELECT * FROM pg_last_xact_replay_timestamp() as result")
-          .first['result']
-          .nil?
+                          .execute("SELECT * FROM pg_last_xact_replay_timestamp() as result")
+                          .first['result']
+                          .nil?
       end
 
       def streaming_replication_active?
         # This only works for Postgresql 9.6 and greater
         ApplicationRecord.connection
-          .select_values('SELECT pid FROM pg_stat_wal_receiver').first.to_i > 0
+                         .select_values('SELECT pid FROM pg_stat_wal_receiver').first.to_i > 0
       end
     end
   end

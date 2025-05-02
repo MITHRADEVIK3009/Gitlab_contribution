@@ -34,7 +34,7 @@ module Mutations
           project = authorized_find!(project_path: namespace_path)
 
           response = ::Security::Configuration::SetSecretPushProtectionService
-            .execute(current_user: current_user, project: project, enable: enable)
+                     .execute(current_user: current_user, project: project, enable: enable)
 
           { secret_push_protection_enabled: response.payload[:enabled], errors: response.errors }
         end

@@ -80,15 +80,15 @@ RSpec.describe 'ClickHouse siphon tables', :click_house, feature_category: :data
   def pg_table_fields_array_for(pg_table)
     sql =
       <<~SQL
-          SELECT
-              column_name AS field_name,
-              pg_type.oid AS field_type_id
-          FROM
-              information_schema.columns
-          JOIN
-              pg_catalog.pg_type ON pg_catalog.pg_type.typname = information_schema.columns.udt_name
-          WHERE
-              table_name = '#{pg_table}';
+        SELECT
+            column_name AS field_name,
+            pg_type.oid AS field_type_id
+        FROM
+            information_schema.columns
+        JOIN
+            pg_catalog.pg_type ON pg_catalog.pg_type.typname = information_schema.columns.udt_name
+        WHERE
+            table_name = '#{pg_table}';
       SQL
 
     ApplicationRecord.connection.execute(sql).map(&:values)

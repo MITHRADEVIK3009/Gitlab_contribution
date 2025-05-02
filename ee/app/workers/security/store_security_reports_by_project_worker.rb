@@ -40,10 +40,10 @@ module Security
 
     def latest_pipeline_with_security_reports(project_id)
       self.class.cache_key(project_id: project_id)
-        .then { |cache_key| Gitlab::Redis::SharedState.with { |redis| redis.get(cache_key) } }
-        # not strictly necessary, but to prevent coercing nil to id 0
-        .then { |pipeline_id_string| pipeline_id_string.blank? ? nil : pipeline_id_string.to_i }
-        .then { |pipeline_id| Ci::Pipeline.find_by_id(pipeline_id) }
+          .then { |cache_key| Gitlab::Redis::SharedState.with { |redis| redis.get(cache_key) } }
+          # not strictly necessary, but to prevent coercing nil to id 0
+          .then { |pipeline_id_string| pipeline_id_string.blank? ? nil : pipeline_id_string.to_i }
+          .then { |pipeline_id| Ci::Pipeline.find_by_id(pipeline_id) }
     end
   end
 end

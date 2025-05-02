@@ -46,8 +46,8 @@ module Gitlab
 
         def internal_event_actions
           @internal_event_actions ||= definitions
-            .filter_map { |event| event.action if event.internal_events? }
-            .to_set
+                                      .filter_map { |event| event.action if event.internal_events? }
+                                      .to_set
         end
       end
 

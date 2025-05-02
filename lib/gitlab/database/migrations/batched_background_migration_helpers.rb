@@ -299,8 +299,8 @@ module Gitlab
           return if version.to_s <= ENFORCE_EARLY_FINALIZATION_FROM_VERSION || queued_migration_version.blank?
 
           queued_migration_milestone = Gitlab::Utils::BatchedBackgroundMigrationsDictionary
-                                         .new(queued_migration_version)
-                                         .milestone
+                                       .new(queued_migration_version)
+                                       .milestone
 
           return unless queued_migration_milestone.present?
 

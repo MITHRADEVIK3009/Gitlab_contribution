@@ -26,7 +26,7 @@ RSpec.describe Gitlab::ExternalAuthorization::Client do
         identities: []
       }.to_json
       expect(Gitlab::HTTP).to receive(:post)
-                         .with(dummy_url, hash_including(body: expected_body))
+        .with(dummy_url, hash_including(body: expected_body))
 
       client.request_access
     end
@@ -101,7 +101,7 @@ RSpec.describe Gitlab::ExternalAuthorization::Client do
           user_ldap_dn: 'external id'
         }.to_json
         expect(Gitlab::HTTP).to receive(:post)
-                           .with(dummy_url, hash_including(body: expected_body))
+          .with(dummy_url, hash_including(body: expected_body))
 
         client.request_access
       end
@@ -123,7 +123,7 @@ RSpec.describe Gitlab::ExternalAuthorization::Client do
           ]
         }.to_json
         expect(Gitlab::HTTP).to receive(:post)
-                           .with(dummy_url, hash_including(body: expected_body))
+          .with(dummy_url, hash_including(body: expected_body))
 
         client.request_access
       end

@@ -33,18 +33,18 @@ module PersonalAccessTokens
       personal_access_token_table = Arel::Table.new(:personal_access_tokens)
 
       cte << PersonalAccessToken
-               .select(
-                 'personal_access_tokens.id',
-                 'personal_access_tokens.revoked',
-                 'personal_access_tokens.expires_at')
-               .where(personal_access_token_table[:previous_personal_access_token_id].eq(token.id))
+             .select(
+               'personal_access_tokens.id',
+               'personal_access_tokens.revoked',
+               'personal_access_tokens.expires_at')
+             .where(personal_access_token_table[:previous_personal_access_token_id].eq(token.id))
       cte << PersonalAccessToken
-               .select(
-                 'personal_access_tokens.id',
-                 'personal_access_tokens.revoked',
-                 'personal_access_tokens.expires_at')
-               .from([personal_access_token_table, cte.table])
-               .where(personal_access_token_table[:previous_personal_access_token_id].eq(cte.table[:id]))
+             .select(
+               'personal_access_tokens.id',
+               'personal_access_tokens.revoked',
+               'personal_access_tokens.expires_at')
+             .from([personal_access_token_table, cte.table])
+             .where(personal_access_token_table[:previous_personal_access_token_id].eq(cte.table[:id]))
       PersonalAccessToken.with.recursive(cte.to_arel).from(cte.alias_to(personal_access_token_table))
       # rubocop: enable CodeReuse/ActiveRecord
     end

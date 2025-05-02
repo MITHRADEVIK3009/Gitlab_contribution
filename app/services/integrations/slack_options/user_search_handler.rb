@@ -23,7 +23,7 @@ module Integrations
 
       def project
         project_id = SlackInteractions::IncidentManagement::IncidentModalOpenedService
-              .cache_read(view_id)
+                     .cache_read(view_id)
 
         return unless project_id
 

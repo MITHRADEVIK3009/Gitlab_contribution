@@ -24,15 +24,15 @@ RSpec.describe Gitlab::Llm::Chain::Tools::FixCode::Prompts::Anthropic, feature_c
       PROMPT
 
       expected_user_prompt = <<~PROMPT.chomp
-          file content
-          In the file user selected this code:
-          <selected_code>
-            selected text
-          </selected_code>
+        file content
+        In the file user selected this code:
+        <selected_code>
+          selected text
+        </selected_code>
 
-          question
-          code reuse note
-          Any code snippets in response should be formatted in markdown.
+        question
+        code reuse note
+        Any code snippets in response should be formatted in markdown.
       PROMPT
 
       expected_prompt = [

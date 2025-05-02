@@ -24,8 +24,8 @@ module Ci
 
       builds_upsert_data =
         batch
-          .pluck(:id, :partition_id, :name, :project_id)
-          .map { |values| Hash[keys.zip(values)] }
+        .pluck(:id, :partition_id, :name, :project_id)
+        .map { |values| Hash[keys.zip(values)] }
 
       return unless builds_upsert_data.any?
 

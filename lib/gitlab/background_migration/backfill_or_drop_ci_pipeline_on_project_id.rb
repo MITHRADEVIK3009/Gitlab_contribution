@@ -39,7 +39,7 @@ module Gitlab
         project_id =
           CiBuild.where(commit_id: pipeline.id).where.not(project_id: nil).select(:project_id).first&.project_id ||
           MergeRequest.where(["target_project_id = source_project_id AND id = ?", pipeline.merge_request_id])
-            .select(:target_project_id).first&.target_project_id
+                      .select(:target_project_id).first&.target_project_id
 
         return false unless project_id
 

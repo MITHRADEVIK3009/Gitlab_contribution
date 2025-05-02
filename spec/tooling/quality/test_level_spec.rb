@@ -32,7 +32,7 @@ RSpec.describe Quality::TestLevel, feature_category: :tooling do
     context 'when level is all' do
       it 'returns a pattern' do
         expect(subject.pattern(:all))
-        .to eq("spec/**{,/**/}*_spec.rb")
+          .to eq("spec/**{,/**/}*_spec.rb")
       end
     end
 
@@ -107,7 +107,7 @@ RSpec.describe Quality::TestLevel, feature_category: :tooling do
     context 'when level is all' do
       it 'returns a regexp' do
         expect(subject.regexp(:all))
-        .to eq(%r{spec/})
+          .to eq(%r{spec/})
       end
     end
 

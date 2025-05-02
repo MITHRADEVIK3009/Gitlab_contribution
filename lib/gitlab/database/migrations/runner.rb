@@ -36,7 +36,7 @@ module Gitlab
               from_id = batched_migrations_last_id(for_database).read
 
               runner = Gitlab::Database::Migrations::TestBatchedBackgroundRunner
-                         .new(result_dir: result_dir, connection: connection, from_id: from_id)
+                       .new(result_dir: result_dir, connection: connection, from_id: from_id)
             end
 
             runner
@@ -70,7 +70,7 @@ module Gitlab
 
             Gitlab::Database::EachDatabase.each_connection(only: for_database) do |connection|
               runner = Gitlab::Database::Migrations::BatchedMigrationLastId
-                         .new(connection, base_dir)
+                       .new(connection, base_dir)
             end
 
             runner

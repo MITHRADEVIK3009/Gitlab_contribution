@@ -42,8 +42,8 @@ module Mutations
           end
 
           result = ::Ci::JobTokenScope::UpdatePoliciesService
-            .new(project, current_user)
-            .execute(target, default_permissions, job_token_policies)
+                   .new(project, current_user)
+                   .execute(target, default_permissions, job_token_policies)
 
           if result.success?
             {

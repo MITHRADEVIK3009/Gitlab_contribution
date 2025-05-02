@@ -69,9 +69,9 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::EvaluateWorkflowRules, feature_categ
     context 'when pipeline has been skipped by workflow configuration' do
       before do
         allow(step).to receive(:workflow_rules_result)
-                         .and_return(
-                           instance_double(Gitlab::Ci::Build::Rules::Result,
-                             pass?: false, variables: workflow_rules_variables))
+          .and_return(
+            instance_double(Gitlab::Ci::Build::Rules::Result,
+              pass?: false, variables: workflow_rules_variables))
       end
 
       context 'when execution policy pipelines are empty' do

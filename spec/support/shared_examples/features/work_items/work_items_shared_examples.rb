@@ -111,7 +111,7 @@ RSpec.shared_examples 'work items comments' do |type|
     context 'when a widget is enabled' do
       before do
         WorkItems::Type.default_by_type(type).widget_definitions
-          .find_by_widget_type(:assignees).update!(disabled: false)
+                       .find_by_widget_type(:assignees).update!(disabled: false)
       end
 
       it 'autocompletes quick action for the enabled widget' do
@@ -126,7 +126,7 @@ RSpec.shared_examples 'work items comments' do |type|
     context 'when a widget is disabled' do
       before do
         WorkItems::Type.default_by_type(type).widget_definitions
-          .find_by_widget_type(:assignees).update!(disabled: true)
+                       .find_by_widget_type(:assignees).update!(disabled: true)
       end
 
       it 'does not autocomplete quick action for the disabled widget' do

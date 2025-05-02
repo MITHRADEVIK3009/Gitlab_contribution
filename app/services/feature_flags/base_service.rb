@@ -39,8 +39,8 @@ module FeatureFlags
 
     def created_strategy_message(strategy)
       scopes = strategy.scopes
-                 .map { |scope| %("#{scope.environment_scope}") }
-                 .join(', ')
+                       .map { |scope| %("#{scope.environment_scope}") }
+                       .join(', ')
       %(Created strategy "#{strategy.name}" with scopes #{scopes}.)
     end
 

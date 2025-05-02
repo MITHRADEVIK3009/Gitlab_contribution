@@ -17,13 +17,13 @@ module Gitlab
 
         def perform_ai_gateway_request!(user:, tracking_context: {})
           ::Gitlab::Llm::AiGateway::Client.new(user, service_name: service_name, tracking_context: tracking_context)
-            .complete_prompt(
-              base_url: feature_setting&.base_url || ::Gitlab::AiGateway.url,
-              prompt_name: prompt_name,
-              inputs: inputs,
-              prompt_version: prompt_version_or_default,
-              model_metadata: model_metadata
-            )
+                                          .complete_prompt(
+                                            base_url: feature_setting&.base_url || ::Gitlab::AiGateway.url,
+                                            prompt_name: prompt_name,
+                                            inputs: inputs,
+                                            prompt_version: prompt_version_or_default,
+                                            model_metadata: model_metadata
+                                          )
         end
 
         def prompt_version_or_default

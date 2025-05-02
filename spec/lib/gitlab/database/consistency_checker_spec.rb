@@ -81,8 +81,8 @@ RSpec.describe Gitlab::Database::ConsistencyChecker, feature_category: :cell do
 
       it 'returns the min_id as the next_start_id if the check reaches the last element' do
         expect(Gitlab::Metrics).to receive(:counter).at_most(:once)
-          .with(:consistency_checks, "Consistency Check Results")
-          .and_call_original
+                                                    .with(:consistency_checks, "Consistency Check Results")
+                                                    .and_call_original
 
         # Starting from the 5th last element
         start_id = Namespace.all.order(id: :desc).limit(5).pluck(:id).last

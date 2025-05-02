@@ -43,16 +43,16 @@ RSpec.describe Gitlab::ResourceUsageLimiter, feature_category: :shared do
 
     it 'checks against all limits' do
       expect(Gitlab::ApplicationRateLimiter)
-          .to receive(:resource_usage_throttled?)
-            .once
-            .with(:test_limit, resource_key: resource_key, scope: [worker_name],
-              threshold: threshold, interval: interval, peek: peek)
+        .to receive(:resource_usage_throttled?)
+        .once
+        .with(:test_limit, resource_key: resource_key, scope: [worker_name],
+          threshold: threshold, interval: interval, peek: peek)
 
       expect(Gitlab::ApplicationRateLimiter)
-          .to receive(:resource_usage_throttled?)
-            .once
-            .with(:test_limit_per_user, resource_key: resource_key, scope: [worker_name,
-              1], threshold: threshold, interval: interval, peek: peek)
+        .to receive(:resource_usage_throttled?)
+        .once
+        .with(:test_limit_per_user, resource_key: resource_key, scope: [worker_name,
+          1], threshold: threshold, interval: interval, peek: peek)
 
       described_class.new(worker_name: worker_name).exceeded_limits
     end
@@ -65,8 +65,8 @@ RSpec.describe Gitlab::ResourceUsageLimiter, feature_category: :shared do
       it 'skips limit check if scope details missing' do
         expect(Gitlab::ApplicationRateLimiter)
           .to receive(:resource_usage_throttled?)
-            .once
-            .with(:test_limit, anything)
+          .once
+          .with(:test_limit, anything)
 
         described_class.new(worker_name: worker_name).exceeded_limits
       end
@@ -86,15 +86,15 @@ RSpec.describe Gitlab::ResourceUsageLimiter, feature_category: :shared do
     it 'checks against all limits with peek' do
       expect(Gitlab::ApplicationRateLimiter)
         .to receive(:resource_usage_throttled?)
-              .once
-              .with(:test_limit, resource_key: resource_key, scope: [worker_name],
-                threshold: threshold, interval: interval, peek: peek)
+        .once
+        .with(:test_limit, resource_key: resource_key, scope: [worker_name],
+          threshold: threshold, interval: interval, peek: peek)
 
       expect(Gitlab::ApplicationRateLimiter)
         .to receive(:resource_usage_throttled?)
-              .once
-              .with(:test_limit_per_user, resource_key: resource_key, scope: [worker_name,
-                1], threshold: threshold, interval: interval, peek: peek)
+        .once
+        .with(:test_limit_per_user, resource_key: resource_key, scope: [worker_name,
+          1], threshold: threshold, interval: interval, peek: peek)
 
       exceeded_limits?
     end
@@ -102,11 +102,11 @@ RSpec.describe Gitlab::ResourceUsageLimiter, feature_category: :shared do
     context 'when one limit is throttled' do
       before do
         allow(Gitlab::ApplicationRateLimiter).to receive(:resource_usage_throttled?)
-                                                   .with(:test_limit_per_user, anything)
-                                                   .and_return(true)
+          .with(:test_limit_per_user, anything)
+          .and_return(true)
         allow(Gitlab::ApplicationRateLimiter).to receive(:resource_usage_throttled?)
-                                                   .with(:test_limit, anything)
-                                                   .and_return(false)
+          .with(:test_limit, anything)
+          .and_return(false)
       end
 
       it 'returns true' do
@@ -117,11 +117,11 @@ RSpec.describe Gitlab::ResourceUsageLimiter, feature_category: :shared do
     context 'when no limit is throttled' do
       before do
         allow(Gitlab::ApplicationRateLimiter).to receive(:resource_usage_throttled?)
-                                                   .with(:test_limit_per_user, anything)
-                                                   .and_return(false)
+          .with(:test_limit_per_user, anything)
+          .and_return(false)
         allow(Gitlab::ApplicationRateLimiter).to receive(:resource_usage_throttled?)
-                                                   .with(:test_limit, anything)
-                                                   .and_return(false)
+          .with(:test_limit, anything)
+          .and_return(false)
       end
 
       it 'returns false' do
@@ -137,8 +137,8 @@ RSpec.describe Gitlab::ResourceUsageLimiter, feature_category: :shared do
       it 'skips limit check' do
         expect(Gitlab::ApplicationRateLimiter)
           .to receive(:resource_usage_throttled?)
-                .once
-                .with(:test_limit, anything)
+          .once
+          .with(:test_limit, anything)
 
         exceeded_limits?
       end

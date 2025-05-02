@@ -129,8 +129,8 @@ module Integrations
 
     def external_pull_request_pipelines
       @external_pull_request_pipelines ||= project
-        .ci_pipelines
-        .external_pull_request_event
+                                           .ci_pipelines
+                                           .external_pull_request_event
     end
 
     def remote_project

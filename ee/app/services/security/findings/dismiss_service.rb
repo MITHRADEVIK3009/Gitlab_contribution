@@ -44,9 +44,9 @@ module Security
       # It is a temporary measure to permit revert to Feedbacks if necessary.
       def create_or_update_feedback
         feedback = @project
-          .vulnerability_feedback
-          .with_feedback_type('dismissal')
-          .by_finding_uuid([@security_finding.uuid]).first
+                   .vulnerability_feedback
+                   .with_feedback_type('dismissal')
+                   .by_finding_uuid([@security_finding.uuid]).first
 
         if feedback
           # We want to update existing feedback only for comment

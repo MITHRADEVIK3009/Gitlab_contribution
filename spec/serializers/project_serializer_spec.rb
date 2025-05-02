@@ -21,7 +21,7 @@ RSpec.describe ProjectSerializer do
 
       expect(ProjectImportEntity)
         .to have_received(:represent)
-              .with(project, serializer: :import, provider_url: provider_url, request: an_instance_of(EntityRequest))
+        .with(project, serializer: :import, provider_url: provider_url, request: an_instance_of(EntityRequest))
     end
   end
 
@@ -39,7 +39,7 @@ RSpec.describe ProjectSerializer do
 
       expect(API::Entities::Project)
         .to have_received(:represent)
-              .with(project, serializer: :project_details, request: an_instance_of(EntityRequest))
+        .with(project, serializer: :project_details, request: an_instance_of(EntityRequest))
     end
   end
 
@@ -57,7 +57,7 @@ RSpec.describe ProjectSerializer do
 
       expect(ProjectEntity)
         .to have_received(:represent)
-              .with(project, request: an_instance_of(EntityRequest))
+        .with(project, request: an_instance_of(EntityRequest))
     end
   end
 end

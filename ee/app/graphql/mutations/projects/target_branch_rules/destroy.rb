@@ -16,8 +16,8 @@ module Mutations
           target_branch_rule = authorized_find!(id: id)
 
           result = ::TargetBranchRules::DestroyService
-            .new(target_branch_rule.project, current_user, { id: target_branch_rule.id })
-            .execute
+                   .new(target_branch_rule.project, current_user, { id: target_branch_rule.id })
+                   .execute
 
           if result[:status] == :success
             {

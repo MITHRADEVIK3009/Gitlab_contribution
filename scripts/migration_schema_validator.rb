@@ -64,15 +64,15 @@ class MigrationSchemaValidator
 
   def validate_ignore_columns!
     base_message = <<~MSG.freeze
-        Column operations, like dropping, renaming or primary key conversion, require columns to be ignored in
-        the model. This step is necessary because Rails caches the columns and re-uses it in various places across the
-        application. Refer to these pages for more information:
+      Column operations, like dropping, renaming or primary key conversion, require columns to be ignored in
+      the model. This step is necessary because Rails caches the columns and re-uses it in various places across the
+      application. Refer to these pages for more information:
 
-        #{DOC_URL}#dropping-columns
-        #{DOC_URL}#renaming-columns
-        #{DOC_URL}#migrating-integer-primary-keys-to-bigint
+      #{DOC_URL}#dropping-columns
+      #{DOC_URL}#renaming-columns
+      #{DOC_URL}#migrating-integer-primary-keys-to-bigint
 
-        Please ensure that columns are properly ignored in the models
+      Please ensure that columns are properly ignored in the models
     MSG
 
     committed_migrations.each do |file_name|
@@ -136,10 +136,10 @@ class MigrationSchemaValidator
 
   def underscore(str)
     str.gsub(/::/, '/')
-      .gsub(/([A-Z]+)([A-Z][a-z])/, '\1_\2')
-      .gsub(/([a-z\d])([A-Z])/, '\1_\2')
-      .tr("-", "_")
-      .downcase
+       .gsub(/([A-Z]+)([A-Z][a-z])/, '\1_\2')
+       .gsub(/([a-z\d])([A-Z])/, '\1_\2')
+       .tr("-", "_")
+       .downcase
   end
 
   def validate_schema_on_rollback!

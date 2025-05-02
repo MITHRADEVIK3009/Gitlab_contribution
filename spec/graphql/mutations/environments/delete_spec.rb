@@ -47,7 +47,7 @@ RSpec.describe Mutations::Environments::Delete, feature_category: :environment_m
       before do
         allow_next_found_instance_of(Environment) do |environment|
           allow(environment).to receive(:destroy)
-          .and_return(false)
+            .and_return(false)
         end
       end
 

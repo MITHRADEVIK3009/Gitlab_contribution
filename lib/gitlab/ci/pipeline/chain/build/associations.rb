@@ -66,9 +66,9 @@ module Gitlab
 
             def validate_uniqueness(variables)
               duplicated_keys = variables
-                .map { |var| var[:key] } # rubocop: disable Rails/Pluck -- Pluck raises error too
-                .tally
-                .filter_map { |key, count| key if count > 1 }
+                                .map { |var| var[:key] } # rubocop: disable Rails/Pluck -- Pluck raises error too
+                                .tally
+                                .filter_map { |key, count| key if count > 1 }
 
               if duplicated_keys.empty?
                 variables

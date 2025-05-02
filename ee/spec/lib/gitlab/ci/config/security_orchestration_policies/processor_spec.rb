@@ -305,19 +305,19 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
             .to trigger_internal_events('enforce_scan_execution_policy_in_project')
             .with(project: project, additional_properties: { label: 'dast' })
             .once
-          .and trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .and trigger_internal_events('enforce_scan_execution_policy_in_project')
             .with(project: project, additional_properties: { label: 'sast' })
             .once
-          .and trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .and trigger_internal_events('enforce_scan_execution_policy_in_project')
             .with(project: project, additional_properties: { label: 'secret_detection' })
             .once
-          .and trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .and trigger_internal_events('enforce_scan_execution_policy_in_project')
             .with(project: project, additional_properties: { label: 'container_scanning' })
             .once
-          .and trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .and trigger_internal_events('enforce_scan_execution_policy_in_project')
             .with(project: project, additional_properties: { label: 'sast_iac' })
             .once
-          .and trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .and trigger_internal_events('enforce_scan_execution_policy_in_project')
             .with(project: project, additional_properties: { label: 'dependency_scanning' })
             .once
         end

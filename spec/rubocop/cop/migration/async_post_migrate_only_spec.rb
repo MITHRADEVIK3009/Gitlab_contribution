@@ -6,9 +6,9 @@ require_relative '../../../../rubocop/cop/migration/async_post_migrate_only'
 RSpec.describe RuboCop::Cop::Migration::AsyncPostMigrateOnly, feature_category: :database do
   let(:sample_source) do
     <<~RUBY
-    def up
-      %s
-    end
+      def up
+        %s
+      end
     RUBY
   end
 
@@ -44,10 +44,10 @@ RSpec.describe RuboCop::Cop::Migration::AsyncPostMigrateOnly, feature_category: 
       it 'registers an offense' do
         forbidden_method_names.each do |method|
           expect_offense(<<~RUBY)
-          def up
-            #{method}
-            #{'^' * method.to_s.length} #{described_class::MSG}
-          end
+            def up
+              #{method}
+              #{'^' * method.to_s.length} #{described_class::MSG}
+            end
           RUBY
         end
       end

@@ -14,9 +14,9 @@ namespace :gitlab do
           end
 
           ci_only_schemas = Gitlab::Database
-            .all_database_connections["main"]
-            .lock_gitlab_schemas
-            .intersection(Gitlab::Database.all_database_connections["ci"].gitlab_schemas)
+                            .all_database_connections["main"]
+                            .lock_gitlab_schemas
+                            .intersection(Gitlab::Database.all_database_connections["ci"].gitlab_schemas)
 
           ci_only_schemas.each do |ci_schema|
             Gitlab::Database::BumpSequences.new(ci_schema, increase_by).execute

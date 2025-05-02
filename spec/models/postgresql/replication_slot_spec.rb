@@ -76,12 +76,12 @@ RSpec.describe Postgresql::ReplicationSlot do
       skip('max_replication_slots too small') if skip_examples
 
       @current_slot_count = described_class
-        .connection
-        .select_value("SELECT COUNT(*) FROM pg_replication_slots")
+                            .connection
+                            .select_value("SELECT COUNT(*) FROM pg_replication_slots")
 
       @current_unused_count = described_class
-        .connection
-        .select_value("SELECT COUNT(*) FROM pg_replication_slots WHERE active = 'f';")
+                              .connection
+                              .select_value("SELECT COUNT(*) FROM pg_replication_slots WHERE active = 'f';")
 
       described_class
         .connection

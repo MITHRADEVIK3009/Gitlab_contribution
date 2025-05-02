@@ -112,7 +112,7 @@ RSpec.describe API::Settings, 'Settings', :do_not_mock_admin_mode_setting, featu
       before do
         # Add a possible storage to the config
         storages = Gitlab.config.repositories.storages
-                     .merge({ 'custom' => 'tmp/tests/custom_repositories' })
+                         .merge({ 'custom' => 'tmp/tests/custom_repositories' })
         allow(Gitlab.config.repositories).to receive(:storages).and_return(storages)
         stub_feature_flags(sourcegraph: true)
       end

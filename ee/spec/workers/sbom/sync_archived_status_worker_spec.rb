@@ -24,6 +24,8 @@ RSpec.describe Sbom::SyncArchivedStatusWorker, feature_category: :dependency_man
     project.update!(archived: true)
 
     expect { use_event }.to change { sbom_occurrence.reload.archived }.from(false).to(true)
-      .and not_change { sbom_occurrence_outside_project.reload.archived }
+                                                                      .and not_change {
+                                                                             sbom_occurrence_outside_project.reload.archived
+                                                                           }
   end
 end

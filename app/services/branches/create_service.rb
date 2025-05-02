@@ -26,9 +26,9 @@ module Branches
 
       created_branches =
         branches
-          .then { |branches| only_valid_branches(branches) }
-          .then { |branches| create_branches(branches) }
-          .then { |branches| expire_branches_cache(branches) }
+        .then { |branches| only_valid_branches(branches) }
+        .then { |branches| create_branches(branches) }
+        .then { |branches| expire_branches_cache(branches) }
 
       return error(errors) if errors.present?
 

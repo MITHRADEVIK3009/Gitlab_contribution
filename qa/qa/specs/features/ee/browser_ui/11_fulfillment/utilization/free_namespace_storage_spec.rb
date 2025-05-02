@@ -145,7 +145,7 @@ module QA
                 usage_quota.namespace_usage_total.squish
               end
                 .to eventually_match(%r{Namespace storage used #{total_size.floor}\.\d+ [KMG]iB.+}i)
-                      .within(max_duration: 300, reload_page: page)
+                .within(max_duration: 300, reload_page: page)
 
               namespace_usage_total_text = usage_quota.namespace_usage_total.squish
               total_size_displayed = namespace_usage_total_text[/Namespace storage used (\d+\.\d+)/, 1].to_f

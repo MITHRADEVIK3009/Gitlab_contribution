@@ -29,7 +29,7 @@ RSpec.shared_context 'container repository delete tags service shared context' d
 
     tags.each do |tag, status|
       stub_request(:delete, "http://registry.gitlab/v2/#{repository.path}/manifests/#{tag}")
-      .to_return(status: status, body: '')
+        .to_return(status: status, body: '')
     end
   end
 

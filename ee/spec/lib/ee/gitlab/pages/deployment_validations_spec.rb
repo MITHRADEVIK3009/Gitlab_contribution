@@ -190,8 +190,8 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, feature_category: :pages do
       before do
         allow(::Gitlab::Pages)
           .to receive(:multiple_versions_enabled_for?)
-            .with(build.project)
-            .and_return(false)
+          .with(build.project)
+          .and_return(false)
       end
 
       context "and path prefix is empty" do

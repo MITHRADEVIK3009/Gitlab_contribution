@@ -20,7 +20,7 @@ RSpec.describe Search::Zoekt::RepoMarkedAsToDeleteEventWorker, :zoekt_settings_e
       expect do
         consume_event(subscriber: described_class, event: event)
       end.to change { Search::Zoekt::Task.where(task_type: :delete_repo).size }.from(0).to(repos.size)
-        .and not_publish_event(Search::Zoekt::RepoMarkedAsToDeleteEvent)
+                                                                               .and not_publish_event(Search::Zoekt::RepoMarkedAsToDeleteEvent)
     end
 
     it 'processes in batches and reemits the event since there will be more repositories left to be process' do
@@ -29,7 +29,7 @@ RSpec.describe Search::Zoekt::RepoMarkedAsToDeleteEventWorker, :zoekt_settings_e
       expect do
         consume_event(subscriber: described_class, event: event)
       end.to change { Search::Zoekt::Task.where(task_type: :delete_repo).size }.from(0).to(described_class::BATCH_SIZE)
-        .and publish_event(Search::Zoekt::RepoMarkedAsToDeleteEvent).with(Hash.new({}))
+                                                                               .and publish_event(Search::Zoekt::RepoMarkedAsToDeleteEvent).with(Hash.new({}))
     end
   end
 end

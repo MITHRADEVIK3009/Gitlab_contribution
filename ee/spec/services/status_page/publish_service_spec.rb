@@ -21,7 +21,7 @@ RSpec.describe StatusPage::PublishService, feature_category: :incident_managemen
       stub_licensed_features(status_page: true)
 
       allow(user).to receive(:can?).with(:publish_status_page, project)
-        .and_return(user_can_publish)
+                                   .and_return(user_can_publish)
     end
 
     describe 'publish details' do

@@ -8,11 +8,11 @@ module Gitlab
       let(:seed_file_name) { 'seed.rb' }
       let(:seed_file_content) do
         <<~RUBY
-        class DataSeeder
-          def seed
-            puts 'Done'
+          class DataSeeder
+            def seed
+              puts 'Done'
+            end
           end
-        end
         RUBY
       end
 

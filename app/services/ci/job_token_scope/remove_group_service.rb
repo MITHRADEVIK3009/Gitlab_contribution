@@ -9,7 +9,7 @@ module Ci
         validate_group_remove!(project, current_user)
 
         link = ::Ci::JobToken::GroupScopeLink
-          .for_source_and_target(project, target_group)
+               .for_source_and_target(project, target_group)
 
         return ServiceResponse.error(message: 'Target group is not in the job token scope') unless link
 

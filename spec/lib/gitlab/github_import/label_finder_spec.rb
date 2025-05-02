@@ -42,9 +42,9 @@ RSpec.describe Gitlab::GithubImport::LabelFinder, :clean_gitlab_redis_shared_sta
     context 'without a cache in place' do
       it 'caches the ID of a database row and returns the ID' do
         expect(Gitlab::Cache::Import::Caching)
-        .to receive(:write)
-        .with("github-import/label-finder/#{project.id}/#{feature.name}", feature.id)
-        .and_call_original
+          .to receive(:write)
+          .with("github-import/label-finder/#{project.id}/#{feature.name}", feature.id)
+          .and_call_original
 
         expect(finder.id_for(feature.name)).to eq(feature.id)
       end

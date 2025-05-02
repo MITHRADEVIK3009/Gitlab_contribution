@@ -41,8 +41,8 @@ module Releases
       return error('Ref is not specified', 422) unless ref
 
       result = Tags::CreateService
-        .new(project, current_user)
-        .execute(tag_name, ref, tag_message)
+               .new(project, current_user)
+               .execute(tag_name, ref, tag_message)
 
       return result unless result[:status] == :success
 

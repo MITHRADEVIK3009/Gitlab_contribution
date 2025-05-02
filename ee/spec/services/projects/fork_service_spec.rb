@@ -20,8 +20,8 @@ RSpec.describe Projects::ForkService, feature_category: :source_code_management 
 
     it 'calls auditor with correct context' do
       expect(::Gitlab::Audit::Auditor).to receive(:audit)
-                                            .with(hash_including(name: Projects::CreateService::AUDIT_EVENT_TYPE))
-                                            .and_call_original
+        .with(hash_including(name: Projects::CreateService::AUDIT_EVENT_TYPE))
+        .and_call_original
 
       audit_context = {
         name: event_type,

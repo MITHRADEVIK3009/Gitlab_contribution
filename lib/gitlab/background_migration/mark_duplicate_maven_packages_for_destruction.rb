@@ -20,11 +20,11 @@ module Gitlab
           project_ids = batch.pluck(batch_column)
 
           subquery = Package
-            .where(batch_column => project_ids, package_type: MAVEN_PACKAGE_TYPE)
-            .where.not(status: PENDING_DESTRUCTION_STATUS)
-            .select(:project_id, :name, :version, 'MAX(id) AS max_id')
-            .group(:project_id, :name, :version)
-            .having('COUNT(*) > 1')
+                     .where(batch_column => project_ids, package_type: MAVEN_PACKAGE_TYPE)
+                     .where.not(status: PENDING_DESTRUCTION_STATUS)
+                     .select(:project_id, :name, :version, 'MAX(id) AS max_id')
+                     .group(:project_id, :name, :version)
+                     .having('COUNT(*) > 1')
 
           join_query = <<-SQL.squish
             INNER JOIN (#{subquery.to_sql}) AS duplicates

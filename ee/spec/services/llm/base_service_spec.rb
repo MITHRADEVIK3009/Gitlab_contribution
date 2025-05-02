@@ -53,7 +53,7 @@ RSpec.describe Llm::BaseService, feature_category: :ai_abstraction_layer do
 
     before do
       allow(Gitlab::Llm::Utils::Authorizer).to receive(:resource).with(resource: resource, user: user)
-        .and_return(authorizer_response)
+                                                                 .and_return(authorizer_response)
     end
 
     context 'when the resource is authorized' do

@@ -37,8 +37,8 @@ RSpec.describe Users::ActivityService, feature_category: :user_profile do
       it 'updates last_activity_on for the user' do
         expect { subject.execute }
           .to change(user, :last_activity_on)
-                .from(last_activity_on)
-                .to(Date.today)
+          .from(last_activity_on)
+          .to(Date.today)
       end
 
       it 'tries to obtain ExclusiveLease' do

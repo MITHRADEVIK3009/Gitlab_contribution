@@ -31,14 +31,14 @@ RSpec.describe 'getting notes for a merge request', feature_category: :code_revi
     let(:query) do
       noteable_query(
         <<~NOTES
-        notes {
-          edges {
-            node {
-              #{all_graphql_fields_for('Note', excluded: %w[pipeline mergeTrains])}
+          notes {
+            edges {
+              node {
+                #{all_graphql_fields_for('Note', excluded: %w[pipeline mergeTrains])}
+              }
             }
           }
-        }
-      NOTES
+        NOTES
       )
     end
 

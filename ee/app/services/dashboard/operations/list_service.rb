@@ -54,8 +54,8 @@ module Dashboard
         return [0, {}] if environments.empty?
 
         events = AlertManagement::Alert
-          .open
-          .for_environment(environments.values)
+                 .open
+                 .for_environment(environments.values)
 
         events.counts_by_project_id # 1 query
       end

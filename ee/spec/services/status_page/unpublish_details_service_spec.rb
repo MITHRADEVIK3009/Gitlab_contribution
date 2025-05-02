@@ -72,7 +72,7 @@ RSpec.describe StatusPage::UnpublishDetailsService, feature_category: :incident_
       context 'when json delete fails' do
         before do
           allow(storage_client).to receive(:delete_object).with(key)
-            .and_raise(exception)
+                                                          .and_raise(exception)
           allow(storage_client).to receive(:recursive_delete)
         end
 
@@ -85,7 +85,7 @@ RSpec.describe StatusPage::UnpublishDetailsService, feature_category: :incident_
         before do
           allow(storage_client).to receive(:delete_object)
           allow(storage_client).to receive(:recursive_delete).with(image_uploads_path)
-            .and_raise(exception)
+                                                             .and_raise(exception)
         end
 
         it 'propagates the exception' do

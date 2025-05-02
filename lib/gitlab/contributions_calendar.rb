@@ -57,26 +57,26 @@ module Gitlab
       # project_features for the (currently) 4 different contribution types
       repo_events =
         project_events_created_between(start_time, end_time, features: :repository)
-          .for_action(:pushed)
+        .for_action(:pushed)
 
       issue_events =
         project_events_created_between(start_time, end_time, features: :issues)
-          .for_issue
-          .for_action(%i[created closed])
+        .for_issue
+        .for_action(%i[created closed])
 
       design_events =
         project_events_created_between(start_time, end_time, features: :issues)
-          .for_design
-          .for_action(%i[created updated destroyed])
+        .for_design
+        .for_action(%i[created updated destroyed])
 
       mr_events =
         project_events_created_between(start_time, end_time, features: :merge_requests)
-          .for_merge_request
-          .for_action(%i[merged created closed approved])
+        .for_merge_request
+        .for_action(%i[merged created closed approved])
 
       project_note_events =
         project_events_created_between(start_time, end_time, features: %i[issues merge_requests])
-          .for_action(:commented)
+        .for_action(:commented)
 
       [repo_events, issue_events, design_events, mr_events, project_note_events]
     end

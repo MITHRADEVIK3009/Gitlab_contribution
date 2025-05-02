@@ -35,11 +35,11 @@ module Clusters
             namespace_ids = project.group ? all_namespace_ids : project.namespace_id
 
             query = Clusters::Agents::Authorizations::CiAccess::ProjectAuthorization
-              .where(project_id: project.id)
-              .joins(agent: :project)
-              .preload(agent: :project)
-              .where(cluster_agents: { projects: { namespace_id: namespace_ids } })
-              .with_available_ci_access_fields(project)
+                    .where(project_id: project.id)
+                    .joins(agent: :project)
+                    .preload(agent: :project)
+                    .where(cluster_agents: { projects: { namespace_id: namespace_ids } })
+                    .with_available_ci_access_fields(project)
 
             query = query.where(agent_id: agent.id) if agent
             query.to_a
@@ -60,19 +60,19 @@ module Clusters
             ).join_sources
 
             query = Clusters::Agents::Authorizations::CiAccess::GroupAuthorization
-              .with(ordered_ancestors_cte.to_arel)
-              .joins(cte_join_sources)
-              .joins(agent: :project)
-              .with_available_ci_access_fields(project)
-              .where(projects: { namespace_id: all_namespace_ids })
-              .order(
-                Arel.sql(
-                  'agent_id, array_position(ARRAY(SELECT id FROM ordered_ancestors)::bigint[], ' \
-                    'agent_group_authorizations.group_id)'
-                )
-              )
-              .select('DISTINCT ON (agent_id) agent_group_authorizations.*')
-              .preload(agent: :project)
+                    .with(ordered_ancestors_cte.to_arel)
+                    .joins(cte_join_sources)
+                    .joins(agent: :project)
+                    .with_available_ci_access_fields(project)
+                    .where(projects: { namespace_id: all_namespace_ids })
+                    .order(
+                      Arel.sql(
+                        'agent_id, array_position(ARRAY(SELECT id FROM ordered_ancestors)::bigint[], ' \
+                          'agent_group_authorizations.group_id)'
+                      )
+                    )
+                    .select('DISTINCT ON (agent_id) agent_group_authorizations.*')
+                    .preload(agent: :project)
 
             query = query.where(agent_id: agent.id) if agent
             query.to_a
@@ -80,10 +80,10 @@ module Clusters
 
           def organization_authorizations
             query = Clusters::Agents::Authorizations::CiAccess::OrganizationAuthorization
-              .joins(agent: :project)
-              .preload(agent: :project)
-              .where(cluster_agents: { projects: { organization_id: project.organization_id } })
-              .with_available_ci_access_fields(project)
+                    .joins(agent: :project)
+                    .preload(agent: :project)
+                    .where(cluster_agents: { projects: { organization_id: project.organization_id } })
+                    .with_available_ci_access_fields(project)
 
             query = query.where(agent_id: agent.id) if agent
             query.to_a

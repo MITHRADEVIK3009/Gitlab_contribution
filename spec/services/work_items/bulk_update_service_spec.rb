@@ -52,10 +52,18 @@ RSpec.describe WorkItems::BulkUpdateService, feature_category: :team_planning do
           expect do
             service_result
           end.to not_change { work_item1.reload.label_ids }.from([label1.id])
-            .and change { work_item2.reload.label_ids }.from([label1.id]).to([label2.id])
-            .and not_change { work_item3.reload.label_ids }.from([label1.id])
-            .and not_change { work_item4.reload.label_ids }.from([label3.id])
-            .and not_change { work_item5.reload.label_ids }.from([label1.id])
+                                                           .and change {
+                                                                  work_item2.reload.label_ids
+                                                                }.from([label1.id]).to([label2.id])
+                                                                                   .and not_change {
+                                                                                          work_item3.reload.label_ids
+                                                                                        }.from([label1.id])
+                                                                                         .and not_change {
+                                                                                                work_item4.reload.label_ids
+                                                                                              }.from([label3.id])
+                                                                                               .and not_change {
+                                                                                                      work_item5.reload.label_ids
+                                                                                                    }.from([label1.id])
         end
 
         it 'returns update count' do
@@ -71,10 +79,18 @@ RSpec.describe WorkItems::BulkUpdateService, feature_category: :team_planning do
             expect do
               service_result
             end.to change { work_item1.reload.label_ids }.from([label1.id]).to([label2.id])
-              .and change { work_item2.reload.label_ids }.from([label1.id]).to([label2.id])
-              .and not_change { work_item3.reload.label_ids }.from([label1.id])
-              .and not_change { work_item4.reload.label_ids }.from([label3.id])
-              .and not_change { work_item5.reload.label_ids }.from([label1.id])
+                                                         .and change {
+                                                                work_item2.reload.label_ids
+                                                              }.from([label1.id]).to([label2.id])
+                                                                                 .and not_change {
+                                                                                        work_item3.reload.label_ids
+                                                                                      }.from([label1.id])
+                                                                                       .and not_change {
+                                                                                              work_item4.reload.label_ids
+                                                                                            }.from([label3.id])
+                                                                                             .and not_change {
+                                                                                                    work_item5.reload.label_ids
+                                                                                                  }.from([label1.id])
           end
 
           it 'returns update count' do
@@ -90,10 +106,18 @@ RSpec.describe WorkItems::BulkUpdateService, feature_category: :team_planning do
           expect do
             service_result
           end.to not_change { work_item1.reload.label_ids }.from([label1.id])
-            .and not_change { work_item2.reload.label_ids }.from([label1.id])
-            .and not_change { work_item3.reload.label_ids }.from([label1.id])
-            .and not_change { work_item4.reload.label_ids }.from([label3.id])
-            .and not_change { work_item5.reload.label_ids }.from([label1.id])
+                                                           .and not_change {
+                                                                  work_item2.reload.label_ids
+                                                                }.from([label1.id])
+                                                                 .and not_change {
+                                                                        work_item3.reload.label_ids
+                                                                      }.from([label1.id])
+                                                                       .and not_change {
+                                                                              work_item4.reload.label_ids
+                                                                            }.from([label3.id])
+                                                                             .and not_change {
+                                                                                    work_item5.reload.label_ids
+                                                                                  }.from([label1.id])
         end
 
         it 'returns a 0 update count' do
@@ -125,10 +149,18 @@ RSpec.describe WorkItems::BulkUpdateService, feature_category: :team_planning do
         expect do
           service_result
         end.to not_change { work_item1.reload.label_ids }.from([label1.id])
-          .and change { work_item2.reload.label_ids }.from([label1.id]).to([label2.id])
-          .and not_change { work_item3.reload.label_ids }.from([label1.id])
-          .and not_change { work_item4.reload.label_ids }.from([label3.id])
-          .and not_change { work_item5.reload.label_ids }.from([label1.id])
+                                                         .and change {
+                                                                work_item2.reload.label_ids
+                                                              }.from([label1.id]).to([label2.id])
+                                                                                 .and not_change {
+                                                                                        work_item3.reload.label_ids
+                                                                                      }.from([label1.id])
+                                                                                       .and not_change {
+                                                                                              work_item4.reload.label_ids
+                                                                                            }.from([label3.id])
+                                                                                             .and not_change {
+                                                                                                    work_item5.reload.label_ids
+                                                                                                  }.from([label1.id])
       end
 
       it 'returns update count' do
@@ -142,10 +174,18 @@ RSpec.describe WorkItems::BulkUpdateService, feature_category: :team_planning do
           expect do
             service_result
           end.to not_change { work_item1.reload.label_ids }.from([label1.id])
-            .and not_change { work_item2.reload.label_ids }.from([label1.id])
-            .and not_change { work_item3.reload.label_ids }.from([label1.id])
-            .and not_change { work_item4.reload.label_ids }.from([label3.id])
-            .and not_change { work_item5.reload.label_ids }.from([label1.id])
+                                                           .and not_change {
+                                                                  work_item2.reload.label_ids
+                                                                }.from([label1.id])
+                                                                 .and not_change {
+                                                                        work_item3.reload.label_ids
+                                                                      }.from([label1.id])
+                                                                       .and not_change {
+                                                                              work_item4.reload.label_ids
+                                                                            }.from([label3.id])
+                                                                             .and not_change {
+                                                                                    work_item5.reload.label_ids
+                                                                                  }.from([label1.id])
         end
 
         it 'returns a 0 update count' do

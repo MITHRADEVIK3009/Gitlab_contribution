@@ -7,18 +7,18 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
     let(:diffs_and_paths) do
       {
         'UPDATED.md' => <<~RAWDIFF
-        @@ -1,4 +1,4 @@
-         # UPDATED
+          @@ -1,4 +1,4 @@
+           # UPDATED
 
-        -Welcome
-        -This is an updated file
-        +Welcome!
-        +This is an updated file.
-        @@ -10,3 +10,3 @@
-         # ANOTHER HUNK
+          -Welcome
+          -This is an updated file
+          +Welcome!
+          +This is an updated file.
+          @@ -10,3 +10,3 @@
+           # ANOTHER HUNK
 
-        -This is an old line
-        +This is a new line
+          -This is an old line
+          +This is a new line
         RAWDIFF
       }
     end
@@ -65,17 +65,17 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
     it 'includes diff lines with hunk header' do
       expect(user_prompt).to include(
         <<~CONTENT
-         <line type="context" old_line="1" new_line="1"># UPDATED</line>
-         <line type="context" old_line="2" new_line="2"></line>
-         <line type="deleted" old_line="3" new_line="">Welcome</line>
-         <line type="deleted" old_line="4" new_line="">This is an updated file</line>
-         <line type="added" old_line="" new_line="3">Welcome!</line>
-         <line type="added" old_line="" new_line="4">This is an updated file.</line>
-         <chunk_header>@@ -10,3 +10,3 @@</chunk_header>
-         <line type="context" old_line="10" new_line="10"># ANOTHER HUNK</line>
-         <line type="context" old_line="11" new_line="11"></line>
-         <line type="deleted" old_line="12" new_line="">This is an old line</line>
-         <line type="added" old_line="" new_line="12">This is a new line</line>
+          <line type="context" old_line="1" new_line="1"># UPDATED</line>
+          <line type="context" old_line="2" new_line="2"></line>
+          <line type="deleted" old_line="3" new_line="">Welcome</line>
+          <line type="deleted" old_line="4" new_line="">This is an updated file</line>
+          <line type="added" old_line="" new_line="3">Welcome!</line>
+          <line type="added" old_line="" new_line="4">This is an updated file.</line>
+          <chunk_header>@@ -10,3 +10,3 @@</chunk_header>
+          <line type="context" old_line="10" new_line="10"># ANOTHER HUNK</line>
+          <line type="context" old_line="11" new_line="11"></line>
+          <line type="deleted" old_line="12" new_line="">This is an old line</line>
+          <line type="added" old_line="" new_line="12">This is a new line</line>
         CONTENT
       )
     end

@@ -24,12 +24,12 @@ RSpec.describe Llm::ChatService, feature_category: :duo_chat do
       stub_application_setting(use_clickhouse_for_analytics: true)
 
       expect(Gitlab::Tracking::AiTracking).to receive(:track_event)
-                                                .with('request_duo_chat_response', hash_including(
-                                                  user: user,
-                                                  project: project,
-                                                  namespace: project&.namespace
-                                                ))
-                                                .and_call_original
+        .with('request_duo_chat_response', hash_including(
+          user: user,
+          project: project,
+          namespace: project&.namespace
+        ))
+        .and_call_original
 
       described_class.new(user, resource, options).execute
     end

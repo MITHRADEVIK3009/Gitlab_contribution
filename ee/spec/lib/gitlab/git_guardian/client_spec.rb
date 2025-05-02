@@ -263,13 +263,13 @@ RSpec.describe ::Gitlab::GitGuardian::Client, feature_category: :source_code_man
       let(:policies_breaks_message) do
         [
           <<~POLICY_BREAK
-          .env: 2 incidents detected:
+            .env: 2 incidents detected:
 
-           >> Filenames: .env
-              Validity: N/A
-              Known by GitGuardian: No
-              Incident URL: N/A
-              Violation: filename `.env` detected
+             >> Filenames: .env
+                Validity: N/A
+                Known by GitGuardian: No
+                Incident URL: N/A
+                Violation: filename `.env` detected
           POLICY_BREAK
         ]
       end

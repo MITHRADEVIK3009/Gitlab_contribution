@@ -15,7 +15,7 @@ module Resolvers
             authorize!
 
             ::GitlabSubscriptions::MemberManagement::SelfManaged::MaxAccessLevelMemberApprovalsFinder.new(current_user)
-                                                                                                    .execute
+                                                                                                     .execute
           end
 
           def authorize!

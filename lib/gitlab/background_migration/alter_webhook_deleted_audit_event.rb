@@ -11,8 +11,8 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           sub_batch.where(target_type: %w[SystemHook GroupHook ProjectHook])
-            .where("target_details NOT LIKE 'Hook%'")
-            .update_all("target_details = regexp_replace(target_details, '.*', 'Hook ' || target_id::text)")
+                   .where("target_details NOT LIKE 'Hook%'")
+                   .update_all("target_details = regexp_replace(target_details, '.*', 'Hook ' || target_id::text)")
         end
       end
     end

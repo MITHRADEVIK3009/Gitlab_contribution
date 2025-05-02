@@ -47,8 +47,8 @@ RSpec.describe Analytics::CycleAnalytics::ConsistencyCheckService, :aggregate_fa
         it 'stops early, returns a cursor, and restarts next run from the given cursor' do
           model_name = event_model.issuable_model.name.underscore.pluralize
           initial_events = event_model
-            .order_by_end_event(:asc)
-            .sort_by { |e| [e.stage_event_hash_id, e[event_model.issuable_id_column]] }
+                           .order_by_end_event(:asc)
+                           .sort_by { |e| [e.stage_event_hash_id, e[event_model.issuable_id_column]] }
 
           cursor_data = {
             "#{model_name}_stage_event_hash_id": nil,

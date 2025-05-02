@@ -59,8 +59,8 @@ module Mutations
             setting = authorized_find!(project_path: project_path)
 
             result = ::DependencyProxy::Packages::Settings::UpdateService
-              .new(setting: setting, current_user: current_user, params: args)
-              .execute
+                     .new(setting: setting, current_user: current_user, params: args)
+                     .execute
 
             {
               dependency_proxy_packages_setting: result.payload[:dependency_proxy_packages_setting],

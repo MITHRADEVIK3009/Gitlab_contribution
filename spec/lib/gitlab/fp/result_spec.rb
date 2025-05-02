@@ -94,8 +94,8 @@ RSpec.describe Gitlab::Fp::Result, feature_category: :shared do
         initial_result = Gitlab::Fp::Result.ok(1)
         final_result =
           initial_result
-            .and_then(->(value) { Gitlab::Fp::Result.ok(value + 1) })
-            .and_then(->(value) { Gitlab::Fp::Result.ok(value + 1) })
+          .and_then(->(value) { Gitlab::Fp::Result.ok(value + 1) })
+          .and_then(->(value) { Gitlab::Fp::Result.ok(value + 1) })
 
         expect(final_result.ok?).to be(true)
         expect(final_result.unwrap).to eq(3)
@@ -105,8 +105,8 @@ RSpec.describe Gitlab::Fp::Result, feature_category: :shared do
         initial_result = Gitlab::Fp::Result.ok(1)
         final_result =
           initial_result
-            .and_then(->(value) { Gitlab::Fp::Result.err("invalid: #{value}") })
-            .and_then(->(value) { Gitlab::Fp::Result.ok(value + 1) })
+          .and_then(->(value) { Gitlab::Fp::Result.err("invalid: #{value}") })
+          .and_then(->(value) { Gitlab::Fp::Result.ok(value + 1) })
 
         expect(final_result.err?).to be(true)
         expect(final_result.unwrap_err).to eq('invalid: 1')
@@ -134,8 +134,8 @@ RSpec.describe Gitlab::Fp::Result, feature_category: :shared do
         initial_result = Gitlab::Fp::Result.ok(1)
         final_result =
           initial_result
-            .and_then(::MyModuleUsingResult.method(:double))
-            .and_then(::MyModuleUsingResult::MyClassUsingResult.method(:triple))
+          .and_then(::MyModuleUsingResult.method(:double))
+          .and_then(::MyModuleUsingResult::MyClassUsingResult.method(:triple))
 
         expect(final_result.ok?).to be(true)
         expect(final_result.unwrap).to eq(6)
@@ -145,10 +145,10 @@ RSpec.describe Gitlab::Fp::Result, feature_category: :shared do
         initial_result = Gitlab::Fp::Result.ok(1)
         final_result =
           initial_result
-            .and_then(::MyModuleUsingResult.method(:double))
-            .and_then(::MyModuleUsingResult::MyClassUsingResult.method(:triple))
-            .and_then(::MyModuleUsingResult.method(:return_err))
-            .and_then(::MyModuleUsingResult.method(:double))
+          .and_then(::MyModuleUsingResult.method(:double))
+          .and_then(::MyModuleUsingResult::MyClassUsingResult.method(:triple))
+          .and_then(::MyModuleUsingResult.method(:return_err))
+          .and_then(::MyModuleUsingResult.method(:double))
 
         expect(final_result.err?).to be(true)
         expect(final_result.unwrap_err).to eq('invalid: 6')
@@ -192,8 +192,8 @@ RSpec.describe Gitlab::Fp::Result, feature_category: :shared do
         initial_result = Gitlab::Fp::Result.ok(1)
         final_result =
           initial_result
-            .map(->(value) { value + 1 })
-            .map(->(value) { value + 1 })
+          .map(->(value) { value + 1 })
+          .map(->(value) { value + 1 })
 
         expect(final_result.ok?).to be(true)
         expect(final_result.unwrap).to eq(3)
@@ -203,8 +203,8 @@ RSpec.describe Gitlab::Fp::Result, feature_category: :shared do
         initial_result = Gitlab::Fp::Result.ok(1)
         final_result =
           initial_result
-            .and_then(->(value) { Gitlab::Fp::Result.err("invalid: #{value}") })
-            .map(->(value) { value + 1 })
+          .and_then(->(value) { Gitlab::Fp::Result.err("invalid: #{value}") })
+          .map(->(value) { value + 1 })
 
         expect(final_result.err?).to be(true)
         expect(final_result.unwrap_err).to eq('invalid: 1')
@@ -228,8 +228,8 @@ RSpec.describe Gitlab::Fp::Result, feature_category: :shared do
         initial_result = Gitlab::Fp::Result.ok(1)
         final_result =
           initial_result
-            .map(::MyModuleNotUsingResult.method(:double))
-            .map(::MyModuleNotUsingResult::MyClassNotUsingResult.method(:triple))
+          .map(::MyModuleNotUsingResult.method(:double))
+          .map(::MyModuleNotUsingResult::MyClassNotUsingResult.method(:triple))
 
         expect(final_result.ok?).to be(true)
         expect(final_result.unwrap).to eq(6)
@@ -239,9 +239,9 @@ RSpec.describe Gitlab::Fp::Result, feature_category: :shared do
         initial_result = Gitlab::Fp::Result.ok(1)
         final_result =
           initial_result
-            .map(::MyModuleNotUsingResult.method(:double))
-            .and_then(->(value) { Gitlab::Fp::Result.err("invalid: #{value}") })
-            .map(::MyModuleUsingResult.method(:double))
+          .map(::MyModuleNotUsingResult.method(:double))
+          .and_then(->(value) { Gitlab::Fp::Result.err("invalid: #{value}") })
+          .map(::MyModuleUsingResult.method(:double))
 
         expect(final_result.err?).to be(true)
         expect(final_result.unwrap_err).to eq('invalid: 2')

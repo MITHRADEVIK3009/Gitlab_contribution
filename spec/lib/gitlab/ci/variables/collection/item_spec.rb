@@ -240,8 +240,8 @@ RSpec.describe Gitlab::Ci::Variables::Collection::Item, feature_category: :ci_va
     context 'when variable is not a file-related' do
       it 'returns a runner-compatible hash representation' do
         runner_variable = described_class
-          .new(**variable)
-          .to_runner_variable
+                          .new(**variable)
+                          .to_runner_variable
 
         expect(runner_variable).to eq variable
       end
@@ -250,8 +250,8 @@ RSpec.describe Gitlab::Ci::Variables::Collection::Item, feature_category: :ci_va
     context 'when variable is file-related' do
       it 'appends file description component' do
         runner_variable = described_class
-          .new(key: 'VAR', value: 'value', file: true)
-          .to_runner_variable
+                          .new(key: 'VAR', value: 'value', file: true)
+                          .to_runner_variable
 
         expect(runner_variable)
           .to eq(key: 'VAR', value: 'value', public: true, file: true, masked: false)
@@ -261,8 +261,8 @@ RSpec.describe Gitlab::Ci::Variables::Collection::Item, feature_category: :ci_va
     context 'when variable is raw' do
       it 'does not export raw value when it is false' do
         runner_variable = described_class
-                            .new(key: 'VAR', value: 'value', raw: false)
-                            .to_runner_variable
+                          .new(key: 'VAR', value: 'value', raw: false)
+                          .to_runner_variable
 
         expect(runner_variable)
           .to eq(key: 'VAR', value: 'value', public: true, masked: false)
@@ -270,8 +270,8 @@ RSpec.describe Gitlab::Ci::Variables::Collection::Item, feature_category: :ci_va
 
       it 'exports raw value when it is true' do
         runner_variable = described_class
-                            .new(key: 'VAR', value: 'value', raw: true)
-                            .to_runner_variable
+                          .new(key: 'VAR', value: 'value', raw: true)
+                          .to_runner_variable
 
         expect(runner_variable)
           .to eq(key: 'VAR', value: 'value', public: true, raw: true, masked: false)

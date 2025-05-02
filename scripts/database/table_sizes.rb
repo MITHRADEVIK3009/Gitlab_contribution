@@ -25,12 +25,12 @@ puts "Reading #{data_file}..."
 
 database_table_size =
   JSON.parse(File.read(data_file))
-    .dig("database_table_size_daily", "body", "data", "result")
-    .each_with_object(Hash.new { |hash, key| hash[key] = {} }) do |metric, result|
-      table_name, type = metric["metric"].values_at("relname", "type")
-      result[table_name][type] ||= { count: 0, size: metric["value"].last.to_f }
-      result[table_name][type][:count] += 1
-    end
+      .dig("database_table_size_daily", "body", "data", "result")
+      .each_with_object(Hash.new { |hash, key| hash[key] = {} }) do |metric, result|
+    table_name, type = metric["metric"].values_at("relname", "type")
+    result[table_name][type] ||= { count: 0, size: metric["value"].last.to_f }
+    result[table_name][type][:count] += 1
+  end
 
 def list_of_partitioned_tables(object, database_table_size)
   if database_table_size[object].values.none?

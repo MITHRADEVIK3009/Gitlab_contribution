@@ -13,7 +13,7 @@ module Gitlab
       def filtered_config
         @filtered_config ||= insights_config.each_with_object({}) do |(page_identifier, page_config), new_config|
           charts = Array(page_config[:charts])
-            .select { |chart| project_is_not_filtered_out?(chart) && feature_for_chart_enabled?(chart) }
+                   .select { |chart| project_is_not_filtered_out?(chart) && feature_for_chart_enabled?(chart) }
 
           new_config[page_identifier] = page_config.merge(charts: charts) if charts.any?
         end

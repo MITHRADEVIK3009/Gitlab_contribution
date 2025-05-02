@@ -14,7 +14,7 @@ RSpec.describe 'gitlab:duo_chat:completions', feature_category: :duo_chat do
 
         expect { run_rake_task('gitlab:duo_chat:completions', ['duochat', 1]) }
           .to raise_error(RuntimeError)
-                .with_message(a_string_including(expected_error_message))
+          .with_message(a_string_including(expected_error_message))
       end
     end
 
@@ -28,7 +28,7 @@ RSpec.describe 'gitlab:duo_chat:completions', feature_category: :duo_chat do
 
         expect { run_rake_task('gitlab:duo_chat:completions', ['duochat', 1]) }
           .to raise_error(RuntimeError)
-                .with_message(a_string_including(expected_error_message))
+          .with_message(a_string_including(expected_error_message))
       end
     end
 

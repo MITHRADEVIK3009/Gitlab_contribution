@@ -46,7 +46,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::PersonalAccessT
         ((PersonalAccessToken.new.send(:max_expiration_lifetime_in_days) + 1) * 24).hours
       allow(described_class)
         .to receive(:max_allowed_personal_access_token_expires_at)
-              .and_return(invalid_token_expiration_lifetime_in_hours.from_now.to_date)
+        .and_return(invalid_token_expiration_lifetime_in_hours.from_now.to_date)
     end
 
     it 'returns an error result containing a failed message with model errors' do

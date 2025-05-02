@@ -170,30 +170,30 @@ RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_manageme
           expect do
             send_request(params: { counters: counters })
           end.to trigger_internal_events(events['flux_git_push_notifications_total'])
-                   .with(category: 'InternalEventTracking')
-                     .exactly(counters[:flux_git_push_notifications_total]).times
-                   .and increment_usage_metrics('counts.kubernetes_agent_flux_git_push_notifications_total')
-                    .by(counters[:flux_git_push_notifications_total])
-                 .and trigger_internal_events(events['k8s_api_proxy_request'])
-                   .with(category: 'InternalEventTracking')
-                     .exactly(counters[:k8s_api_proxy_request]).times
-                   .and increment_usage_metrics('counts.kubernetes_agent_k8s_api_proxy_request')
-                    .by(counters[:k8s_api_proxy_request])
-                 .and trigger_internal_events(events['k8s_api_proxy_requests_via_ci_access'])
-                   .with(category: 'InternalEventTracking')
-                     .exactly(counters[:k8s_api_proxy_requests_via_ci_access]).times
-                   .and increment_usage_metrics('counts.kubernetes_agent_k8s_api_proxy_requests_via_ci_access')
-                     .by(counters[:k8s_api_proxy_requests_via_ci_access])
-                 .and trigger_internal_events(events['k8s_api_proxy_requests_via_user_access'])
-                   .with(category: 'InternalEventTracking')
-                     .exactly(counters[:k8s_api_proxy_requests_via_user_access]).times
-                   .and increment_usage_metrics('counts.kubernetes_agent_k8s_api_proxy_requests_via_user_access')
-                     .by(counters[:k8s_api_proxy_requests_via_user_access])
-                 .and trigger_internal_events(events['k8s_api_proxy_requests_via_pat_access'])
-                   .with(category: 'InternalEventTracking')
-                      .exactly(counters[:k8s_api_proxy_requests_via_pat_access]).times
-                    .and increment_usage_metrics('counts.kubernetes_agent_k8s_api_proxy_requests_via_pat_access')
-                      .by(counters[:k8s_api_proxy_requests_via_pat_access])
+            .with(category: 'InternalEventTracking')
+            .exactly(counters[:flux_git_push_notifications_total]).times
+            .and increment_usage_metrics('counts.kubernetes_agent_flux_git_push_notifications_total')
+            .by(counters[:flux_git_push_notifications_total])
+            .and trigger_internal_events(events['k8s_api_proxy_request'])
+            .with(category: 'InternalEventTracking')
+            .exactly(counters[:k8s_api_proxy_request]).times
+            .and increment_usage_metrics('counts.kubernetes_agent_k8s_api_proxy_request')
+            .by(counters[:k8s_api_proxy_request])
+            .and trigger_internal_events(events['k8s_api_proxy_requests_via_ci_access'])
+            .with(category: 'InternalEventTracking')
+            .exactly(counters[:k8s_api_proxy_requests_via_ci_access]).times
+            .and increment_usage_metrics('counts.kubernetes_agent_k8s_api_proxy_requests_via_ci_access')
+            .by(counters[:k8s_api_proxy_requests_via_ci_access])
+            .and trigger_internal_events(events['k8s_api_proxy_requests_via_user_access'])
+            .with(category: 'InternalEventTracking')
+            .exactly(counters[:k8s_api_proxy_requests_via_user_access]).times
+            .and increment_usage_metrics('counts.kubernetes_agent_k8s_api_proxy_requests_via_user_access')
+            .by(counters[:k8s_api_proxy_requests_via_user_access])
+            .and trigger_internal_events(events['k8s_api_proxy_requests_via_pat_access'])
+            .with(category: 'InternalEventTracking')
+            .exactly(counters[:k8s_api_proxy_requests_via_pat_access]).times
+            .and increment_usage_metrics('counts.kubernetes_agent_k8s_api_proxy_requests_via_pat_access')
+            .by(counters[:k8s_api_proxy_requests_via_pat_access])
         end
 
         it 'tracks unique events', :aggregate_failures do
@@ -239,9 +239,9 @@ RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_manageme
               send_request(params: { unique_counters: unique_counters })
             end
           end.to trigger_internal_events(internal_events).with(user: users[0], category: 'InternalEventTracking').exactly(4).times
-            .and trigger_internal_events(internal_events).with(user: users[1], category: 'InternalEventTracking').twice
-            .and trigger_internal_events(internal_events).with(user: users[2], category: 'InternalEventTracking').twice
-            .and increment_usage_metrics(unique_user_metrics).by(user_ids.uniq.count)
+                                                         .and trigger_internal_events(internal_events).with(user: users[1], category: 'InternalEventTracking').twice
+                                                                                                      .and trigger_internal_events(internal_events).with(user: users[2], category: 'InternalEventTracking').twice
+                                                                                                                                                   .and increment_usage_metrics(unique_user_metrics).by(user_ids.uniq.count)
         end
       end
     end
@@ -315,8 +315,8 @@ RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_manageme
               end
 
               expect(Gitlab::InternalEvents).to receive(:track_event)
-                                                  .with(event_name.to_s, additional_properties: additional_properties, user: users[event[:user_id]], project: projects[event[:project_id]])
-                                                  .exactly(request_count).times
+                .with(event_name.to_s, additional_properties: additional_properties, user: users[event[:user_id]], project: projects[event[:project_id]])
+                .exactly(request_count).times
             end
           end
 

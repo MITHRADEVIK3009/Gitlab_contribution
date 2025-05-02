@@ -51,7 +51,7 @@ RSpec.describe GitlabServicePingWorker, :clean_gitlab_redis_shared_state, featur
         record = create(:raw_usage_data, payload: { some_metric: 123 }, recorded_at: payload[:recorded_at])
 
         expect { subject.perform }.to change { record.reload.payload }
-                                        .from("some_metric" => 123).to(payload.stringify_keys)
+          .from("some_metric" => 123).to(payload.stringify_keys)
       end
 
       it 'reports errors and continue on execution' do
@@ -81,7 +81,7 @@ RSpec.describe GitlabServicePingWorker, :clean_gitlab_redis_shared_state, featur
         )
 
         expect { subject.perform }.to change { record.reload.payload }
-                                        .from("some_metric" => 123).to(non_sql_payload.stringify_keys)
+          .from("some_metric" => 123).to(non_sql_payload.stringify_keys)
       end
 
       it 'reports errors and continue on execution' do
@@ -111,7 +111,7 @@ RSpec.describe GitlabServicePingWorker, :clean_gitlab_redis_shared_state, featur
         )
 
         expect { subject.perform }.to change { record.reload.payload }
-                                        .from("some_metric" => "SELECT 123").to(non_sql_payload.stringify_keys)
+          .from("some_metric" => "SELECT 123").to(non_sql_payload.stringify_keys)
       end
 
       it 'reports errors and continue on execution' do

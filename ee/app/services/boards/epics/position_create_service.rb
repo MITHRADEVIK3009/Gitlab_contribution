@@ -50,8 +50,8 @@ module Boards
         list_params = { board_id: board_id, id: list_id, from_id: params[:from_id], exclude_positioned: true }
 
         Boards::Epics::ListService.new(parent, current_user, list_params).execute
-          .select(:id)
-          .limit(LIMIT)
+                                  .select(:id)
+                                  .limit(LIMIT)
       end
 
       def board_id

@@ -11,11 +11,11 @@ RSpec.describe Gitlab::Memory::Watchdog::EventReporter, feature_category: :cloud
 
   def stub_prometheus_metrics
     allow(Gitlab::Metrics).to receive(:counter)
-                                .with(:gitlab_memwd_violations_total, anything, anything)
-                                .and_return(violations_counter)
+      .with(:gitlab_memwd_violations_total, anything, anything)
+      .and_return(violations_counter)
     allow(Gitlab::Metrics).to receive(:counter)
-                                .with(:gitlab_memwd_violations_handled_total, anything, anything)
-                                .and_return(violations_handled_counter)
+      .with(:gitlab_memwd_violations_handled_total, anything, anything)
+      .and_return(violations_handled_counter)
 
     allow(violations_counter).to receive(:increment)
     allow(violations_handled_counter).to receive(:increment)
@@ -42,12 +42,12 @@ RSpec.describe Gitlab::Memory::Watchdog::EventReporter, feature_category: :cloud
   describe '#started' do
     it 'logs start message once' do
       expect(logger).to receive(:info).once
-        .with(
-          pid: Process.pid,
-          worker_id: 'worker_1',
-          custom_label: 'dummy_label',
-          memwd_rss_bytes: 1024,
-          message: 'started')
+                                      .with(
+                                        pid: Process.pid,
+                                        worker_id: 'worker_1',
+                                        custom_label: 'dummy_label',
+                                        memwd_rss_bytes: 1024,
+                                        message: 'started')
 
       reporter.started(custom_label: 'dummy_label')
     end
@@ -58,12 +58,12 @@ RSpec.describe Gitlab::Memory::Watchdog::EventReporter, feature_category: :cloud
 
     it 'logs stop message once' do
       expect(logger).to receive(:info).once
-        .with(
-          pid: Process.pid,
-          worker_id: 'worker_1',
-          custom_label: 'dummy_label',
-          memwd_rss_bytes: 1024,
-          message: 'stopped')
+                                      .with(
+                                        pid: Process.pid,
+                                        worker_id: 'worker_1',
+                                        custom_label: 'dummy_label',
+                                        memwd_rss_bytes: 1024,
+                                        message: 'stopped')
 
       reporter.stopped(custom_label: 'dummy_label')
     end

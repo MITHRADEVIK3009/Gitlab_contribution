@@ -95,9 +95,9 @@ module Groups # rubocop:disable Gitlab/BoundedContexts -- This service is strict
         .with_source_id(group.self_and_descendants)
         .any? ||
         ::ProjectMember
-        .with_user(user)
-        .in_namespaces(group.self_and_descendants)
-        .any?
+          .with_user(user)
+          .in_namespaces(group.self_and_descendants)
+          .any?
     end
 
     def handle_deploy_token

@@ -528,8 +528,12 @@ RSpec.describe API::GitlabSubscriptions::AddOnPurchases, :aggregate_failures, fe
               put_add_on_purchase
               add_on_purchase.reload
             end.to change { add_on_purchase.quantity }.from(5).to(10)
-              .and change { add_on_purchase.expires_on }.from(expires_on).to(params[:expires_on].to_date)
-              .and change { add_on_purchase.trial }.from(false).to(true)
+                                                      .and change {
+                                                             add_on_purchase.expires_on
+                                                           }.from(expires_on).to(params[:expires_on].to_date)
+                                                                             .and change {
+                                                                                    add_on_purchase.trial
+                                                                                  }.from(false).to(true)
 
             expect(response).to have_gitlab_http_status(:success)
             expect(json_response).to eq(
@@ -557,7 +561,7 @@ RSpec.describe API::GitlabSubscriptions::AddOnPurchases, :aggregate_failures, fe
                 put_add_on_purchase
                 add_on_purchase.reload
               end.to change { add_on_purchase.expires_on }.from(expires_on).to(params[:expires_on].to_date)
-                .and not_change { add_on_purchase.quantity }
+                                                          .and not_change { add_on_purchase.quantity }
 
               expect(response).to have_gitlab_http_status(:success)
               expect(json_response).to eq(

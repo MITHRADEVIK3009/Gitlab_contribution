@@ -10,12 +10,12 @@ RSpec.describe RuboCop::Cop::PutProjectRoutesUnderScope do
       marker = '^' * offense.size
 
       expect_offense(<<~PATTERN)
-      scope '-' do
-        resource :issues
-      end
+        scope '-' do
+          resource :issues
+        end
 
-      #{offense}
-      #{marker} Put new project routes under /-/ scope
+        #{offense}
+        #{marker} Put new project routes under /-/ scope
       PATTERN
     end
   end

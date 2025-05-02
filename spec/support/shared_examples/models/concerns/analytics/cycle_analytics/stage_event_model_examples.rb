@@ -140,8 +140,8 @@ RSpec.shared_examples 'StageEventModel' do
     describe 'start_event_timestamp filtering' do
       it 'when range is given' do
         records = described_class
-          .start_event_timestamp_after(4.years.ago)
-          .start_event_timestamp_before(2.years.ago)
+                  .start_event_timestamp_after(4.years.ago)
+                  .start_event_timestamp_before(2.years.ago)
 
         expect(records).to match_attributes([record])
       end
@@ -162,8 +162,8 @@ RSpec.shared_examples 'StageEventModel' do
     describe 'end_event_timestamp filtering' do
       it 'when range is given' do
         records = described_class
-          .end_event_timestamp_after(3.years.ago)
-          .end_event_timestamp_before(1.year.ago)
+                  .end_event_timestamp_after(3.years.ago)
+                  .end_event_timestamp_before(1.year.ago)
 
         expect(records).to match_attributes([record])
       end

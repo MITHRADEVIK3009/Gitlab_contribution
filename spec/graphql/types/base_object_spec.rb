@@ -10,12 +10,12 @@ RSpec.describe Types::BaseObject, feature_category: :api do
 
     def document(path)
       GraphQL.parse(<<~GQL)
-      query {
-        x {
-          title
-          #{query_graphql_path(path, 'id')}
+        query {
+          x {
+            title
+            #{query_graphql_path(path, 'id')}
+          }
         }
-      }
       GQL
     end
 
@@ -74,18 +74,18 @@ RSpec.describe Types::BaseObject, feature_category: :api do
 
       doc = ->(after) do
         GraphQL.parse(<<~GQL)
-        query {
-          x {
-            ys: arrayYsConn(#{attributes_to_graphql(first: n, after: after)}) {
-              pageInfo {
-                hasNextPage
-                hasPreviousPage
-                endCursor
+          query {
+            x {
+              ys: arrayYsConn(#{attributes_to_graphql(first: n, after: after)}) {
+                pageInfo {
+                  hasNextPage
+                  hasPreviousPage
+                  endCursor
+                }
+                nodes { id }
               }
-              nodes { id }
             }
           }
-        }
         GQL
       end
       returned_items = ->(ids) { ids.to_a.map { |id| eq({ 'id' => id }) } }
@@ -157,13 +157,13 @@ RSpec.describe Types::BaseObject, feature_category: :api do
       # Each ability check happens twice: once in the collection, and once
       # on the type. We expect the ability checks to be cached.
       expect(Ability).to receive(:allowed?).twice
-        .with(:the_user, :read_odd, { value: 1 }).and_return(true)
+                                           .with(:the_user, :read_odd, { value: 1 }).and_return(true)
       expect(Ability).to receive(:allowed?).once
-        .with(:the_user, :read_odd, { value: 3 }).and_return(false)
+                                           .with(:the_user, :read_odd, { value: 3 }).and_return(false)
       expect(Ability).to receive(:allowed?).once
-        .with(:the_user, :read_even, { value: 2 }).and_return(false)
+                                           .with(:the_user, :read_even, { value: 2 }).and_return(false)
       expect(Ability).to receive(:allowed?).twice
-        .with(:the_user, :read_even, { value: 4 }).and_return(true)
+                                           .with(:the_user, :read_even, { value: 4 }).and_return(true)
 
       query = GraphQL::Query.new(test_schema, document: doc, context: data)
       result = query.result.to_h
@@ -202,13 +202,13 @@ RSpec.describe Types::BaseObject, feature_category: :api do
       # Each ability check happens twice: once in the collection, and once
       # on the type. We expect the ability checks to be cached.
       expect(Ability).to receive(:allowed?).twice
-        .with(:the_user, :read_odd, { value: 1 }).and_return(true)
+                                           .with(:the_user, :read_odd, { value: 1 }).and_return(true)
       expect(Ability).to receive(:allowed?).once
-        .with(:the_user, :read_odd, { value: 3 }).and_return(false)
+                                           .with(:the_user, :read_odd, { value: 3 }).and_return(false)
       expect(Ability).to receive(:allowed?).once
-        .with(:the_user, :read_even, { value: 2 }).and_return(false)
+                                           .with(:the_user, :read_even, { value: 2 }).and_return(false)
       expect(Ability).to receive(:allowed?).twice
-        .with(:the_user, :read_even, { value: 4 }).and_return(true)
+                                           .with(:the_user, :read_even, { value: 4 }).and_return(true)
 
       query = GraphQL::Query.new(test_schema, document: doc, context: data)
       result = query.result.to_h
@@ -248,9 +248,9 @@ RSpec.describe Types::BaseObject, feature_category: :api do
       # Each ability check happens twice: once in the collection, and once
       # on the type. We expect the ability checks to be cached.
       expect(Ability).to receive(:allowed?).once
-        .with(:the_user, :read_odd, { value: 1 }).and_return(true)
+                                           .with(:the_user, :read_odd, { value: 1 }).and_return(true)
       expect(Ability).to receive(:allowed?).once
-        .with(:the_user, :read_odd, { value: 3 }).and_return(false)
+                                           .with(:the_user, :read_odd, { value: 3 }).and_return(false)
 
       query = GraphQL::Query.new(test_schema, document: doc, context: data)
       result = query.result.to_h

@@ -39,9 +39,9 @@ module World
       next unless country
 
       country.states
-        &.reject { |_, state| state.name.nil? || STATE_DENYLIST_FOR_COUNTRY[country_code]&.include?(state.name) }
-        &.sort_by { |_, state| state.name }
-        &.map { |code, state| [state.name, code] }.to_h
+             &.reject { |_, state| state.name.nil? || STATE_DENYLIST_FOR_COUNTRY[country_code]&.include?(state.name) }
+             &.sort_by { |_, state| state.name }
+             &.map { |code, state| [state.name, code] }.to_h
     end
   end
 

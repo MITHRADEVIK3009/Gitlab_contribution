@@ -12,8 +12,8 @@ module EE
           operation_name :migrate_licenses_outside_spdx_to_custom_license
           scope_to ->(relation) do
             relation.where(software_license_spdx_identifier: nil)
-              .where(custom_software_license_id: nil)
-              .where.not(software_license_id: nil)
+                    .where(custom_software_license_id: nil)
+                    .where.not(software_license_id: nil)
           end
         end
 

@@ -75,7 +75,7 @@ module Namespaces
         # https://gitlab.com/gitlab-org/gitlab/-/issues/415487#engineering-breakdownplan
         # Since we are over the limit, we need to see if our latest addition of members caused it.
         count_without_added_users = ::Namespaces::FreeUserCap::UsersWithoutAddedMembersFinder
-                                      .count(root_namespace, member_ids, database_limit)
+                                    .count(root_namespace, member_ids, database_limit)
 
         Gitlab::AppLogger.info(
           class: self.class.name,

@@ -24,19 +24,19 @@ module Gitlab
         each_sub_batch do |sub_batch|
           ProjectFeature.connection.execute(
             <<~SQL
-            UPDATE project_features pf
-            SET package_registry_access_level = (CASE p.packages_enabled
-                                                  WHEN true THEN (CASE p.visibility_level
-                                                                  WHEN #{PROJECT_PUBLIC} THEN #{FEATURE_PUBLIC}
-                                                                  WHEN #{PROJECT_INTERNAL} THEN #{FEATURE_ENABLED}
-                                                                  WHEN #{PROJECT_PRIVATE} THEN #{FEATURE_PRIVATE}
-                                                                  END)
-                                                  WHEN false THEN #{FEATURE_DISABLED}
-                                                  ELSE #{FEATURE_DISABLED}
-                                                  END)
-            FROM projects p
-            WHERE pf.project_id = p.id AND
-            pf.project_id BETWEEN #{start_id} AND #{end_id}
+              UPDATE project_features pf
+              SET package_registry_access_level = (CASE p.packages_enabled
+                                                    WHEN true THEN (CASE p.visibility_level
+                                                                    WHEN #{PROJECT_PUBLIC} THEN #{FEATURE_PUBLIC}
+                                                                    WHEN #{PROJECT_INTERNAL} THEN #{FEATURE_ENABLED}
+                                                                    WHEN #{PROJECT_PRIVATE} THEN #{FEATURE_PRIVATE}
+                                                                    END)
+                                                    WHEN false THEN #{FEATURE_DISABLED}
+                                                    ELSE #{FEATURE_DISABLED}
+                                                    END)
+              FROM projects p
+              WHERE pf.project_id = p.id AND
+              pf.project_id BETWEEN #{start_id} AND #{end_id}
             SQL
           )
         end

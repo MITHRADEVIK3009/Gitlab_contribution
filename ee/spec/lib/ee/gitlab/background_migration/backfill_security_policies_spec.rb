@@ -89,9 +89,15 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
 
     it 'creates scan_execution policies', :aggregate_failures do
       expect { perform_migration }.to change { security_policies.count }.by(1)
-        .and change { scan_execution_policy_rules.count }.by(1)
-        .and change { security_policy_project_links.count }.by(1)
-        .and not_change { approval_policy_rule_project_links.count }
+                                                                        .and change {
+                                                                               scan_execution_policy_rules.count
+                                                                             }.by(1)
+                                                                              .and change {
+                                                                                     security_policy_project_links.count
+                                                                                   }.by(1)
+                                                                                    .and not_change {
+                                                                                           approval_policy_rule_project_links.count
+                                                                                         }
 
       scan_execution_policy = security_policies.last
       scan_execution_policy_rule = scan_execution_policy_rules.last
@@ -159,8 +165,12 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
 
       it 'creates multiple approval_policy_rules', :aggregate_failures do
         expect { perform_migration }.to change { security_policies.count }.by(1)
-          .and change { approval_policy_rules.count }.by(2)
-          .and change { approval_policy_rule_project_links.count }.by(2)
+                                                                          .and change {
+                                                                                 approval_policy_rules.count
+                                                                               }.by(2)
+                                                                                .and change {
+                                                                                       approval_policy_rule_project_links.count
+                                                                                     }.by(2)
 
         approval_policy = security_policies.last
         approval_policy_rule_1 = approval_policy_rules.first
@@ -208,9 +218,15 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
 
     it 'creates approval policies', :aggregate_failures do
       expect { perform_migration }.to change { security_policies.count }.by(1)
-        .and change { approval_policy_rules.count }.by(1)
-        .and change { security_policy_project_links.count }.by(1)
-        .and change { approval_policy_rule_project_links.count }.by(1)
+                                                                        .and change {
+                                                                               approval_policy_rules.count
+                                                                             }.by(1)
+                                                                              .and change {
+                                                                                     security_policy_project_links.count
+                                                                                   }.by(1)
+                                                                                    .and change {
+                                                                                           approval_policy_rule_project_links.count
+                                                                                         }.by(1)
 
       approval_policy = security_policies.last
       approval_policy_rule = approval_policy_rules.last
@@ -270,7 +286,7 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
 
     it 'creates pipeline execution policies', :aggregate_failures do
       expect { perform_migration }.to change { security_policies.count }.by(1)
-        .and not_change { approval_policy_rules.count }
+                                                                        .and not_change { approval_policy_rules.count }
         .and change { security_policy_project_links.count }.by(1)
         .and not_change { approval_policy_rule_project_links.count }
 
@@ -305,9 +321,15 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
 
     it 'creates vulnerability_management_policy_rules', :aggregate_failures do
       expect { perform_migration }.to change { security_policies.count }.by(1)
-        .and change { vulnerability_management_policy_rules.count }.by(1)
-        .and change { security_policy_project_links.count }.by(1)
-        .and not_change { approval_policy_rule_project_links.count }
+                                                                        .and change {
+                                                                               vulnerability_management_policy_rules.count
+                                                                             }.by(1)
+                                                                              .and change {
+                                                                                     security_policy_project_links.count
+                                                                                   }.by(1)
+                                                                                    .and not_change {
+                                                                                           approval_policy_rule_project_links.count
+                                                                                         }
 
       vulnerability_management_policy = security_policies.last
       vulnerability_management_policy_rule = vulnerability_management_policy_rules.last
@@ -377,11 +399,21 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
 
     it 'creates records for every project records', :aggregate_failures do
       expect { perform_migration }.to change { security_policies.count }.by(4) # 1 per policy
-        .and change { vulnerability_management_policy_rules.count }.by(1)
-        .and change { approval_policy_rules.count }.by(1)
-        .and change { scan_execution_policy_rules.count }.by(1)
-        .and change { security_policy_project_links.count }.by(16) # Created for all policies per project
-        .and change { approval_policy_rule_project_links.count }.by(4) # Created for approval policy per project
+                                                                        .and change {
+                                                                               vulnerability_management_policy_rules.count
+                                                                             }.by(1)
+                                                                              .and change {
+                                                                                     approval_policy_rules.count
+                                                                                   }.by(1)
+                                                                                    .and change {
+                                                                                           scan_execution_policy_rules.count
+                                                                                         }.by(1)
+                                                                                          .and change {
+                                                                                                 security_policy_project_links.count
+                                                                                               }.by(16) # Created for all policies per project
+                                                                                                .and change {
+                                                                                                       approval_policy_rule_project_links.count
+                                                                                                     }.by(4) # Created for approval policy per project
     end
 
     context 'when policy is scoped to project' do
@@ -399,9 +431,15 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
 
       it 'creates links only for the project in scope', :aggregate_failures do
         expect { perform_migration }.to change { security_policies.count }.by(1) # 1 per policy
-          .and change { approval_policy_rules.count }.by(1)
-          .and change { security_policy_project_links.count }.by(1)
-          .and change { approval_policy_rule_project_links.count }.by(1)
+                                                                          .and change {
+                                                                                 approval_policy_rules.count
+                                                                               }.by(1)
+                                                                                .and change {
+                                                                                       security_policy_project_links.count
+                                                                                     }.by(1)
+                                                                                      .and change {
+                                                                                             approval_policy_rule_project_links.count
+                                                                                           }.by(1)
 
         approval_policy = security_policies.last
         approval_policy_rule = approval_policy_rules.last
@@ -435,9 +473,15 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
 
       it 'creates links only for the project in group scope', :aggregate_failures do
         expect { perform_migration }.to change { security_policies.count }.by(1) # 1 per policy
-          .and change { approval_policy_rules.count }.by(1)
-          .and change { security_policy_project_links.count }.by(1)
-          .and change { approval_policy_rule_project_links.count }.by(1)
+                                                                          .and change {
+                                                                                 approval_policy_rules.count
+                                                                               }.by(1)
+                                                                                .and change {
+                                                                                       security_policy_project_links.count
+                                                                                     }.by(1)
+                                                                                      .and change {
+                                                                                             approval_policy_rule_project_links.count
+                                                                                           }.by(1)
 
         approval_policy = security_policies.last
         approval_policy_rule = approval_policy_rules.last
@@ -471,9 +515,15 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
 
       it 'creates links only for the project with excluding group scope', :aggregate_failures do
         expect { perform_migration }.to change { security_policies.count }.by(1) # 1 per policy
-          .and change { approval_policy_rules.count }.by(1)
-          .and change { security_policy_project_links.count }.by(3)
-          .and change { approval_policy_rule_project_links.count }.by(3)
+                                                                          .and change {
+                                                                                 approval_policy_rules.count
+                                                                               }.by(1)
+                                                                                .and change {
+                                                                                       security_policy_project_links.count
+                                                                                     }.by(3)
+                                                                                      .and change {
+                                                                                             approval_policy_rule_project_links.count
+                                                                                           }.by(3)
 
         approval_policy = security_policies.last
         approval_policy_rule = approval_policy_rules.last
@@ -522,9 +572,15 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
 
       it 'creates links only for the project in scope', :aggregate_failures do
         expect { perform_migration }.to change { security_policies.count }.by(1) # 1 per policy
-          .and change { approval_policy_rules.count }.by(1)
-          .and change { security_policy_project_links.count }.by(1)
-          .and change { approval_policy_rule_project_links.count }.by(1)
+                                                                          .and change {
+                                                                                 approval_policy_rules.count
+                                                                               }.by(1)
+                                                                                .and change {
+                                                                                       security_policy_project_links.count
+                                                                                     }.by(1)
+                                                                                      .and change {
+                                                                                             approval_policy_rule_project_links.count
+                                                                                           }.by(1)
 
         approval_policy = security_policies.last
         approval_policy_rule = approval_policy_rules.last
@@ -583,9 +639,15 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillSecurityPolicies, feature_ca
     context 'when some policies are persisted' do
       it 'creates missing records', :aggregate_failures do
         expect { perform_migration }.to change { security_policies.count }.by(1)
-          .and change { vulnerability_management_policy_rules.count }.by(1)
-          .and change { security_policy_project_links.count }.by(1)
-          .and not_change { approval_policy_rules.count }
+                                                                          .and change {
+                                                                                 vulnerability_management_policy_rules.count
+                                                                               }.by(1)
+                                                                                .and change {
+                                                                                       security_policy_project_links.count
+                                                                                     }.by(1)
+                                                                                      .and not_change {
+                                                                                             approval_policy_rules.count
+                                                                                           }
           .and not_change { scan_execution_policy_rules.count }
           .and not_change { approval_policy_rule_project_links.count }
       end

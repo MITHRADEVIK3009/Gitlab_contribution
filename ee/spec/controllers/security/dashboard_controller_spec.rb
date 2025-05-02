@@ -39,7 +39,7 @@ RSpec.describe Security::DashboardController, feature_category: :vulnerability_m
 
         it 'does not record events or metrics' do
           expect { show_security_dashboard }
-          .to not_trigger_internal_events('visit_security_center')
+            .to not_trigger_internal_events('visit_security_center')
         end
       end
     end

@@ -42,7 +42,7 @@ class SecretsInitializer
     # Later, once config/secrets.yml won't be read automatically, we'll need to do it manually, so
     # we anticipate and do it ourselves here.
     secrets = secrets_for_env('shared')
-                .merge(secrets_for_env(rails_env))
+              .merge(secrets_for_env(rails_env))
 
     # Copy secrets from config/secrets.yml into Rails.application.credentials
     # If we support native Rails.application.credentials later

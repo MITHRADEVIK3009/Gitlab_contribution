@@ -65,7 +65,7 @@ RSpec.describe 'exporting detailed membership data', feature_category: :system_a
         export_runner = instance_double(Namespaces::Export::ExportRunner)
 
         expect(Namespaces::Export::ExportRunner).to receive(:new).with(group, current_user)
-          .and_return(export_runner)
+                                                                 .and_return(export_runner)
         expect(export_runner).to receive(:execute)
 
         post_graphql_mutation(mutation, current_user: current_user)

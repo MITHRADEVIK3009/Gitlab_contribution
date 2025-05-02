@@ -22,8 +22,8 @@ module MergeRequests
       return if merge_request.modified_paths.empty?
 
       result = ::MergeRequests::FetchSuggestedReviewersService
-                 .new(project: merge_request.project)
-                 .execute(merge_request)
+               .new(project: merge_request.project)
+               .execute(merge_request)
 
       if result && result[:status] == :success
         merge_request.build_predictions unless merge_request.predictions

@@ -65,7 +65,7 @@ module Mutations
         project = resolve_project(full_path: project_path)
 
         resolver = Resolvers::RequirementsManagement::RequirementsResolver
-          .single.new(object: project, context: context, field: nil)
+                   .single.new(object: project, context: context, field: nil)
 
         resolver.resolve(iid: iid, work_item_iid: work_item_iid)
       end

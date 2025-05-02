@@ -68,9 +68,12 @@ RSpec.describe 'overridden has_many :through associations', :eager_load, feature
       end
 
       overridden_methods = through_reflections
-        .map { |association| [association.association_class, association.name] }
-        .map { |association_class, method_name| [method_name, source_location(klass, method_name), association_class] }
-        .reject { |_, source_location, _| source_location.include?('activerecord-') }
+                           .map { |association| [association.association_class, association.name] }
+                           .map do |association_class, method_name|
+        [method_name, source_location(klass, method_name),
+          association_class]
+      end
+                           .reject { |_, source_location, _| source_location.include?('activerecord-') }
 
       array << override_class.new(*overridden_methods.flatten) if overridden_methods.any?
     end

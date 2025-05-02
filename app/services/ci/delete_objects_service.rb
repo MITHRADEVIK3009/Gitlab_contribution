@@ -35,10 +35,10 @@ module Ci
 
     def next_batch_sql
       <<~SQL.squish
-      UPDATE "ci_deleted_objects"
-        SET "pick_up_at" = :new_pick_up_at
-        WHERE "ci_deleted_objects"."id" IN (#{locked_object_ids_sql})
-        RETURNING *
+        UPDATE "ci_deleted_objects"
+          SET "pick_up_at" = :new_pick_up_at
+          WHERE "ci_deleted_objects"."id" IN (#{locked_object_ids_sql})
+          RETURNING *
       SQL
     end
 

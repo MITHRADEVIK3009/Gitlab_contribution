@@ -86,8 +86,8 @@ RSpec.describe Banzai::Filter::CodeLanguageFilter, feature_category: :markdown d
 
     let(:expected_result) do
       <<~HTML
-      <pre data-canonical-lang="#{lang}" data-lang-params="#{lang_params} more-things">
-      <code>This is a test</code></pre>
+        <pre data-canonical-lang="#{lang}" data-lang-params="#{lang_params} more-things">
+        <code>This is a test</code></pre>
       HTML
     end
 

@@ -15,7 +15,9 @@ RSpec.describe Gitlab::Git::KeepAround, feature_category: :gitaly do
     created_metric = Gitlab::Metrics.registry.get(:gitlab_keeparound_refs_created_total)
 
     expect(&block).to change { requested_metric.get(metric_labels) }.by(requested)
-      .and change { created_metric.get(metric_labels) }.by(created)
+                                                                    .and change {
+                                                                           created_metric.get(metric_labels)
+                                                                         }.by(created)
   end
 
   it "does not fail if we attempt to reference bad commit" do

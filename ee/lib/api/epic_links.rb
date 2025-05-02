@@ -23,8 +23,8 @@ module API
 
       def child_epics
         epics = ::Epics::CrossHierarchyChildrenFinder.new(current_user, { parent: epic, sort: 'relative_position' })
-          .execute(preload: true)
-          .with_api_entity_associations
+                                                     .execute(preload: true)
+                                                     .with_api_entity_associations
 
         epics.each(&:lazy_labels)
         epics

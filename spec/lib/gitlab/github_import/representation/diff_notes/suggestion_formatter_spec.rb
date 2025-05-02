@@ -5,8 +5,8 @@ require 'fast_spec_helper'
 RSpec.describe Gitlab::GithubImport::Representation::DiffNotes::SuggestionFormatter, feature_category: :importers do
   it 'does nothing when there is any text before the suggestion tag' do
     note = <<~BODY
-    looks like```suggestion but it isn't
-    ```
+      looks like```suggestion but it isn't
+      ```
     BODY
 
     note_formatter = described_class.new(note: note)
@@ -61,8 +61,8 @@ RSpec.describe Gitlab::GithubImport::Representation::DiffNotes::SuggestionFormat
 
   it 'does nothing when there is any text without space after the suggestion tag' do
     note = <<~BODY
-    ```suggestionbut it isn't
-    ```
+      ```suggestionbut it isn't
+      ```
     BODY
 
     note_formatter = described_class.new(note: note)
@@ -94,17 +94,17 @@ RSpec.describe Gitlab::GithubImport::Representation::DiffNotes::SuggestionFormat
 
   it 'ignores text after suggestion tag on the same line' do
     note = <<~BODY
-    looks like
-    ```suggestion text to be ignored
-    suggestion
-    ```
+      looks like
+      ```suggestion text to be ignored
+      suggestion
+      ```
     BODY
 
     expected = <<~BODY
-    looks like
-    ```suggestion:-0+0
-    suggestion
-    ```
+      looks like
+      ```suggestion:-0+0
+      suggestion
+      ```
     BODY
 
     note_formatter = described_class.new(note: note)

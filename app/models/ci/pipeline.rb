@@ -562,8 +562,8 @@ module Ci
     #       of what refs the pipelines belong to.
     def self.latest_pipeline_per_commit(commits, ref = nil)
       sql = select('DISTINCT ON (sha) *')
-              .where(sha: commits)
-              .order(:sha, id: :desc)
+            .where(sha: commits)
+            .order(:sha, id: :desc)
 
       sql = sql.where(ref: ref) if ref
 
@@ -744,7 +744,7 @@ module Ci
     # rubocop: disable CodeReuse/ServiceClass
     def retry_failed(current_user)
       Ci::RetryPipelineService.new(project, current_user)
-        .execute(self)
+                              .execute(self)
     end
     # rubocop: enable CodeReuse/ServiceClass
 
@@ -806,8 +806,8 @@ module Ci
             .select("max(#{Ci::JobArtifact.quoted_table_name}.id) as id")
             .group(:file_type)
         )
-          .preload(:job)
-          .group_by(&:file_type)
+                         .preload(:job)
+                         .group_by(&:file_type)
       end
     end
 
@@ -830,11 +830,11 @@ module Ci
     def number_of_warnings
       BatchLoader.for(id).batch(default_value: 0) do |pipeline_ids, loader|
         ::CommitStatus.where(commit_id: pipeline_ids)
-          .latest
-          .failed_but_allowed
-          .group(:commit_id)
-          .count
-          .each { |id, amount| loader.call(id, amount) }
+                      .latest
+                      .failed_but_allowed
+                      .group(:commit_id)
+                      .count
+                      .each { |id, amount| loader.call(id, amount) }
       end
     end
 
@@ -961,7 +961,7 @@ module Ci
           MergeRequest.where(id: merge_request_id)
         else
           MergeRequest.where(source_project_id: project_id, source_branch: ref)
-            .by_commit_sha(sha)
+                      .by_commit_sha(sha)
         end
     end
 
@@ -1029,10 +1029,10 @@ module Ci
       # See: https://gitlab.com/gitlab-org/gitlab/-/issues/340781#note_699114700
       expanded_environment_names =
         jobs_in_self_and_project_descendants.joins(:metadata)
-                                      .where.not(Ci::BuildMetadata.table_name => { expanded_environment_name: nil })
-                                      .distinct("#{Ci::BuildMetadata.quoted_table_name}.expanded_environment_name")
-                                      .limit(100)
-                                      .pluck(:expanded_environment_name)
+                                            .where.not(Ci::BuildMetadata.table_name => { expanded_environment_name: nil })
+                                            .distinct("#{Ci::BuildMetadata.quoted_table_name}.expanded_environment_name")
+                                            .limit(100)
+                                            .pluck(:expanded_environment_name)
 
       Environment.where(project: project, name: expanded_environment_names).with_deployment(sha, status: deployment_status)
     end

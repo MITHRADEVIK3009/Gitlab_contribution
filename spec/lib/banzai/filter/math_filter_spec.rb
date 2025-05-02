@@ -7,15 +7,15 @@ RSpec.describe Banzai::Filter::MathFilter, feature_category: :markdown do
 
   it 'add js-render to all math' do
     markdown = <<~MARKDOWN
-    $`2+2`$ + $3+3$ + $$4+4$$
+      $`2+2`$ + $3+3$ + $$4+4$$
 
-    $$
-    5+5
-    $$
+      $$
+      5+5
+      $$
 
-    ```math
-    6+6
-    ```
+      ```math
+      6+6
+      ```
     MARKDOWN
 
     doc = pipeline_filter(markdown)
@@ -215,9 +215,9 @@ RSpec.describe Banzai::Filter::MathFilter, feature_category: :markdown do
       context 'when it spans multiple lines' do
         let(:math) do
           <<~MATH
-           \\begin{align*}
-           \\Delta t   \\frac{d(b_i, a_i)}{c} + \\Delta t_{b_i}
-           \\end{align*}
+            \\begin{align*}
+            \\Delta t   \\frac{d(b_i, a_i)}{c} + \\Delta t_{b_i}
+            \\end{align*}
           MATH
         end
 

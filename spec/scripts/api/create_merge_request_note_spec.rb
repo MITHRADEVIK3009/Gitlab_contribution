@@ -24,8 +24,8 @@ RSpec.describe CreateMergeRequestNote, feature_category: :tooling do
       client = double('Gitlab::Client') # rubocop:disable RSpec/VerifiedDoubles
 
       expect(Gitlab).to receive(:client)
-                          .with(endpoint: options[:endpoint], private_token: options[:api_token])
-                          .and_return(client)
+        .with(endpoint: options[:endpoint], private_token: options[:api_token])
+        .and_return(client)
 
       expect(client).to receive(:create_merge_request_comment).with(
         project_id, iid, content

@@ -34,7 +34,7 @@ RSpec.describe 'Protected Tags', :js, feature_category: :source_code_management,
 
         it 'shows users that can push to the branch' do
           protected_tag.create_access_levels.new(user: create(:user, name: 'Jane'))
-            .save!(validate: false)
+                       .save!(validate: false)
 
           visit project_settings_repository_path(project)
 
@@ -44,7 +44,7 @@ RSpec.describe 'Protected Tags', :js, feature_category: :source_code_management,
 
         it 'shows groups that can create to the branch' do
           protected_tag.create_access_levels.new(group: create(:group, name: 'Team Awesome'))
-            .save!(validate: false)
+                       .save!(validate: false)
 
           visit project_settings_repository_path(project)
 

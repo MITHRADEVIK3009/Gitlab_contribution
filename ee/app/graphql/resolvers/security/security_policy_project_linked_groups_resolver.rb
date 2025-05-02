@@ -25,8 +25,8 @@ module Resolvers
         return Group.none unless object&.licensed_feature_available?(:security_orchestration_policies)
 
         ::Security::SecurityProjectGroupFinder
-         .new(object, args)
-         .execute
+          .new(object, args)
+          .execute
       end
     end
   end

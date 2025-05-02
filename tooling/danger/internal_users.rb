@@ -11,23 +11,23 @@ module Tooling
 
       INLINE_COMMENT =
         <<~MESSAGE.freeze
-        This line modifies internal user behavior or references an internal bot user.
-        If this introduces new capabilities or changes existing behavior, please update the [internal users documentation](#{DOCS_PATH}).
+          This line modifies internal user behavior or references an internal bot user.
+          If this introduces new capabilities or changes existing behavior, please update the [internal users documentation](#{DOCS_PATH}).
 
-        This comment will only appear once per file.
+          This comment will only appear once per file.
         MESSAGE
 
       MR_LEVEL_COMMENT =
         <<~SUGGEST_COMMENT.freeze
-        This MR changes internal user behavior or usage.
-        Please ensure [internal users documentation](#{DOCS_PATH}) is up to date.
+          This MR changes internal user behavior or usage.
+          Please ensure [internal users documentation](#{DOCS_PATH}) is up to date.
 
-        If this is not applicable, please ignore this message.
+          If this is not applicable, please ignore this message.
 
-        Consider documenting:
-        - Any changes to internal user behavior or capabilities
-        - New use cases or integrations
-        - Changes in how bots may interact with GitLab and its features
+          Consider documenting:
+          - Any changes to internal user behavior or capabilities
+          - New use cases or integrations
+          - Changes in how bots may interact with GitLab and its features
         SUGGEST_COMMENT
 
       BOT_METHODS = %w[

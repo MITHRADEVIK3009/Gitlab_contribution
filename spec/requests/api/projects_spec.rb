@@ -3191,7 +3191,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
             detail_of_project = json_response.find { |detail| detail['id'] == project.id }
 
             expect(detail_of_project.dig('permissions', 'project_access', 'access_level'))
-            .to eq(Gitlab::Access::MAINTAINER)
+              .to eq(Gitlab::Access::MAINTAINER)
             expect(detail_of_project.dig('permissions', 'group_access')).to be_nil
           end
         end
@@ -3203,7 +3203,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
             expect(response).to have_gitlab_http_status(:ok)
             expect(json_response['permissions']['project_access']['access_level'])
-            .to eq(Gitlab::Access::MAINTAINER)
+              .to eq(Gitlab::Access::MAINTAINER)
             expect(json_response['permissions']['group_access']).to be_nil
           end
         end
@@ -3221,7 +3221,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
             expect(response).to have_gitlab_http_status(:ok)
             expect(json_response['permissions']['project_access']).to be_nil
             expect(json_response['permissions']['group_access']['access_level'])
-            .to eq(Gitlab::Access::OWNER)
+              .to eq(Gitlab::Access::OWNER)
           end
         end
 
@@ -3240,7 +3240,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
             expect(response).to have_gitlab_http_status(:ok)
             expect(json_response['permissions']['project_access']).to be_nil
             expect(json_response['permissions']['group_access']['access_level'])
-            .to eq(Gitlab::Access::OWNER)
+              .to eq(Gitlab::Access::OWNER)
           end
 
           context 'with various access levels across nested groups' do
@@ -3254,7 +3254,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
               expect(response).to have_gitlab_http_status(:ok)
               expect(json_response['permissions']['project_access']).to be_nil
               expect(json_response['permissions']['group_access']['access_level'])
-              .to eq(Gitlab::Access::OWNER)
+                .to eq(Gitlab::Access::OWNER)
             end
           end
         end
@@ -4562,7 +4562,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
               expect do
                 put api("/projects/#{project3.id}", current_user), params: project_param
               end.to change { ci_cd_settings.reload.restrict_user_defined_variables }.from(true).to(false)
-              .and change { ci_cd_settings.pipeline_variables_minimum_override_role }.from('maintainer').to('developer')
+                                                                                     .and change { ci_cd_settings.pipeline_variables_minimum_override_role }.from('maintainer').to('developer')
 
               expect(response).to have_gitlab_http_status(:ok)
               response_data = Gitlab::Json.parse(response.body)

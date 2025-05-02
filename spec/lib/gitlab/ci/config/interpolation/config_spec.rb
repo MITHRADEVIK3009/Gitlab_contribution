@@ -7,13 +7,13 @@ RSpec.describe Gitlab::Ci::Config::Interpolation::Config, feature_category: :pip
 
   let(:config) do
     <<~CFG
-    test:
-      spec:
-        env: $[[ inputs.env ]]
+      test:
+        spec:
+          env: $[[ inputs.env ]]
 
-    $[[ inputs.key ]]:
-      name: $[[ inputs.key ]]
-      script: my-value
+      $[[ inputs.key ]]:
+        name: $[[ inputs.key ]]
+        script: my-value
     CFG
   end
 

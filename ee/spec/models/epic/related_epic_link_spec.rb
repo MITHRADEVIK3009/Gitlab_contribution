@@ -7,7 +7,7 @@ RSpec.describe Epic::RelatedEpicLink, feature_category: :portfolio_management do
 
   it do
     is_expected.to belong_to(:related_work_item_link).class_name('WorkItems::RelatedWorkItemLink')
-      .with_foreign_key('issue_link_id').inverse_of(:related_epic_link)
+                                                     .with_foreign_key('issue_link_id').inverse_of(:related_epic_link)
   end
 
   it_behaves_like 'issuable link' do

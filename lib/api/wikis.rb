@@ -126,8 +126,8 @@ module API
           authorize! :create_wiki, container
 
           response = WikiPages::UpdateService
-            .new(container: container, current_user: current_user, params: params)
-            .execute(wiki_page)
+                     .new(container: container, current_user: current_user, params: params)
+                     .execute(wiki_page)
           page = response.payload[:page]
 
           if response.success?
@@ -152,8 +152,8 @@ module API
           authorize! :admin_wiki, container
 
           response = WikiPages::DestroyService
-            .new(container: container, current_user: current_user)
-            .execute(wiki_page)
+                     .new(container: container, current_user: current_user)
+                     .execute(wiki_page)
 
           if response.success?
             no_content!

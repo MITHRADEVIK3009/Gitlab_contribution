@@ -35,7 +35,7 @@ class Groups::ContributionAnalyticsController < Groups::ApplicationController
 
   def data_collector
     @data_collector ||= Gitlab::ContributionAnalytics::DataCollector
-      .new(group: @group, from: from_date(params[:start_date]))
+                        .new(group: @group, from: from_date(params[:start_date]))
   end
 
   def authorize_read_contribution_analytics!

@@ -134,7 +134,9 @@ RSpec.describe BulkImports::Projects::Pipelines::VulnerabilitiesPipeline, featur
   describe '#run' do
     it 'imports vulnerability with its findings into destination project' do
       expect { pipeline.run }.to change { Vulnerability.count }.by_at_least(1)
-        .and change { Vulnerabilities::Finding.count }.by_at_least(1)
+                                                               .and change {
+                                                                      Vulnerabilities::Finding.count
+                                                                    }.by_at_least(1)
 
       imported_vulnerability = project.vulnerabilities.first
       # imported_finding = imported_vulnerability.findings.first
@@ -150,7 +152,7 @@ RSpec.describe BulkImports::Projects::Pipelines::VulnerabilitiesPipeline, featur
       expect(imported_finding.name).to eq(exported_vulnerability['vulnerability_finding']['name'])
       expect(imported_finding.severity).to eq(exported_vulnerability['vulnerability_finding']['severity'])
       expect(imported_finding.detection_method)
-      .to eq(exported_vulnerability['vulnerability_finding']['detection_method'])
+        .to eq(exported_vulnerability['vulnerability_finding']['detection_method'])
       expect(imported_finding.scanner.name).to eq(exported_vulnerability['vulnerability_finding']['scanner']['name'])
       expect(imported_finding.primary_identifier.external_id)
         .to eq(exported_vulnerability['vulnerability_finding']['primary_identifier']['external_id'])
@@ -168,11 +170,11 @@ RSpec.describe BulkImports::Projects::Pipelines::VulnerabilitiesPipeline, featur
       expect(imported_finding2.uuid).not_to be_empty
       expect(imported_finding2.uuid).not_to eq('00000000-0000-0000-0000-000000000000')
       expect(imported_finding2.location_fingerprint)
-      .to eq(exported_vulnerability2['vulnerability_finding']['location_fingerprint'])
+        .to eq(exported_vulnerability2['vulnerability_finding']['location_fingerprint'])
       expect(imported_finding2.name).to eq(exported_vulnerability2['vulnerability_finding']['name'])
       expect(imported_finding2.severity).to eq(exported_vulnerability2['vulnerability_finding']['severity'])
       expect(imported_finding2.detection_method)
-      .to eq(exported_vulnerability2['vulnerability_finding']['detection_method'])
+        .to eq(exported_vulnerability2['vulnerability_finding']['detection_method'])
       expect(imported_finding2.scanner.name).to eq(exported_vulnerability2['vulnerability_finding']['scanner']['name'])
       expect(imported_finding2.primary_identifier.external_id)
         .to eq(exported_vulnerability2['vulnerability_finding']['primary_identifier']['external_id'])

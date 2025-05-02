@@ -29,8 +29,8 @@ module Mutations
         authorize!(project)
 
         service_response = ::ComplianceManagement::Frameworks::AssignProjectService
-                     .new(project, current_user, framework: compliance_framework_id&.model_id)
-                     .execute
+                           .new(project, current_user, framework: compliance_framework_id&.model_id)
+                           .execute
 
         { project: project, errors: errors_on_object(project) + service_response.errors }
       end

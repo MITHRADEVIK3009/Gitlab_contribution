@@ -136,7 +136,7 @@ RSpec.describe 'bin/audit-event-type' do
           expect do
             expect { described_class.read_description }.to raise_error(/EOF/)
           end.to output(/Specify a human-readable description of how this event is triggered:/)
-                   .to_stdout.and output(/description is a required field/).to_stderr
+            .to_stdout.and output(/description is a required field/).to_stderr
         end
       end
     end
@@ -161,7 +161,7 @@ RSpec.describe 'bin/audit-event-type' do
           expect do
             expect { described_class.read_feature_category }.to raise_error(/EOF/)
           end.to output(/Specify the feature category of this audit event, like `compliance_management`:/)
-                   .to_stdout.and output(/feature_category is a required field/).to_stderr
+            .to_stdout.and output(/feature_category is a required field/).to_stderr
         end
       end
     end
@@ -186,7 +186,7 @@ RSpec.describe 'bin/audit-event-type' do
           expect do
             expect { described_class.read_saved_to_database }.to raise_error(/EOF/)
           end.to output(/Specify whether to persist events to database and JSON logs \[yes, no\]:/)
-                   .to_stdout.and output(/saved_to_database is a required boolean field/).to_stderr
+            .to_stdout.and output(/saved_to_database is a required boolean field/).to_stderr
         end
       end
     end
@@ -199,7 +199,7 @@ RSpec.describe 'bin/audit-event-type' do
         expect do
           expect(described_class.read_streamed).to eq(true)
         end.to output(/Specify if events should be streamed to external services \(if configured\) \[yes, no\]:/)
-                 .to_stdout
+          .to_stdout
       end
 
       context 'when streamed is invalid' do
@@ -212,7 +212,7 @@ RSpec.describe 'bin/audit-event-type' do
           expect do
             expect { described_class.read_streamed }.to raise_error(/EOF/)
           end.to output(/Specify if events should be streamed to external services \(if configured\) \[yes, no\]:/)
-                   .to_stdout.and output(/streamed is a required boolean field/).to_stderr
+            .to_stdout.and output(/streamed is a required boolean field/).to_stderr
         end
       end
     end
@@ -249,7 +249,7 @@ RSpec.describe 'bin/audit-event-type' do
           expect do
             expect { described_class.read_introduced_by_mr }.to raise_error(/EOF/)
           end.to output(/URL of GitLab merge request that adds this audit event type:/)
-                   .to_stdout.and output(/URL needs to start with https/).to_stderr
+            .to_stdout.and output(/URL needs to start with https/).to_stderr
         end
       end
     end
@@ -274,7 +274,7 @@ RSpec.describe 'bin/audit-event-type' do
           expect do
             expect { described_class.read_introduced_by_issue }.to raise_error(/EOF/)
           end.to output(/URL of GitLab issue or epic that outlines the requirements of this audit event type:/)
-                   .to_stdout.and output(/URL needs to start with https/).to_stderr
+            .to_stdout.and output(/URL needs to start with https/).to_stderr
         end
       end
     end

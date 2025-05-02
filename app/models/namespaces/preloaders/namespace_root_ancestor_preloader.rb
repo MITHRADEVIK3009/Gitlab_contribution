@@ -10,7 +10,7 @@ module Namespaces
 
       def execute
         root_query = Namespace.joins("INNER JOIN (#{join_sql}) as root_query ON root_query.root_id = namespaces.id")
-                          .select('namespaces.*, root_query.id as source_id')
+                              .select('namespaces.*, root_query.id as source_id')
 
         root_query = root_query.preload(*@root_ancestor_preloads) if @root_ancestor_preloads.any?
 

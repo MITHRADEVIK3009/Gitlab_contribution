@@ -45,7 +45,7 @@ class Projects::DiscussionsController < Projects::ApplicationController
         current_user: current_user,
         note_entity: ProjectNoteEntity
       )
-      .represent(discussion, context: self, render_truncated_diff_lines: true)
+                          .represent(discussion, context: self, render_truncated_diff_lines: true)
   end
 
   # rubocop: disable CodeReuse/ActiveRecord

@@ -20,9 +20,9 @@ class EnsureRunnerTaggingsExist < Gitlab::Database::Migration[2.2]
 
     CiRunnerMigration.each_batch(of: BATCH_SIZE) do |batch|
       scope = batch
-        .joins("inner join taggings on #{CiRunnerMigration.quoted_table_name}.id = taggings.taggable_id")
-        .where(taggings: { taggable_type: 'Ci::Runner' })
-        .select(:tag_id, 'taggable_id as runner_id', :sharding_key_id, :runner_type)
+              .joins("inner join taggings on #{CiRunnerMigration.quoted_table_name}.id = taggings.taggable_id")
+              .where(taggings: { taggable_type: 'Ci::Runner' })
+              .select(:tag_id, 'taggable_id as runner_id', :sharding_key_id, :runner_type)
 
       connection.execute(<<~SQL.squish)
         INSERT INTO ci_runner_taggings(tag_id, runner_id, sharding_key_id, runner_type)

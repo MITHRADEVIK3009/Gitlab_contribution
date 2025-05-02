@@ -33,7 +33,7 @@ module Gitlab
           end
         else
           Gitlab::SlashCommands::Help.new(project, chat_name, params)
-            .execute(available_commands, params[:text])
+                                     .execute(available_commands, params[:text])
         end
       end
 

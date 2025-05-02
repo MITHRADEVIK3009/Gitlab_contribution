@@ -42,21 +42,22 @@ module Namespaces
       def scope_with_cached_ids(consistent_ids_scope, model, cached_ids_column)
         # Look up the cached ids and unnest them into rows if the cache is up to date.
         cache_lookup_query = Namespaces::Descendants
-          .where(outdated_at: nil, namespace_id: id)
-          .select(cached_ids_column.as('ids'))
+                             .where(outdated_at: nil, namespace_id: id)
+                             .select(cached_ids_column.as('ids'))
 
         # Invoke the consistent lookup query and collect the ids as a single array value
         consistent_descendant_ids_scope = model
-          .from(consistent_ids_scope.arel.as(model.table_name))
-          .reselect(Arel::Nodes::NamedFunction.new('ARRAY_AGG', [model.arel_table[:id]]).as('ids'))
-          .unscope(where: :type)
+                                          .from(consistent_ids_scope.arel.as(model.table_name))
+                                          .reselect(Arel::Nodes::NamedFunction.new('ARRAY_AGG',
+                                            [model.arel_table[:id]]).as('ids'))
+                                          .unscope(where: :type)
 
         from = <<~SQL
-        UNNEST(
-          COALESCE(
-            (SELECT ids FROM (#{cache_lookup_query.to_sql}) cached_query),
-            (SELECT ids FROM (#{consistent_descendant_ids_scope.to_sql}) consistent_query))
-        ) AS #{model.table_name}(id)
+          UNNEST(
+            COALESCE(
+              (SELECT ids FROM (#{cache_lookup_query.to_sql}) cached_query),
+              (SELECT ids FROM (#{consistent_descendant_ids_scope.to_sql}) consistent_query))
+          ) AS #{model.table_name}(id)
         SQL
 
         model

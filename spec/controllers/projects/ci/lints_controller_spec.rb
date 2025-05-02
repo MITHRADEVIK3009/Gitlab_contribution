@@ -53,22 +53,22 @@ RSpec.describe Projects::Ci::LintsController, feature_category: :pipeline_compos
 
     let(:remote_file_content) do
       <<~HEREDOC
-      before_script:
-        - apt-get update -qq && apt-get install -y -qq sqlite3 libsqlite3-dev nodejs
-        - ruby -v
-        - which ruby
-        - bundle install --jobs $(nproc)  "${FLAGS[@]}"
+        before_script:
+          - apt-get update -qq && apt-get install -y -qq sqlite3 libsqlite3-dev nodejs
+          - ruby -v
+          - which ruby
+          - bundle install --jobs $(nproc)  "${FLAGS[@]}"
       HEREDOC
     end
 
     let(:content) do
       <<~HEREDOC
-      include:
-        - #{remote_file_path}
+        include:
+          - #{remote_file_path}
 
-      rubocop:
-        script:
-          - bundle exec rubocop
+        rubocop:
+          script:
+            - bundle exec rubocop
       HEREDOC
     end
 
@@ -129,9 +129,9 @@ RSpec.describe Projects::Ci::LintsController, feature_category: :pipeline_compos
     context 'with an invalid gitlab-ci.yml' do
       let(:content) do
         <<~HEREDOC
-        rubocop:
-          scriptt:
-            - bundle exec rubocop
+          rubocop:
+            scriptt:
+              - bundle exec rubocop
         HEREDOC
       end
 
@@ -183,12 +183,12 @@ RSpec.describe Projects::Ci::LintsController, feature_category: :pipeline_compos
 
       let(:content) do
         <<~HEREDOC
-        include:
-          - #{remote_file_path}
+          include:
+            - #{remote_file_path}
 
-        rubocop:
-          script:
-            - bundle exec rubocop
+          rubocop:
+            script:
+              - bundle exec rubocop
         HEREDOC
       end
 

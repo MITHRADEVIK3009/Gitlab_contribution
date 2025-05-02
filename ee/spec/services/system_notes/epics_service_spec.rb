@@ -208,7 +208,7 @@ RSpec.describe SystemNotes::EpicsService, feature_category: :portfolio_managemen
 
     subject(:move_child_epic_to_new_parent) do
       described_class.new(noteable: previous_parent_epic, author: author)
-        .move_child_epic_to_new_parent(child_epic, new_parent_epic)
+                     .move_child_epic_to_new_parent(child_epic, new_parent_epic)
     end
 
     it_behaves_like 'a system note', exclude_project: true do

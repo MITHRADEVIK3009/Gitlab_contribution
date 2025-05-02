@@ -54,15 +54,15 @@ class ProductivityAnalytics
 
   def histogram_query(column)
     MergeRequest::Metrics.joins(:merge_request)
-      .where(merge_request_id: merge_requests)
-      .select("#{column} as metric, count(*) as mr_count")
-      .group(column)
+                         .where(merge_request_id: merge_requests)
+                         .select("#{column} as metric, count(*) as mr_count")
+                         .group(column)
   end
 
   def scatterplot_query(column)
     MergeRequest::Metrics.joins(:merge_request).where(merge_request_id: merge_requests)
-      .select("#{column} as metric, merge_requests.id, merge_request_metrics.merged_at")
-      .order("merge_request_metrics.merged_at ASC, id ASC")
+                         .select("#{column} as metric, merge_requests.id, merge_request_metrics.merged_at")
+                         .order("merge_request_metrics.merged_at ASC, id ASC")
   end
 
   def sorting

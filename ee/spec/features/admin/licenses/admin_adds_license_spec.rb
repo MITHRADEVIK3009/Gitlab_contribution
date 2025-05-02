@@ -72,7 +72,7 @@ RSpec.describe "Admin add license", :js, feature_category: :plan_provisioning do
           attach_and_upload(path)
 
           expect(page).to have_content("The license was successfully uploaded and is now active.")
-                    .and have_content(new_license.licensee.each_value.first)
+            .and have_content(new_license.licensee.each_value.first)
         end
       end
 

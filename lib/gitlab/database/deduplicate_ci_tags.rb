@@ -18,9 +18,9 @@ module Gitlab
         good_tag_ids_query = ::Ci::Tag.group(:name).select('MIN(id) AS id')
 
         bad_tag_map = ::Ci::Tag
-          .id_not_in(good_tag_ids_query)
-          .pluck(:id, :name)
-          .to_h
+                      .id_not_in(good_tag_ids_query)
+                      .pluck(:id, :name)
+                      .to_h
 
         if bad_tag_map.empty?
           logger.info "No duplicate tags found in ci database"
@@ -45,13 +45,13 @@ module Gitlab
       def deduplicate_ci_tags(bad_tag_ids, tag_remap)
         ::Ci::PendingBuild.each_batch do |batch|
           changes = batch
-            .filter { |pending_build| pending_build.tag_ids.intersect?(bad_tag_ids) }
-            .map do |pending_build|
-              {
-                **pending_build.slice(:id, :build_id, :partition_id, :project_id),
-                tag_ids: pending_build.tag_ids.map { |tag_id| tag_remap.fetch(tag_id, tag_id) }
-              }
-            end
+                    .filter { |pending_build| pending_build.tag_ids.intersect?(bad_tag_ids) }
+                    .map do |pending_build|
+            {
+              **pending_build.slice(:id, :build_id, :partition_id, :project_id),
+              tag_ids: pending_build.tag_ids.map { |tag_id| tag_remap.fetch(tag_id, tag_id) }
+            }
+          end
 
           ::Ci::PendingBuild.upsert_all(changes, unique_by: :id, update_only: [:tag_ids]) unless dry_run
 

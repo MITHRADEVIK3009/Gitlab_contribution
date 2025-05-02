@@ -19,7 +19,7 @@ module RuboCop
         PATTERN
 
         def_node_search :defines_contexts?, <<~PATTERN
-         (send nil? :with_context _)
+          (send nil? :with_context _)
         PATTERN
 
         def_node_search :schedules_with_batch_context?, <<~PATTERN

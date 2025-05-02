@@ -236,11 +236,11 @@ RSpec.describe 'Query.[project|group](fullPath).dora.metrics',
     context 'with date range too large' do
       let(:query_body) do
         <<~QUERY
-        dora {
-          projects(startDate: "2020-01-09", endDate: "2021-02-01") {
-            nodes { id }
+          dora {
+            projects(startDate: "2020-01-09", endDate: "2021-02-01") {
+              nodes { id }
+            }
           }
-        }
         QUERY
       end
 

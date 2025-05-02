@@ -22,7 +22,7 @@ RSpec.describe Preloaders::Environments::DeploymentPreloader do
 
   def preload_association(association_name)
     described_class.new(project.environments)
-      .execute_with_union(association_name, deployment_associations)
+                   .execute_with_union(association_name, deployment_associations)
   end
 
   def deployment_associations

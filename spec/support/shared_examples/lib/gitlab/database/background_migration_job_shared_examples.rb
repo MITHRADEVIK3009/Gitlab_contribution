@@ -31,17 +31,17 @@ end
 RSpec.shared_examples 'finalized background migration' do |worker_class|
   it 'processed the scheduled sidekiq queue', :allow_unrouted_sidekiq_calls do
     queued = Sidekiq::ScheduledSet
-      .new
-      .select do |scheduled|
-        scheduled.klass == worker_class.name &&
-          scheduled.args.first == job_class_name
-      end
+             .new
+             .select do |scheduled|
+      scheduled.klass == worker_class.name &&
+        scheduled.args.first == job_class_name
+    end
     expect(queued.size).to eq(0)
   end
 
   it 'processed the async sidekiq queue', :allow_unrouted_sidekiq_calls do
     queued = Sidekiq::Queue.new(worker_class.name)
-      .select { |scheduled| scheduled.klass == job_class_name }
+                           .select { |scheduled| scheduled.klass == job_class_name }
     expect(queued.size).to eq(0)
   end
 
@@ -56,8 +56,8 @@ end
 RSpec.shared_examples 'removed tracked jobs' do |status|
   it "removes '#{status}' tracked jobs" do
     jobs = Gitlab::Database::BackgroundMigrationJob
-      .where(status: Gitlab::Database::BackgroundMigrationJob.statuses[status])
-      .for_migration_class(job_class_name)
+           .where(status: Gitlab::Database::BackgroundMigrationJob.statuses[status])
+           .for_migration_class(job_class_name)
     expect(jobs).to be_empty
   end
 end
@@ -65,8 +65,8 @@ end
 RSpec.shared_examples 'retained tracked jobs' do |status|
   it "retains '#{status}' tracked jobs" do
     jobs = Gitlab::Database::BackgroundMigrationJob
-      .where(status: Gitlab::Database::BackgroundMigrationJob.statuses[status])
-      .for_migration_class(job_class_name)
+           .where(status: Gitlab::Database::BackgroundMigrationJob.statuses[status])
+           .for_migration_class(job_class_name)
     expect(jobs).to be_present
   end
 end

@@ -23,11 +23,11 @@ RSpec.describe Ci::PendingBuilds::UpdateGroupWorker, '#perform', feature_categor
 
     it 'calls the service' do
       expect(::Ci::UpdatePendingBuildService).to receive(:new).with(group, { namespace_id: group.id })
-        .and_return(update_pending_build_service)
+                                                              .and_return(update_pending_build_service)
       expect(::Ci::UpdatePendingBuildService).to receive(:new).with(child_group, { namespace_id: child_group.id })
-        .and_return(update_pending_build_service2)
+                                                              .and_return(update_pending_build_service2)
       expect(::Ci::UpdatePendingBuildService).to receive(:new).with(grandchild_group, { namespace_id: grandchild_group.id })
-        .and_return(update_pending_build_service3)
+                                                              .and_return(update_pending_build_service3)
       expect(update_pending_build_service).to receive(:execute)
       expect(update_pending_build_service2).to receive(:execute)
       expect(update_pending_build_service3).to receive(:execute)

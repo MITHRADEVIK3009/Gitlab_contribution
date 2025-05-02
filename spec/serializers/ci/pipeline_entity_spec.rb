@@ -26,7 +26,7 @@ RSpec.describe Ci::PipelineEntity, feature_category: :continuous_integration do
 
       it 'excludes coverage data when disabled' do
         entity = described_class
-          .represent(pipeline, request: request, disable_coverage: true)
+                 .represent(pipeline, request: request, disable_coverage: true)
 
         expect(entity.as_json).not_to include(:coverage)
       end

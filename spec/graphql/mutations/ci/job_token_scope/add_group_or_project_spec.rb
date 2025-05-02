@@ -84,7 +84,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
 
             it 'returns an error message' do
               expect(resolver.fetch(:errors))
-              .to include('Validation failed: Job token policies must be a valid json schema')
+                .to include('Validation failed: Job token policies must be a valid json schema')
             end
           end
         end
@@ -98,7 +98,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
             response = resolver
 
             expect(response.fetch(:errors))
-            .to include(Ci::JobTokenScope::EditScopeValidations::TARGET_PROJECT_UNAUTHORIZED_OR_UNFOUND)
+              .to include(Ci::JobTokenScope::EditScopeValidations::TARGET_PROJECT_UNAUTHORIZED_OR_UNFOUND)
           end
         end
       end
@@ -152,7 +152,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
               response = resolver
 
               expect(response.fetch(:errors))
-              .to include('Validation failed: Job token policies must be a valid json schema')
+                .to include('Validation failed: Job token policies must be a valid json schema')
             end
           end
         end
@@ -178,7 +178,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
             response = resolver
 
             expect(response.fetch(:errors))
-            .to include(::Ci::JobTokenScope::EditScopeValidations::TARGET_GROUP_UNAUTHORIZED_OR_UNFOUND)
+              .to include(::Ci::JobTokenScope::EditScopeValidations::TARGET_GROUP_UNAUTHORIZED_OR_UNFOUND)
           end
         end
       end

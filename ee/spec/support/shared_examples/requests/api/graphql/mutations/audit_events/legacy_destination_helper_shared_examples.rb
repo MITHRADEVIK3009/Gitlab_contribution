@@ -8,7 +8,7 @@ RSpec.shared_examples 'creates a streaming destination' do |legacy_model_class, 
   let(:attributes) { instance_exec(&attributes_proc) }
   it 'creates a streaming destination with correct attributes' do
     expect { mutate }
-    .to change { legacy_model_class.count }.by(1)
+      .to change { legacy_model_class.count }.by(1)
 
     legacy_destination = legacy_model_class.last
     stream_destination = legacy_destination.stream_destination

@@ -19,7 +19,7 @@ RSpec.describe API::UserRunners, :aggregate_failures, feature_category: :fleet_v
 
           expect(response).to have_gitlab_http_status(:created)
         end.to change { Ci::Runner.count }.by(1)
-         .and change { AuditEvent.count }.by(1)
+                                          .and change { AuditEvent.count }.by(1)
       end
     end
 

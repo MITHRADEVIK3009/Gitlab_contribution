@@ -66,22 +66,22 @@ RSpec.describe Ci::PipelineSchedules::UpdateService, feature_category: :continuo
           service.execute
           pipeline_schedule.reload
         end.to change { pipeline_schedule.description }
-                 .from('pipeline schedule').to('updated_desc')
-                 .and change { pipeline_schedule.ref }
-                        .from("#{Gitlab::Git::BRANCH_REF_PREFIX}master")
-                        .to("#{Gitlab::Git::BRANCH_REF_PREFIX}patch-x")
-                        .and change {
-                          pipeline_schedule.active
-                        }.from(true).to(false)
-                         .and change {
-                           pipeline_schedule.cron
-                         }.from('0 1 * * *').to('*/1 * * * *')
-                          .and change {
-                            pipeline_schedule.variables.last.key
-                          }.from('foo').to('bar')
+          .from('pipeline schedule').to('updated_desc')
+          .and change { pipeline_schedule.ref }
+          .from("#{Gitlab::Git::BRANCH_REF_PREFIX}master")
+          .to("#{Gitlab::Git::BRANCH_REF_PREFIX}patch-x")
+          .and change {
+                 pipeline_schedule.active
+               }.from(true).to(false)
                            .and change {
-                             pipeline_schedule.variables.last.value
-                           }.from('foovalue').to('barvalue')
+                                  pipeline_schedule.cron
+                                }.from('0 1 * * *').to('*/1 * * * *')
+                                                   .and change {
+                                                          pipeline_schedule.variables.last.key
+                                                        }.from('foo').to('bar')
+                                                                     .and change {
+                                                                            pipeline_schedule.variables.last.value
+                                                                          }.from('foovalue').to('barvalue')
       end
 
       context 'when updating inputs' do

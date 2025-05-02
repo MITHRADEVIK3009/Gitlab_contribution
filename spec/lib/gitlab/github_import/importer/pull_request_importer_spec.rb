@@ -320,7 +320,9 @@ RSpec.describe Gitlab::GithubImport::Importer::PullRequestImporter, :clean_gitla
 
         it 'imports the merge request with gitlab matching gitlab author and assignee' do
           expect { importer.execute }.to change { MergeRequest.count }.from(0).to(1)
-            .and not_change { User.where(user_type: :placeholder).count }
+                                                                      .and not_change {
+                                                                             User.where(user_type: :placeholder).count
+                                                                           }
 
           created_merge_request = MergeRequest.last
 
@@ -352,7 +354,9 @@ RSpec.describe Gitlab::GithubImport::Importer::PullRequestImporter, :clean_gitla
 
         it 'imports the merge request with the project creator as the author' do
           expect { importer.execute }.to change { MergeRequest.count }.from(0).to(1)
-            .and not_change { User.where(user_type: :placeholder).count }
+                                                                      .and not_change {
+                                                                             User.where(user_type: :placeholder).count
+                                                                           }
 
           expect(MergeRequest.last.author.id).to eq(project.creator_id)
         end

@@ -14,17 +14,17 @@ RSpec.describe Ci::CreatePipelineService, :sidekiq_inline, :freeze_time, feature
 
   let(:config) do
     <<~EOY
-    job1:
-     stage: build
-     script:
-       - echo "deploy runner 123"
+      job1:
+       stage: build
+       script:
+         - echo "deploy runner 123"
 
-    job2:
-      stage: test
-      script:
-        - echo "run on runner 123"
-      tags:
-        - "123"
+      job2:
+        stage: test
+        script:
+          - echo "run on runner 123"
+        tags:
+          - "123"
     EOY
   end
 

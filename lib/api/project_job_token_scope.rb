@@ -126,8 +126,8 @@ module API
         break not_found!("target_project_id not found") if target_project.blank?
 
         result = ::Ci::JobTokenScope::AddProjectService
-            .new(user_project, current_user)
-            .execute(target_project, direction: :inbound)
+                 .new(user_project, current_user)
+                 .execute(target_project, direction: :inbound)
 
         break bad_request!(result[:message]) if result.error?
 
@@ -166,8 +166,8 @@ module API
         break not_found!("target_group_id not found") if target_group.blank?
 
         result = ::Ci::JobTokenScope::AddGroupService
-            .new(user_project, current_user)
-            .execute(target_group)
+                 .new(user_project, current_user)
+                 .execute(target_group)
 
         break bad_request!(result[:message]) if result.error?
 
@@ -203,8 +203,8 @@ module API
         break not_found!("target_group_id not found") if target_group.blank?
 
         result = ::Ci::JobTokenScope::RemoveGroupService
-          .new(user_project, current_user)
-          .execute(target_group)
+                 .new(user_project, current_user)
+                 .execute(target_group)
 
         if result.success?
           no_content!
@@ -242,8 +242,8 @@ module API
         target_project = find_project!(params[:target_project_id])
 
         result = ::Ci::JobTokenScope::RemoveProjectService
-          .new(user_project, current_user)
-          .execute(target_project, :inbound)
+                 .new(user_project, current_user)
+                 .execute(target_project, :inbound)
 
         if result.success?
           no_content!

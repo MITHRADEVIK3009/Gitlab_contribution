@@ -23,19 +23,19 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :job_artifacts do
       context 'with valid config' do
         let(:config) do
           <<~YAML
-          test-job:
-            script: "echo 'hello world' > cobertura.xml"
-            artifacts:
-              reports:
-                coverage_report:
-                  coverage_format: 'cobertura'
-                  path: 'cobertura.xml'
+            test-job:
+              script: "echo 'hello world' > cobertura.xml"
+              artifacts:
+                reports:
+                  coverage_report:
+                    coverage_format: 'cobertura'
+                    path: 'cobertura.xml'
 
-          dependency-scanning-job:
-            script: "echo 'hello world' > gl-dependency-scanning-report.json"
-            artifacts:
-              reports:
-                dependency_scanning: 'gl-dependency-scanning-report.json'
+            dependency-scanning-job:
+              script: "echo 'hello world' > gl-dependency-scanning-report.json"
+              artifacts:
+                reports:
+                  dependency_scanning: 'gl-dependency-scanning-report.json'
           YAML
         end
 
@@ -49,11 +49,11 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :job_artifacts do
       context 'with invalid config' do
         let(:config) do
           <<~YAML
-          test-job:
-            script: "echo 'hello world' > cobertura.xml"
-            artifacts:
-              reports:
-                foo: 'bar'
+            test-job:
+              script: "echo 'hello world' > cobertura.xml"
+              artifacts:
+                reports:
+                  foo: 'bar'
           YAML
         end
 

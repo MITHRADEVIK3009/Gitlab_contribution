@@ -51,8 +51,8 @@ module Security
 
           def vulnerability_ids
             @vulnerability_ids ||= finding_maps
-              .map(&:vulnerability_id)
-              .map { |id| connection.quote(id) }
+                                   .map(&:vulnerability_id)
+                                   .map { |id| connection.quote(id) }
           end
 
           def update_sql

@@ -248,7 +248,7 @@ RSpec.describe Projects::PagesController, feature_category: :pages do
         it 'updates pages_primary_domain and redirects back to pages settings' do
           expect { patch :update, params: request_params }
             .to change { project.project_setting.reload.pages_primary_domain }
-                  .from(nil).to('http://default.com')
+            .from(nil).to('http://default.com')
 
           expect(response).to have_gitlab_http_status(:found)
           expect(response).to redirect_to(project_pages_path(project))
@@ -262,7 +262,7 @@ RSpec.describe Projects::PagesController, feature_category: :pages do
           allow_next_instance_of(Projects::UpdateService) do |service|
             allow(service)
               .to receive(:validate_pages_default_domain_redirect)
-                    .and_return(true)
+              .and_return(true)
           end
         end
 
@@ -271,7 +271,7 @@ RSpec.describe Projects::PagesController, feature_category: :pages do
 
           expect { patch :update, params: request_params }
             .to change { project.project_setting.reload.pages_primary_domain }
-                  .from('http://default.com').to(nil)
+            .from('http://default.com').to(nil)
 
           expect(response).to have_gitlab_http_status(:found)
           expect(response).to redirect_to(project_pages_path(project))
@@ -285,7 +285,7 @@ RSpec.describe Projects::PagesController, feature_category: :pages do
           allow_next_instance_of(Projects::UpdateService) do |service|
             allow(service)
               .to receive(:execute)
-                    .and_return(status: :error, message: 'some error happened')
+              .and_return(status: :error, message: 'some error happened')
           end
         end
 

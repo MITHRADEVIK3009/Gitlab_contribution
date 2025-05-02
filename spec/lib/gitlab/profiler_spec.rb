@@ -20,8 +20,8 @@ RSpec.describe Gitlab::Profiler do
 
     it 'uses the custom logger given' do
       expect(described_class).to receive(:create_custom_logger)
-                                   .with(null_logger, private_token: anything)
-                                   .and_call_original
+        .with(null_logger, private_token: anything)
+        .and_call_original
 
       described_class.profile('/', logger: null_logger)
     end
@@ -132,10 +132,10 @@ RSpec.describe Gitlab::Profiler do
         allow(Gitlab::BacktraceCleaner.backtrace_cleaner).to receive(:clean, &:itself)
 
         expect(custom_logger).to receive(:add)
-                                   .with(Logger::DEBUG,
-                                     anything,
-                                     a_string_matching(File.basename(__FILE__)))
-                                   .twice
+          .with(Logger::DEBUG,
+            anything,
+            a_string_matching(File.basename(__FILE__)))
+          .twice
 
         expect(custom_logger).not_to receive(:add).with(Logger::DEBUG,
           anything,

@@ -11,9 +11,9 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           sub_batch
-          .joins("LEFT JOIN namespaces AS parent ON namespaces.parent_id = parent.id")
-          .where(parent: { id: nil })
-          .pluck(:id).each do |orphaned_group_id|
+            .joins("LEFT JOIN namespaces AS parent ON namespaces.parent_id = parent.id")
+            .where(parent: { id: nil })
+            .pluck(:id).each do |orphaned_group_id|
             ::GroupDestroyWorker.perform_async(orphaned_group_id, admin_bot.id)
           end
         end

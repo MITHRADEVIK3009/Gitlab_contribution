@@ -29,8 +29,8 @@ module Harbor
       end
 
       artifacts_json = ::Integrations::HarborSerializers::ArtifactSerializer.new
-                                        .with_pagination(request, response)
-                                        .represent(query.artifacts)
+                                                                            .with_pagination(request, response)
+                                                                            .represent(query.artifacts)
       render json: artifacts_json
     end
 

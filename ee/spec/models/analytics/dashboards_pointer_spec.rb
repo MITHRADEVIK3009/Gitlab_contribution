@@ -74,7 +74,7 @@ RSpec.describe Analytics::DashboardsPointer, type: :model, feature_category: :de
     context "on create" do
       it "calls MoveFunnelsWorker with target project id" do
         expect(::ProductAnalytics::MoveFunnelsWorker).to receive(:perform_async)
-                                                           .with(project.id, nil, new_target.id)
+          .with(project.id, nil, new_target.id)
         pointer = build(:analytics_dashboards_pointer, :project_based, project: project, target_project: new_target)
         pointer.save!
       end
@@ -84,7 +84,7 @@ RSpec.describe Analytics::DashboardsPointer, type: :model, feature_category: :de
       it "calls MoveFunnelsWorker with previous and next target project ids" do
         expect(::ProductAnalytics::MoveFunnelsWorker).to receive(:perform_async).once.and_call_original
         expect(::ProductAnalytics::MoveFunnelsWorker).to receive(:perform_async)
-                                                           .with(project.id, prev_target.id, new_target.id)
+          .with(project.id, prev_target.id, new_target.id)
         pointer = create(:analytics_dashboards_pointer, :project_based, project: project, target_project: prev_target)
         pointer.update!(target_project: new_target)
       end
@@ -94,7 +94,7 @@ RSpec.describe Analytics::DashboardsPointer, type: :model, feature_category: :de
       it "calls MoveFunnelsWorker with previous target project id" do
         expect(::ProductAnalytics::MoveFunnelsWorker).to receive(:perform_async).once.and_call_original
         expect(::ProductAnalytics::MoveFunnelsWorker).to receive(:perform_async)
-                                                           .with(project.id, prev_target.id, nil)
+          .with(project.id, prev_target.id, nil)
         pointer = create(:analytics_dashboards_pointer, :project_based, project: project, target_project: prev_target)
         pointer.destroy!
       end

@@ -33,8 +33,8 @@ RSpec.describe ::AuditEvents::UserAuditEvent, feature_category: :audit_events do
       fake_user = build_stubbed(:user, id: user_audit_event_1.user_id)
 
       allow(User).to receive(:find_by_username)
-                    .with(user_audit_event_1.user.username)
-                    .and_return(fake_user)
+        .with(user_audit_event_1.user.username)
+        .and_return(fake_user)
     end
 
     it 'returns the correct audit event' do

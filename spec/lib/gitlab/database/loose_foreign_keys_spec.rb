@@ -44,9 +44,9 @@ RSpec.describe Gitlab::Database::LooseForeignKeys, feature_category: :database d
     context 'ensure no partitions are included' do
       let(:all_source_tables) do
         YAML
-        .load_file(described_class.loose_foreign_keys_yaml_path)
-        .values.flat_map { |sources| sources.pluck(:table) }
-        .uniq
+          .load_file(described_class.loose_foreign_keys_yaml_path)
+          .values.flat_map { |sources| sources.pluck(:table) }
+          .uniq
       end
 
       let(:included_partitioned_tables) do
@@ -74,8 +74,8 @@ RSpec.describe Gitlab::Database::LooseForeignKeys, feature_category: :database d
 
       let(:partitioned_tables_without_trigger) do
         partitioned_tables
-        .pluck(:name)
-        .reject { |table| tables_with_trigger.include?(table) }
+          .pluck(:name)
+          .reject { |table| tables_with_trigger.include?(table) }
       end
 
       let(:partitioned_tables) do
@@ -84,9 +84,9 @@ RSpec.describe Gitlab::Database::LooseForeignKeys, feature_category: :database d
 
       let(:all_source_tables) do
         YAML
-        .load_file(described_class.loose_foreign_keys_yaml_path)
-        .values.flat_map { |sources| sources.pluck(:table) }
-        .uniq
+          .load_file(described_class.loose_foreign_keys_yaml_path)
+          .values.flat_map { |sources| sources.pluck(:table) }
+          .uniq
       end
 
       it 'has installed trigger for all partitioned tables' do
@@ -171,26 +171,26 @@ RSpec.describe Gitlab::Database::LooseForeignKeys, feature_category: :database d
             base_models_for(definition.from_table).each do |model|
               nullable =
                 model.connection
-                  .select_value(<<~SQL, 'NULLABLE', [definition.from_table, definition.column])
-                    SELECT
-                      CASE
-                        WHEN a.attnotnull THEN false -- column is not-null
-                        WHEN c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE '%IS NOT NULL%' THEN false -- not-null constraint check
-                        WHEN c.contype = 'p' THEN false -- part of primary key constraint
-                        ELSE true
-                      END AS nullable
-                    FROM pg_attribute a
-                    LEFT JOIN pg_constraint c ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
-                    JOIN pg_class t ON a.attrelid = t.oid
-                    JOIN pg_namespace s ON t.relnamespace = s.oid
-                    WHERE
-                      s.nspname = current_schema()
-                      AND t.relname = $1
-                      AND a.attname = $2
-                      AND a.attnum > 0 -- non-system column
-                      AND NOT a.attisdropped -- non-dropped column
-                    LIMIT 1;
-                  SQL
+                     .select_value(<<~SQL, 'NULLABLE', [definition.from_table, definition.column])
+                       SELECT
+                         CASE
+                           WHEN a.attnotnull THEN false -- column is not-null
+                           WHEN c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE '%IS NOT NULL%' THEN false -- not-null constraint check
+                           WHEN c.contype = 'p' THEN false -- part of primary key constraint
+                           ELSE true
+                         END AS nullable
+                       FROM pg_attribute a
+                       LEFT JOIN pg_constraint c ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+                       JOIN pg_class t ON a.attrelid = t.oid
+                       JOIN pg_namespace s ON t.relnamespace = s.oid
+                       WHERE
+                         s.nspname = current_schema()
+                         AND t.relname = $1
+                         AND a.attname = $2
+                         AND a.attnum > 0 -- non-system column
+                         AND NOT a.attisdropped -- non-dropped column
+                       LIMIT 1;
+                     SQL
 
               expect(nullable).to be_truthy, <<~ERROR
                 Column `#{definition.from_table}.#{definition.column}` is not-nullable,
@@ -212,7 +212,7 @@ RSpec.describe Gitlab::Database::LooseForeignKeys, feature_category: :database d
       SQL
 
       ApplicationRecord.connection.execute(triggers_query)
-        .pluck('event_object_table').uniq
+                       .pluck('event_object_table').uniq
     end
 
     it 'all YAML tables do have `track_record_deletions` installed' do

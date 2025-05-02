@@ -86,9 +86,9 @@ module Security
 
       def last_scan_commit_sha
         Ci::Pipeline.order_id_desc
-          .for_project(project).for_ref(params[:branch])
-          .with_pipeline_source(:security_orchestration_policy)
-          .find_by_id(pipeline_ids)&.sha
+                    .for_project(project).for_ref(params[:branch])
+                    .with_pipeline_source(:security_orchestration_policy)
+                    .find_by_id(pipeline_ids)&.sha
       end
       strong_memoize_attr :last_scan_commit_sha
 

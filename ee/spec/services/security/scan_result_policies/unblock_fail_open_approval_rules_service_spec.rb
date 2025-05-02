@@ -105,16 +105,28 @@ RSpec.describe Security::ScanResultPolicies::UnblockFailOpenApprovalRulesService
 
     it "removes required approvals for fail-open scan_finding rules only" do
       expect { execute }.to change { approvals_required?(scan_finding_fail_open_rule) }.from(true).to(false)
-                              .and not_change { approvals_required?(scan_finding_fail_closed_rule) }.from(true)
-                              .and not_change { approvals_required?(license_scanning_fail_open_rule) }.from(true)
-                              .and not_change { approvals_required?(license_scanning_fail_closed_rule) }.from(true)
+                                                                                       .and not_change {
+                                                                                              approvals_required?(scan_finding_fail_closed_rule)
+                                                                                            }.from(true)
+                                                                                             .and not_change {
+                                                                                                    approvals_required?(license_scanning_fail_open_rule)
+                                                                                                  }.from(true)
+                                                                                                   .and not_change {
+                                                                                                          approvals_required?(license_scanning_fail_closed_rule)
+                                                                                                        }.from(true)
     end
 
     it "deletes violations for fail-open scan_finding rules only" do
       expect { execute }.to change { violation_count(scan_finding_fail_open_rule) }.from(1).to(0)
-                              .and not_change { violation_count(scan_finding_fail_closed_rule) }.from(1)
-                              .and not_change { violation_count(license_scanning_fail_open_rule) }.from(1)
-                              .and not_change { violation_count(license_scanning_fail_closed_rule) }.from(1)
+                                                                                   .and not_change {
+                                                                                          violation_count(scan_finding_fail_closed_rule)
+                                                                                        }.from(1)
+                                                                                         .and not_change {
+                                                                                                violation_count(license_scanning_fail_open_rule)
+                                                                                              }.from(1)
+                                                                                               .and not_change {
+                                                                                                      violation_count(license_scanning_fail_closed_rule)
+                                                                                                    }.from(1)
     end
   end
 
@@ -123,16 +135,28 @@ RSpec.describe Security::ScanResultPolicies::UnblockFailOpenApprovalRulesService
 
     it "removes required approvals for fail-open license_finding rules only" do
       expect { execute }.to change { approvals_required?(license_scanning_fail_open_rule) }.from(true).to(false)
-                              .and not_change { approvals_required?(license_scanning_fail_closed_rule) }.from(true)
-                              .and not_change { approvals_required?(scan_finding_fail_open_rule) }.from(true)
-                              .and not_change { approvals_required?(scan_finding_fail_closed_rule) }.from(true)
+                                                                                           .and not_change {
+                                                                                                  approvals_required?(license_scanning_fail_closed_rule)
+                                                                                                }.from(true)
+                                                                                                 .and not_change {
+                                                                                                        approvals_required?(scan_finding_fail_open_rule)
+                                                                                                      }.from(true)
+                                                                                                       .and not_change {
+                                                                                                              approvals_required?(scan_finding_fail_closed_rule)
+                                                                                                            }.from(true)
     end
 
     it "deletes violations for fail-open license_finding rules only" do
       expect { execute }.to change { violation_count(license_scanning_fail_open_rule) }.from(1).to(0)
-                              .and not_change { violation_count(license_scanning_fail_closed_rule) }.from(1)
-                              .and not_change { violation_count(scan_finding_fail_open_rule) }.from(1)
-                              .and not_change { violation_count(scan_finding_fail_closed_rule) }.from(1)
+                                                                                       .and not_change {
+                                                                                              violation_count(license_scanning_fail_closed_rule)
+                                                                                            }.from(1)
+                                                                                             .and not_change {
+                                                                                                    violation_count(scan_finding_fail_open_rule)
+                                                                                                  }.from(1)
+                                                                                                   .and not_change {
+                                                                                                          violation_count(scan_finding_fail_closed_rule)
+                                                                                                        }.from(1)
     end
   end
 

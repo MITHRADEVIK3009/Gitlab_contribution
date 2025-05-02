@@ -74,8 +74,10 @@ RSpec.describe Members::PruneDeletionsWorker, :saas, feature_category: :seat_cos
             expect do
               perform_work
             end.to change { group.members.count }.from(2).to(1)
-              .and change { project.members.count }.from(1).to(0)
-              .and change { Members::DeletionSchedule.count }.from(1).to(0)
+                                                 .and change { project.members.count }.from(1).to(0)
+                                                                                      .and change {
+                                                                                             Members::DeletionSchedule.count
+                                                                                           }.from(1).to(0)
           end
         end
 
@@ -117,7 +119,7 @@ RSpec.describe Members::PruneDeletionsWorker, :saas, feature_category: :seat_cos
         expect do
           perform_work
         end.to change { Members::DeletionSchedule.count }.from(1).to(0)
-          .and not_change { GroupMember.count }
+                                                         .and not_change { GroupMember.count }
       end
     end
   end

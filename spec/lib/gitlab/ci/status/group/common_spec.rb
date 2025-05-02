@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe Gitlab::Ci::Status::Group::Common do
   subject do
     Gitlab::Ci::Status::Core.new(double, double)
-      .extend(described_class)
+                            .extend(described_class)
   end
 
   it 'does not have action' do

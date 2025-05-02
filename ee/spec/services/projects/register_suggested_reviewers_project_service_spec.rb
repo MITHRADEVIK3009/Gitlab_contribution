@@ -103,8 +103,8 @@ RSpec.describe Projects::RegisterSuggestedReviewersProjectService, :saas, featur
 
               expect_next_instance_of(Gitlab::AppliedMl::SuggestedReviewers::Client) do |client|
                 expect(client).to receive(:register_project)
-                                    .with(registration_input)
-                                    .and_return(registration_result)
+                  .with(registration_input)
+                  .and_return(registration_result)
               end
 
               result
@@ -120,8 +120,8 @@ RSpec.describe Projects::RegisterSuggestedReviewersProjectService, :saas, featur
               it 'returns a success response', :aggregate_failures do
                 allow_next_instance_of(Gitlab::AppliedMl::SuggestedReviewers::Client) do |client|
                   allow(client).to receive(:register_project)
-                                     .with(hash_including(registration_input))
-                                     .and_return(registration_result)
+                    .with(hash_including(registration_input))
+                    .and_return(registration_result)
                 end
 
                 expect(result).to be_a(ServiceResponse)
@@ -134,8 +134,8 @@ RSpec.describe Projects::RegisterSuggestedReviewersProjectService, :saas, featur
               it 'returns an error response', :aggregate_failures do
                 allow_next_instance_of(Gitlab::AppliedMl::SuggestedReviewers::Client) do |client|
                   allow(client).to receive(:register_project)
-                                     .with(registration_input)
-                                     .and_raise(Gitlab::AppliedMl::Errors::ResourceNotAvailable)
+                    .with(registration_input)
+                    .and_raise(Gitlab::AppliedMl::Errors::ResourceNotAvailable)
                 end
 
                 expect(result).to be_a(ServiceResponse)
@@ -149,8 +149,8 @@ RSpec.describe Projects::RegisterSuggestedReviewersProjectService, :saas, featur
               it 'returns an error response', :aggregate_failures do
                 allow_next_instance_of(Gitlab::AppliedMl::SuggestedReviewers::Client) do |client|
                   allow(client).to receive(:register_project)
-                                     .with(registration_input)
-                                     .and_raise(Gitlab::AppliedMl::Errors::ProjectAlreadyExists)
+                    .with(registration_input)
+                    .and_raise(Gitlab::AppliedMl::Errors::ProjectAlreadyExists)
                 end
 
                 expect(result).to be_a(ServiceResponse)

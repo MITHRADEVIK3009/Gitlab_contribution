@@ -37,9 +37,9 @@ RSpec.describe RemoteDevelopment::AgentPrerequisitesOperations::Main, feature_ca
         described_class.main(context_passed_along_steps)
       end
         .to invoke_rop_steps(rop_steps)
-              .from_main_class(described_class)
-              .with_context_passed_along_steps(context_passed_along_steps)
-              .and_return_expected_value(expected_response)
+        .from_main_class(described_class)
+        .with_context_passed_along_steps(context_passed_along_steps)
+        .and_return_expected_value(expected_response)
     end
   end
 end

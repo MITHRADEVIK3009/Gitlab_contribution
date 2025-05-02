@@ -30,8 +30,8 @@ class HealthController < BaseActionController
 
   def render_checks(checks = [])
     result = Gitlab::HealthChecks::Probes::Collection
-      .new(*checks)
-      .execute
+             .new(*checks)
+             .execute
 
     # disable static error pages at the gitlab-workhorse level, we want to see this error response even in production
     headers["X-GitLab-Custom-Error"] = 1 unless result.success?

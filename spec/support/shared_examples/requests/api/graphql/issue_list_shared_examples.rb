@@ -4,9 +4,9 @@ RSpec.shared_examples 'graphql issue list request spec' do
   let(:issue_ids) { graphql_dig_at(issues_data, :id) }
   let(:fields) do
     <<~QUERY
-    nodes {
-      #{all_graphql_fields_for('issues'.classify, excluded: %w[relatedMergeRequests productAnalyticsState])}
-    }
+      nodes {
+        #{all_graphql_fields_for('issues'.classify, excluded: %w[relatedMergeRequests productAnalyticsState])}
+      }
     QUERY
   end
 
@@ -681,14 +681,14 @@ RSpec.shared_examples 'graphql issue list request spec' do
   context 'when fetching customer_relations_contacts' do
     let(:fields) do
       <<~QUERY
-      nodes {
-        id
-        customerRelationsContacts {
-          nodes {
-            firstName
+        nodes {
+          id
+          customerRelationsContacts {
+            nodes {
+              firstName
+            }
           }
         }
-      }
       QUERY
     end
 
@@ -806,13 +806,13 @@ RSpec.shared_examples 'graphql issue list request spec' do
   context 'when selecting `related_merge_requests`' do
     let(:fields) do
       <<~QUERY
-      nodes {
-        relatedMergeRequests {
-          nodes {
-            id
+        nodes {
+          relatedMergeRequests {
+            nodes {
+              id
+            }
           }
         }
-      }
       QUERY
     end
 

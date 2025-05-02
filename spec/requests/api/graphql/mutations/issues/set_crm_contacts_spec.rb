@@ -142,7 +142,7 @@ RSpec.describe 'Setting issues crm contacts', feature_category: :service_desk do
         post_graphql_mutation(mutation, current_user: user)
 
         expect(graphql_data_at(:issue_set_crm_contacts, :errors))
-        .to match_array(["Issue customer relations contacts #{contact.id}: #{does_not_exist_or_no_permission}"])
+          .to match_array(["Issue customer relations contacts #{contact.id}: #{does_not_exist_or_no_permission}"])
       end
 
       context 'when that group is configured as the subgroup contact source' do

@@ -199,7 +199,7 @@ RSpec.describe Gitlab::Zentao::Client, :clean_gitlab_redis_cache do
         it 'fetches the issue' do
           valid_ids.each do |id|
             WebMock.stub_request(:get, mock_fetch_issue_url(id))
-                  .with(mock_headers).to_return(status: 200, body: { issue: { id: id } }.to_json)
+                   .with(mock_headers).to_return(status: 200, body: { issue: { id: id } }.to_json)
 
             expect(client.fetch_issue(id).dig('issue', 'id')).to eq id
           end

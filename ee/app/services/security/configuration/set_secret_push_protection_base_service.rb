@@ -36,9 +36,9 @@ module Security
       def update_security_setting(project_ids)
         # rubocop:disable CodeReuse/ActiveRecord -- Specific use-case for this service
         updated_records = ProjectSecuritySetting.for_projects(project_ids)
-                              .where(secret_push_protection_enabled: !@enable)
-                                .update_all(secret_push_protection_enabled: @enable,
-                                  updated_at: Time.current)
+                                                .where(secret_push_protection_enabled: !@enable)
+                                                .update_all(secret_push_protection_enabled: @enable,
+                                                  updated_at: Time.current)
         # rubocop:enable CodeReuse/ActiveRecord
 
         create_missing_security_setting(project_ids) + updated_records

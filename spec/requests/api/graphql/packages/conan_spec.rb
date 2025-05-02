@@ -12,18 +12,18 @@ RSpec.describe 'conan package details', feature_category: :package_registry do
 
   let(:query) do
     graphql_query_for(:package, { id: package_global_id }, <<~FIELDS)
-    #{all_graphql_fields_for('PackageDetailsType', max_depth: depth, excluded: excluded)}
-    metadata {
-      #{metadata}
-    }
-    packageFiles {
-      nodes {
-        #{package_files}
-        fileMetadata {
-          #{package_files_metadata}
+      #{all_graphql_fields_for('PackageDetailsType', max_depth: depth, excluded: excluded)}
+      metadata {
+        #{metadata}
+      }
+      packageFiles {
+        nodes {
+          #{package_files}
+          fileMetadata {
+            #{package_files_metadata}
+          }
         }
       }
-    }
     FIELDS
   end
 

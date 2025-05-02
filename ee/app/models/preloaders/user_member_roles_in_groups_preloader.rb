@@ -43,11 +43,11 @@ module Preloaders
       value_list = Arel::Nodes::ValuesList.new(groups_with_traversal_ids)
 
       sql = <<~SQL
-      SELECT namespace_ids.namespace_id, custom_permissions.permissions
-        FROM (#{value_list.to_sql}) AS namespace_ids (namespace_id, namespace_ids),
-        LATERAL (
-          #{union_query}
-        ) AS custom_permissions
+        SELECT namespace_ids.namespace_id, custom_permissions.permissions
+          FROM (#{value_list.to_sql}) AS namespace_ids (namespace_id, namespace_ids),
+          LATERAL (
+            #{union_query}
+          ) AS custom_permissions
       SQL
 
       grouped_by_group = ApplicationRecord.connection.execute(sql).to_a.group_by do |h|
@@ -71,28 +71,28 @@ module Preloaders
       member = Member.select('member_roles.permissions').with_user(user)
 
       group_member = member
-        .joins(:member_role)
-        .where(source_type: 'Namespace')
-        .where('members.source_id IN (SELECT UNNEST(namespace_ids) as ids)')
-        .to_sql
+                     .joins(:member_role)
+                     .where(source_type: 'Namespace')
+                     .where('members.source_id IN (SELECT UNNEST(namespace_ids) as ids)')
+                     .to_sql
 
       if custom_role_for_group_link_enabled?
         group_link_join = member
-          .joins('JOIN group_group_links ON members.source_id = group_group_links.shared_with_group_id')
-          .where('group_group_links.shared_group_id IN (SELECT UNNEST(namespace_ids) as ids)')
+                          .joins('JOIN group_group_links ON members.source_id = group_group_links.shared_with_group_id')
+                          .where('group_group_links.shared_group_id IN (SELECT UNNEST(namespace_ids) as ids)')
 
         invited_member_role = group_link_join
-          .joins('JOIN member_roles ON member_roles.id = group_group_links.member_role_id')
-          .where('access_level > group_access')
-          .to_sql
+                              .joins('JOIN member_roles ON member_roles.id = group_group_links.member_role_id')
+                              .where('access_level > group_access')
+                              .to_sql
 
         # when both roles are custom roles with the same base access level,
         # choose the source role as the max role
         source_member_role = group_link_join
-          .joins('JOIN member_roles ON member_roles.id = members.member_role_id')
-          .where('(access_level < group_access) OR ' \
-            '(access_level = group_access AND group_group_links.member_role_id IS NOT NULL)')
-          .to_sql
+                             .joins('JOIN member_roles ON member_roles.id = members.member_role_id')
+                             .where('(access_level < group_access) OR ' \
+                               '(access_level = group_access AND group_group_links.member_role_id IS NOT NULL)')
+                             .to_sql
 
         union_queries.push(invited_member_role, source_member_role)
       end
@@ -108,7 +108,7 @@ module Preloaders
 
     def enabled_group_permissions
       MemberRole.all_customizable_group_permissions
-        .filter { |permission| ::MemberRole.permission_enabled?(permission, user) }
+                .filter { |permission| ::MemberRole.permission_enabled?(permission, user) }
     end
     strong_memoize_attr :enabled_group_permissions
 

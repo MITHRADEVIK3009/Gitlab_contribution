@@ -81,10 +81,10 @@ module Ci
       next if position.present?
 
       self.position = statuses.select(:stage_idx)
-        .where.not(stage_idx: nil)
-        .group(:stage_idx)
-        .order('COUNT(id) DESC')
-        .first&.stage_idx.to_i
+                              .where.not(stage_idx: nil)
+                              .group(:stage_idx)
+                              .order('COUNT(id) DESC')
+                              .first&.stage_idx.to_i
     end
 
     state_machine :status, initial: :created do
@@ -177,11 +177,11 @@ module Ci
     def number_of_warnings
       BatchLoader.for(id).batch(default_value: 0) do |stage_ids, loader|
         ::CommitStatus.where(stage_id: stage_ids)
-          .latest
-          .failed_but_allowed
-          .group(:stage_id)
-          .count
-          .each { |id, amount| loader.call(id, amount) }
+                      .latest
+                      .failed_but_allowed
+                      .group(:stage_id)
+                      .count
+                      .each { |id, amount| loader.call(id, amount) }
       end
     end
 

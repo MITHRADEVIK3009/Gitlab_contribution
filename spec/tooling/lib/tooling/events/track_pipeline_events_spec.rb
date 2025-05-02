@@ -22,7 +22,7 @@ RSpec.describe Tooling::Events::TrackPipelineEvents, feature_category: :tooling 
   describe '#send_event' do
     subject(:send_event) do
       described_class
-      .new(event_name: event_name, properties: additional_properties).send_event
+        .new(event_name: event_name, properties: additional_properties).send_event
     end
 
     context 'with API request' do
@@ -76,7 +76,7 @@ RSpec.describe Tooling::Events::TrackPipelineEvents, feature_category: :tooling 
         it 'checks for failed error message' do
           result = send_event
           expect($stdout).to have_received(:puts)
-                               .with("Failed event tracking: 422, body: {\"error\":\"Invalid parameters\"}")
+            .with("Failed event tracking: 422, body: {\"error\":\"Invalid parameters\"}")
           expect(result).to eq(error_response)
         end
       end

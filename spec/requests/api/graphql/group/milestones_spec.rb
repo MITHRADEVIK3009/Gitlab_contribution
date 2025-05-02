@@ -102,13 +102,13 @@ RSpec.describe 'Milestones through GroupQuery', feature_category: :team_planning
 
     def milestones_query(args = {})
       milestone_node = <<~NODE
-      edges {
-        node {
-          id
-          title
-          state
+        edges {
+          node {
+            id
+            title
+            state
+          }
         }
-      }
       NODE
 
       graphql_query_for("group",

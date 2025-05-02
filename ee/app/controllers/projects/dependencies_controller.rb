@@ -49,9 +49,9 @@ module Projects
       catalogue = Gitlab::SPDX::Catalogue.latest
 
       licenses = catalogue
-        .licenses
-        .append(Gitlab::SPDX::License.unknown)
-        .sort_by(&:name)
+                 .licenses
+                 .append(Gitlab::SPDX::License.unknown)
+                 .sort_by(&:name)
 
       render json: ::Sbom::DependencyLicenseListEntity.represent(licenses)
     end
@@ -60,9 +60,9 @@ module Projects
 
     def collect_dependencies
       dependencies_finder.execute
-        .with_component
-        .with_version
-        .with_source
+                         .with_component
+                         .with_version
+                         .with_source
     end
 
     def authorize_read_dependency_list!
@@ -117,7 +117,7 @@ module Projects
         dependency_list_params[:not] && dependency_list_params[:not][:component_versions])
 
       if dependency_list_params.fetch(:component_names, [])
-        .size == COMPONENT_NAMES_LIMIT_FOR_VERSION_FILTERING
+                               .size == COMPONENT_NAMES_LIMIT_FOR_VERSION_FILTERING
         track_internal_event(
           "filter_dependency_list_by_version",
           user: current_user,

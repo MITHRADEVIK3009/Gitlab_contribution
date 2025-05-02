@@ -21,7 +21,7 @@ module FilterSpecHelper
     end
 
     render_context = Banzai::RenderContext
-      .new(context[:project], context[:current_user])
+                     .new(context[:project], context[:current_user])
 
     context = context.merge(render_context: render_context)
 

@@ -53,9 +53,9 @@ module Gitlab
       def db_read_only?
         pg_is_in_recovery =
           connection
-            .execute('SELECT pg_is_in_recovery()')
-            .first
-            .fetch('pg_is_in_recovery')
+          .execute('SELECT pg_is_in_recovery()')
+          .first
+          .fetch('pg_is_in_recovery')
 
         Gitlab::Utils.to_boolean(pg_is_in_recovery)
       end
@@ -99,8 +99,8 @@ module Gitlab
 
       def system_id
         row = connection
-          .execute('SELECT system_identifier FROM pg_control_system()')
-          .first
+              .execute('SELECT system_identifier FROM pg_control_system()')
+              .first
 
         row['system_identifier']
       end

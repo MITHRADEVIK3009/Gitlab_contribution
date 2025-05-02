@@ -34,8 +34,8 @@ module Gitlab
 
       # Namespaces the user is a member of.
       cte << user.groups_with_active_memberships
-        .select([namespaces[:id], members[:access_level]])
-        .except(:order)
+                 .select([namespaces[:id], members[:access_level]])
+                 .except(:order)
 
       # Namespaces shared with any of the group
       cte << Group.select([namespaces[:id],
@@ -52,9 +52,9 @@ module Gitlab
         namespaces[:id],
         greatest(members[:access_level], cte.table[:access_level], 'access_level')
       ])
-        .joins(join_cte(cte))
-        .joins(join_members_on_namespaces)
-        .except(:order)
+                  .joins(join_cte(cte))
+                  .joins(join_members_on_namespaces)
+                  .except(:order)
 
       cte
     end
@@ -65,12 +65,12 @@ module Gitlab
       namespaces = Namespace.arel_table
 
       cond = members[:source_id]
-        .eq(namespaces[:id])
-        .and(members[:source_type].eq('Namespace'))
-        .and(members[:requested_at].eq(nil))
-        .and(members[:user_id].eq(user.id))
-        .and(members[:state].eq(::Member::STATE_ACTIVE))
-        .and(members[:access_level].gt(Gitlab::Access::MINIMAL_ACCESS))
+             .eq(namespaces[:id])
+             .and(members[:source_type].eq('Namespace'))
+             .and(members[:requested_at].eq(nil))
+             .and(members[:user_id].eq(user.id))
+             .and(members[:state].eq(::Member::STATE_ACTIVE))
+             .and(members[:access_level].gt(Gitlab::Access::MINIMAL_ACCESS))
 
       Arel::Nodes::OuterJoin.new(members, Arel::Nodes::On.new(cond))
     end
@@ -88,11 +88,11 @@ module Gitlab
       members = Member.arel_table
 
       cond = group_group_links[:shared_with_group_id].eq(members[:source_id])
-                    .and(members[:source_type].eq('Namespace'))
-                    .and(members[:requested_at].eq(nil))
-                    .and(members[:user_id].eq(user.id))
-                    .and(members[:state].eq(::Member::STATE_ACTIVE))
-                    .and(members[:access_level].gt(Gitlab::Access::MINIMAL_ACCESS))
+                                                     .and(members[:source_type].eq('Namespace'))
+                                                     .and(members[:requested_at].eq(nil))
+                                                     .and(members[:user_id].eq(user.id))
+                                                     .and(members[:state].eq(::Member::STATE_ACTIVE))
+                                                     .and(members[:access_level].gt(Gitlab::Access::MINIMAL_ACCESS))
       Arel::Nodes::InnerJoin.new(members, Arel::Nodes::On.new(cond))
     end
 
@@ -136,11 +136,11 @@ module Gitlab
           links[:project_id],
           least(cte_alias[:access_level], links[:group_access], 'access_level')
         ])
-          .from(cte_alias)
-          .joins('INNER JOIN project_group_links ON project_group_links.group_id = namespaces.id')
-          .joins('INNER JOIN projects ON projects.id = project_group_links.project_id')
-          .joins('INNER JOIN namespaces p_ns ON p_ns.id = projects.namespace_id')
-          .where('p_ns.share_with_group_lock IS FALSE')
+        .from(cte_alias)
+        .joins('INNER JOIN project_group_links ON project_group_links.group_id = namespaces.id')
+        .joins('INNER JOIN projects ON projects.id = project_group_links.project_id')
+        .joins('INNER JOIN namespaces p_ns ON p_ns.id = projects.namespace_id')
+        .where('p_ns.share_with_group_lock IS FALSE')
     end
 
     def projects_belonging_directy_to_any_groups_user_has_access_to(cte_alias:)

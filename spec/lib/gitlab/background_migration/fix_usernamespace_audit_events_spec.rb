@@ -61,13 +61,13 @@ RSpec.describe Gitlab::BackgroundMigration::FixUsernamespaceAuditEvents, feature
     end.to change {
       audit_events_table.where(entity_type: 'Namespaces::UserNamespace').count
     }.from(1).to(0)
-     .and change {
-       audit_events_table.where(
-         entity_type: 'Gitlab::Audit::InstanceScope', entity_id: 1).count
-     }.from(0).to(1)
-      .and change {
-        instance_audit_events_table.count
-      }.from(0).to(1)
+             .and change {
+                    audit_events_table.where(
+                      entity_type: 'Gitlab::Audit::InstanceScope', entity_id: 1).count
+                  }.from(0).to(1)
+                           .and change {
+                                  instance_audit_events_table.count
+                                }.from(0).to(1)
 
     updated_audit_event = audit_events_table.find_by_id(usernamespace_audit_event.id)
     expect(updated_audit_event).to have_attributes(

@@ -229,10 +229,10 @@ class Group < Namespace
     return by_id(ids) unless paths.present?
 
     ids_by_full_path = Route
-      .for_routable_type(Namespace.name)
-      .where('LOWER(routes.path) IN (?)', paths.map(&:downcase))
-      .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/420046")
-      .select(:namespace_id)
+                       .for_routable_type(Namespace.name)
+                       .where('LOWER(routes.path) IN (?)', paths.map(&:downcase))
+                       .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/420046")
+                       .select(:namespace_id)
 
     Group.from_union([by_id(ids), by_id(ids_by_full_path), where('LOWER(path) IN (?)', paths.map(&:downcase))])
   end
@@ -298,13 +298,13 @@ class Group < Namespace
     # since we're only interested in ids, we query GroupGroupLink directly instead of using :shared_with_group
     # to avoid an extra JOIN in the resulting query
     shared_groups_query = GroupGroupLink
-      .where(shared_group_id: group.id)
-      .select('shared_with_group_id AS id')
+                          .where(shared_group_id: group.id)
+                          .select('shared_with_group_id AS id')
 
     combined_query = Group
-      .from_union(descendants_query, shared_groups_query, alias_as: :combined)
-      .unscope(where: :type)
-      .select(:id)
+                     .from_union(descendants_query, shared_groups_query, alias_as: :combined)
+                     .unscope(where: :type)
+                     .select(:id)
 
     id_in(combined_query)
   end
@@ -401,9 +401,9 @@ class Group < Namespace
 
     def without_integration(integration)
       integrations = Integration
-        .select('1')
-        .where("#{Integration.table_name}.group_id = namespaces.id")
-        .where(type: integration.type)
+                     .select('1')
+                     .where("#{Integration.table_name}.group_id = namespaces.id")
+                     .where(type: integration.type)
 
       where('NOT EXISTS (?)', integrations)
     end
@@ -428,17 +428,17 @@ class Group < Namespace
     def ids_with_disabled_email(groups)
       inner_groups = Group.where('id = namespaces_with_emails_disabled.id')
       inner_query = inner_groups
-        .self_and_ancestors
-        .joins(:namespace_settings)
-        .where(namespace_settings: { emails_enabled: false })
-        .select('1')
-        .limit(1)
+                    .self_and_ancestors
+                    .joins(:namespace_settings)
+                    .where(namespace_settings: { emails_enabled: false })
+                    .select('1')
+                    .limit(1)
 
       group_ids = Namespace
-        .from('(SELECT * FROM namespaces) as namespaces_with_emails_disabled')
-        .where(namespaces_with_emails_disabled: { id: groups })
-        .where('EXISTS (?)', inner_query)
-        .pluck(:id)
+                  .from('(SELECT * FROM namespaces) as namespaces_with_emails_disabled')
+                  .where(namespaces_with_emails_disabled: { id: groups })
+                  .where('EXISTS (?)', inner_query)
+                  .pluck(:id)
 
       Set.new(group_ids)
     end
@@ -504,7 +504,7 @@ class Group < Namespace
 
     def public_to_user_arel(user)
       self.arel_table[:visibility_level]
-        .in(Gitlab::VisibilityLevel.levels_for_user(user))
+          .in(Gitlab::VisibilityLevel.levels_for_user(user))
     end
 
     def visible_to_user_arel(user)
@@ -512,9 +512,9 @@ class Group < Namespace
       authorized_groups = user.authorized_groups.arel.as('authorized')
 
       groups_table.project(1)
-        .from(authorized_groups)
-        .where(authorized_groups[:id].eq(groups_table[:id]))
-        .exists
+                  .from(authorized_groups)
+                  .where(authorized_groups[:id].eq(groups_table[:id]))
+                  .exists
     end
   end
 
@@ -1159,9 +1159,9 @@ class Group < Namespace
 
   def crm_group
     Group.id_in_ordered(traversal_ids.reverse)
-      .joins(:crm_settings)
-      .where.not(crm_settings: { source_group_id: nil })
-      .first&.crm_settings&.source_group || root_ancestor
+         .joins(:crm_settings)
+         .where.not(crm_settings: { source_group_id: nil })
+         .first&.crm_settings&.source_group || root_ancestor
   end
   strong_memoize_attr :crm_group
 

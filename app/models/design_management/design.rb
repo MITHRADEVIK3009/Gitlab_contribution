@@ -88,11 +88,11 @@ module DesignManagement
       deletion = DesignManagement::Action.events[:deletion]
       designs = arel_table
       actions = DesignManagement::Action
-        .most_recent.up_to_version(version)
-        .arel.as('most_recent_actions')
+                .most_recent.up_to_version(version)
+                .arel.as('most_recent_actions')
 
       join = designs.join(actions)
-        .on(actions[:design_id].eq(designs[:id]))
+                    .on(actions[:design_id].eq(designs[:id]))
 
       joins(join.join_sources).where(actions[:event].not_eq(deletion))
     end

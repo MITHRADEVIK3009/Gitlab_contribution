@@ -108,7 +108,7 @@ RSpec.describe BackfillUserProvidedWorkspaceVariables, feature_category: :worksp
 
       migration.after -> {
         user_provided_variable = workspace_variables.where(variable_type: described_class::VARIABLE_ENV_TYPE)
-        .where.not(key: described_class::WORKSPACE_INTERNAL_VARIABLES).first
+                                                    .where.not(key: described_class::WORKSPACE_INTERNAL_VARIABLES).first
 
         expect(workspace_static_file_variable.user_provided).to be(false)
         expect(workspace_static_env_variable.user_provided).to be(false)

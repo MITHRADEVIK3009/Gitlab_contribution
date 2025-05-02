@@ -8,7 +8,7 @@ RSpec.configure do |config|
       old_proxies[model] = [model.load_balancer, model.connection, model.sticking]
 
       config = Gitlab::Database::LoadBalancing::Configuration
-        .new(model, [model.connection_db_config.configuration_hash[:host]])
+               .new(model, [model.connection_db_config.configuration_hash[:host]])
 
       model.load_balancer = Gitlab::Database::LoadBalancing::LoadBalancer.new(config)
       model.sticking = Gitlab::Database::LoadBalancing::Sticking.new(model.load_balancer)

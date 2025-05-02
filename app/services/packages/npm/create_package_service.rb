@@ -173,9 +173,9 @@ module Packages
 
       def largest_fields
         field_sizes
-            .sort_by { |a| a[1] }
-            .reverse[0..::Packages::Npm::Metadatum::NUM_FIELDS_FOR_ERROR_TRACKING - 1]
-            .to_h
+          .sort_by { |a| a[1] }
+          .reverse[0..::Packages::Npm::Metadatum::NUM_FIELDS_FOR_ERROR_TRACKING - 1]
+          .to_h
       end
       strong_memoize_attr :largest_fields
 

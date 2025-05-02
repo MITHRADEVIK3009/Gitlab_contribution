@@ -28,9 +28,9 @@ module Gitlab
               composable_class_name = composable_class.name.demodulize.underscore
 
               @entries << ::Gitlab::Config::Entry::Factory.new(composable_class)
-                .value(value)
-                .with(key: composable_class_name, parent: self, description: "#{composable_class_name} definition") # rubocop:disable CodeReuse/ActiveRecord
-                .create!
+                                                          .value(value)
+                                                          .with(key: composable_class_name, parent: self, description: "#{composable_class_name} definition") # rubocop:disable CodeReuse/ActiveRecord
+                                                          .create!
             end
 
             @entries.each do |entry|

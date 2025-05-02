@@ -14,9 +14,9 @@ module Gitlab
 
         def sequence_and_chunk_from(filename)
           filename
-             .delete_prefix(file_prefix)
-             .delete_suffix(file_suffix)
-             .split(file_separator).map(&:to_i)
+            .delete_prefix(file_prefix)
+            .delete_suffix(file_suffix)
+            .split(file_separator).map(&:to_i)
         end
 
         def data_file_class

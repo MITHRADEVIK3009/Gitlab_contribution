@@ -77,7 +77,7 @@ module Gitlab
 
             def get_search_results(question)
               response = Gitlab::Llm::AiGateway::DocsClient.new(context.current_user)
-                .search(query: question) || {}
+                                                           .search(query: question) || {}
 
               response.dig('response', 'results')&.map(&:with_indifferent_access)
             end

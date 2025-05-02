@@ -140,9 +140,9 @@ module Banzai
 
       def autolink_filter(text)
         Gitlab::StringRegexMarker.new(CGI.unescapeHTML(text), text.html_safe)
-          .mark(LINK_PATTERN) do |link, _left, _right, _mode|
-            autolink_match(link).html_safe
-          end
+                                 .mark(LINK_PATTERN) do |link, _left, _right, _mode|
+          autolink_match(link).html_safe
+        end
       end
 
       def link_options

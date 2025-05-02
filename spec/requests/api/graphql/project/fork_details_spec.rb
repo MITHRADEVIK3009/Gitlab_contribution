@@ -16,10 +16,10 @@ RSpec.describe 'getting project fork details', feature_category: :source_code_ma
   let(:query) do
     graphql_query_for(:project,
       { full_path: queried_project.full_path }, <<~QUERY
-      forkDetails(ref: "#{ref}"){
-        ahead
-        behind
-      }
+        forkDetails(ref: "#{ref}"){
+          ahead
+          behind
+        }
       QUERY
     )
   end

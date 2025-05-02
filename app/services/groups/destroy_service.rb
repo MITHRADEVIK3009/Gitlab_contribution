@@ -108,9 +108,9 @@ module Groups
     # rubocop:disable CodeReuse/ActiveRecord
     def users_to_destroy
       group.members_and_requesters.joins(:user)
-        .merge(User.project_bot)
-        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
-        .pluck(:user_id)
+           .merge(User.project_bot)
+           .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
+           .pluck(:user_id)
     end
     # rubocop:enable CodeReuse/ActiveRecord
 

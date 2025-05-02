@@ -63,9 +63,9 @@ module Groups
       catalogue = Gitlab::SPDX::Catalogue.latest
 
       licenses = catalogue
-        .licenses
-        .append(Gitlab::SPDX::License.unknown)
-        .sort_by(&:name)
+                 .licenses
+                 .append(Gitlab::SPDX::License.unknown)
+                 .sort_by(&:name)
 
       render json: ::Sbom::DependencyLicenseListEntity.represent(licenses)
     end
@@ -122,10 +122,10 @@ module Groups
         relation
       else
         ::Sbom::DependenciesFinder.new(group, params: dependencies_finder_params).execute
-          .with_component
-          .with_version
-          .with_source
-          .with_project_route
+                                  .with_component
+                                  .with_version
+                                  .with_source
+                                  .with_project_route
       end
     end
 

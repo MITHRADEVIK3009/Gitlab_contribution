@@ -20,14 +20,14 @@ module Gitlab
         ) do |sub_batch|
           no_issues_no_repo_projects =
             sub_batch
-              .joins('LEFT OUTER JOIN project_statistics ON project_statistics.project_id = projects.id')
-              .joins('LEFT OUTER JOIN project_settings ON project_settings.project_id = projects.id')
-              .joins('LEFT OUTER JOIN issues ON issues.project_id = projects.id')
-              .where(
-                'project_statistics.repository_size' => 0,
-                'project_settings.legacy_open_source_license_available' => true)
-              .group('projects.id')
-              .having('COUNT(issues.id) = 0')
+            .joins('LEFT OUTER JOIN project_statistics ON project_statistics.project_id = projects.id')
+            .joins('LEFT OUTER JOIN project_settings ON project_settings.project_id = projects.id')
+            .joins('LEFT OUTER JOIN issues ON issues.project_id = projects.id')
+            .where(
+              'project_statistics.repository_size' => 0,
+              'project_settings.legacy_open_source_license_available' => true)
+            .group('projects.id')
+            .having('COUNT(issues.id) = 0')
 
           ProjectSetting
             .where(project_id: no_issues_no_repo_projects)

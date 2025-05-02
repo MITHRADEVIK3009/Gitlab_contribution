@@ -260,12 +260,12 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
 
     it 'allows numerical values for max_active_hours_before_stop greater or equal to 1' do
       is_expected.to validate_numericality_of(:max_active_hours_before_stop)
-                       .only_integer.is_greater_than_or_equal_to(1)
+        .only_integer.is_greater_than_or_equal_to(1)
     end
 
     it 'allows numerical values for max_stopped_hours_before_termination greater or equal to 1' do
       is_expected.to validate_numericality_of(:max_stopped_hours_before_termination)
-                       .only_integer.is_greater_than_or_equal_to(1)
+        .only_integer.is_greater_than_or_equal_to(1)
     end
 
     it 'prevents max_active_hours_before_stop + max_stopped_hours_before_termination > 1 year' do

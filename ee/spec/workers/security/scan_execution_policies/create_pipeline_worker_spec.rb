@@ -33,9 +33,9 @@ RSpec.describe Security::ScanExecutionPolicies::CreatePipelineWorker, feature_ca
   shared_examples_for 'tracks scheduled_scan_execution metrics' do |scan_count, policy_source, time_window|
     it 'tracks internal metrics with the right parameters' do
       expect { run_worker }.to trigger_internal_events('enforce_scheduled_scan_execution_policy_in_project')
-                                 .with(project: project, additional_properties: { value: scan_count, label: anything,
-                                                                                  property: policy_source,
-                                                                                  time_window: time_window })
+        .with(project: project, additional_properties: { value: scan_count, label: anything,
+                                                         property: policy_source,
+                                                         time_window: time_window })
     end
   end
 

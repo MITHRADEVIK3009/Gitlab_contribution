@@ -197,7 +197,7 @@ RSpec.describe Repository, feature_category: :source_code_management do
 
         it 'does not create a Geo::Event', :sidekiq_inline do
           expect { repository.keep_around(nil, source: 'repository_spec') }
-          .not_to change { ::Geo::Event.count }
+            .not_to change { ::Geo::Event.count }
         end
       end
     end
@@ -214,10 +214,10 @@ RSpec.describe Repository, feature_category: :source_code_management do
 
     it 'requests the CODOWNER blobs in batch in the correct order' do
       expect(repository).to receive(:blobs_at)
-                              .with([%w[master CODEOWNERS],
+        .with([%w[master CODEOWNERS],
                                      %w[master docs/CODEOWNERS],
                                      %w[master .gitlab/CODEOWNERS]])
-                              .and_call_original
+        .and_call_original
 
       repository.code_owners_blob(ref: 'master')
     end

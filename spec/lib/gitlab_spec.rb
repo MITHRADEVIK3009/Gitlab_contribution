@@ -31,8 +31,8 @@ RSpec.describe Gitlab, feature_category: :shared do
     context 'when a REVISION file exists' do
       before do
         expect(File).to receive(:exist?)
-                          .with(described_class.root.join('REVISION'))
-                          .and_return(true)
+          .with(described_class.root.join('REVISION'))
+          .and_return(true)
       end
 
       it 'returns the actual Git revision' do
@@ -56,8 +56,8 @@ RSpec.describe Gitlab, feature_category: :shared do
       context 'when the Git command succeeds' do
         before do
           expect(Gitlab::Popen).to receive(:popen_with_detail)
-                                     .with(cmd)
-                                     .and_return(Gitlab::Popen::Result.new(cmd, 'abc123', '', double(success?: true)))
+            .with(cmd)
+            .and_return(Gitlab::Popen::Result.new(cmd, 'abc123', '', double(success?: true)))
         end
 
         it 'returns the actual Git revision' do
@@ -68,8 +68,8 @@ RSpec.describe Gitlab, feature_category: :shared do
       context 'when the Git command fails' do
         before do
           expect(Gitlab::Popen).to receive(:popen_with_detail)
-                                     .with(cmd)
-                                     .and_return(Gitlab::Popen::Result.new(cmd, '', 'fatal: Not a git repository', double('Process::Status', success?: false)))
+            .with(cmd)
+            .and_return(Gitlab::Popen::Result.new(cmd, '', 'fatal: Not a git repository', double('Process::Status', success?: false)))
         end
 
         it 'returns "Unknown"' do

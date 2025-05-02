@@ -20,8 +20,8 @@ class GroupsWithTemplatesFinder
 
   def extended_group_search
     plan_ids = Plan
-      .by_name(GitlabSubscriptions::Features.saas_plans_with_feature(:group_project_templates))
-      .pluck(:id) # rubocop: disable CodeReuse/ActiveRecord
+               .by_name(GitlabSubscriptions::Features.saas_plans_with_feature(:group_project_templates))
+               .pluck(:id) # rubocop: disable CodeReuse/ActiveRecord
 
     Group.by_root_id(GitlabSubscription.by_hosted_plan_ids(plan_ids).select(:namespace_id))
   end

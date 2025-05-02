@@ -11,11 +11,11 @@ RSpec.describe 'getting organizations information', feature_category: :cell do
   let(:organizations) { graphql_data_at(:organizations, :nodes) }
   let(:organizations_fields) do
     <<~FIELDS
-    nodes {
-      id
-      path
-    }
-    count
+      nodes {
+        id
+        path
+      }
+      count
     FIELDS
   end
 
@@ -51,7 +51,7 @@ RSpec.describe 'getting organizations information', feature_category: :cell do
       let(:data_path) { [:organizations] }
       let(:all_records) do
         Organizations::Organization.where(id: public_organizations)
-          .order(id: :desc).map { |o| global_id_of(o).to_s }
+                                   .order(id: :desc).map { |o| global_id_of(o).to_s }
       end
     end
 

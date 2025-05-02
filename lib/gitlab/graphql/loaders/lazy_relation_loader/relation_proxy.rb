@@ -21,8 +21,8 @@ module Gitlab
 
           def last(limit = 1)
             result = registry.limit(limit)
-                           .reverse_order!
-                           .for(object)
+                             .reverse_order!
+                             .for(object)
 
             return result.first if limit == 1 # This is the Active Record behavior
 

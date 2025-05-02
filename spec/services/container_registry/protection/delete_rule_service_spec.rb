@@ -52,7 +52,9 @@ RSpec.describe ContainerRegistry::Protection::DeleteRuleService, '#execute', fea
       .to change {
             project.reload.container_registry_protection_rules
           }.from([container_registry_protection_rule]).to([])
-      .and change { ::ContainerRegistry::Protection::Rule.count }.from(1).to(0)
+                                                      .and change {
+                                                             ::ContainerRegistry::Protection::Rule.count
+                                                           }.from(1).to(0)
   end
 
   context 'with deleted container registry protection rule' do

@@ -7,17 +7,17 @@ RSpec.describe 'Query.memberRole.dependentSecurityPolicies', feature_category: :
 
   def member_role_query
     <<~QUERY
-    query {
-      memberRole(id: "#{member_role.to_global_id}") {
-        id
-        dependentSecurityPolicies {
-          name
-          description
-          enabled
-          editPath
+      query {
+        memberRole(id: "#{member_role.to_global_id}") {
+          id
+          dependentSecurityPolicies {
+            name
+            description
+            enabled
+            editPath
+          }
         }
       }
-    }
     QUERY
   end
 

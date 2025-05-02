@@ -16,8 +16,8 @@ RSpec.describe 'bin/feature-flag', feature_category: :feature_flags do
   before do
     allow(HTTParty)
       .to receive(:get)
-        .with(FeatureFlagOptionParser::WWW_GITLAB_COM_GROUPS_JSON, format: :plain)
-        .and_return(groups.to_json)
+      .with(FeatureFlagOptionParser::WWW_GITLAB_COM_GROUPS_JSON, format: :plain)
+      .and_return(groups.to_json)
   end
 
   describe FeatureFlagCreator do
@@ -173,7 +173,7 @@ RSpec.describe 'bin/feature-flag', feature_category: :feature_flags do
           expect do
             expect { described_class.read_type }.to raise_error(/EOF/)
           end.to output(/Specify the feature flag type/).to_stdout
-            .and output(/Invalid type specified/).to_stderr
+                                                        .and output(/Invalid type specified/).to_stderr
         end
       end
 
@@ -187,7 +187,7 @@ RSpec.describe 'bin/feature-flag', feature_category: :feature_flags do
           expect do
             expect { described_class.read_type }.to raise_error(/EOF/)
           end.to output(/Specify the feature flag type/).to_stdout
-            .and output(/Invalid type specified/).to_stderr
+                                                        .and output(/Invalid type specified/).to_stderr
         end
       end
 
@@ -199,7 +199,7 @@ RSpec.describe 'bin/feature-flag', feature_category: :feature_flags do
           expect do
             expect { described_class.read_type }.to raise_error(/EOF/)
           end.to output(/Specify the feature flag type/).to_stdout
-            .and output(/Invalid type specified/).to_stderr
+                                                        .and output(/Invalid type specified/).to_stderr
         end
       end
     end
@@ -235,7 +235,7 @@ RSpec.describe 'bin/feature-flag', feature_category: :feature_flags do
           expect do
             expect { described_class.read_group }.to raise_error(/EOF/)
           end.to output(/Specify the group label to which the feature flag belongs, from the following list/).to_stdout
-            .and output(/The group label isn't in the above labels list/).to_stderr
+                                                                                                             .and output(/The group label isn't in the above labels list/).to_stderr
         end
       end
 
@@ -247,7 +247,7 @@ RSpec.describe 'bin/feature-flag', feature_category: :feature_flags do
           expect do
             expect { described_class.read_group }.to raise_error(/EOF/)
           end.to output(/Specify the group label to which the feature flag belongs, from the following list/).to_stdout
-            .and output(/The group label isn't in the above labels list/).to_stderr
+                                                                                                             .and output(/The group label isn't in the above labels list/).to_stderr
         end
       end
     end
@@ -277,7 +277,7 @@ RSpec.describe 'bin/feature-flag', feature_category: :feature_flags do
           expect do
             expect { described_class.public_send(method) }.to raise_error(/EOF/)
           end.to output(/#{prompt}/).to_stdout
-            .and output(/URL '#{url}' isn't valid/).to_stderr
+                                    .and output(/URL '#{url}' isn't valid/).to_stderr
         end
       end
 
@@ -303,7 +303,7 @@ RSpec.describe 'bin/feature-flag', feature_category: :feature_flags do
           expect do
             expect { described_class.public_send(method) }.to raise_error(/EOF/)
           end.to output(/#{prompt}/).to_stdout
-            .and output(/URL needs to start with/).to_stderr
+                                    .and output(/URL needs to start with/).to_stderr
         end
       end
     end
@@ -359,7 +359,7 @@ RSpec.describe 'bin/feature-flag', feature_category: :feature_flags do
           expect do
             expect { described_class.read_rollout_issue_url(options) }.to raise_error(/EOF/)
           end.to output(/URL of the rollout issue/).to_stdout
-            .and output(/URL '#{url}' isn't valid/).to_stderr
+                                                   .and output(/URL '#{url}' isn't valid/).to_stderr
         end
       end
 
@@ -376,7 +376,7 @@ RSpec.describe 'bin/feature-flag', feature_category: :feature_flags do
           expect do
             expect { described_class.read_rollout_issue_url(options) }.to raise_error(/EOF/)
           end.to output(/URL of the rollout issue/).to_stdout
-            .and output(/URL needs to start/).to_stderr
+                                                   .and output(/URL needs to start/).to_stderr
         end
       end
     end

@@ -40,7 +40,7 @@ RSpec.shared_examples 'work item does not support assignee widget updates via qu
 
   before do
     WorkItems::Type.default_by_type(:task).widget_definitions
-      .find_by_widget_type(:assignees).update!(disabled: true)
+                   .find_by_widget_type(:assignees).update!(disabled: true)
   end
 
   it 'ignores the quick action' do
@@ -106,7 +106,7 @@ RSpec.shared_examples 'work item does not support labels widget updates via quic
 
   before do
     WorkItems::Type.default_by_type(:task).widget_definitions
-      .find_by_widget_type(:labels).update!(disabled: true)
+                   .find_by_widget_type(:labels).update!(disabled: true)
   end
 
   it 'ignores the quick action' do
@@ -142,7 +142,7 @@ RSpec.shared_examples 'work item does not support start and due date widget upda
 
   before do
     WorkItems::Type.default_by_type(:task).widget_definitions
-      .find_by_widget_type(:start_and_due_date).update!(disabled: true)
+                   .find_by_widget_type(:start_and_due_date).update!(disabled: true)
   end
 
   it 'ignores the quick action' do

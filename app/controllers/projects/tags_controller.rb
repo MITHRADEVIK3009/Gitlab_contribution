@@ -16,8 +16,8 @@ class Projects::TagsController < Projects::ApplicationController
   def index
     begin
       tags_params = params
-        .permit(:search, :sort, :per_page, :page_token, :page)
-        .with_defaults(sort: sort_value_recently_updated)
+                    .permit(:search, :sort, :per_page, :page_token, :page)
+                    .with_defaults(sort: sort_value_recently_updated)
 
       @sort = tags_params[:sort]
       @search = tags_params[:search]
@@ -61,7 +61,7 @@ class Projects::TagsController < Projects::ApplicationController
     evidence_pipeline = find_evidence_pipeline
 
     result = ::Tags::CreateService.new(@project, current_user)
-      .execute(params[:tag_name], params[:ref], params[:message])
+                                  .execute(params[:tag_name], params[:ref], params[:message])
 
     if result[:status] == :success
       # TODO: remove this with the release creation moved to it's own form https://gitlab.com/gitlab-org/gitlab/-/issues/214245

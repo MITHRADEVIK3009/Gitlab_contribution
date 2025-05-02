@@ -5,7 +5,7 @@ module SynchronizeBroadcastMessageDismissals
 
   def synchronize_broadcast_message_dismissals(user)
     Users::BroadcastMessageDismissalFinder.new(user).execute
-      .find_each do |dismissal|
+                                          .find_each do |dismissal|
       create_dismissal_cookie(dismissal) if cookies[dismissal.cookie_key].blank?
     end
   end

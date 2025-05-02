@@ -25,7 +25,7 @@ module Mutations
         project = issue.project
 
         result = ::DesignManagement::SaveDesignsService.new(project, current_user, issue: issue, files: files)
-                   .execute
+                                                       .execute
 
         {
           designs: Array.wrap(result[:designs]),

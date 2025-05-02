@@ -82,9 +82,9 @@ RSpec.describe Import::PlaceholderReferences::AliasResolver, feature_category: :
           model_class = relation_class(relation_name)
           table_columns = model_class.columns.collect(&:name)
           user_associations = model_class.reflect_on_all_associations(:belongs_to)
-            .reject(&:polymorphic?)
-            .filter { |association| association.klass == User }
-            .reject { |association| table_columns.exclude?(association.foreign_key) }
+                                         .reject(&:polymorphic?)
+                                         .filter { |association| association.klass == User }
+                                         .reject { |association| table_columns.exclude?(association.foreign_key) }
 
           next unless user_associations.any?
 
@@ -123,9 +123,9 @@ RSpec.describe Import::PlaceholderReferences::AliasResolver, feature_category: :
 
     it "defines aliases for all note descendants apart from synthetic notes" do
       user_associations = Note.reflect_on_all_associations(:belongs_to)
-        .reject(&:polymorphic?)
-        .filter { |association| association.klass == User }
-        .reject { |association| Note.columns.collect(&:name).exclude?(association.foreign_key) }
+                              .reject(&:polymorphic?)
+                              .filter { |association| association.klass == User }
+                              .reject { |association| Note.columns.collect(&:name).exclude?(association.foreign_key) }
 
       (Note.descendants - SyntheticNote.descendants - [SyntheticNote]).each do |descendant|
         expect(described_class.aliases[descendant.to_s]).to be_present, missing_alias_message(descendant)

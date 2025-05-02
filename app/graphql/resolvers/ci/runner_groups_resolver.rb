@@ -19,9 +19,9 @@ module Resolvers
         BatchLoader::GraphQL.for(runner.id).batch(key: :runner_namespaces) do |runner_ids, loader|
           plucked_runner_and_namespace_ids =
             ::Ci::RunnerNamespace
-              .for_runner(runner_ids)
-              .select(:runner_id, :namespace_id)
-              .pluck(:runner_id, :namespace_id) # rubocop: disable CodeReuse/ActiveRecord)
+            .for_runner(runner_ids)
+            .select(:runner_id, :namespace_id)
+            .pluck(:runner_id, :namespace_id) # rubocop: disable CodeReuse/ActiveRecord)
 
           namespace_ids = plucked_runner_and_namespace_ids.collect(&:last).uniq
           groups = apply_lookahead(::Group.id_in(namespace_ids))
@@ -30,8 +30,8 @@ module Resolvers
 
           runner_group_ids_by_runner_id =
             plucked_runner_and_namespace_ids
-              .group_by { |runner_id, _namespace_id| runner_id }
-              .transform_values { |values| values.filter_map { |_runner_id, namespace_id| groups_by_id[namespace_id] } }
+            .group_by { |runner_id, _namespace_id| runner_id }
+            .transform_values { |values| values.filter_map { |_runner_id, namespace_id| groups_by_id[namespace_id] } }
 
           runner_ids.each do |runner_id|
             runner_namespaces = runner_group_ids_by_runner_id[runner_id] || []

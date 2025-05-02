@@ -85,8 +85,12 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateSecurityPoliciesSe
 
       it 'updates policy attributes and rules' do
         expect { service.execute }.to change { db_policy.name }.to('Updated Policy')
-          .and change { db_policy.description }.to('Updated description')
-          .and change { db_policy.rules.count }.from(2).to(3)
+                                                               .and change {
+                                                                      db_policy.description
+                                                                    }.to('Updated description')
+                                                                     .and change {
+                                                                            db_policy.rules.count
+                                                                          }.from(2).to(3)
       end
 
       it 'sets the id in rules_diff for created rules' do
@@ -110,9 +114,9 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateSecurityPoliciesSe
 
       it 'sets the deleted rules to be deleted' do
         expect { service.execute }.to change { Security::ApprovalPolicyRule.last.rule_index }.from(2).to(-2)
-          .and change {
-                 Security::ApprovalPolicyRule.first.typed_content.deep_symbolize_keys
-               }.from(rule_content_1).to(rule_content_2)
+                                                                                             .and change {
+                                                                                                    Security::ApprovalPolicyRule.first.typed_content.deep_symbolize_keys
+                                                                                                  }.from(rule_content_1).to(rule_content_2)
       end
     end
 

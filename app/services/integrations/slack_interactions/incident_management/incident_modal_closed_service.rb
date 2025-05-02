@@ -13,11 +13,11 @@ module Integrations
             response = close_modal
           rescue *Gitlab::HTTP::HTTP_ERRORS => e
             return ServiceResponse
-              .error(message: 'HTTP exception when calling Slack API')
-              .track_exception(
-                params: params,
-                as: e.class
-              )
+                   .error(message: 'HTTP exception when calling Slack API')
+                   .track_exception(
+                     params: params,
+                     as: e.class
+                   )
           end
 
           return ServiceResponse.success if response['ok']

@@ -40,8 +40,8 @@ module Resolvers
       def queued_durations(selection)
         percentiles =
           ::Types::Ci::DurationStatisticsType::PERCENTILES
-            .filter_map { |p| percentile_disc_sql(selection, p) }
-            .join(', ')
+          .filter_map { |p| percentile_disc_sql(selection, p) }
+          .join(', ')
 
         jobs_table = ::CommitStatus.arel_table
         args = query_builder_args(jobs_table)

@@ -5,10 +5,10 @@ require 'spec_helper'
 RSpec.describe Gitlab::CodeOwners::UsersLoader, feature_category: :source_code_management do
   let(:text) do
     <<~TXT
-    This is a long text that mentions some users.
-    @user-1, @user-2 and user@gitlab.org take a walk in the park.
-    There they meet @user-4 that was out with other-user@gitlab.org.
-    @user-1 thought it was late, so went home straight away
+      This is a long text that mentions some users.
+      @user-1, @user-2 and user@gitlab.org take a walk in the park.
+      There they meet @user-4 that was out with other-user@gitlab.org.
+      @user-1 thought it was late, so went home straight away
     TXT
   end
 

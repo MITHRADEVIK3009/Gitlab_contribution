@@ -679,7 +679,7 @@ RSpec.describe Issues::MoveService, feature_category: :team_planning do
       expect(participant1.reload.issue).to eq(old_issue)
       expect(participant2.reload.issue).to eq(old_issue)
       expect(new_issue.issue_email_participants.pluck(:email))
-       .to match_array([participant1.email, participant2.email])
+        .to match_array([participant1.email, participant2.email])
     end
   end
 end

@@ -20,7 +20,7 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
         allow(http_response).to receive(:parsed_response).and_return({ 'id' => 1 })
         allow(Gitlab::HTTP).to receive(:get).and_return(http_response)
         allow(Gitlab::HTTP).to receive(:get).with("https://gitlab.com/gitlab-org/ai-powered/datasets/-/package_files/135727282/download")
-          .and_return(http_response)
+                                            .and_return(http_response)
       end
 
       it 'goes through the process' do
@@ -123,9 +123,9 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
           expect(setup_evaluation).to receive(:token_value).and_return('token-string-1')
 
           expect(Gitlab::HTTP).to receive(:post)
-                                    .with("#{setup_evaluation.send(:instance_url)}/api/v4/groups/import",
-                                      headers: { 'PRIVATE-TOKEN' => 'token-string-1' }, body: hash_including(**body))
-                                    .and_return(http_response)
+            .with("#{setup_evaluation.send(:instance_url)}/api/v4/groups/import",
+              headers: { 'PRIVATE-TOKEN' => 'token-string-1' }, body: hash_including(**body))
+            .and_return(http_response)
 
           setup_evaluation.send(:create_subgroup, name: 'gitlab-com', file: file)
         end
@@ -142,9 +142,9 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
           expect(setup_evaluation).to receive(:token_value).and_return('token-string-1')
 
           expect(Gitlab::HTTP).to receive(:post)
-                                    .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/import",
-                                      body: hash_including(**body), headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
-                                    .and_return(http_response)
+            .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/import",
+              body: hash_including(**body), headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
+            .and_return(http_response)
 
           setup_evaluation.send(:create_subproject, name: 'www-gitlab-com', file: file,
             namespace_id: gitlab_com_group.id)
@@ -161,9 +161,9 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
           setup_evaluation.instance_variable_set(:@project_ids, [1])
 
           expect(Gitlab::HTTP).to receive(:get)
-                                    .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/1/import",
-                                      headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
-                                    .and_return(http_response)
+            .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/1/import",
+              headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
+            .and_return(http_response)
 
           setup_evaluation.send(:check_import_status)
           expect(setup_evaluation.send(:errors)).to be_empty
@@ -180,9 +180,9 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
             setup_evaluation.instance_variable_set(:@project_ids, [1])
 
             expect(Gitlab::HTTP).to receive(:get)
-                                      .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/1/import",
-                                        headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
-                                      .and_return(http_response)
+              .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/1/import",
+                headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
+              .and_return(http_response)
 
             expect(setup_evaluation).to receive(:sleep).with(5).twice
             setup_evaluation.send(:check_import_status)
@@ -201,9 +201,9 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
             setup_evaluation.instance_variable_set(:@project_ids, [1])
 
             expect(Gitlab::HTTP).to receive(:get)
-                                      .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/1/import",
-                                        headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
-                                      .and_return(http_response)
+              .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/1/import",
+                headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
+              .and_return(http_response)
 
             setup_evaluation.send(:check_import_status)
             expect(setup_evaluation.send(:errors)).to include(time_limit: 'exceeded')

@@ -10,15 +10,15 @@ RSpec.describe 'Getting code coverage summary in a project', feature_category: :
   let(:code_coverage_summary_graphql_data) { graphql_data['projects']['nodes'].first['codeCoverageSummary'] }
   let(:fields) do
     <<~QUERY
-    nodes {
-      id
-      name
-      codeCoverageSummary {
-        averageCoverage
-        coverageCount
-        lastUpdatedOn
+      nodes {
+        id
+        name
+        codeCoverageSummary {
+          averageCoverage
+          coverageCount
+          lastUpdatedOn
+        }
       }
-    }
     QUERY
   end
 

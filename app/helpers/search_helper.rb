@@ -473,9 +473,9 @@ module SearchHelper
 
   def search_filter_link(scope, label, data: {}, search: {})
     search_params = params
-      .merge(search)
-      .merge({ scope: scope })
-      .permit(SEARCH_GENERIC_PARAMS)
+                    .merge(search)
+                    .merge({ scope: scope })
+                    .permit(SEARCH_GENERIC_PARAMS)
 
     if @scope == scope
       li_class = 'active'
@@ -505,10 +505,10 @@ module SearchHelper
   def search_filter_link_json(scope, label, data, search, type)
     scope_name = scope.to_s
     search_params = params
-      .merge(search)
-      .merge(scope: scope_name)
-      .merge(type: type)
-      .permit(SEARCH_GENERIC_PARAMS)
+                    .merge(search)
+                    .merge(scope: scope_name)
+                    .merge(type: type)
+                    .permit(SEARCH_GENERIC_PARAMS)
 
     active_scope = @scope == scope_name
     active_type = params[:type].to_s == type.to_s

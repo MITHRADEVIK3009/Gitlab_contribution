@@ -254,7 +254,7 @@ class Issue < ApplicationRecord
   }
   scope :inc_relations_for_view, -> do
     includes(author: :status, assignees: :status)
-    .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422155')
+      .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422155')
   end
 
   # An issue can be uniquely identified by project_id and iid
@@ -592,12 +592,12 @@ class Issue < ApplicationRecord
 
     related_issues =
       linked_issues_select
-        .joins("INNER JOIN issue_links ON
+      .joins("INNER JOIN issue_links ON
            (issue_links.source_id = issues.id AND issue_links.target_id = #{id})
            OR
            (issue_links.target_id = issues.id AND issue_links.source_id = #{id})")
-        .preload(preload)
-        .reorder('issue_link_id')
+      .preload(preload)
+      .reorder('issue_link_id')
 
     related_issues = yield related_issues if block_given?
     return related_issues unless authorize

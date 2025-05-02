@@ -213,8 +213,8 @@ RSpec.describe Members::ApproveAccessRequestService, feature_category: :groups_a
     context 'when user is non-billable and being promoted to billable role' do
       before do
         allow(User).to receive(:non_billable_users_for_billable_management)
-                         .with([access_requester_user.id])
-                         .and_return([access_requester_user])
+          .with([access_requester_user.id])
+          .and_return([access_requester_user])
       end
 
       it 'limits access level to Guest' do
@@ -227,8 +227,8 @@ RSpec.describe Members::ApproveAccessRequestService, feature_category: :groups_a
     context 'when user is billable' do
       before do
         allow(User).to receive(:non_billable_users_for_billable_management)
-                         .with([access_requester_user.id])
-                         .and_return([])
+          .with([access_requester_user.id])
+          .and_return([])
       end
 
       it 'does not limit access level' do
@@ -243,8 +243,8 @@ RSpec.describe Members::ApproveAccessRequestService, feature_category: :groups_a
 
       before do
         allow(User).to receive(:non_billable_users_for_billable_management)
-                         .with([access_requester_user.id])
-                         .and_return([access_requester_user])
+          .with([access_requester_user.id])
+          .and_return([access_requester_user])
       end
 
       it 'does not limit access level' do
@@ -261,8 +261,8 @@ RSpec.describe Members::ApproveAccessRequestService, feature_category: :groups_a
         end
 
         allow(User).to receive(:non_billable_users_for_billable_management)
-                         .with([access_requester_user.id])
-                         .and_return([access_requester_user])
+          .with([access_requester_user.id])
+          .and_return([access_requester_user])
       end
 
       it 'does not limit access level' do
@@ -279,8 +279,8 @@ RSpec.describe Members::ApproveAccessRequestService, feature_category: :groups_a
         end
 
         allow(User).to receive(:non_billable_users_for_billable_management)
-                         .with([access_requester_user.id])
-                         .and_return([access_requester_user])
+          .with([access_requester_user.id])
+          .and_return([access_requester_user])
       end
 
       it 'does not limit access level' do

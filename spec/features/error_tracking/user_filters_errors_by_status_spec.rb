@@ -16,10 +16,10 @@ RSpec.describe 'When a user filters Sentry errors by status', :js, :use_clean_ra
 
   before do
     stub_request(:get, issues_api_url).with(headers: auth_token)
-      .to_return(status: 200, body: issues_response_body, headers: return_header)
+                                      .to_return(status: 200, body: issues_response_body, headers: return_header)
 
     stub_request(:get, issues_api_url_filter).with(headers: auth_token)
-    .to_return(status: 200, body: filtered_errors_by_status_response, headers: return_header)
+                                             .to_return(status: 200, body: filtered_errors_by_status_response, headers: return_header)
   end
 
   it 'displays the results' do

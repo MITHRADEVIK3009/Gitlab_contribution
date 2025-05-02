@@ -158,7 +158,7 @@ end
 RSpec.shared_examples 'sanitize link' do
   it 'disallows invalid URIs' do
     expect(Addressable::URI).to receive(:parse).with('foo://example.com')
-      .and_raise(Addressable::URI::InvalidURIError)
+                                               .and_raise(Addressable::URI::InvalidURIError)
 
     input = '<a href="foo://example.com">Foo</a>'
     output = filter(input)

@@ -9,7 +9,7 @@ module Ci
         validate_source_project_and_target_project_access!(project, target_project, current_user)
 
         link = allowlist(direction)
-          .add!(target_project, default_permissions: default_permissions, policies: policies, user: current_user)
+               .add!(target_project, default_permissions: default_permissions, policies: policies, user: current_user)
 
         ServiceResponse.success(payload: { project_link: link })
 

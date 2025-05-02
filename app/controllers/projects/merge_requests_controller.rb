@@ -131,9 +131,9 @@ class Projects::MergeRequestsController < Projects::MergeRequests::ApplicationCo
       MergeRequestDiff::COMMITS_SAFE_SIZE
     ].min
     recent_commits = @merge_request
-      .recent_commits(load_from_gitaly: true, limit: per_page, page: params[:page])
-      .with_latest_pipeline(@merge_request.source_branch)
-      .with_markdown_cache
+                     .recent_commits(load_from_gitaly: true, limit: per_page, page: params[:page])
+                     .with_latest_pipeline(@merge_request.source_branch)
+                     .with_markdown_cache
     @next_page = recent_commits.next_page
     @commits = set_commits_for_rendering(
       recent_commits,
@@ -247,8 +247,8 @@ class Projects::MergeRequestsController < Projects::MergeRequests::ApplicationCo
 
   def update
     @merge_request = ::MergeRequests::UpdateService
-      .new(project: project, current_user: current_user, params: merge_request_update_params)
-      .execute(@merge_request)
+                     .new(project: project, current_user: current_user, params: merge_request_update_params)
+                     .execute(@merge_request)
 
     respond_to do |format|
       format.html do
@@ -277,8 +277,8 @@ class Projects::MergeRequestsController < Projects::MergeRequests::ApplicationCo
 
   def remove_wip
     @merge_request = ::MergeRequests::UpdateService
-      .new(project: project, current_user: current_user, params: { wip_event: 'ready' })
-      .execute(@merge_request)
+                     .new(project: project, current_user: current_user, params: { wip_event: 'ready' })
+                     .execute(@merge_request)
 
     render json: serialize_widget(@merge_request)
   end
@@ -313,8 +313,8 @@ class Projects::MergeRequestsController < Projects::MergeRequests::ApplicationCo
 
   def assign_related_issues
     result = ::MergeRequests::AssignIssuesService
-      .new(project: project, current_user: current_user, params: { merge_request: @merge_request })
-      .execute
+             .new(project: project, current_user: current_user, params: { merge_request: @merge_request })
+             .execute
 
     case result[:count]
     when 0
@@ -470,7 +470,7 @@ class Projects::MergeRequestsController < Projects::MergeRequests::ApplicationCo
     @diffs_count = get_diffs_count
     @issuable_sidebar = serializer.represent(@merge_request, serializer: 'sidebar')
     @current_user_data = Gitlab::Json
-      .dump(UserSerializer.new(project: @project)
+                         .dump(UserSerializer.new(project: @project)
       .represent(current_user, {}, MergeRequestCurrentUserEntity))
     @show_whitespace_default = current_user.nil? || current_user.show_whitespace_in_diffs
     @file_by_file_default = current_user&.view_diffs_file_by_file
@@ -533,7 +533,7 @@ class Projects::MergeRequestsController < Projects::MergeRequests::ApplicationCo
 
     squashing = params.fetch(:squash, false)
     merge_service = ::MergeRequests::MergeService
-      .new(project: @project, current_user: current_user, params: merge_params)
+                    .new(project: @project, current_user: current_user, params: merge_params)
 
     unless merge_service.hooks_validation_pass?(@merge_request, validate_squash_message: squashing)
       return :hook_validation_error
@@ -550,10 +550,10 @@ class Projects::MergeRequestsController < Projects::MergeRequests::ApplicationCo
         AutoMergeService.new(project, current_user, merge_params).update(merge_request)
       else
         AutoMergeService.new(project, current_user, merge_params)
-          .execute(
-            merge_request,
-            params[:auto_merge_strategy] || merge_request.default_auto_merge_strategy
-          )
+                        .execute(
+                          merge_request,
+                          params[:auto_merge_strategy] || merge_request.default_auto_merge_strategy
+                        )
       end
     else
       @merge_request.merge_async(current_user.id, merge_params)
@@ -588,8 +588,8 @@ class Projects::MergeRequestsController < Projects::MergeRequests::ApplicationCo
 
   def check_user_can_push_to_source_branch!
     result = MergeRequests::RebaseService
-      .new(project: @merge_request.source_project, current_user: current_user)
-      .validate(@merge_request)
+             .new(project: @merge_request.source_project, current_user: current_user)
+             .validate(@merge_request)
 
     return if result.success?
 
@@ -653,8 +653,8 @@ class Projects::MergeRequestsController < Projects::MergeRequests::ApplicationCo
   def endpoint_diff_batch_url(project, merge_request)
     per_page = current_user&.view_diffs_file_by_file ? '1' : DIFF_BATCH_ENDPOINT_PER_PAGE.to_s
     params = request
-      .query_parameters
-      .merge(view: 'inline', diff_head: true, w: show_whitespace, page: '0', per_page: per_page)
+             .query_parameters
+             .merge(view: 'inline', diff_head: true, w: show_whitespace, page: '0', per_page: per_page)
     params[:ck] = merge_request.merge_head_diff&.patch_id_sha if merge_request.diffs_batch_cache_with_max_age?
 
     diffs_batch_project_json_merge_request_path(project, merge_request, 'json', params)

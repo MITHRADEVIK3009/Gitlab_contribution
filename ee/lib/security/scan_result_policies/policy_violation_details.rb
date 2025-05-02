@@ -228,7 +228,7 @@ module Security
 
         Security::ScanResultPolicies::FindingsFinder.new(project, pipeline,
           { related_pipeline_ids: related_pipeline_ids, uuids: uuids.first(uuids_limit) }).execute
-        .uniq(&:uuid).map do |finding|
+                                                    .uniq(&:uuid).map do |finding|
           ScanFindingViolation.new(
             report_type: finding.report_type,
             severity: finding.severity,

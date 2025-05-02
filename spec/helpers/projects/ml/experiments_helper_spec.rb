@@ -77,8 +77,8 @@ RSpec.describe Projects::Ml::ExperimentsHelper, feature_category: :mlops do
     context 'when user is not allowed to read the project' do
       before do
         allow(Ability).to receive(:allowed?)
-                            .with(project.creator, :read_build, build)
-                            .and_return(false)
+          .with(project.creator, :read_build, build)
+          .and_return(false)
       end
 
       it 'does not include ci info and user for candidate created through CI' do

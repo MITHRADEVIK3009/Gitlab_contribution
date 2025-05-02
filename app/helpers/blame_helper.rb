@@ -4,7 +4,7 @@ module BlameHelper
   def age_map_duration(blame_groups, project)
     now = Time.zone.now
     start_date = blame_groups.map { |blame_group| blame_group[:commit].committed_date }
-      .append(project.created_at).min
+                             .append(project.created_at).min
 
     {
       now: now,

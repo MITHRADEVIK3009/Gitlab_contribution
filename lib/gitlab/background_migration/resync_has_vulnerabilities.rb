@@ -27,8 +27,8 @@ module Gitlab
         project_ids_values = Arel::Nodes::ValuesList.new(project_ids.zip).to_sql
 
         results = Vulnerability
-          .select('project_ids.id AS project_id', exists_select)
-          .from("(#{project_ids_values}) AS project_ids (id)")
+                  .select('project_ids.id AS project_id', exists_select)
+                  .from("(#{project_ids_values}) AS project_ids (id)")
 
         update_values = results.map { |result| [result.project_id, result.has_vulnerabilities] }
         Arel::Nodes::ValuesList.new(update_values).to_sql

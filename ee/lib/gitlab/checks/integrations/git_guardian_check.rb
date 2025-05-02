@@ -77,10 +77,10 @@ module Gitlab
 
         def revisions
           @revisions ||= changes_access
-                           .changes
-                           .pluck(:newrev) # rubocop:disable CodeReuse/ActiveRecord -- Array#pluck
-                           .reject { |revision| ::Gitlab::Git.blank_ref?(revision) }
-                           .compact
+                         .changes
+                         .pluck(:newrev) # rubocop:disable CodeReuse/ActiveRecord -- Array#pluck
+                         .reject { |revision| ::Gitlab::Git.blank_ref?(revision) }
+                         .compact
         end
 
         def format_git_guardian_response

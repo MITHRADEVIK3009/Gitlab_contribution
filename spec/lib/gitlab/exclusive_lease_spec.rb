@@ -307,8 +307,8 @@ RSpec.describe Gitlab::ExclusiveLease, :request_store,
     it 'allows count to be specified' do
       expect(described_class)
         .to receive(:new)
-              .with(anything, hash_including(timeout: 15.minutes.to_i))
-              .and_call_original
+        .with(anything, hash_including(timeout: 15.minutes.to_i))
+        .and_call_original
 
       described_class.throttle(1, count: 4) {}
     end
@@ -316,8 +316,8 @@ RSpec.describe Gitlab::ExclusiveLease, :request_store,
     it 'allows period to be specified' do
       expect(described_class)
         .to receive(:new)
-              .with(anything, hash_including(timeout: 1.day.to_i))
-              .and_call_original
+        .with(anything, hash_including(timeout: 1.day.to_i))
+        .and_call_original
 
       described_class.throttle(1, period: 1.day) {}
     end
@@ -325,8 +325,8 @@ RSpec.describe Gitlab::ExclusiveLease, :request_store,
     it 'allows period and count to be specified' do
       expect(described_class)
         .to receive(:new)
-              .with(anything, hash_including(timeout: 30.minutes.to_i))
-              .and_call_original
+        .with(anything, hash_including(timeout: 30.minutes.to_i))
+        .and_call_original
 
       described_class.throttle(1, count: 48, period: 1.day) {}
     end

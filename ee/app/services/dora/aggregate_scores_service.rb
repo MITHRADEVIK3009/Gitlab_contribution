@@ -66,8 +66,8 @@ module Dora
       return {} if authorized_projects.empty?
 
       Dora::PerformanceScore.for_projects(authorized_projects)
-        .for_dates(beginning_of_last_month)
-        .group_counts_by_metric(metric_symbol)
+                            .for_dates(beginning_of_last_month)
+                            .group_counts_by_metric(metric_symbol)
     end
 
     def default_hash

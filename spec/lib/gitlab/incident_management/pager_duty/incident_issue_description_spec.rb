@@ -54,7 +54,7 @@ RSpec.describe Gitlab::IncidentManagement::PagerDuty::IncidentIssueDescription d
 
           expect(description).to include(
             <<~MARKDOWN.chomp
-            **Created at:** #{now}#{markdown_line_break}
+              **Created at:** #{now}#{markdown_line_break}
             MARKDOWN
           )
         end

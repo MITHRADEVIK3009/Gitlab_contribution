@@ -16,7 +16,7 @@ RSpec.describe 'layouts/profile' do
   it 'calls enable_search_settings helper with a custom container class' do
     render
     expect(view).to have_received(:enable_search_settings)
-                      .with({ locals: { container_class: 'gl-my-5' } })
+      .with({ locals: { container_class: 'gl-my-5' } })
   end
 
   it 'displays the search settings entry point' do

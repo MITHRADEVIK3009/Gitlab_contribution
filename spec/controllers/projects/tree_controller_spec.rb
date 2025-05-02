@@ -77,7 +77,7 @@ RSpec.describe Projects::TreeController, feature_category: :source_code_manageme
       it 'redirects' do
         request
         expect(subject)
-            .to redirect_to("/#{project.full_path}/-/tree/master")
+          .to redirect_to("/#{project.full_path}/-/tree/master")
       end
     end
 
@@ -235,7 +235,7 @@ RSpec.describe Projects::TreeController, feature_category: :source_code_manageme
 
         it 'redirects to the new directory' do
           expect(create_dir)
-              .to redirect_to("/#{project.full_path}/-/tree/#{branch_name}/#{path}")
+            .to redirect_to("/#{project.full_path}/-/tree/#{branch_name}/#{path}")
           expect(flash[:notice]).to eq('The directory has been successfully created.')
         end
       end
@@ -244,7 +244,7 @@ RSpec.describe Projects::TreeController, feature_category: :source_code_manageme
         shared_examples 'a new MR from branch redirection' do
           it 'redirects to the new MR page' do
             expect(create_dir)
-                .to redirect_to("/#{project.full_path}/-/merge_requests/new?merge_request%5Bsource_branch%5D=#{branch_name}&merge_request%5Btarget_branch%5D=master&merge_request%5Btarget_project_id%5D=#{project.id}")
+              .to redirect_to("/#{project.full_path}/-/merge_requests/new?merge_request%5Bsource_branch%5D=#{branch_name}&merge_request%5Btarget_branch%5D=master&merge_request%5Btarget_project_id%5D=#{project.id}")
             expect(flash[:notice]).to eq('The directory has been successfully created. You can now submit a merge request to get this change into the original branch.')
           end
         end
@@ -281,7 +281,7 @@ RSpec.describe Projects::TreeController, feature_category: :source_code_manageme
 
       it 'does not allow overwriting of existing files' do
         expect(create_dir)
-            .to redirect_to("/#{project.full_path}/-/tree/master")
+          .to redirect_to("/#{project.full_path}/-/tree/master")
         expect(flash[:alert]).to eq('A file with this name already exists')
       end
 

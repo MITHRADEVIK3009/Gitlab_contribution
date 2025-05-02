@@ -261,8 +261,8 @@ RSpec.describe SearchService, feature_category: :global_search do
         it "defaults to #{described_class::DEFAULT_PER_PAGE}" do
           expect_next_instance_of(Gitlab::SearchResults) do |search_results|
             expect(search_results).to receive(:objects)
-            .with(anything, hash_including(per_page: described_class::DEFAULT_PER_PAGE))
-            .and_call_original
+              .with(anything, hash_including(per_page: described_class::DEFAULT_PER_PAGE))
+              .and_call_original
           end
 
           search_service.search_objects
@@ -275,8 +275,8 @@ RSpec.describe SearchService, feature_category: :global_search do
         it "defaults to #{described_class::DEFAULT_PER_PAGE}" do
           expect_next_instance_of(Gitlab::SearchResults) do |search_results|
             expect(search_results).to receive(:objects)
-            .with(anything, hash_including(per_page: described_class::DEFAULT_PER_PAGE))
-            .and_call_original
+              .with(anything, hash_including(per_page: described_class::DEFAULT_PER_PAGE))
+              .and_call_original
           end
 
           search_service.search_objects

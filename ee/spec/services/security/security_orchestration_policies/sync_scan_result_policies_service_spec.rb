@@ -85,7 +85,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesSe
     describe 'metrics' do
       specify do
         hist = Security::SecurityOrchestrationPolicies::ObserveHistogramsService
-          .histogram(:gitlab_security_policies_update_configuration_duration_seconds)
+               .histogram(:gitlab_security_policies_update_configuration_duration_seconds)
 
         expect(hist)
           .to receive(:observe).with({}, kind_of(Float)).and_call_original

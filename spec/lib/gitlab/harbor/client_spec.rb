@@ -107,7 +107,7 @@ RSpec.describe Gitlab::Harbor::Client, feature_category: :container_registry do
               Authorization: 'Basic aGFyYm9ydXNlcm5hbWU6aGFyYm9ycGFzc3dvcmQ=',
               'Content-Type': 'application/json'
             })
-            .to_return(status: 404, body: {}.to_json)
+          .to_return(status: 404, body: {}.to_json)
       end
 
       it 'raises Gitlab::Harbor::Client::Error' do
@@ -196,7 +196,7 @@ RSpec.describe Gitlab::Harbor::Client, feature_category: :container_registry do
               Authorization: 'Basic aGFyYm9ydXNlcm5hbWU6aGFyYm9ycGFzc3dvcmQ=',
               'Content-Type': 'application/json'
             })
-            .to_return(status: 404, body: {}.to_json)
+          .to_return(status: 404, body: {}.to_json)
       end
 
       it 'raises Gitlab::Harbor::Client::Error' do
@@ -273,7 +273,7 @@ RSpec.describe Gitlab::Harbor::Client, feature_category: :container_registry do
               Authorization: 'Basic aGFyYm9ydXNlcm5hbWU6aGFyYm9ycGFzc3dvcmQ=',
               'Content-Type': 'application/json'
             })
-            .to_return(status: 404, body: {}.to_json)
+          .to_return(status: 404, body: {}.to_json)
       end
 
       it 'raises Gitlab::Harbor::Client::Error' do

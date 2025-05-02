@@ -44,10 +44,10 @@ RSpec.describe Security::SecurityOrchestrationPolicies::EventPublisher, feature_
       allow(::Gitlab::EventStore).to receive(:publish_group)
 
       allow(Security::PolicyCreatedEvent).to receive(:new).with(data: { security_policy_id: created_policy.id })
-        .and_return(created_event)
+                                                          .and_return(created_event)
       allow(Security::PolicyUpdatedEvent).to receive(:new).with(data: event_payload).and_return(updated_event)
       allow(Security::PolicyDeletedEvent).to receive(:new).with(data: { security_policy_id: deleted_policy.id })
-        .and_return(deleted_event)
+                                                          .and_return(deleted_event)
     end
 
     it 'publishes events' do

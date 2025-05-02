@@ -163,7 +163,7 @@ RSpec.describe Gitlab::Ci::Reports::Security::Report, feature_category: :vulnera
       it 'adds a new error to report with the generic error message' do
         expect { report.add_error('foo') }.to change { report.errors }
                                           .from([])
-                                          .to([{ type: 'foo', message: 'An unexpected error happened!' }])
+          .to([{ type: 'foo', message: 'An unexpected error happened!' }])
       end
     end
 
@@ -171,7 +171,7 @@ RSpec.describe Gitlab::Ci::Reports::Security::Report, feature_category: :vulnera
       it 'adds a new error to report' do
         expect { report.add_error('foo', 'bar') }.to change { report.errors }
                                                  .from([])
-                                                 .to([{ type: 'foo', message: 'bar' }])
+          .to([{ type: 'foo', message: 'bar' }])
       end
     end
   end
@@ -180,8 +180,8 @@ RSpec.describe Gitlab::Ci::Reports::Security::Report, feature_category: :vulnera
     context 'when the message is given' do
       it 'adds a new warning to report' do
         expect { report.add_warning('foo', 'bar') }.to change { report.warnings }
-                                                 .from([])
-                                                 .to([{ type: 'foo', message: 'bar' }])
+          .from([])
+          .to([{ type: 'foo', message: 'bar' }])
       end
     end
   end

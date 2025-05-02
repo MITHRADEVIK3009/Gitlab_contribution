@@ -40,17 +40,17 @@ RSpec.describe RuboCop::Cop::Migration::MigrationRecord do
 
         it "adds an offense if inheriting from #{klass}" do
           expect_offense(<<~RUBY)
-          class Project < #{klass}
-          ^^^^^^^^^^^^^^^^#{'^' * klass.length} Don't inherit from ActiveRecord::Base or ApplicationRecord but use MigrationRecord instead.[...]
-          end
+            class Project < #{klass}
+            ^^^^^^^^^^^^^^^^#{'^' * klass.length} Don't inherit from ActiveRecord::Base or ApplicationRecord but use MigrationRecord instead.[...]
+            end
           RUBY
         end
 
         it "adds an offense if inheriting from ::#{klass}" do
           expect_offense(<<~RUBY)
-          class Project < ::#{klass}
-          ^^^^^^^^^^^^^^^^^^#{'^' * klass.length} Don't inherit from ActiveRecord::Base or ApplicationRecord but use MigrationRecord instead.[...]
-          end
+            class Project < ::#{klass}
+            ^^^^^^^^^^^^^^^^^^#{'^' * klass.length} Don't inherit from ActiveRecord::Base or ApplicationRecord but use MigrationRecord instead.[...]
+            end
           RUBY
         end
       end

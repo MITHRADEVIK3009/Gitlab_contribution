@@ -50,7 +50,7 @@ RSpec.describe Ci::Pipelines::ClearPersistentRefService, :use_clean_rails_memory
         expect(Ci::PipelineCleanupRefWorker).not_to receive(:perform_async).with(pipeline.id)
 
         expect(pipeline.persistent_ref).to receive(:delete_refs).once
-          .with("refs/#{Repository::REF_PIPELINES}/#{pipeline.id}")
+                                                                .with("refs/#{Repository::REF_PIPELINES}/#{pipeline.id}")
 
         expect { service.execute }
           .to change { Rails.cache.read(service.send(:pipeline_persistent_ref_cache_key)) }.from(true).to(nil)

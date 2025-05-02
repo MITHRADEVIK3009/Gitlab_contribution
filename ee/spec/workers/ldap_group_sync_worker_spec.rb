@@ -68,14 +68,14 @@ RSpec.describe LdapGroupSyncWorker, feature_category: :system_access do
       proxy = EE::Gitlab::Auth::Ldap::Sync::Proxy.new('ldapmain', ldap_adapter)
 
       expect(EE::Gitlab::Auth::Ldap::Sync::Group).to receive(:execute)
-                                                   .with(group, proxy)
+        .with(group, proxy)
 
       subject.sync_group(group, proxy: proxy)
     end
 
     it 'syncs all providers when no proxy was given' do
       expect(EE::Gitlab::Auth::Ldap::Sync::Group).to receive(:execute_all_providers)
-                                                   .with(group)
+        .with(group)
 
       subject.sync_group(group)
     end

@@ -42,12 +42,12 @@ RSpec.describe Gitlab::Database::Partitioning::List::ConvertTable, feature_categ
         it 'raises UnableToPartition error' do
           expect { prepare }
             .to raise_error(described_class::UnableToPartition)
-                  .and change {
-                    Gitlab::Database::PostgresConstraint
-                      .check_constraints
-                      .by_table_identifier(table_identifier)
-                      .count
-                  }.by(0)
+            .and change {
+                   Gitlab::Database::PostgresConstraint
+                     .check_constraints
+                     .by_table_identifier(table_identifier)
+                     .count
+                 }.by(0)
         end
       end
 
@@ -64,9 +64,9 @@ RSpec.describe Gitlab::Database::Partitioning::List::ConvertTable, feature_categ
 
           constraint =
             Gitlab::Database::PostgresConstraint
-              .check_constraints
-              .by_table_identifier(table_identifier)
-              .last
+            .check_constraints
+            .by_table_identifier(table_identifier)
+            .last
 
           expect(constraint.definition).to end_with('NOT VALID')
         end
@@ -77,7 +77,7 @@ RSpec.describe Gitlab::Database::Partitioning::List::ConvertTable, feature_categ
           }.by(1)
 
           record = Gitlab::Database::AsyncConstraints::PostgresAsyncConstraintValidation
-                     .where(table_name: table_name).last
+                   .where(table_name: table_name).last
 
           expect(record.name).to eq described_class::PARTITIONING_CONSTRAINT_NAME
           expect(record).to be_check_constraint
@@ -105,12 +105,12 @@ RSpec.describe Gitlab::Database::Partitioning::List::ConvertTable, feature_categ
               expect { prepare }
                 .to raise_error(described_class::UnableToPartition,
                   starting_with('Error validating partitioning constraint'))
-                      .and change {
-                        Gitlab::Database::PostgresConstraint
-                          .check_constraints
-                          .by_table_identifier(table_identifier)
-                          .count
-                      }.by(0)
+                .and change {
+                       Gitlab::Database::PostgresConstraint
+                         .check_constraints
+                         .by_table_identifier(table_identifier)
+                         .count
+                     }.by(0)
             end
           end
         end
@@ -162,7 +162,7 @@ RSpec.describe Gitlab::Database::Partitioning::List::ConvertTable, feature_categ
         it 'returns a message' do
           expect(Gitlab::AppLogger)
             .to receive(:warn)
-                  .with(starting_with('The partitioning constraint'))
+            .with(starting_with('The partitioning constraint'))
           revert_prepare
         end
       end
@@ -398,11 +398,11 @@ RSpec.describe Gitlab::Database::Partitioning::List::ConvertTable, feature_categ
 
       it 'moves sequences back to the original table' do
         expect { revert_conversion }.to change { converter.send(:sequences_owned_by, table_name).count }
-                                          .from(0)
-                                          .and change {
-                                            converter.send(
-                                              :sequences_owned_by, parent_table_name).count
-                                          }.to(0)
+          .from(0)
+          .and change {
+                 converter.send(
+                   :sequences_owned_by, parent_table_name).count
+               }.to(0)
       end
 
       context 'when table has LFK triggers' do

@@ -358,9 +358,9 @@ class GroupsController < Groups::ApplicationController
                                   .includes(:namespace)
 
     @events = EventCollection
-                .new(projects, offset: params[:offset].to_i, filter: event_filter, groups: groups)
-                .to_a
-                .map(&:present)
+              .new(projects, offset: params[:offset].to_i, filter: event_filter, groups: groups)
+              .to_a
+              .map(&:present)
 
     Events::RenderService
       .new(current_user)

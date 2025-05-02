@@ -106,8 +106,8 @@ module API
 
       def create_or_update_package(file_params)
         response = Packages::Nuget::CreateOrUpdatePackageService
-          .new(project_or_group, current_user, file_params.merge(nuspec_file_content: extracted_metadata.payload))
-          .execute
+                   .new(project_or_group, current_user, file_params.merge(nuspec_file_content: extracted_metadata.payload))
+                   .execute
 
         forbidden!('Package protected.') if response.error? && response.cause.package_protected?
 
@@ -182,9 +182,9 @@ module API
         content_type 'application/xml; charset=utf-8'
 
         odata_entry = ::Packages::Nuget::OdataPackageEntryService
-                        .new(project, declared_params)
-                        .execute
-                        .payload
+                      .new(project, declared_params)
+                      .execute
+                      .payload
 
         present odata_entry
       end

@@ -32,25 +32,25 @@ module QA
             action: 'create',
             file_path: '.gitlab-ci.yml',
             content: <<~YAML
-                  default:
-                    tags: [#{executor}]
+              default:
+                tags: [#{executor}]
 
-                  variables:
-                    EXTRA_ARGS: "-f $TEST_PROJECT_FILE"
-                    DOCKER_REMOTE_ARGS: --tlscacert="$DOCKER_CA_CERT"
-                    EXTRACTED_CRT_FILE: ${DOCKER_CA_CERT}.crt
-                    MY_FILE_VAR: $TEST_PROJECT_FILE
+              variables:
+                EXTRA_ARGS: "-f $TEST_PROJECT_FILE"
+                DOCKER_REMOTE_ARGS: --tlscacert="$DOCKER_CA_CERT"
+                EXTRACTED_CRT_FILE: ${DOCKER_CA_CERT}.crt
+                MY_FILE_VAR: $TEST_PROJECT_FILE
 
-                  trigger_child:
-                    trigger:
-                      strategy: depend
-                      include:
-                        - local: child.yml
+              trigger_child:
+                trigger:
+                  strategy: depend
+                  include:
+                    - local: child.yml
 
-                  trigger_downstream_project:
-                    trigger:
-                      strategy: depend
-                      project: #{downstream_project.path_with_namespace}
+              trigger_downstream_project:
+                trigger:
+                  strategy: depend
+                  project: #{downstream_project.path_with_namespace}
 
             YAML
           },
@@ -58,20 +58,20 @@ module QA
             action: 'create',
             file_path: 'child.yml',
             content: <<~YAML
-                  default:
-                    tags: [#{executor}]
+              default:
+                tags: [#{executor}]
 
-                  child_job_echo:
-                    script:
-                      - echo "run something $EXTRA_ARGS"
-                      - echo "docker run $DOCKER_REMOTE_ARGS"
-                      - echo "run --output=$EXTRACTED_CRT_FILE"
-                      - echo "Will read private key from $MY_FILE_VAR"
+              child_job_echo:
+                script:
+                  - echo "run something $EXTRA_ARGS"
+                  - echo "docker run $DOCKER_REMOTE_ARGS"
+                  - echo "run --output=$EXTRACTED_CRT_FILE"
+                  - echo "Will read private key from $MY_FILE_VAR"
 
-                  child_job_cat:
-                    script:
-                      - cat "$MY_FILE_VAR"
-                      - cat "$DOCKER_CA_CERT"
+              child_job_cat:
+                script:
+                  - cat "$MY_FILE_VAR"
+                  - cat "$DOCKER_CA_CERT"
             YAML
           }
         ]
@@ -83,20 +83,20 @@ module QA
             action: 'create',
             file_path: '.gitlab-ci.yml',
             content: <<~YAML
-                  default:
-                    tags: [#{executor}]
+              default:
+                tags: [#{executor}]
 
-                  downstream_job_echo:
-                    script:
-                      - echo "run something $EXTRA_ARGS"
-                      - echo "docker run $DOCKER_REMOTE_ARGS"
-                      - echo "run --output=$EXTRACTED_CRT_FILE"
-                      - echo "Will read private key from $MY_FILE_VAR"
+              downstream_job_echo:
+                script:
+                  - echo "run something $EXTRA_ARGS"
+                  - echo "docker run $DOCKER_REMOTE_ARGS"
+                  - echo "run --output=$EXTRACTED_CRT_FILE"
+                  - echo "Will read private key from $MY_FILE_VAR"
 
-                  downstream_job_cat:
-                    script:
-                      - cat "$MY_FILE_VAR"
-                      - cat "$DOCKER_CA_CERT"
+              downstream_job_cat:
+                script:
+                  - cat "$MY_FILE_VAR"
+                  - cat "$DOCKER_CA_CERT"
             YAML
           }
         ]

@@ -88,9 +88,9 @@ class DownloadDownstreamArtifact
 
   def bridge
     @bridge ||= client
-      .pipeline_bridges(upstream_project, upstream_pipeline_id, per_page: 100)
-      .auto_paginate
-      .find { |job| job.name.include?(trigger_job_name) }
+                .pipeline_bridges(upstream_project, upstream_pipeline_id, per_page: 100)
+                .auto_paginate
+                .find { |job| job.name.include?(trigger_job_name) }
   end
 
   def downstream_pipeline
@@ -104,8 +104,8 @@ class DownloadDownstreamArtifact
 
   def downstream_job
     @downstream_job ||= client
-      .pipeline_jobs(downstream_project, downstream_pipeline.id)
-      .find { |job| job.name.include?(downstream_job_name) }
+                        .pipeline_jobs(downstream_project, downstream_pipeline.id)
+                        .find { |job| job.name.include?(downstream_job_name) }
   end
 
   def download_and_save_artifact(job_artifact_path)

@@ -53,15 +53,16 @@ module Gitlab
 
             bucket_segments = bucket_size - 1
             width_bucket = Arel::Nodes::NamedFunction
-              .new('WIDTH_BUCKET', [cte.table[:count_grouped], buckets.first, buckets.last, bucket_segments])
-              .as('buckets')
+                           .new('WIDTH_BUCKET', [cte.table[:count_grouped], buckets.first, buckets.last,
+                             bucket_segments])
+                           .as('buckets')
 
             query = cte
-              .table
-              .project(width_bucket, cte.table[:count])
-              .group('buckets')
-              .order('buckets')
-              .with(cte.to_arel)
+                    .table
+                    .project(width_bucket, cte.table[:count])
+                    .group('buckets')
+                    .order('buckets')
+                    .with(cte.to_arel)
 
             query.to_sql
           end

@@ -120,14 +120,14 @@ RSpec.describe 'Destroying multiple packages', feature_category: :package_regist
       let(:package2) { packages2.first }
       let(:query) do
         <<~QUERY
-        mutation {
-          a: destroyPackages(input: { ids: ["#{package1.to_global_id}"]}) {
-            errors
+          mutation {
+            a: destroyPackages(input: { ids: ["#{package1.to_global_id}"]}) {
+              errors
+            }
+            b: destroyPackages(input: { ids: ["#{package2.to_global_id}"]}) {
+              errors
+            }
           }
-          b: destroyPackages(input: { ids: ["#{package2.to_global_id}"]}) {
-            errors
-          }
-        }
         QUERY
       end
 
@@ -140,7 +140,7 @@ RSpec.describe 'Destroying multiple packages', feature_category: :package_regist
 
       it 'executes the first mutation but not the second one' do
         expect { mutation_request }.to change { package1.reload.status }.from('default').to('pending_destruction')
-                                         .and not_change { package2.reload.status }
+                                                                        .and not_change { package2.reload.status }
         expect_graphql_errors_to_include('"destroyPackages" field can be requested only for 1 Mutation(s) at a time.')
       end
     end

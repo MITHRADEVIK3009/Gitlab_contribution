@@ -63,43 +63,43 @@ module Gitlab
 
         def glab_windows_script
           <<~POWERSHELL
-          if (Get-Command glab -ErrorAction SilentlyContinue) {
-            $glabVersion = (glab --version | Select-String -Pattern '\d+\.\d+\.\d+').Matches[0].Value
+            if (Get-Command glab -ErrorAction SilentlyContinue) {
+              $glabVersion = (glab --version | Select-String -Pattern '\d+\.\d+\.\d+').Matches[0].Value
 
-            if ([version]"#{GLAB_REQUIRED_VERSION}" -le [version]$glabVersion) {
-              #{GLAB_ENV_SET_WINDOWS}
-              #{GLAB_LOGIN_WINDOWS}
-              #{glab_create_command('windows')}
+              if ([version]"#{GLAB_REQUIRED_VERSION}" -le [version]$glabVersion) {
+                #{GLAB_ENV_SET_WINDOWS}
+                #{GLAB_LOGIN_WINDOWS}
+                #{glab_create_command('windows')}
+              }
+              else {
+                Write-Output "#{GLAB_WARNING_MESSAGE}"
+                #{script_with_release_cli}
+              }
             }
             else {
               Write-Output "#{GLAB_WARNING_MESSAGE}"
               #{script_with_release_cli}
             }
-          }
-          else {
-            Write-Output "#{GLAB_WARNING_MESSAGE}"
-            #{script_with_release_cli}
-          }
           POWERSHELL
         end
 
         def glab_unix_script
           <<~BASH
-          if command -v glab &> /dev/null; then
-            if [ "$(printf "%s\n%s" "#{GLAB_REQUIRED_VERSION}" "$(glab --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')" | sort -V | head -n1)" = "#{GLAB_REQUIRED_VERSION}" ]; then
-              #{GLAB_ENV_SET_UNIX}
-              #{GLAB_LOGIN_UNIX}
-              #{glab_create_command('unix')}
+            if command -v glab &> /dev/null; then
+              if [ "$(printf "%s\n%s" "#{GLAB_REQUIRED_VERSION}" "$(glab --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')" | sort -V | head -n1)" = "#{GLAB_REQUIRED_VERSION}" ]; then
+                #{GLAB_ENV_SET_UNIX}
+                #{GLAB_LOGIN_UNIX}
+                #{glab_create_command('unix')}
+              else
+                echo "#{GLAB_WARNING_MESSAGE}"
+
+                #{script_with_release_cli}
+              fi
             else
               echo "#{GLAB_WARNING_MESSAGE}"
 
               #{script_with_release_cli}
             fi
-          else
-            echo "#{GLAB_WARNING_MESSAGE}"
-
-            #{script_with_release_cli}
-          fi
           BASH
         end
 

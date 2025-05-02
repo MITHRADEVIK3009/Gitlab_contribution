@@ -16,12 +16,12 @@ module EE
         later_deployments = ::Deployment.arel_table.alias('latest_deployments')
 
         join_conditions = later_deployments[:environment_id]
-          .eq(deployments[:environment_id])
-          .and(deployments[:id].lt(later_deployments[:id]))
+                          .eq(deployments[:environment_id])
+                          .and(deployments[:id].lt(later_deployments[:id]))
 
         join = deployments
-          .join(later_deployments, Arel::Nodes::OuterJoin)
-          .on(join_conditions)
+               .join(later_deployments, Arel::Nodes::OuterJoin)
+               .on(join_conditions)
 
         joins(successful_deployments: :deployment_cluster)
           .joins(join.join_sources)

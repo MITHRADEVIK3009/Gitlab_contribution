@@ -16,17 +16,17 @@ class CleanupEventsPersonalNamespaceIdGitlabCom < Gitlab::Database::Migration[2.
 
     events_model = define_batchable_model('events')
     events_model.where.not(personal_namespace_id: nil)
-      .distinct_each_batch(column: :personal_namespace_id, of: 100) do |batch|
-        namespace_ids = batch.pluck(:personal_namespace_id)
-        namespaces_query = PersonalNamespace
-          .where('events.personal_namespace_id = namespaces.id')
-          .select(1)
+                .distinct_each_batch(column: :personal_namespace_id, of: 100) do |batch|
+      namespace_ids = batch.pluck(:personal_namespace_id)
+      namespaces_query = PersonalNamespace
+                         .where('events.personal_namespace_id = namespaces.id')
+                         .select(1)
 
-        events_model
-          .where(personal_namespace_id: namespace_ids)
-          .where('NOT EXISTS (?)', namespaces_query)
-          .delete_all
-      end
+      events_model
+        .where(personal_namespace_id: namespace_ids)
+        .where('NOT EXISTS (?)', namespaces_query)
+        .delete_all
+    end
   end
 
   def down

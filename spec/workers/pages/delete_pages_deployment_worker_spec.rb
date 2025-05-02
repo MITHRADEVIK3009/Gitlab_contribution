@@ -24,7 +24,7 @@ RSpec.describe Pages::DeletePagesDeploymentWorker, feature_category: :pages do
 
     expect { use_event }
       .to change { project.reload.pages_deployed? }
-            .from(true).to(false)
+      .from(true).to(false)
   end
 
   it 'removes pages deployments', :sidekiq_inline do

@@ -19,7 +19,7 @@ RSpec.describe MigrateApplicationSettingsHelpText, feature_category: :database d
 
   it 'appends text from application_settings correctly' do
     expect { migrate! }.to change { appearances.reload.description }.from('some description')
-      .to("some description\n\nand sign in\n\nhelp text to append")
+                                                                    .to("some description\n\nand sign in\n\nhelp text to append")
 
     expect(appearances.description_html).to be_nil
     expect(application_settings.reload.sign_in_text).to eq('')
@@ -29,7 +29,7 @@ RSpec.describe MigrateApplicationSettingsHelpText, feature_category: :database d
   it 'when description is empty, appends text from application_settings text correctly' do
     appearances_table.update!(description: '')
     expect { migrate! }.to change { appearances.reload.description }.from('')
-      .to("and sign in\n\nhelp text to append")
+                                                                    .to("and sign in\n\nhelp text to append")
 
     expect(appearances.description_html).to be_nil
     expect(application_settings.reload.sign_in_text).to eq('')
@@ -40,7 +40,7 @@ RSpec.describe MigrateApplicationSettingsHelpText, feature_category: :database d
     appearances_table.update!(description: '')
     application_settings_table.update!(help_text: '')
     expect { migrate! }.to change { appearances.reload.description }.from('')
-      .to("and sign in")
+                                                                    .to("and sign in")
 
     expect(appearances.description_html).to be_nil
     expect(application_settings.reload.sign_in_text).to eq('')

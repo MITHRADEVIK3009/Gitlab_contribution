@@ -69,8 +69,8 @@ module Security
 
         common_count = [db_rules.count, yaml_rules.count].min
         yaml_rules.first(common_count).zip(db_rules.first(common_count))
-          .select { |yaml_rule, db_rule| yaml_rule != db_rule.typed_content.deep_symbolize_keys }
-          .map { |(yaml_rule, db_rule)| diff.add_updated_rule(db_rule, db_rule, yaml_rule) }
+                  .select { |yaml_rule, db_rule| yaml_rule != db_rule.typed_content.deep_symbolize_keys }
+                  .map { |(yaml_rule, db_rule)| diff.add_updated_rule(db_rule, db_rule, yaml_rule) }
       end
     end
   end

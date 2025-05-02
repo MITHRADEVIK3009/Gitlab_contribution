@@ -22,9 +22,9 @@ RSpec.shared_examples 'Debian distributions PUT request' do |status, body|
       expect(::Packages::Debian::UpdateDistributionService).to receive(:new).with(distribution, api_params.except(:codename)).and_call_original
 
       expect { subject }
-          .to not_change { Packages::Debian::GroupDistribution.all.count + Packages::Debian::ProjectDistribution.all.count }
-          .and not_change { Packages::Debian::GroupComponent.all.count + Packages::Debian::ProjectComponent.all.count }
-          .and not_change { Packages::Debian::GroupArchitecture.all.count + Packages::Debian::ProjectArchitecture.all.count }
+        .to not_change { Packages::Debian::GroupDistribution.all.count + Packages::Debian::ProjectDistribution.all.count }
+        .and not_change { Packages::Debian::GroupComponent.all.count + Packages::Debian::ProjectComponent.all.count }
+        .and not_change { Packages::Debian::GroupArchitecture.all.count + Packages::Debian::ProjectArchitecture.all.count }
 
       expect(response).to have_gitlab_http_status(status)
       expect(response.media_type).to eq('application/json')
@@ -52,9 +52,9 @@ RSpec.shared_examples 'Debian distributions DELETE request' do |status, body|
   if status == :success
     it 'updates distribution', :aggregate_failures do
       expect { subject }
-          .to change { Packages::Debian::GroupDistribution.all.count + Packages::Debian::ProjectDistribution.all.count }.by(-1)
-          .and change { Packages::Debian::GroupComponent.all.count + Packages::Debian::ProjectComponent.all.count }.by(-1)
-          .and change { Packages::Debian::GroupArchitecture.all.count + Packages::Debian::ProjectArchitecture.all.count }.by(-2)
+        .to change { Packages::Debian::GroupDistribution.all.count + Packages::Debian::ProjectDistribution.all.count }.by(-1)
+                                                                                                                      .and change { Packages::Debian::GroupComponent.all.count + Packages::Debian::ProjectComponent.all.count }.by(-1)
+                                                                                                                                                                                                                               .and change { Packages::Debian::GroupArchitecture.all.count + Packages::Debian::ProjectArchitecture.all.count }.by(-2)
 
       expect(response).to have_gitlab_http_status(status)
       expect(response.media_type).to eq('application/json')
@@ -84,9 +84,9 @@ RSpec.shared_examples 'Debian distributions POST request' do |status, body|
       expect(::Packages::Debian::CreateDistributionService).to receive(:new).with(container, user, api_params).and_call_original
 
       expect { subject }
-          .to change { Packages::Debian::GroupDistribution.all.count + Packages::Debian::ProjectDistribution.all.count }.by(1)
-          .and change { Packages::Debian::GroupComponent.all.count + Packages::Debian::ProjectComponent.all.count }.by(1)
-          .and change { Packages::Debian::GroupArchitecture.all.count + Packages::Debian::ProjectArchitecture.all.count }.by(2)
+        .to change { Packages::Debian::GroupDistribution.all.count + Packages::Debian::ProjectDistribution.all.count }.by(1)
+                                                                                                                      .and change { Packages::Debian::GroupComponent.all.count + Packages::Debian::ProjectComponent.all.count }.by(1)
+                                                                                                                                                                                                                               .and change { Packages::Debian::GroupArchitecture.all.count + Packages::Debian::ProjectArchitecture.all.count }.by(2)
 
       expect(response).to have_gitlab_http_status(status)
       expect(response.media_type).to eq('application/json')

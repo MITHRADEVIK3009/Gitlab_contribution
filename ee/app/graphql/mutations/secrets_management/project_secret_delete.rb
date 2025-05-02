@@ -29,8 +29,8 @@ module Mutations
         end
 
         result = ::SecretsManagement::DeleteProjectSecretService
-          .new(project, current_user)
-          .execute(name)
+                 .new(project, current_user)
+                 .execute(name)
 
         if result.success?
           {

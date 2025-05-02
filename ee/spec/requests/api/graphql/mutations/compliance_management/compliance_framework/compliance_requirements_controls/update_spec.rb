@@ -140,9 +140,9 @@ RSpec.describe 'Update a compliance requirement control', feature_category: :com
           expect { mutate }.to change { control.reload.control_type }.to('external').and change {
             control.reload.external_url
           }.to('https://example.com')
-          .and change {
-            control.reload.secret_token
-          }.to('secret_token')
+           .and change {
+                  control.reload.secret_token
+                }.to('secret_token')
         end
 
         it 'returns the updated requirement control', :aggregate_failures do

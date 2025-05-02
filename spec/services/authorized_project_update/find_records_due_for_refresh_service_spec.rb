@@ -54,7 +54,7 @@ RSpec.describe AuthorizedProjectUpdate::FindRecordsDueForRefreshService, feature
         it 'finds projects authorizations that needs to be refreshed' do
           project2 = create(:project)
           user.project_authorizations
-            .create!(project: project2, access_level: Gitlab::Access::MAINTAINER)
+              .create!(project: project2, access_level: Gitlab::Access::MAINTAINER)
 
           to_be_removed = [project2.id]
           to_be_added = [
@@ -66,7 +66,7 @@ RSpec.describe AuthorizedProjectUpdate::FindRecordsDueForRefreshService, feature
 
         it 'finds entries with wrong access levels' do
           user.project_authorizations
-            .create!(project: project, access_level: Gitlab::Access::DEVELOPER)
+              .create!(project: project, access_level: Gitlab::Access::DEVELOPER)
 
           to_be_removed = [project.id]
           to_be_added = [

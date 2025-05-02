@@ -162,7 +162,7 @@ module API
 
         declared_params = declared_params(include_missing: false)
         protected_environment = ::ProtectedEnvironments::CreateService
-                                  .new(container: user_project, current_user: current_user, params: declared_params).execute
+                                .new(container: user_project, current_user: current_user, params: declared_params).execute
 
         if protected_environment.persisted?
           present protected_environment, with: ::EE::API::Entities::ProtectedEnvironment, project: user_project
@@ -197,8 +197,8 @@ module API
         declared_params = declared_params(include_missing: false)
 
         result = ::ProtectedEnvironments::UpdateService
-                   .new(container: user_project, current_user: current_user, params: declared_params)
-                   .execute(protected_environment)
+                 .new(container: user_project, current_user: current_user, params: declared_params)
+                 .execute(protected_environment)
 
         if result
           present protected_environment, with: ::EE::API::Entities::ProtectedEnvironment, project: user_project
@@ -308,7 +308,7 @@ module API
 
         declared_params = declared_params(include_missing: false)
         protected_environment = ::ProtectedEnvironments::CreateService
-                                  .new(container: user_group, current_user: current_user, params: declared_params).execute
+                                .new(container: user_group, current_user: current_user, params: declared_params).execute
 
         if protected_environment.persisted?
           present protected_environment, with: ::EE::API::Entities::ProtectedEnvironment
@@ -350,8 +350,8 @@ module API
         declared_params = declared_params(include_missing: false)
 
         result = ::ProtectedEnvironments::UpdateService
-                   .new(container: user_group, current_user: current_user, params: declared_params)
-                   .execute(protected_environment)
+                 .new(container: user_group, current_user: current_user, params: declared_params)
+                 .execute(protected_environment)
 
         if result
           present protected_environment, with: ::EE::API::Entities::ProtectedEnvironment, project: user_group

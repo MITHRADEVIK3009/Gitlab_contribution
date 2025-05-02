@@ -22,10 +22,10 @@ RSpec.describe 'getting a package list for a group', feature_category: :package_
 
     let(:batch_query) do
       <<~QUERY
-      {
-        a: group(fullPath: "#{resource.full_path}") { packages { nodes { name } } }
-        b: group(fullPath: "#{group_two.full_path}") { packages { nodes { name } } }
-      }
+        {
+          a: group(fullPath: "#{resource.full_path}") { packages { nodes { name } } }
+          b: group(fullPath: "#{group_two.full_path}") { packages { nodes { name } } }
+        }
       QUERY
     end
 

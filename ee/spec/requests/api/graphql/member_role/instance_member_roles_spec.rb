@@ -7,16 +7,16 @@ RSpec.describe 'Query.instance_member_role', feature_category: :system_access do
 
   def member_roles_query
     <<~QUERY
-    {
-      memberRoles {
-        nodes {
-          id
-          name
-          membersCount
-          editPath
+      {
+        memberRoles {
+          nodes {
+            id
+            name
+            membersCount
+            editPath
+          }
         }
       }
-    }
     QUERY
   end
 

@@ -30,15 +30,15 @@ module Integrations
 
     def opened_merge_requests?(data)
       project.merge_requests
-        .opened
-        .from_project(project)
-        .from_source_branches(Gitlab::Git.ref_name(data[:ref]))
-        .exists?
+             .opened
+             .from_project(project)
+             .from_source_branches(Gitlab::Git.ref_name(data[:ref]))
+             .exists?
     end
 
     def merge_request_unchecked?(data)
       MergeRequest.state_machines[:merge_status]
-        .check_state?(data.dig(:object_attributes, :merge_status))
+                  .check_state?(data.dig(:object_attributes, :merge_status))
     end
   end
 end

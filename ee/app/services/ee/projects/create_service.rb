@@ -109,8 +109,8 @@ module EE
         return if security_policy_target.blank?
 
         ::Security::Orchestration::AssignService
-            .new(container: security_policy_target, current_user: current_user, params: { policy_project_id: project.id })
-            .execute
+          .new(container: security_policy_target, current_user: current_user, params: { policy_project_id: project.id })
+          .execute
       end
 
       def security_policy_target

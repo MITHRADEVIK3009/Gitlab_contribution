@@ -34,8 +34,8 @@ class Analytics::DevopsAdoption::EnabledNamespace < ApplicationRecord
   scope :for_parent, ->(namespace) { for_namespaces(namespace.self_and_descendants) }
   scope :pending_calculation, -> {
     subquery = Analytics::DevopsAdoption::Snapshot.finalized.for_month(1.month.before(Time.zone.now))
-      .where(Analytics::DevopsAdoption::Snapshot.arel_table[:namespace_id].eq(arel_table[:namespace_id]))
-      .arel.exists
+                                                  .where(Analytics::DevopsAdoption::Snapshot.arel_table[:namespace_id].eq(arel_table[:namespace_id]))
+                                                  .arel.exists
 
     where.not(subquery)
   }

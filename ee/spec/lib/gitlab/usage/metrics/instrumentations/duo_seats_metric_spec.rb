@@ -44,7 +44,7 @@ RSpec.describe Gitlab::Usage::Metrics::Instrumentations::DuoSeatsMetric, feature
       before do
         allow(GitlabSubscriptions::AddOnPurchase)
           .to receive(:for_gitlab_duo_pro)
-                .and_return(GitlabSubscriptions::AddOnPurchase.none)
+          .and_return(GitlabSubscriptions::AddOnPurchase.none)
       end
 
       it_behaves_like 'a correct instrumented metric value',
@@ -91,7 +91,7 @@ RSpec.describe Gitlab::Usage::Metrics::Instrumentations::DuoSeatsMetric, feature
       before do
         allow(GitlabSubscriptions::AddOnPurchase)
           .to receive(:for_duo_enterprise)
-                .and_return(GitlabSubscriptions::AddOnPurchase.none)
+          .and_return(GitlabSubscriptions::AddOnPurchase.none)
       end
 
       it_behaves_like 'a correct instrumented metric value',

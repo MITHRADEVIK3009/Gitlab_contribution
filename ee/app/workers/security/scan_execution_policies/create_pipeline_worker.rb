@@ -27,8 +27,9 @@ module Security
         actions = actions_for(schedule)
 
         service_result = ::Security::SecurityOrchestrationPolicies::CreatePipelineService
-          .new(project: project, current_user: current_user, params: { actions: actions, branch: branch })
-          .execute
+                         .new(project: project, current_user: current_user, params: { actions: actions,
+                                                                                      branch: branch })
+                         .execute
 
         track_creation_event(project, schedule, actions.size, service_result[:status])
 

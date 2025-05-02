@@ -77,8 +77,8 @@ class Projects::MergeRequests::ApplicationController < Projects::ApplicationCont
 
   def set_pipeline_variables
     @pipelines = Ci::PipelinesForMergeRequestFinder
-      .new(@merge_request, current_user)
-      .execute
+                 .new(@merge_request, current_user)
+                 .execute
   end
 
   def close_merge_request_if_no_source_project
@@ -107,8 +107,8 @@ class Projects::MergeRequests::ApplicationController < Projects::ApplicationCont
     # Gitaly N+1 issue: https://gitlab.com/gitlab-org/gitlab-foss/issues/58096
     Gitlab::GitalyClient.allow_n_plus_1_calls do
       @merge_request = ::MergeRequests::BuildService
-        .new(project: project, current_user: current_user, params: new_params)
-        .execute
+                       .new(project: project, current_user: current_user, params: new_params)
+                       .execute
     end
   end
 end

@@ -146,7 +146,7 @@ RSpec.describe 'getting organization information', feature_category: :cell do
         request_organization
 
         expected_groups = [parent_group, public_group, private_group, other_group, organization_group]
-          .map { |group| group.to_global_id.to_s }
+                          .map { |group| group.to_global_id.to_s }
         expect(groups.pluck('id')).to match_array(expected_groups)
       end
 

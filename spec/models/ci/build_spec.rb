@@ -39,7 +39,7 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
 
   it do
     is_expected.to have_many(:sourced_pipelines).class_name('Ci::Sources::Pipeline').with_foreign_key(:source_job_id)
-      .inverse_of(:build)
+                                                .inverse_of(:build)
   end
 
   it { is_expected.to have_many(:job_variables).with_foreign_key(:job_id) }
@@ -60,7 +60,7 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
 
   it do
     is_expected.to have_one(:runtime_metadata).class_name('Ci::RunningBuild').with_foreign_key(:build_id)
-      .inverse_of(:build)
+                                              .inverse_of(:build)
   end
 
   it { is_expected.to have_many(:terraform_state_versions).inverse_of(:build).with_foreign_key(:ci_build_id) }
@@ -931,7 +931,7 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
 
         before do
           expect_any_instance_of(Gitlab::Ci::Matching::RunnerMatcher).to receive(:matches?).with(build.build_matcher)
-            .and_return(false)
+                                                                                           .and_return(false)
         end
 
         it { is_expected.to be_falsey }
@@ -5114,7 +5114,7 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
 
       it 'enqueues ExecuteBuildHooksWorker' do
         expect(::Gitlab::DataBuilder::Build)
-            .to receive(:build).with(build).and_return(build_data)
+          .to receive(:build).with(build).and_return(build_data)
 
         build.execute_hooks
 
@@ -5429,7 +5429,7 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
 
       it 'wraps around to max size of a signed smallint' do
         expect { drop_with_exit_code }
-        .to change { build.reload.metadata&.exit_code }.from(nil).to(32767)
+          .to change { build.reload.metadata&.exit_code }.from(nil).to(32767)
       end
     end
   end

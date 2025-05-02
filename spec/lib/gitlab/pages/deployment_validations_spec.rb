@@ -64,8 +64,8 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, :aggregate_failures, featur
 
       include_examples "invalid pages deployment",
         message: <<~MSG.squish
-        Error: You need to either include a `public/` folder in your artifacts,
-        or specify which one to use for Pages using `publish` in `.gitlab-ci.yml`
+          Error: You need to either include a `public/` folder in your artifacts,
+          or specify which one to use for Pages using `publish` in `.gitlab-ci.yml`
         MSG
     end
 
@@ -92,7 +92,7 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, :aggregate_failures, featur
 
         include_examples "invalid pages deployment",
           message: <<~MSG.squish
-          Either the `publish` or `pages.publish` option may be present in `.gitlab-ci.yml`, but not both.
+            Either the `publish` or `pages.publish` option may be present in `.gitlab-ci.yml`, but not both.
           MSG
       end
 
@@ -101,8 +101,8 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, :aggregate_failures, featur
 
         include_examples "invalid pages deployment",
           message: <<~MSG.squish
-          Error: You need to either include a `public/` folder in your artifacts,
-          or specify which one to use for Pages using `publish` in `.gitlab-ci.yml`
+            Error: You need to either include a `public/` folder in your artifacts,
+            or specify which one to use for Pages using `publish` in `.gitlab-ci.yml`
           MSG
       end
 
@@ -116,8 +116,8 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, :aggregate_failures, featur
 
         include_examples "invalid pages deployment",
           message: <<~MSG.squish
-          Error: You need to either include a `public/` folder in your artifacts,
-          or specify which one to use for Pages using `publish` in `.gitlab-ci.yml`
+            Error: You need to either include a `public/` folder in your artifacts,
+            or specify which one to use for Pages using `publish` in `.gitlab-ci.yml`
           MSG
       end
     end

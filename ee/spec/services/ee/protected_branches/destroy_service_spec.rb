@@ -43,7 +43,7 @@ RSpec.describe ProtectedBranches::DestroyService, feature_category: :compliance_
       before do
         stub_licensed_features(security_orchestration_policies: true)
         allow(project).to receive(:all_security_orchestration_policy_configurations)
-                            .and_return([security_orchestration_policy_configuration])
+          .and_return([security_orchestration_policy_configuration])
       end
 
       context 'with blocking scan result policy' do

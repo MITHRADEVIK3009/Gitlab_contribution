@@ -38,7 +38,7 @@ module Mutations
           project = authorized_find!(project_path)
 
           result = ::Tags::CreateService.new(project, current_user)
-                     .execute(name, ref, message)
+                                        .execute(name, ref, message)
 
           {
             tag: (result[:tag] if result[:status] == :success),

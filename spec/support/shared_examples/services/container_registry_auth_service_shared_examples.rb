@@ -16,7 +16,7 @@ RSpec.shared_context 'container registry auth service context' do
 
   subject do
     described_class.new(current_project, current_user, current_params)
-      .execute(authentication_abilities: authentication_abilities)
+                   .execute(authentication_abilities: authentication_abilities)
   end
 
   before do

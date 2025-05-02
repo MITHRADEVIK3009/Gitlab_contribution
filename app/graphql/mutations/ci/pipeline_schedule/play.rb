@@ -17,8 +17,8 @@ module Mutations
           schedule = authorized_find!(id: id)
 
           job_id = ::Ci::PipelineSchedules::PlayService
-            .new(schedule.project, current_user)
-            .execute(schedule)
+                   .new(schedule.project, current_user)
+                   .execute(schedule)
 
           if job_id
             { pipeline_schedule: schedule, errors: [] }

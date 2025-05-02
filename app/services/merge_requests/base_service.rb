@@ -252,10 +252,10 @@ module MergeRequests
     # rubocop: disable CodeReuse/ActiveRecord
     def merge_requests_for(source_branch, mr_states: [:opened])
       @project.source_of_merge_requests
-        .with_state(mr_states)
-        .where(source_branch: source_branch)
-        .preload(:source_project) # we don't need #includes since we're just preloading for the #select
-        .select(&:source_project)
+              .with_state(mr_states)
+              .where(source_branch: source_branch)
+              .preload(:source_project) # we don't need #includes since we're just preloading for the #select
+              .select(&:source_project)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -298,13 +298,13 @@ module MergeRequests
 
     def remove_approval(merge_request, user)
       MergeRequests::RemoveApprovalService.new(project: project, current_user: user)
-        .execute(merge_request, skip_system_note: true, skip_notification: true, skip_updating_state: true)
+                                          .execute(merge_request, skip_system_note: true, skip_notification: true, skip_updating_state: true)
     end
 
     def update_reviewer_state(merge_request, user, state)
       ::MergeRequests::UpdateReviewerStateService
-            .new(project: merge_request.project, current_user: user)
-            .execute(merge_request, state)
+        .new(project: merge_request.project, current_user: user)
+        .execute(merge_request, state)
     end
 
     def abort_auto_merge_with_todo(merge_request, reason)

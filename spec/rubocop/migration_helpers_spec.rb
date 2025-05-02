@@ -15,7 +15,7 @@ RSpec.describe RuboCop::MigrationHelpers do
 
   before do
     allow(node).to receive_message_chain('location.expression.source_buffer.name')
-                     .and_return(name)
+      .and_return(name)
   end
 
   describe '#in_migration?' do

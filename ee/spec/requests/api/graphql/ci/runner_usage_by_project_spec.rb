@@ -162,9 +162,9 @@ RSpec.describe 'Query.ciRunnerUsageByProject', :click_house, feature_category: :
 
     it 'only counts builds from from_date to to_date' do
       builds = [from_date - 1.minute, from_date, to_date + 1.day - 1.minute, to_date + 1.day]
-        .map.with_index(1) do |finished_at, index|
-          stubbed_build(finished_at, index.minutes, runner: default_runner)
-        end
+               .map.with_index(1) do |finished_at, index|
+        stubbed_build(finished_at, index.minutes, runner: default_runner)
+      end
       insert_ci_builds_to_click_house(builds)
 
       expect(runner_usage_by_project).to contain_exactly({

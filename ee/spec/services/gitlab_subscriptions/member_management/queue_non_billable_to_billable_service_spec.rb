@@ -268,9 +268,9 @@ RSpec.describe GitlabSubscriptions::MemberManagement::QueueNonBillableToBillable
               add_non_billable_members(users_with_membership, source)
               allow(::GitlabSubscriptions::MemberManagement::MemberApproval)
                 .to receive(:create_or_update_pending_approval)
-                      .and_raise(
-                        ActiveRecord::RecordInvalid
-                      )
+                .and_raise(
+                  ActiveRecord::RecordInvalid
+                )
             end
 
             it 'returns error' do

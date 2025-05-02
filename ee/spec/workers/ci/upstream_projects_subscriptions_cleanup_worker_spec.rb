@@ -40,7 +40,7 @@ RSpec.describe Ci::UpstreamProjectsSubscriptionsCleanupWorker, feature_category:
 
       it 'deletes the upstream subscriptions' do
         expect { described_class.new.perform(project.id) }.to change { project.upstream_project_subscriptions.count }.from(1).to(0)
-          .and change { project_2.downstream_project_subscriptions.count }.from(1).to(0)
+                                                                                                                     .and change { project_2.downstream_project_subscriptions.count }.from(1).to(0)
       end
     end
   end

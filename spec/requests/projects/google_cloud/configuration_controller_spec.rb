@@ -48,8 +48,8 @@ RSpec.describe Projects::GoogleCloud::ConfigurationController, feature_category:
       it 'returns forbidden' do
         unconfigured_google_oauth2 = Struct.new(:app_id, :app_secret).new('', '')
         allow(Gitlab::Auth::OAuth::Provider).to receive(:config_for)
-                                                  .with('google_oauth2')
-                                                  .and_return(unconfigured_google_oauth2)
+          .with('google_oauth2')
+          .and_return(unconfigured_google_oauth2)
 
         authorized_members.each do |authorized_member|
           sign_in(authorized_member)

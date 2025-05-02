@@ -59,7 +59,7 @@ RSpec.describe 'vulnerabilities', feature_category: :vulnerability_management do
           test_vulnerability_limit
         )
         allow(::Security::ProjectStatistics).to receive(:sum_vulnerability_count_for_group)
-                                                  .with(group).and_return(test_vulnerability_limit + 1)
+          .with(group).and_return(test_vulnerability_limit + 1)
       end
 
       context 'when vulnerable is project' do

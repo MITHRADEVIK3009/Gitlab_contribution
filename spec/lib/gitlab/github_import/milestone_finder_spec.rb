@@ -50,9 +50,9 @@ RSpec.describe Gitlab::GithubImport::MilestoneFinder, :clean_gitlab_redis_shared
     context 'without a cache in place' do
       it 'caches the ID of a database row and returns the ID' do
         expect(Gitlab::Cache::Import::Caching)
-        .to receive(:write)
-        .with("github-import/milestone-finder/#{project.id}/1", milestone.id)
-        .and_call_original
+          .to receive(:write)
+          .with("github-import/milestone-finder/#{project.id}/1", milestone.id)
+          .and_call_original
 
         expect(finder.id_for(issuable)).to eq(milestone.id)
       end

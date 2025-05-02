@@ -22,8 +22,8 @@ RSpec.describe ReleasesHelper, feature_category: :release_orchestration do
       helper.instance_variable_set(:@release, release)
       allow(helper).to receive(:current_user).and_return(user)
       allow(helper).to receive(:can?)
-                         .with(user, :create_release, project)
-                         .and_return(can_user_create_release)
+        .with(user, :create_release, project)
+        .and_return(can_user_create_release)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -117,8 +117,8 @@ RSpec.describe ReleasesHelper, feature_category: :release_orchestration do
         allow(helper).to receive(:current_user).and_return(user)
         allow(release).to receive(:related_deployments).and_return([deployment])
         allow(helper).to receive(:can?)
-                          .with(user, :read_deployment, project)
-                          .and_return(true)
+          .with(user, :read_deployment, project)
+          .and_return(true)
       end
       # rubocop: enable CodeReuse/ActiveRecord
 
@@ -181,8 +181,8 @@ RSpec.describe ReleasesHelper, feature_category: :release_orchestration do
           # rubocop: disable CodeReuse/ActiveRecord -- mock for can? is incorrectly flagged
           before do
             allow(helper).to receive(:can?)
-                              .with(user, :read_deployment, project)
-                              .and_return(false)
+              .with(user, :read_deployment, project)
+              .and_return(false)
           end
           # rubocop: enable CodeReuse/ActiveRecord
 

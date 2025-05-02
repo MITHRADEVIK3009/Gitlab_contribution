@@ -151,7 +151,7 @@ RSpec.describe 'bin/custom-ability', feature_category: :permissions do
           expect do
             expect { described_class.read_title }.to raise_error(/EOF/)
           end.to output(/Specify a human-readable title of the ability:/)
-                   .to_stdout.and output(/title is a required field/).to_stderr
+            .to_stdout.and output(/title is a required field/).to_stderr
         end
       end
     end
@@ -176,7 +176,7 @@ RSpec.describe 'bin/custom-ability', feature_category: :permissions do
           expect do
             expect { described_class.read_description }.to raise_error(/EOF/)
           end.to output(/Specify a human-readable description of the ability:/)
-                   .to_stdout.and output(/description is a required field/).to_stderr
+            .to_stdout.and output(/description is a required field/).to_stderr
         end
       end
     end
@@ -201,7 +201,7 @@ RSpec.describe 'bin/custom-ability', feature_category: :permissions do
           expect do
             expect { described_class.read_feature_category }.to raise_error(/EOF/)
           end.to output(/Specify/)
-                   .to_stdout.and output(/feature_category is a required field/).to_stderr
+            .to_stdout.and output(/feature_category is a required field/).to_stderr
         end
       end
     end
@@ -226,7 +226,7 @@ RSpec.describe 'bin/custom-ability', feature_category: :permissions do
           expect do
             expect { described_class.read_group_ability }.to raise_error(/EOF/)
           end.to output(/Specify whether this ability is checked on group level/)
-                   .to_stdout.and output(/group_ability is a required boolean field/).to_stderr
+            .to_stdout.and output(/group_ability is a required boolean field/).to_stderr
         end
       end
     end
@@ -251,7 +251,7 @@ RSpec.describe 'bin/custom-ability', feature_category: :permissions do
           expect do
             expect { described_class.read_project_ability }.to raise_error(/EOF/)
           end.to output(/Specify whether this ability is checked on project level/)
-                   .to_stdout.and output(/project_ability is a required boolean field/).to_stderr
+            .to_stdout.and output(/project_ability is a required boolean field/).to_stderr
         end
       end
     end
@@ -288,7 +288,7 @@ RSpec.describe 'bin/custom-ability', feature_category: :permissions do
           expect do
             expect { described_class.read_introduced_by_mr }.to raise_error(/EOF/)
           end.to output(/URL to GitLab merge request that added this custom ability - enter to skip:/)
-                   .to_stdout.and output(/URL needs to start with https/).to_stderr
+            .to_stdout.and output(/URL needs to start with https/).to_stderr
         end
       end
     end
@@ -313,7 +313,7 @@ RSpec.describe 'bin/custom-ability', feature_category: :permissions do
           expect do
             expect { described_class.read_introduced_by_issue }.to raise_error(/EOF/)
           end.to output(/URL to GitLab issue that added this custom ability:/)
-                   .to_stdout.and output(/URL needs to start with https/).to_stderr
+            .to_stdout.and output(/URL needs to start with https/).to_stderr
         end
       end
     end

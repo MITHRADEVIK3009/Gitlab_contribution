@@ -124,8 +124,8 @@ module Groups
       return false unless group.packages_feature_enabled?
 
       npm_packages = ::Packages::GroupPackagesFinder
-                       .new(current_user, group, packages_class: ::Packages::Npm::Package, preload_pipelines: false)
-                       .execute
+                     .new(current_user, group, packages_class: ::Packages::Npm::Package, preload_pipelines: false)
+                     .execute
 
       npm_packages = npm_packages.with_npm_scope(group.root_ancestor.path)
 
@@ -204,8 +204,8 @@ module Groups
         .update_all(visibility_level: @new_parent_group.visibility_level)
 
       projects_to_update = @group
-        .all_projects
-        .where("visibility_level > ?", @new_parent_group.visibility_level)
+                           .all_projects
+                           .where("visibility_level > ?", @new_parent_group.visibility_level)
 
       # Used in post_update_hooks in EE. Must use pluck (and not select)
       # here as after we perform the update below we won't be able to find

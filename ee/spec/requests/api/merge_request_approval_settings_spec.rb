@@ -219,8 +219,8 @@ RSpec.describe API::MergeRequestApprovalSettings, feature_category: :source_code
       allow(Ability).to receive(:allowed?).and_call_original
       stub_licensed_features(merge_request_approvers: true)
       allow(Ability).to receive(:allowed?)
-                          .with(user, :admin_merge_request_approval_settings, project)
-                          .and_return(true)
+        .with(user, :admin_merge_request_approval_settings, project)
+        .and_return(true)
     end
 
     it 'matches the response schema' do
@@ -265,8 +265,8 @@ RSpec.describe API::MergeRequestApprovalSettings, feature_category: :source_code
       allow(Ability).to receive(:allowed?).and_call_original
       stub_licensed_features(merge_request_approvers: true)
       allow(Ability).to receive(:allowed?)
-                          .with(user, :admin_merge_request_approval_settings, project)
-                          .and_return(true)
+        .with(user, :admin_merge_request_approval_settings, project)
+        .and_return(true)
       group.group_merge_request_approval_setting.delete
     end
 

@@ -21,11 +21,11 @@ class RemoveUnacceptedMemberInvitesWorker
     loop do
       # rubocop: disable CodeReuse/ActiveRecord
       inner_query = Member
-                      .select(:id)
-                      .invite
-                      .created_before(EXPIRATION_THRESHOLD.ago)
-                      .where(user_id: nil)
-                      .limit(BATCH_SIZE)
+                    .select(:id)
+                    .invite
+                    .created_before(EXPIRATION_THRESHOLD.ago)
+                    .where(user_id: nil)
+                    .limit(BATCH_SIZE)
 
       records_deleted = Member.where(id: inner_query).delete_all
       # rubocop: enable CodeReuse/ActiveRecord

@@ -20,8 +20,8 @@ module MergeRequests
       return unless merge_request&.can_suggest_reviewers?
 
       response = ::MergeRequests::CaptureSuggestedReviewersAcceptedService
-          .new(project: merge_request.project)
-          .execute(merge_request, reviewer_ids)
+                 .new(project: merge_request.project)
+                 .execute(merge_request, reviewer_ids)
 
       handle_success(response) if response.success?
     end

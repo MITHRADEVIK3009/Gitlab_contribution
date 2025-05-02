@@ -9,12 +9,12 @@ namespace :gitlab_subscriptions do
 
       unless file_path.present? && File.exist?(file_path)
         raise <<~ERROR_MESSAGE.strip
-        =================================================================================
-        ## ERROR ##
-        File path is invalid.
-        Please specify a valid file path by setting the DUO_BULK_USER_FILE_PATH
-        environment variable or by providing it as an argument.
-        ================================================================================
+          =================================================================================
+          ## ERROR ##
+          File path is invalid.
+          Please specify a valid file path by setting the DUO_BULK_USER_FILE_PATH
+          environment variable or by providing it as an argument.
+          ================================================================================
         ERROR_MESSAGE
       end
 
@@ -23,12 +23,12 @@ namespace :gitlab_subscriptions do
       add_on_purchase = if ::GitlabSubscriptions::SubscriptionHelper.gitlab_com_subscription?
                           unless namespace_id.present?
                             raise <<~ERROR_MESSAGE.strip
-                            ================================================================================
-                            ## ERROR ##
-                            Namespace ID is not provided.
-                            Please set the NAMESPACE_ID environment variable
-                            or provide it as an argument.
-                            ================================================================================
+                              ================================================================================
+                              ## ERROR ##
+                              Namespace ID is not provided.
+                              Please set the NAMESPACE_ID environment variable
+                              or provide it as an argument.
+                              ================================================================================
                             ERROR_MESSAGE
                           end
 
@@ -36,30 +36,30 @@ namespace :gitlab_subscriptions do
 
                           unless namespace.present?
                             raise <<~ERROR_MESSAGE.strip
-                            ================================================================================
-                            ## ERROR ##
-                            Namespace not found.
-                            Please provide a valid NAMESPACE_ID for an existing namespace.
-                            ================================================================================
+                              ================================================================================
+                              ## ERROR ##
+                              Namespace not found.
+                              Please provide a valid NAMESPACE_ID for an existing namespace.
+                              ================================================================================
                             ERROR_MESSAGE
                           end
 
                           puts "\nNamespace found: #{namespace.full_path}"
 
                           ::GitlabSubscriptions::AddOnPurchase.by_namespace(namespace)
-                            .for_duo_pro_or_duo_enterprise.active.first
+                                                              .for_duo_pro_or_duo_enterprise.active.first
                         else
                           ::GitlabSubscriptions::AddOnPurchase.for_self_managed
-                            .for_duo_pro_or_duo_enterprise.active.first
+                                                              .for_duo_pro_or_duo_enterprise.active.first
                         end
 
       unless add_on_purchase.present?
         raise <<~ERROR_MESSAGE.strip
-        ================================================================================
-        ## ERROR ##
-        Unable to find Duo add-on purchase.
-        Please ensure the necessary add-on is already purchased and exists.
-        ================================================================================
+          ================================================================================
+          ## ERROR ##
+          Unable to find Duo add-on purchase.
+          Please ensure the necessary add-on is already purchased and exists.
+          ================================================================================
         ERROR_MESSAGE
       end
 

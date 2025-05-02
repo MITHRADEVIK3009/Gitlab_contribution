@@ -19,10 +19,10 @@ module RemoteDevelopment
 
             result =
               initial_result
-                .map(CreatorBootstrapper.method(:bootstrap))
-                .and_then(PersonalAccessTokenCreator.method(:create))
-                .and_then(WorkspaceCreator.method(:create))
-                .and_then(WorkspaceVariablesCreator.method(:create))
+              .map(CreatorBootstrapper.method(:bootstrap))
+              .and_then(PersonalAccessTokenCreator.method(:create))
+              .and_then(WorkspaceCreator.method(:create))
+              .and_then(WorkspaceVariablesCreator.method(:create))
 
             case result
             in { err: PersonalAccessTokenModelCreateFailed |

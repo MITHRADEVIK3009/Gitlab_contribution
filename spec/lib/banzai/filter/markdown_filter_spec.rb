@@ -142,13 +142,13 @@ RSpec.describe Banzai::Filter::MarkdownFilter, feature_category: :markdown do
     MD
 
     expected = <<~EXPECTED
-    <!-- html comment -->
-    <blockquote data-sourcepos="3:1-5:3">
-    <p data-sourcepos="4:1-4:9">something</p>
-    </blockquote>
-    <h1>
-    test
-    </h1>
+      <!-- html comment -->
+      <blockquote data-sourcepos="3:1-5:3">
+      <p data-sourcepos="4:1-4:9">something</p>
+      </blockquote>
+      <h1>
+      test
+      </h1>
     EXPECTED
 
     result = filter(text, no_sourcepos: false)

@@ -158,7 +158,7 @@ RSpec.describe PackageMetadata::SyncService, feature_category: :software_composi
 
         checkpoint = PackageMetadata::Checkpoint.where(purl_type: sync_config.purl_type,
           version_format: sync_config.version_format, data_type: sync_config.data_type)
-          .first
+                                                .first
         expect(checkpoint.sequence).to eq(file2.sequence)
         expect(checkpoint.chunk).to eq(file2.chunk)
       end

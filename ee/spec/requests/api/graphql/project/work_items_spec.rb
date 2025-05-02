@@ -15,11 +15,11 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
 
   let(:fields) do
     <<~QUERY
-    edges {
-      node {
-        #{all_graphql_fields_for('workItems'.classify)}
+      edges {
+        node {
+          #{all_graphql_fields_for('workItems'.classify)}
+        }
       }
-    }
     QUERY
   end
 
@@ -41,17 +41,17 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
 
       let(:fields) do
         <<~QUERY
-        edges {
-          node {
-            id
-            widgets {
-              type
-              ... on WorkItemWidgetVerificationStatus {
-                verificationStatus
+          edges {
+            node {
+              id
+              widgets {
+                type
+                ... on WorkItemWidgetVerificationStatus {
+                  verificationStatus
+                }
               }
             }
           }
-        }
         QUERY
       end
 
@@ -106,17 +106,17 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
 
       let(:fields) do
         <<~QUERY
-        edges {
-          node {
-            id
-            widgets {
-              type
-              ... on WorkItemWidgetRequirementLegacy {
-                legacyIid
+          edges {
+            node {
+              id
+              widgets {
+                type
+                ... on WorkItemWidgetRequirementLegacy {
+                  legacyIid
+                }
               }
             }
           }
-        }
         QUERY
       end
 
@@ -170,21 +170,21 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
 
       let(:fields) do
         <<~QUERY
-        edges {
-          node {
-            id
-            widgets {
-              type
-              ... on WorkItemWidgetProgress {
-                progress
-                updatedAt
-                currentValue
-                startValue
-                endValue
+          edges {
+            node {
+              id
+              widgets {
+                type
+                ... on WorkItemWidgetProgress {
+                  progress
+                  updatedAt
+                  currentValue
+                  startValue
+                  endValue
+                }
               }
             }
           }
-        }
         QUERY
       end
 
@@ -303,20 +303,20 @@ RSpec.describe 'getting a work item list for a project', feature_category: :team
 
       let(:fields) do
         <<~QUERY
-        edges {
-          node {
-            widgets {
-              ... on WorkItemWidgetIteration {
-                iteration {
-                  id
-                  iterationCadence {
-                    title
+          edges {
+            node {
+              widgets {
+                ... on WorkItemWidgetIteration {
+                  iteration {
+                    id
+                    iterationCadence {
+                      title
+                    }
                   }
                 }
               }
             }
           }
-        }
         QUERY
       end
 

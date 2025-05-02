@@ -874,10 +874,10 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
       context 'when `custom_role_for_group_link_enabled` is true' do
         it 'returns minimum access level and expected member role' do
           members = invited_group
-                      .members
-                      .with_group_group_sharing_access(shared_group, true)
-                      .id_in(member.id)
-                      .to_a
+                    .members
+                    .with_group_group_sharing_access(shared_group, true)
+                    .id_in(member.id)
+                    .to_a
 
           expect(members.size).to eq(1)
           expect(members.first.access_level).to eq(expected_access_level)
@@ -888,10 +888,10 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
       context 'when `custom_role_for_group_link_enabled` is false' do
         it 'returns  minimum access level and ignores member role of the group link' do
           members = invited_group
-                      .members
-                      .with_group_group_sharing_access(shared_group, false)
-                      .id_in(member.id)
-                      .to_a
+                    .members
+                    .with_group_group_sharing_access(shared_group, false)
+                    .id_in(member.id)
+                    .to_a
 
           expect(members.size).to eq(1)
           expect(members.first.access_level).to eq(expected_access_level)

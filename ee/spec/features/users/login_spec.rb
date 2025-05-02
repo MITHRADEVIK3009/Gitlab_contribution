@@ -153,7 +153,7 @@ RSpec.describe 'Login', feature_category: :system_access do
       allow(::Gitlab::Auth::Ldap::Config).to receive_messages(enabled: true, servers: [ldap_server_config])
       allow_any_instance_of(ActionDispatch::Routing::RoutesProxy)
         .to receive(:user_ldapmain_omniauth_callback_path)
-              .and_return('/users/auth/ldapmain/callback')
+        .and_return('/users/auth/ldapmain/callback')
     end
 
     context 'when smartcard auth is optional' do

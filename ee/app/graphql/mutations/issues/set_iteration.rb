@@ -10,7 +10,7 @@ module Mutations
         required: false,
         loads: Types::IterationType,
         description: <<~DESC
-                 Iteration to assign to the issue.
+          Iteration to assign to the issue.
         DESC
 
       def resolve(project_path:, iid:, iteration: nil)
@@ -18,7 +18,7 @@ module Mutations
         project = issue.project
 
         ::Issues::UpdateService.new(container: project, current_user: current_user, params: { iteration: iteration })
-          .execute(issue)
+                               .execute(issue)
 
         {
           issue: issue,

@@ -30,7 +30,7 @@ module Mutations
           namespace = find_namespace(namespace_path)
 
           response = ::Security::Configuration::SetContainerScanningForRegistryService
-            .execute(namespace: namespace, enable: enable)
+                     .execute(namespace: namespace, enable: enable)
 
           { container_scanning_for_registry_enabled: response.payload[:enabled], errors: response.errors }
         end

@@ -81,7 +81,7 @@ RSpec.describe Tooling::FindTests, feature_category: :tooling do
     it 'does not overwrite the output file' do
       expect { subject }.to change { File.read(predictive_tests_pathname) }
                         .from(predictive_tests_content)
-                        .to("#{predictive_tests_content} #{new_matching_tests.uniq.join(' ')}")
+        .to("#{predictive_tests_content} #{new_matching_tests.uniq.join(' ')}")
     end
 
     it 'loads the tests.yml file with a pattern matching mapping' do

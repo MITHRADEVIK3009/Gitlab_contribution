@@ -13,11 +13,11 @@ RSpec.describe Geo::PrimaryApiRequestService, :geo, feature_category: :geo_repli
   before do
     stub_current_geo_node(geo_node)
     stub_request(:get, primary_node.api_url('path/to_api'))
-         .with(
-           headers: {
-             'User-Agent' => 'Ruby'
-           })
-         .to_return(status: 200, body: "foo", headers: {})
+      .with(
+        headers: {
+          'User-Agent' => 'Ruby'
+        })
+      .to_return(status: 200, body: "foo", headers: {})
   end
 
   it 'returns the expected response' do

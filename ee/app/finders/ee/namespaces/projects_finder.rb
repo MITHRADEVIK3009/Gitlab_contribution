@@ -93,10 +93,10 @@ module EE
         return items unless params[:sbom_component_id].present?
 
         project_ids_with_component = Sbom::Occurrence
-          .for_namespace_and_descendants(namespace)
-          .filter_by_component_version_ids(params[:sbom_component_id])
-          .select('DISTINCT ON (project_id) project_id')
-          .map(&:project_id)
+                                     .for_namespace_and_descendants(namespace)
+                                     .filter_by_component_version_ids(params[:sbom_component_id])
+                                     .select('DISTINCT ON (project_id) project_id')
+                                     .map(&:project_id)
 
         items.id_in(project_ids_with_component)
       end

@@ -64,7 +64,7 @@ RSpec.describe Packages::Generic::CreatePackageFileService, feature_category: :p
 
     it 'creates package file', :aggregate_failures do
       expect { execute_service }.to change { package.package_files.count }.by(1)
-        .and change { Packages::PackageFileBuildInfo.count }.by(1)
+                                                                          .and change { Packages::PackageFileBuildInfo.count }.by(1)
 
       package_file = package.package_files.last
       aggregate_failures do
@@ -82,7 +82,7 @@ RSpec.describe Packages::Generic::CreatePackageFileService, feature_category: :p
 
       it 'updates an existing packages status' do
         expect { execute_service }.to change { package.package_files.count }.by(1)
-          .and change { Packages::PackageFileBuildInfo.count }.by(1)
+                                                                            .and change { Packages::PackageFileBuildInfo.count }.by(1)
 
         package_file = package.package_files.last
         aggregate_failures do

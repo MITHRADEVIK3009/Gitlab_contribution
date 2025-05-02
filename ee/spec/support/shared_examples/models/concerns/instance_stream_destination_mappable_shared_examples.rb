@@ -8,8 +8,8 @@ RSpec.shared_examples 'includes InstanceStreamDestinationMappable concern' do
       it 'validates the model' do
         destination = build(model_factory_name)
         expect(destination).to belong_to(:stream_destination)
-        .class_name('AuditEvents::Instance::ExternalStreamingDestination')
-        .optional
+          .class_name('AuditEvents::Instance::ExternalStreamingDestination')
+          .optional
 
         expect(destination.instance_level?).to be_truthy
       end

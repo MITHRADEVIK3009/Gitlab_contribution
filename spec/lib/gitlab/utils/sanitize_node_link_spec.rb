@@ -155,7 +155,7 @@ RSpec.describe Gitlab::Utils::SanitizeNodeLink do
                     transformers: [object.method(:sanitize_unsafe_links)] }
 
       expect(object).to receive(:remove_unsafe_links).with(anything, sanitize_children: false)
-        .at_least(4).times.and_call_original
+                                                     .at_least(4).times.and_call_original
 
       Sanitize.clean_node!(doc, allowlist)
 

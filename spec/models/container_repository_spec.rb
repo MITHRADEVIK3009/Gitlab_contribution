@@ -311,8 +311,8 @@ RSpec.describe ContainerRepository, :aggregate_failures, feature_category: :cont
     shared_examples 'iterating through a page' do |expected_tags: true|
       it 'iterates through one page' do
         expect(repository.gitlab_api_client).to receive(:tags)
-                                                  .with(repository.path, page_size: page_size, last: nil)
-                                                  .and_return(client_response)
+          .with(repository.path, page_size: page_size, last: nil)
+          .and_return(client_response)
         expect { |b| repository.each_tags_page(page_size: page_size, &b) }
           .to yield_with_args(expected_tags ? expected_tags_from(client_response_tags) : [])
       end
@@ -383,11 +383,11 @@ RSpec.describe ContainerRepository, :aggregate_failures, feature_category: :cont
 
       it 'iterates through two pages' do
         expect(repository.gitlab_api_client).to receive(:tags)
-                                                  .with(repository.path, page_size: page_size, last: nil)
-                                                  .and_return(client_response1)
+          .with(repository.path, page_size: page_size, last: nil)
+          .and_return(client_response1)
         expect(repository.gitlab_api_client).to receive(:tags)
-                                                  .with(repository.path, page_size: page_size, last: 'latest')
-                                                  .and_return(client_response2)
+          .with(repository.path, page_size: page_size, last: 'latest')
+          .and_return(client_response2)
         expect { |b| repository.each_tags_page(page_size: page_size, &b) }
           .to yield_successive_args(expected_tags_from(client_response_tags1), expected_tags_from(client_response_tags2))
       end
@@ -415,8 +415,8 @@ RSpec.describe ContainerRepository, :aggregate_failures, feature_category: :cont
 
       it 'uses a default size' do
         expect(repository.gitlab_api_client).to receive(:tags)
-                                                  .with(repository.path, page_size: 100, last: nil)
-                                                  .and_return(client_response)
+          .with(repository.path, page_size: 100, last: nil)
+          .and_return(client_response)
         expect { |b| repository.each_tags_page(&b) }.to yield_with_args([])
       end
     end
@@ -426,8 +426,8 @@ RSpec.describe ContainerRepository, :aggregate_failures, feature_category: :cont
 
       it 'breaks the loop' do
         expect(repository.gitlab_api_client).to receive(:tags)
-                                                  .with(repository.path, page_size: page_size, last: nil)
-                                                  .and_return(client_response)
+          .with(repository.path, page_size: page_size, last: nil)
+          .and_return(client_response)
         expect { |b| repository.each_tags_page(page_size: page_size, &b) }.not_to yield_control
       end
     end
@@ -788,9 +788,9 @@ RSpec.describe ContainerRepository, :aggregate_failures, feature_category: :cont
 
     it 'updates deletion status attributes' do
       expect { subject }.to change(repository, :status).from(nil).to('delete_ongoing')
-                              .and change(repository, :delete_started_at).from(nil).to(Time.zone.now)
-                              .and change(repository, :status_updated_at).from(nil).to(Time.zone.now)
-                              .and change(repository, :next_delete_attempt_at).to(nil)
+                                                       .and change(repository, :delete_started_at).from(nil).to(Time.zone.now)
+                                                                                                  .and change(repository, :status_updated_at).from(nil).to(Time.zone.now)
+                                                                                                                                             .and change(repository, :next_delete_attempt_at).to(nil)
     end
   end
 
@@ -821,9 +821,9 @@ RSpec.describe ContainerRepository, :aggregate_failures, feature_category: :cont
 
       it 'updates delete attributes' do
         expect { subject }.to change(repository, :status).from('delete_ongoing').to('delete_scheduled')
-                                .and change(repository, :delete_started_at).to(nil)
-                                .and change(repository, :failed_deletion_count).from(current_failed_count).to(new_failed_count)
-                                .and change(repository, :next_delete_attempt_at).to(minutes_delay.minute.from_now)
+                                                         .and change(repository, :delete_started_at).to(nil)
+                                                                                                    .and change(repository, :failed_deletion_count).from(current_failed_count).to(new_failed_count)
+                                                                                                                                                   .and change(repository, :next_delete_attempt_at).to(minutes_delay.minute.from_now)
 
         expect(repository.status_updated_at).to eq(Time.zone.now)
       end
@@ -837,8 +837,8 @@ RSpec.describe ContainerRepository, :aggregate_failures, feature_category: :cont
 
     it 'updates delete attributes' do
       expect { subject }.to change(repository, :status).from('delete_ongoing').to('delete_failed')
-                              .and change(repository, :delete_started_at).to(nil)
-                              .and change(repository, :status_updated_at).to(Time.zone.now)
+                                                       .and change(repository, :delete_started_at).to(nil)
+                                                                                                  .and change(repository, :status_updated_at).to(Time.zone.now)
     end
   end
 

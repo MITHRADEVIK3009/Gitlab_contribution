@@ -82,7 +82,7 @@ module API
                 authorize! :create_virtual_registry, policy_subject
 
                 new_reg = ::VirtualRegistries::Packages::Maven::Registry
-                            .new(declared_params(include_missing: false).merge(group:))
+                          .new(declared_params(include_missing: false).merge(group:))
 
                 render_validation_error!(new_reg) unless new_reg.save
 

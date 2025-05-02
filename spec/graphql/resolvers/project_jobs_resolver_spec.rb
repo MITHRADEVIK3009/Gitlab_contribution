@@ -83,13 +83,13 @@ RSpec.describe Resolvers::ProjectJobsResolver, feature_category: :continuous_int
           let(:cursor) { Base64.strict_encode64({ id: failed_build.id.to_s }.to_json) }
           let(:query) do
             <<~QUERY
-            {
-              project(fullPath: "#{project.full_path}") {
-                jobs(sources: [SCAN_EXECUTION_POLICY], first: 1, after: "#{cursor}") {
-                  nodes { id }
+              {
+                project(fullPath: "#{project.full_path}") {
+                  jobs(sources: [SCAN_EXECUTION_POLICY], first: 1, after: "#{cursor}") {
+                    nodes { id }
+                  }
                 }
               }
-            }
             QUERY
           end
 

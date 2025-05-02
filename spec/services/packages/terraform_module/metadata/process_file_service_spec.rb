@@ -31,28 +31,28 @@ RSpec.describe Packages::TerraformModule::Metadata::ProcessFileService, feature_
             let(:file) do
               StringIO.new(
                 <<~HCL
-                    variable "bucket_name" {
-                      description = <<EOD
-                        A unique bucket name to store files.
-                        Must be unique across all of AWS.
-                      EOD
-                      type = string
-                    }
+                  variable "bucket_name" {
+                    description = <<EOD
+                      A unique bucket name to store files.
+                      Must be unique across all of AWS.
+                    EOD
+                    type = string
+                  }
 
-                    variable "region" {
-                      type = object({
-                        name = string
-                        id = number
-                      })
-                      description = "The AWS region to deploy to."
-                      default = "us-west-2"
-                      validation {
-                        condition = var.region.name != ""
-                        error_message = "The region name cannot be empty."
-                      }
-                      nullable = false
-                      sensitive = false
+                  variable "region" {
+                    type = object({
+                      name = string
+                      id = number
+                    })
+                    description = "The AWS region to deploy to."
+                    default = "us-west-2"
+                    validation {
+                      condition = var.region.name != ""
+                      error_message = "The region name cannot be empty."
                     }
+                    nullable = false
+                    sensitive = false
+                  }
                 HCL
               )
             end
@@ -83,15 +83,15 @@ RSpec.describe Packages::TerraformModule::Metadata::ProcessFileService, feature_
             let(:file) do
               StringIO.new(
                 <<~HCL
-                    output "bucket_name" {
-                      description = "The name of the bucket."
-                      value = aws_s3_bucket.bucket_name
-                    }
+                  output "bucket_name" {
+                    description = "The name of the bucket."
+                    value = aws_s3_bucket.bucket_name
+                  }
 
-                    output "region" {
-                      value = var.region
-                      description = "The AWS region to deploy to."
-                    }
+                  output "region" {
+                    value = var.region
+                    description = "The AWS region to deploy to."
+                  }
                 HCL
               )
             end
@@ -120,15 +120,15 @@ RSpec.describe Packages::TerraformModule::Metadata::ProcessFileService, feature_
             let(:file) do
               StringIO.new(
                 <<~HCL
-                    resource "aws_s3_bucket" "bucket" {
-                      bucket = var.bucket_name
-                      acl = "private"
-                    }
+                  resource "aws_s3_bucket" "bucket" {
+                    bucket = var.bucket_name
+                    acl = "private"
+                  }
 
-                    resource "aws_instance" "web" {
-                      ami = "ami-0c55b159cbfafe1f0"
-                      instance_type = "t2.micro"
-                    }
+                  resource "aws_instance" "web" {
+                    ami = "ami-0c55b159cbfafe1f0"
+                    instance_type = "t2.micro"
+                  }
                 HCL
               )
             end
@@ -152,41 +152,41 @@ RSpec.describe Packages::TerraformModule::Metadata::ProcessFileService, feature_
             let(:file) do
               StringIO.new(
                 <<~HCL
-                    module "vpc" {
-                      source = "terraform-aws-modules/vpc/aws"
-                      version = "2.0.0"
-                      region = var.region
-                    }
+                  module "vpc" {
+                    source = "terraform-aws-modules/vpc/aws"
+                    version = "2.0.0"
+                    region = var.region
+                  }
 
-                    module "ec2" {
-                      source = "./modules/ec2"
-                      version = "2.0.0"
-                    }
+                  module "ec2" {
+                    source = "./modules/ec2"
+                    version = "2.0.0"
+                  }
 
-                    provider "aws" {
-                      region = var.region
-                      version = "3.0.0"
-                    }
+                  provider "aws" {
+                    region = var.region
+                    version = "3.0.0"
+                  }
 
-                    terraform {
-                      required_version = ">= 0.12"
-                      required_providers {
-                        gitlab = "~> 1.0"
+                  terraform {
+                    required_version = ">= 0.12"
+                    required_providers {
+                      gitlab = "~> 1.0"
 
-                        aws = {
-                          source = "hashicorp/aws"
-                          version = "> 3.0.0"
-                        }
-
-                        google = {
-                          version = ">= 4.28, < 6"
-                          source = "hashicorp/google"
-                        }
+                      aws = {
+                        source = "hashicorp/aws"
+                        version = "> 3.0.0"
                       }
-                      provider_meta "aws" {
-                        build_tags = ["aws"]
+
+                      google = {
+                        version = ">= 4.28, < 6"
+                        source = "hashicorp/google"
                       }
                     }
+                    provider_meta "aws" {
+                      build_tags = ["aws"]
+                    }
+                  }
                 HCL
               )
             end

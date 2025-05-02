@@ -23,7 +23,7 @@ RSpec.describe PullMirrors::ReenableConfigurationWorker, feature_category: :sour
     expect do
       consume_event(subscriber: described_class, event: subscription_started_event)
     end.to change { mirror_state.reload.retry_count }.to(0)
-      .and not_change { import_state.reload.retry_count }
+                                                     .and not_change { import_state.reload.retry_count }
       .and not_change { another_namespace_mirror_state.reload.retry_count }
   end
 

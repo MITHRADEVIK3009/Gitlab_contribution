@@ -5,7 +5,7 @@ RSpec.describe ProtectedEnvironments::DeployAccessLevel do
   describe 'validations' do
     it {
       is_expected.to validate_inclusion_of(:group_inheritance_type)
-                          .in_array(ProtectedEnvironments::Authorizable::GROUP_INHERITANCE_TYPE.values)
+        .in_array(ProtectedEnvironments::Authorizable::GROUP_INHERITANCE_TYPE.values)
     }
 
     it 'gets a validation error when all of the authorizable attributes are missing' do

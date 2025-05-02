@@ -22,7 +22,9 @@ RSpec.describe Security::Ingestion::Tasks::IngestFindingLinks, feature_category:
 
     it 'creates finding links for the new records' do
       expect { ingest_finding_links }.to change { Vulnerabilities::FindingLink.count }.by(1)
-                                    .and change { finding_1.finding_links.count }.by(1)
+                                                                                      .and change {
+                                                                                             finding_1.finding_links.count
+                                                                                           }.by(1)
     end
 
     it_behaves_like 'bulk insertable task'

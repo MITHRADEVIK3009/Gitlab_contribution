@@ -49,8 +49,12 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
     shared_examples 'creates parent link and deletes legacy link' do
       it 'creates parent link and removes previous legacy parent epic' do
         expect { create_link }.to change { child_work_item.reload.work_item_parent }.to(parent_work_item)
-          .and change { legacy_child.reload.try(relationship) }.to(nil)
-          .and change { Note.count }.by(2)
+                                                                                    .and change {
+                                                                                           legacy_child.reload.try(relationship)
+                                                                                         }.to(nil)
+                                                                                          .and change {
+                                                                                                 Note.count
+                                                                                               }.by(2)
 
         full_reference = child_work_item.namespace != parent_work_item.namespace
 
@@ -217,9 +221,15 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
 
           it 'syncs parent epic and creates notes only for the work items', :aggregate_failures do
             expect { create_link }.to change { child_issue.reload.epic }.to(parent_epic)
-              .and change { WorkItems::ParentLink.count }.by(1)
-              .and change { Note.count }.by(2)
-              .and not_change { parent_epic.reload.own_notes.count }
+                                                                        .and change {
+                                                                               WorkItems::ParentLink.count
+                                                                             }.by(1)
+                                                                              .and change {
+                                                                                     Note.count
+                                                                                   }.by(2)
+                                                                                    .and not_change {
+                                                                                           parent_epic.reload.own_notes.count
+                                                                                         }
 
             expect(child_issue.epic_issue.relative_position).to eq(child_work_item.parent_link.relative_position)
             expect(child_issue.epic_issue.work_item_parent_link_id).to eq(child_work_item.parent_link.id)
@@ -305,9 +315,15 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
 
           it 'syncs parent epic, sets the FK and creates notes only for the work items' do
             expect { create_link }.to change { child_epic.reload.parent }.to(parent_epic)
-              .and change { WorkItems::ParentLink.count }.by(1)
-              .and change { Note.count }.by(2)
-              .and not_change { parent_epic.own_notes.count }
+                                                                         .and change {
+                                                                                WorkItems::ParentLink.count
+                                                                              }.by(1)
+                                                                               .and change {
+                                                                                      Note.count
+                                                                                    }.by(2)
+                                                                                     .and not_change {
+                                                                                            parent_epic.own_notes.count
+                                                                                          }
               .and not_change { child_epic.own_notes.count }
 
             expect(child_epic.relative_position).to eq(child_work_item.parent_link.relative_position)
@@ -328,7 +344,9 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
 
             it 'syncs the parent epic, updates the FK and creates notes' do
               expect { create_link }.to change { child_epic.reload.parent }.to(parent_epic)
-                .and not_change { WorkItems::ParentLink.count }
+                                                                           .and not_change {
+                                                                                  WorkItems::ParentLink.count
+                                                                                }
                 .and change { Note.count }.by(2)
                 .and not_change { parent_epic.own_notes.count }
                 .and not_change { child_epic.own_notes.count }

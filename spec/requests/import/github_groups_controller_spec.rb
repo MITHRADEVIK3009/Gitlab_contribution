@@ -44,7 +44,7 @@ RSpec.describe Import::GithubGroupsController, feature_category: :importers do
           }
         ]
         stub_request(:get, "https://api.github.com/user/orgs?page=1&per_page=25")
-         .to_return(status: 200, body: organizations.to_json, headers: { 'Content-Type' => 'application/json' })
+          .to_return(status: 200, body: organizations.to_json, headers: { 'Content-Type' => 'application/json' })
 
         status
 

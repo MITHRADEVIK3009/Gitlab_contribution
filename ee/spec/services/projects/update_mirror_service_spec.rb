@@ -308,8 +308,8 @@ RSpec.describe Projects::UpdateMirrorService, feature_category: :source_code_man
 
           before do
             allow(Gitlab::UntrustedRegexp).to receive(:new)
-                                    .with('fake_regex')
-                                    .and_return(fake_regex)
+              .with('fake_regex')
+              .and_return(fake_regex)
 
             allow(fake_regex).to receive(:match?).and_return(false)
           end

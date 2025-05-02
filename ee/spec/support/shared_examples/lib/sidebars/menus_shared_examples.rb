@@ -11,8 +11,8 @@ RSpec.shared_examples_for 'a panel without placeholders' do
 
   it 'has no Sidebars::NilMenuItem' do
     nil_items = menu_items
-                     .select { |item| item.is_a?(::Sidebars::NilMenuItem) }
-                     .map(&:item_id)
+                .select { |item| item.is_a?(::Sidebars::NilMenuItem) }
+                .map(&:item_id)
 
     expect(nil_items).to be_empty
   end

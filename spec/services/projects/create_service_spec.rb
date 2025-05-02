@@ -1309,10 +1309,10 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
   context 'when using access_level params' do
     def expect_not_disabled_features(project, exclude: [])
       ProjectFeature::FEATURES.excluding(exclude)
-        .excluding(project.project_feature.send(:feature_validation_exclusion))
-        .each do |feature|
-          expect(project.project_feature.public_send(ProjectFeature.access_level_attribute(feature))).not_to eq(Featurable::DISABLED)
-        end
+                              .excluding(project.project_feature.send(:feature_validation_exclusion))
+                              .each do |feature|
+        expect(project.project_feature.public_send(ProjectFeature.access_level_attribute(feature))).not_to eq(Featurable::DISABLED)
+      end
     end
 
     # repository is tested on its own below because it requires other features to be set as well
@@ -1351,8 +1351,8 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
     stub_pages_setting(enabled: true)
 
     expect(Gitlab::Pages)
-    .to receive(:add_unique_domain_to)
-    .and_call_original
+      .to receive(:add_unique_domain_to)
+      .and_call_original
 
     project = create_project(user, opts)
 

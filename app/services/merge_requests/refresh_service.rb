@@ -77,14 +77,14 @@ module MergeRequests
     def post_merge_manually_merged
       commit_ids = @commits.map(&:id)
       merge_requests = @project.merge_requests.opened
-        .preload_project_and_latest_diff
-        .preload_latest_diff_commit
-        .where(target_branch: @push.branch_name).to_a
-        .select(&:diff_head_commit)
-        .select do |merge_request|
-          commit_ids.include?(merge_request.diff_head_sha) &&
-            merge_request.merge_request_diff.state != 'empty'
-        end
+                               .preload_project_and_latest_diff
+                               .preload_latest_diff_commit
+                               .where(target_branch: @push.branch_name).to_a
+                               .select(&:diff_head_commit)
+                               .select do |merge_request|
+        commit_ids.include?(merge_request.diff_head_sha) &&
+          merge_request.merge_request_diff.state != 'empty'
+      end
       merge_requests = filter_merge_requests(merge_requests)
 
       return if merge_requests.empty?
@@ -137,11 +137,11 @@ module MergeRequests
     # Note: we should update merge requests from forks too
     def reload_merge_requests
       merge_requests = @project.merge_requests.opened
-        .by_source_or_target_branch(@push.branch_name)
-        .preload_project_and_latest_diff
+                               .by_source_or_target_branch(@push.branch_name)
+                               .preload_project_and_latest_diff
 
       merge_requests_from_forks = merge_requests_for_forks
-        .preload_project_and_latest_diff
+                                  .preload_project_and_latest_diff
 
       merge_requests_array = merge_requests.to_a + merge_requests_from_forks.to_a
       filter_merge_requests(merge_requests_array).each do |merge_request|
@@ -328,10 +328,10 @@ module MergeRequests
     def merge_requests_for_forks
       @merge_requests_for_forks ||=
         MergeRequest
-          .opened
-          .from_project(project)
-          .from_source_branches(@push.branch_name)
-          .from_fork
+        .opened
+        .from_project(project)
+        .from_source_branches(@push.branch_name)
+        .from_fork
     end
 
     def schedule_duo_code_review(merge_request)

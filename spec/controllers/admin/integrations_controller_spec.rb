@@ -122,7 +122,9 @@ RSpec.describe Admin::IntegrationsController, feature_category: :integrations do
 
     it 'deletes the integration and all inheriting integrations' do
       expect { post_reset }.to change { Integrations::Jira.for_instance.count }.by(-1)
-        .and change { Integrations::Jira.inherit_from_id(integration.id).count }.by(-1)
+                                                                               .and change {
+                                                                                      Integrations::Jira.inherit_from_id(integration.id).count
+                                                                                    }.by(-1)
     end
 
     context 'when integration does not allow manual activation' do

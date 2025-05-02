@@ -95,7 +95,7 @@ RSpec.describe GroupDescendant do
           described_class.build_hierarchy([subsub_group])
 
           expect(Gitlab::ErrorTracking).to have_received(:track_and_raise_for_dev_exception)
-                                             .at_least(:once) do |exception, _|
+            .at_least(:once) do |exception, _|
             expect(exception.backtrace).to be_present
           end
         end

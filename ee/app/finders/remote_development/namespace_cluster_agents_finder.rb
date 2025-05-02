@@ -24,8 +24,8 @@ module RemoteDevelopment
         # noinspection RailsParamDefResolve -- A symbol is a valid argument for 'select'
         existing_mapped_agents =
           NamespaceClusterAgentMapping
-            .for_namespaces([namespace.id])
-            .select(:cluster_agent_id)
+          .for_namespaces([namespace.id])
+          .select(:cluster_agent_id)
 
         # NOTE: cluster_agents is only defined for group namespace but that is ok as only group namespaces
         # are supported in the current iteration. However, this method will need to refactored/defined within the

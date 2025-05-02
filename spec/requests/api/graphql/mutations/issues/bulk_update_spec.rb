@@ -94,12 +94,22 @@ RSpec.describe 'Bulk update issues', feature_category: :team_planning do
         post_graphql_mutation(mutation, current_user: current_user)
         updatable_issues.each(&:reload)
       end.to change { updatable_issues.flat_map(&:assignee_ids) }.from([]).to([current_user.id] * 2)
-        .and(change { updatable_issues.map(&:milestone_id) }.from([nil] * 2).to([milestone.id] * 2))
-        .and(change { updatable_issues.map(&:state) }.from(['opened'] * 2).to(['closed'] * 2))
-        .and(change { updatable_issues.flat_map(&:label_ids) }.from([label1.id] * 2).to([label2.id] * 2))
-        .and(
-          change { updatable_issues.map { |i| i.subscribed?(developer, project) } }.from([true] * 2).to([false] * 2)
-        )
+                                                                 .and(change {
+                                                                        updatable_issues.map(&:milestone_id)
+                                                                      }.from([nil] * 2).to([milestone.id] * 2))
+                                                                 .and(change {
+                                                                        updatable_issues.map(&:state)
+                                                                      }.from(['opened'] * 2).to(['closed'] * 2))
+                                                                 .and(change {
+                                                                        updatable_issues.flat_map(&:label_ids)
+                                                                      }.from([label1.id] * 2).to([label2.id] * 2))
+                                                                 .and(
+                                                                   change {
+                                                                     updatable_issues.map do |i|
+                                                                       i.subscribed?(developer, project)
+                                                                     end
+                                                                   }.from([true] * 2).to([false] * 2)
+                                                                 )
 
       expect(mutation_response).to include(
         'updatedIssueCount' => updatable_issues.count
@@ -135,7 +145,9 @@ RSpec.describe 'Bulk update issues', feature_category: :team_planning do
           post_graphql_mutation(mutation, current_user: current_user)
           updatable_issues.each(&:reload)
         end.to change { updatable_issues.flat_map(&:assignee_ids) }.from([current_user.id] * 2).to([])
-          .and(change { updatable_issues.map(&:milestone_id) }.from([milestone.id] * 2).to([nil] * 2))
+                                                                   .and(change {
+                                                                          updatable_issues.map(&:milestone_id)
+                                                                        }.from([milestone.id] * 2).to([nil] * 2))
 
         expect(mutation_response).to include(
           'updatedIssueCount' => updatable_issues.count

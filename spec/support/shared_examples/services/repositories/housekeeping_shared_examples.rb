@@ -64,10 +64,10 @@ RSpec.shared_examples 'housekeeps repository' do
 
           # At push 200
           expect(resource.git_garbage_collect_worker_klass).to receive(:perform_async).with(resource.id, :gc, :the_lease_key, :the_uuid)
-            .once
+                                                                                      .once
           # At push 10, 20, ... (except the gc call)
           expect(resource.git_garbage_collect_worker_klass).to receive(:perform_async).with(resource.id, :incremental_repack, :the_lease_key, :the_uuid)
-            .exactly(19).times
+                                                                                      .exactly(19).times
 
           201.times do
             subject.increment!

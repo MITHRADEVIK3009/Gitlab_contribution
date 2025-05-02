@@ -77,7 +77,7 @@ RSpec.describe SystemNotes::DesignManagementService, feature_category: :design_m
 
         subject(:metadata) do
           instance.design_version_added(version)
-            .first.system_note_metadata
+                  .first.system_note_metadata
         end
 
         it 'has a valid action' do

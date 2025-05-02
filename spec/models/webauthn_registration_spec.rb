@@ -16,9 +16,9 @@ RSpec.describe WebauthnRegistration do
 
     it do
       is_expected.to validate_numericality_of(:counter)
-          .only_integer
-          .is_greater_than_or_equal_to(0)
-          .is_less_than_or_equal_to(4294967295)
+        .only_integer
+        .is_greater_than_or_equal_to(0)
+        .is_less_than_or_equal_to(4294967295)
     end
   end
 end

@@ -13,17 +13,17 @@ RSpec.describe 'Querying Duo Workflow Events', feature_category: :duo_workflow d
 
   let(:fields) do
     <<~GRAPHQL
-      edges {
-        node {
-          timestamp,
-          errors,
-          checkpoint,
-          metadata,
-          parentTimestamp,
-          workflowGoal,
-          workflowDefinition
-        }
-    }
+        edges {
+          node {
+            timestamp,
+            errors,
+            checkpoint,
+            metadata,
+            parentTimestamp,
+            workflowGoal,
+            workflowDefinition
+          }
+      }
     GRAPHQL
   end
 

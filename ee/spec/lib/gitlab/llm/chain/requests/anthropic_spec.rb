@@ -61,7 +61,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::Anthropic, feature_category: :duo_c
 
       it 'returns the response from anthropic' do
         expect(ai_client).to receive(:messages_stream).with(expected_params.merge({ max_tokens: 4000 }))
-          .and_return(response)
+                                                      .and_return(response)
 
         expect(request["delta"]["text"]).to eq("Hello World")
       end

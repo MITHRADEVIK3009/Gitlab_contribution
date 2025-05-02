@@ -276,7 +276,7 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
         before do
           allow(pipeline_policy_context.pipeline_execution_context)
             .to receive(:injected_policy_stages)
-                  .and_return([%w[.pipeline-policy-pre .pre test policy-test deploy .post .pipeline-policy-post]])
+            .and_return([%w[.pipeline-policy-pre .pre test policy-test deploy .post .pipeline-policy-post]])
         end
 
         it 'injects policy stages into yaml_processor_result' do
@@ -307,7 +307,7 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
         before do
           allow(pipeline_policy_context.pipeline_execution_context)
             .to receive(:override_policy_stages)
-                  .and_return(%w[.pipeline-policy-pre .pre policy-test .post .pipeline-policy-post])
+            .and_return(%w[.pipeline-policy-pre .pre policy-test .post .pipeline-policy-post])
         end
 
         it 'overrides the stages in yaml_processor_result' do

@@ -70,7 +70,7 @@ RSpec.describe Gitlab::Llm::Chain::Tools::BuildReader::Executor, feature_categor
       stub_const("::Gitlab::Llm::Chain::Tools::BuildReader::Prompts::Anthropic::MAX_CHARACTERS",
         999999)
       allow(tool).to receive(:provider_prompt_class)
-                       .and_return(::Gitlab::Llm::Chain::Tools::BuildReader::Prompts::Anthropic)
+        .and_return(::Gitlab::Llm::Chain::Tools::BuildReader::Prompts::Anthropic)
     end
 
     context 'when build is identified' do

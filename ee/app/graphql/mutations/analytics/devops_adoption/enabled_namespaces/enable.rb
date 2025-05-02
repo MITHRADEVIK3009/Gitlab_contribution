@@ -29,7 +29,8 @@ module Mutations
 
             with_authorization_handler do
               service = ::Analytics::DevopsAdoption::EnabledNamespaces::CreateService
-                .new(current_user: current_user, params: { namespace: namespace, display_namespace: display_namespace })
+                        .new(current_user: current_user, params: { namespace: namespace,
+                                                                   display_namespace: display_namespace })
 
               response = service.execute
 

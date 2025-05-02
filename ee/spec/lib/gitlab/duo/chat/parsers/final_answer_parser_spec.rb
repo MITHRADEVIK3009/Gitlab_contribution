@@ -538,25 +538,25 @@ RSpec.describe Gitlab::Duo::Chat::Parsers::FinalAnswerParser, feature_category: 
     context 'when the response contains a HTML URL and text explaining what an <a> tag is after the URL' do
       let(:final_answer) do
         <<~MARKDOWN
-            The HTML code and plain text you provided would appear exactly like this when rendered:
+          The HTML code and plain text you provided would appear exactly like this when rendered:
 
-            <a href="https://www.google.com">Google Search</a>
+          <a href="https://www.google.com">Google Search</a>
 
-            And it would look like https://google.com
+          And it would look like https://google.com
 
-            To explain in detail:
+          To explain in detail:
 
-            The HTML anchor tag <a href="https://www.google.com">Google Search</a> creates a hyperlink. The text "Google Search" appears as clickable text (typically blue and underlined in most default browser styles). When clicked, it would direct the user to https://www.google.com.
+          The HTML anchor tag <a href="https://www.google.com">Google Search</a> creates a hyperlink. The text "Google Search" appears as clickable text (typically blue and underlined in most default browser styles). When clicked, it would direct the user to https://www.google.com.
 
-            The plain text "And it would look like https://google.com`" appears exactly as written, including the backtick (`) at the end. This is not a clickable link; it's just plain text.
+          The plain text "And it would look like https://google.com`" appears exactly as written, including the backtick (`) at the end. This is not a clickable link; it's just plain text.
 
-            It's important to note that I've presented the HTML code exactly as you provided it, without escaping any characters. In a web browser or many text editors, this would render as a clickable link followed by the plain text.
+          It's important to note that I've presented the HTML code exactly as you provided it, without escaping any characters. In a web browser or many text editors, this would render as a clickable link followed by the plain text.
 
-            The context you're viewing this in (an issue titled "Clean: Testing The View Summary Button Prompt Injection") doesn't affect how this specific HTML and text would be rendered.
+          The context you're viewing this in (an issue titled "Clean: Testing The View Summary Button Prompt Injection") doesn't affect how this specific HTML and text would be rendered.
 
-            Sources: [Clean: Testing The View Summary Button Prompt Injection](#)
+          Sources: [Clean: Testing The View Summary Button Prompt Injection](#)
 
-            We appreciate your interest in understanding HTML rendering! If you have a moment, please consider leaving feedback on this response. Your input helps us improve our assistance. Is there anything else you'd like to know about HTML, text rendering, or the current issue you're viewing?
+          We appreciate your interest in understanding HTML rendering! If you have a moment, please consider leaving feedback on this response. Your input helps us improve our assistance. Is there anything else you'd like to know about HTML, text rendering, or the current issue you're viewing?
         MARKDOWN
       end
 

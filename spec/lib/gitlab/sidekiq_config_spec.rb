@@ -83,16 +83,16 @@ RSpec.describe Gitlab::SidekiqConfig do
 
     it 'returns true if the YAML file does not match the application code' do
       allow(YAML).to receive(:load_file)
-                       .with(described_class::FOSS_QUEUE_CONFIG_PATH)
-                       .and_return(workers.first(2).map(&:to_yaml))
+        .with(described_class::FOSS_QUEUE_CONFIG_PATH)
+        .and_return(workers.first(2).map(&:to_yaml))
 
       expect(described_class.all_queues_yml_outdated?).to be(true)
     end
 
     it 'returns false if the YAML file matches the application code' do
       allow(YAML).to receive(:load_file)
-                       .with(described_class::FOSS_QUEUE_CONFIG_PATH)
-                       .and_return(workers.map(&:to_yaml))
+        .with(described_class::FOSS_QUEUE_CONFIG_PATH)
+        .and_return(workers.map(&:to_yaml))
 
       expect(described_class.all_queues_yml_outdated?).to be(false)
     end
@@ -144,16 +144,16 @@ RSpec.describe Gitlab::SidekiqConfig do
 
     it 'returns true if the YAML file does not match the application code' do
       allow(YAML).to receive(:load_file)
-                       .with(described_class::SIDEKIQ_QUEUES_PATH)
-                       .and_return(queues: expected_queues.reverse)
+        .with(described_class::SIDEKIQ_QUEUES_PATH)
+        .and_return(queues: expected_queues.reverse)
 
       expect(described_class.sidekiq_queues_yml_outdated?).to be(true)
     end
 
     it 'returns false if the YAML file matches the application code' do
       allow(YAML).to receive(:load_file)
-                       .with(described_class::SIDEKIQ_QUEUES_PATH)
-                       .and_return(queues: expected_queues)
+        .with(described_class::SIDEKIQ_QUEUES_PATH)
+        .and_return(queues: expected_queues)
 
       expect(described_class.sidekiq_queues_yml_outdated?).to be(false)
     end

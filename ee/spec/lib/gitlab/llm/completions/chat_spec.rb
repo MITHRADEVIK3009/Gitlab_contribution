@@ -189,8 +189,8 @@ RSpec.describe Gitlab::Llm::Completions::Chat, feature_category: :duo_chat do
         allow(::Gitlab::Llm::Chain::GitlabContext).to receive(:new).and_return(context)
         expect(categorize_service).to receive(:execute)
         expect(::Llm::ExecuteMethodService).to receive(:new)
-         .with(user, user, :categorize_question, categorize_service_params)
-         .and_return(categorize_service)
+          .with(user, user, :categorize_question, categorize_service_params)
+          .and_return(categorize_service)
 
         subject
 

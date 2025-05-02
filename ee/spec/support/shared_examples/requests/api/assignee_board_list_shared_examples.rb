@@ -20,7 +20,7 @@ RSpec.shared_examples 'assignee board list' do
 
       expect(response).to have_gitlab_http_status(:bad_request)
       expect(json_response.dig('message', 'error'))
-          .to eq('Assignee lists not available with your current license')
+        .to eq('Assignee lists not available with your current license')
     end
 
     it 'creates an assignee list if user is found' do

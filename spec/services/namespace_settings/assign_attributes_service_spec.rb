@@ -41,7 +41,7 @@ RSpec.describe NamespaceSettings::AssignAttributesService, feature_category: :gr
       it "changes settings" do
         expect { service.execute }
           .to change { group.namespace_settings.default_branch_name }
-                .from(nil).to(example_branch_name)
+          .from(nil).to(example_branch_name)
       end
 
       context 'when default branch name is invalid' do
@@ -85,7 +85,7 @@ RSpec.describe NamespaceSettings::AssignAttributesService, feature_category: :gr
           it "updates default_branch_protection_defaults from the default_branch_protection param" do
             expect { service.execute }
               .to change { namespace_settings.default_branch_protection_defaults }
-                    .from(::Gitlab::Access::BranchProtection.protection_none.stringify_keys).to(expected)
+              .from(::Gitlab::Access::BranchProtection.protection_none.stringify_keys).to(expected)
           end
         end
 
@@ -97,7 +97,7 @@ RSpec.describe NamespaceSettings::AssignAttributesService, feature_category: :gr
           it "updates default_branch_protection_defaults from the default_branch_protection param" do
             expect { service.execute }
               .to change { namespace_settings.default_branch_protection_defaults }
-                    .from(::Gitlab::Access::BranchProtection.protection_none.stringify_keys).to(expected)
+              .from(::Gitlab::Access::BranchProtection.protection_none.stringify_keys).to(expected)
           end
         end
       end
@@ -134,7 +134,7 @@ RSpec.describe NamespaceSettings::AssignAttributesService, feature_category: :gr
           it "updates default_branch_protection_defaults from the default_branch_protection param" do
             expect { service.execute }
               .to change { namespace_settings.default_branch_protection_defaults }
-                    .from(::Gitlab::Access::BranchProtection.protection_none.stringify_keys).to(expected)
+              .from(::Gitlab::Access::BranchProtection.protection_none.stringify_keys).to(expected)
           end
         end
 
@@ -146,7 +146,7 @@ RSpec.describe NamespaceSettings::AssignAttributesService, feature_category: :gr
           it "updates default_branch_protection_defaults from the default_branch_protection param" do
             expect { service.execute }
               .to change { namespace_settings.default_branch_protection_defaults }
-                    .from(::Gitlab::Access::BranchProtection.protection_none.stringify_keys).to(expected)
+              .from(::Gitlab::Access::BranchProtection.protection_none.stringify_keys).to(expected)
           end
         end
       end
@@ -227,7 +227,7 @@ RSpec.describe NamespaceSettings::AssignAttributesService, feature_category: :gr
         it "changes settings" do
           expect { service.execute }
             .to change { group.namespace_settings.resource_access_token_creation_allowed }
-                  .from(true).to(false)
+            .from(true).to(false)
         end
       end
 
@@ -357,7 +357,7 @@ RSpec.describe NamespaceSettings::AssignAttributesService, feature_category: :gr
           it 'changes settings' do
             expect { service.execute }
               .to change { group.namespace_settings.public_send(setting_key) }
-                    .from(setting_changes_from).to(setting_changes_to)
+              .from(setting_changes_from).to(setting_changes_to)
           end
         end
       end

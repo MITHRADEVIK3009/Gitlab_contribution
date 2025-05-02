@@ -21,8 +21,8 @@ RSpec.describe ProjectGroupLink, feature_category: :groups_and_projects do
 
     it 'validates uniqueness of project_id with correct message' do
       is_expected.to validate_uniqueness_of(:project_id)
-                       .scoped_to(:group_id)
-                       .with_message('already shared with this group')
+        .scoped_to(:group_id)
+        .with_message('already shared with this group')
     end
 
     it "doesn't allow a project to be shared with the group it is in" do

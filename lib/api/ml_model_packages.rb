@@ -68,8 +68,8 @@ module API
 
       def candidate_package
         ::Packages::MlModel::PackageForCandidateService
-           .new(candidate.project, current_user, { candidate: candidate })
-           .execute
+          .new(candidate.project, current_user, { candidate: candidate })
+          .execute
       end
 
       def package
@@ -131,8 +131,8 @@ module API
           )
 
           package_file = ::Packages::MlModel::CreatePackageFileService
-                           .new(project, current_user, create_package_file_params)
-                           .execute
+                         .new(project, current_user, create_package_file_params)
+                         .execute
 
           bad_request!(s_('MlModelRegistry|Artifact file creation failed')) unless package_file
 

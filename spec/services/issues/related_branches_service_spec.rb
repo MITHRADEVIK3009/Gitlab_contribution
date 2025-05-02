@@ -61,8 +61,8 @@ RSpec.describe Issues::RelatedBranchesService, feature_category: :team_planning 
         merge_request.create_cross_references!(user)
 
         referenced_merge_requests = Issues::ReferencedMergeRequestsService
-                                      .new(container: issue.project, current_user: user)
-                                      .referenced_merge_requests(issue)
+                                    .new(container: issue.project, current_user: user)
+                                    .referenced_merge_requests(issue)
 
         expect(referenced_merge_requests).not_to be_empty
         expect(branch_info.pluck(:name)).not_to include(merge_request.source_branch)

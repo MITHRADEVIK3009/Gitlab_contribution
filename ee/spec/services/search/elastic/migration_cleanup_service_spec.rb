@@ -105,7 +105,7 @@ RSpec.describe Search::Elastic::MigrationCleanupService, feature_category: :glob
 
             allow(Elastic::DataMigrationService).to receive(:[]).with(migration_id_1).and_return(nil)
             allow(Elastic::DataMigrationService).to receive(:[]).with(migration_id_2)
-              .and_return(instance_double(Elastic::MigrationRecord))
+                                                                .and_return(instance_double(Elastic::MigrationRecord))
             allow(Elastic::DataMigrationService).to receive(:[]).with(migration_id_3).and_return(nil)
 
             expect(logger).to receive(:warn)

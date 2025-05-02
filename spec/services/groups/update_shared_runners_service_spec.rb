@@ -65,8 +65,12 @@ RSpec.describe Groups::UpdateSharedRunnersService, '#execute', :sidekiq_inline, 
 
             reload_models(group, sub_group, project)
           end.to change { group.shared_runners_enabled }.from(false).to(true)
-            .and change { sub_group.shared_runners_enabled }.from(false).to(true)
-            .and change { project.shared_runners_enabled }.from(false).to(true)
+                                                        .and change {
+                                                               sub_group.shared_runners_enabled
+                                                             }.from(false).to(true)
+                                                                          .and change {
+                                                                                 project.shared_runners_enabled
+                                                                               }.from(false).to(true)
         end
 
         context 'when already allowing descendants to override' do
@@ -78,9 +82,15 @@ RSpec.describe Groups::UpdateSharedRunnersService, '#execute', :sidekiq_inline, 
 
               reload_models(group, sub_group, project)
             end.to change { group.shared_runners_enabled }.from(false).to(true)
-              .and change { group.allow_descendants_override_disabled_shared_runners }.from(true).to(false)
-              .and change { sub_group.shared_runners_enabled }.from(false).to(true)
-              .and change { project.shared_runners_enabled }.from(false).to(true)
+                                                          .and change {
+                                                                 group.allow_descendants_override_disabled_shared_runners
+                                                               }.from(true).to(false)
+                                                                           .and change {
+                                                                                  sub_group.shared_runners_enabled
+                                                                                }.from(false).to(true)
+                                                                                             .and change {
+                                                                                                    project.shared_runners_enabled
+                                                                                                  }.from(false).to(true)
           end
         end
       end
@@ -136,7 +146,9 @@ RSpec.describe Groups::UpdateSharedRunnersService, '#execute', :sidekiq_inline, 
 
           reload_models(group, sub_group, sub_group2, project, project2)
         end.to change { group.shared_runners_enabled }.from(true).to(false)
-          .and not_change { group.allow_descendants_override_disabled_shared_runners }
+                                                      .and not_change {
+                                                             group.allow_descendants_override_disabled_shared_runners
+                                                           }
           .and not_change { sub_group.shared_runners_enabled }
           .and change { sub_group.allow_descendants_override_disabled_shared_runners }.from(true).to(false)
           .and change { sub_group2.shared_runners_enabled }.from(true).to(false)
@@ -188,7 +200,9 @@ RSpec.describe Groups::UpdateSharedRunnersService, '#execute', :sidekiq_inline, 
 
             reload_models(group, sub_group, project)
           end.to change { group.allow_descendants_override_disabled_shared_runners }.from(false).to(true)
-            .and not_change { group.shared_runners_enabled }
+                                                                                    .and not_change {
+                                                                                           group.shared_runners_enabled
+                                                                                         }
             .and not_change { sub_group.allow_descendants_override_disabled_shared_runners }
             .and not_change { sub_group.shared_runners_enabled }
             .and not_change { project.shared_runners_enabled }

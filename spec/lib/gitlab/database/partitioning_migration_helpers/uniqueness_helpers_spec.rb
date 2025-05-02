@@ -106,8 +106,8 @@ RSpec.describe Gitlab::Database::PartitioningMigrationHelpers::UniquenessHelpers
 
     def default_function
       connection.columns(table_name)
-        .find { |col| col.name == "id" }
-        .default_function
+                .find { |col| col.name == "id" }
+                .default_function
     end
   end
 end

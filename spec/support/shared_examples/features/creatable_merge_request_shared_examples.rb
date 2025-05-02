@@ -60,7 +60,7 @@ RSpec.shared_examples 'a creatable merge request' do
   it 'updates the branches when selecting a new target project', :js do
     target_project_member = target_project.first_owner
     ::Branches::CreateService.new(target_project, target_project_member)
-      .execute('a-brand-new-branch-to-test', 'master')
+                             .execute('a-brand-new-branch-to-test', 'master')
 
     visit project_new_merge_request_path(source_project)
 

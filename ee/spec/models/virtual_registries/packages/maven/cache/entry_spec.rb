@@ -287,7 +287,7 @@ RSpec.describe VirtualRegistries::Packages::Maven::Cache::Entry, type: :model, f
         previous_path = cache_entry.relative_path
 
         expect { execute }.to change { cache_entry.status }.from('default').to('pending_destruction')
-          .and not_change { cache_entry.object_storage_key }
+                                                           .and not_change { cache_entry.object_storage_key }
 
         expect(cache_entry.relative_path).to start_with(previous_path)
         expect(cache_entry.relative_path).to include('/deleted/')

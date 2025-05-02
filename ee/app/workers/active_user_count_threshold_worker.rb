@@ -18,10 +18,10 @@ class ActiveUserCountThresholdWorker # rubocop:disable Scalability/IdempotentWor
 
       # rubocop:disable CodeReuse/ActiveRecord
       recipients = User
-        .active
-        .admins
-        .pluck(:email)
-        .to_set
+                   .active
+                   .admins
+                   .pluck(:email)
+                   .to_set
       # rubocop:enable CodeReuse/ActiveRecord
 
       recipients << license.licensee_email if license.licensee_email

@@ -19,7 +19,7 @@ RSpec.describe ComplianceManagement::Pipl::SendInitialComplianceEmailService, fe
   it 'updates the timestamp', :freeze_time do
     expect { send_email }
       .to change { pipl_user.reload.initial_email_sent_at }
-            .from(nil).to(Time.current)
+      .from(nil).to(Time.current)
   end
 
   it 'returns success response' do

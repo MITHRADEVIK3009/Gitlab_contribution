@@ -108,7 +108,7 @@ RSpec.shared_examples 'creates PEP project schedules' do
 
         it 'reraises' do
           expect { execute }.to raise_error(ActiveRecord::RecordInvalid, error_message)
-                                  .and not_change { Security::PipelineExecutionProjectSchedule.count }.from(0)
+            .and not_change { Security::PipelineExecutionProjectSchedule.count }.from(0)
         end
       end
     end

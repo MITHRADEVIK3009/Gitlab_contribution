@@ -121,7 +121,7 @@ RSpec.describe Gitlab::IssuablesCountForState do
       context 'when counts are stored in cache' do
         before do
           allow(Rails.cache).to receive(:read).with(cache_key, cache_options)
-            .and_return({ opened: 1000, closed: 1000, all: 2000 })
+                                              .and_return({ opened: 1000, closed: 1000, all: 2000 })
         end
 
         it 'does not call finder count_by_state' do

@@ -29,8 +29,8 @@ module Harbor
       end
 
       tags_json = ::Integrations::HarborSerializers::TagSerializer.new
-                                  .with_pagination(request, response)
-                                  .represent(query.tags)
+                                                                  .with_pagination(request, response)
+                                                                  .represent(query.tags)
       render json: tags_json
     end
 

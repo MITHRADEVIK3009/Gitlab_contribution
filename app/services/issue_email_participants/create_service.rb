@@ -26,7 +26,7 @@ module IssueEmailParticipants
     def deduplicate_and_limit_emails
       # Compare downcase versions, but use the original email
       emails.index_by { |email| [email.downcase, email] }.excluding(*existing_emails).each_value
-        .first(MAX_NUMBER_OF_EMAILS)
+            .first(MAX_NUMBER_OF_EMAILS)
     end
 
     def add_participants(emails_to_add)

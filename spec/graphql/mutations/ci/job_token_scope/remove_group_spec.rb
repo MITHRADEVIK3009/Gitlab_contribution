@@ -55,7 +55,8 @@ RSpec.describe Mutations::Ci::JobTokenScope::RemoveGroup, feature_category: :con
           expect(::Ci::JobTokenScope::RemoveGroupService)
             .to receive(:new).with(project, current_user).and_return(service)
           expect(service).to receive(:execute).with(target_group)
-            .and_return(instance_double('ServiceResponse', success?: true, payload: link))
+                                              .and_return(instance_double('ServiceResponse', success?: true,
+                                                payload: link))
 
           resolver
         end
@@ -73,7 +74,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::RemoveGroup, feature_category: :con
           expect(::Ci::JobTokenScope::RemoveGroupService).to receive(:new).with(project,
             current_user).and_return(service)
           expect(service).to receive(:execute).with(target_group)
-            .and_return(ServiceResponse.error(message: 'The error message'))
+                                              .and_return(ServiceResponse.error(message: 'The error message'))
 
           expect(resolver.fetch(:ci_job_token_scope)).to be_nil
           expect(resolver.fetch(:errors)).to include("The error message")

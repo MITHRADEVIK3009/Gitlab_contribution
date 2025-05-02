@@ -38,7 +38,7 @@ RSpec.describe Gitlab::Llm::Chain::GitlabContext, :saas, feature_category: :duo_
       let(:resource) { create(:issue, project: project) }
       let(:resource_xml) do
         Ai::AiResource::Issue.new(user, resource).serialize_for_ai(content_limit: content_limit)
-          .to_xml(root: :root, skip_types: true, skip_instruct: true)
+                             .to_xml(root: :root, skip_types: true, skip_instruct: true)
       end
 
       let(:resource2) { create(:issue, project: project) }

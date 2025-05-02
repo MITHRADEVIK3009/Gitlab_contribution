@@ -173,7 +173,7 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
       end
 
       allow(::Gitlab::Search::Zoekt::Client.instance).to receive(:search)
-          .and_return(Gitlab::Search::Zoekt::Response.new({ Error: 'failed to parse query' }))
+        .and_return(Gitlab::Search::Zoekt::Response.new({ Error: 'failed to parse query' }))
       visit search_path(search: query, project_id: project.id)
     end
 

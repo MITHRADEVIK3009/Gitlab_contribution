@@ -178,8 +178,8 @@ class Projects::JobsController < Projects::ApplicationController
     respond_to do |format|
       format.json do
         render json: TestReportSummarySerializer
-                       .new(project: project, current_user: @current_user)
-                       .represent(summary)
+          .new(project: project, current_user: @current_user)
+          .represent(summary)
       end
     end
   end

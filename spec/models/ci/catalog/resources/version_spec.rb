@@ -155,7 +155,7 @@ RSpec.describe Ci::Catalog::Resources::Version, type: :model, feature_category: 
     context 'when providing only a minor version but no major version' do
       it 'raises an error' do
         expect { described_class.latest(nil, '1') }
-        .to raise_error(ArgumentError, 'semver minor version used without major version')
+          .to raise_error(ArgumentError, 'semver minor version used without major version')
       end
     end
   end

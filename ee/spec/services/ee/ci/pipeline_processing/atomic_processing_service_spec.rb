@@ -163,15 +163,15 @@ RSpec.describe Ci::PipelineProcessing::AtomicProcessingService, feature_category
         context 'when .pipeline-policy-pre stage contains jobs with empty needs' do
           let(:policy_ci_yaml) do
             <<~YAML
-            policy_job:
-              stage: .pipeline-policy-pre
-              script:
-                -echo 'test'
-            policy_job_with_needs:
-              stage: .pipeline-policy-pre
-              needs: []
-              script:
-                -echo 'test'
+              policy_job:
+                stage: .pipeline-policy-pre
+                script:
+                  -echo 'test'
+              policy_job_with_needs:
+                stage: .pipeline-policy-pre
+                needs: []
+                script:
+                  -echo 'test'
             YAML
           end
 

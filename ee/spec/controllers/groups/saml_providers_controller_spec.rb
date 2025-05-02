@@ -137,8 +137,8 @@ RSpec.describe Groups::SamlProvidersController, feature_category: :system_access
           subject
           saml_provider.reload
         end.to change { saml_provider.enforced_sso? }.to(true)
-        .and change { saml_provider.disable_password_authentication_for_enterprise_users }.to(true)
-        .and change { saml_provider.default_membership_role }.to(Gitlab::Access::MAINTAINER)
+                                                     .and change { saml_provider.disable_password_authentication_for_enterprise_users }.to(true)
+                                                                                                                                       .and change { saml_provider.default_membership_role }.to(Gitlab::Access::MAINTAINER)
       end
 
       context 'enabling group managed when owner has linked identity' do

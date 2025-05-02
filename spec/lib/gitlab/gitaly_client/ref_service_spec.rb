@@ -164,8 +164,8 @@ RSpec.describe Gitlab::GitalyClient::RefService, feature_category: :gitaly do
 
       expect_any_instance_of(Gitaly::RefService::Stub)
         .to receive(:find_local_branches)
-              .with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
-              .and_return(response)
+        .with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
+        .and_return(response)
 
       subject = client.local_branches
 
@@ -175,8 +175,8 @@ RSpec.describe Gitlab::GitalyClient::RefService, feature_category: :gitaly do
     it 'parses and sends the sort parameter' do
       expect_any_instance_of(Gitaly::RefService::Stub)
         .to receive(:find_local_branches)
-              .with(gitaly_request_with_params(sort_by: :UPDATED_DESC), kind_of(Hash))
-              .and_return([])
+        .with(gitaly_request_with_params(sort_by: :UPDATED_DESC), kind_of(Hash))
+        .and_return([])
 
       client.local_branches(sort_by: 'updated_desc')
     end
@@ -184,8 +184,8 @@ RSpec.describe Gitlab::GitalyClient::RefService, feature_category: :gitaly do
     it 'translates known mismatches on sort param values' do
       expect_any_instance_of(Gitaly::RefService::Stub)
         .to receive(:find_local_branches)
-              .with(gitaly_request_with_params(sort_by: :NAME), kind_of(Hash))
-              .and_return([])
+        .with(gitaly_request_with_params(sort_by: :NAME), kind_of(Hash))
+        .and_return([])
 
       client.local_branches(sort_by: 'name_asc')
     end
@@ -193,8 +193,8 @@ RSpec.describe Gitlab::GitalyClient::RefService, feature_category: :gitaly do
     it 'uses default sort by name' do
       expect_any_instance_of(Gitaly::RefService::Stub)
         .to receive(:find_local_branches)
-              .with(gitaly_request_with_params(sort_by: :NAME), kind_of(Hash))
-              .and_return([])
+        .with(gitaly_request_with_params(sort_by: :NAME), kind_of(Hash))
+        .and_return([])
 
       client.local_branches(sort_by: 'invalid')
     end
@@ -244,8 +244,8 @@ RSpec.describe Gitlab::GitalyClient::RefService, feature_category: :gitaly do
         it 'uses default sort by name' do
           expect_any_instance_of(Gitaly::RefService::Stub)
             .to receive(:find_all_tags)
-                  .with(gitaly_request_with_params(sort_by: nil), kind_of(Hash))
-                  .and_return([])
+            .with(gitaly_request_with_params(sort_by: nil), kind_of(Hash))
+            .and_return([])
 
           client.tags(sort_by: 'invalid')
         end

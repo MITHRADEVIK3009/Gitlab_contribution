@@ -163,9 +163,9 @@ module Ci
         return [] if ids_string.blank?
 
         ids_string.split(',')
-          .map(&:strip)
-          .map(&:to_i)
-          .uniq
+                  .map(&:strip)
+                  .map(&:to_i)
+                  .uniq
       end
 
       def banner(message)

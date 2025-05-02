@@ -111,10 +111,10 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
       with_them do
         specify do
           workflow = described_class
-                       .new(
-                         agent_privileges: agent_privileges,
-                         pre_approved_agent_privileges: pre_approved
-                       )
+                     .new(
+                       agent_privileges: agent_privileges,
+                       pre_approved_agent_privileges: pre_approved
+                     )
 
           expect(workflow.valid?).to eq(valid)
         end

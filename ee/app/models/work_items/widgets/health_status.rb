@@ -40,9 +40,9 @@ module WorkItems
 
       def descendant_counts_by_health_status
         work_item.descendants
-          .opened
-          .with_any_health_status
-          .counts_by_health_status
+                 .opened
+                 .with_any_health_status
+                 .counts_by_health_status
       end
       strong_memoize_attr :descendant_counts_by_health_status
     end

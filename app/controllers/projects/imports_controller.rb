@@ -70,8 +70,8 @@ class Projects::ImportsController < Projects::ApplicationController
 
   def import_params
     params.require(:project)
-      .permit(import_params_attributes)
-      .merge(import_url_params)
+          .permit(import_params_attributes)
+          .merge(import_url_params)
   end
 end
 

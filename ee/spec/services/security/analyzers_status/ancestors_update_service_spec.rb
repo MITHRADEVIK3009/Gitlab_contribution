@@ -129,7 +129,7 @@ RSpec.describe Security::AnalyzersStatus::AncestorsUpdateService, feature_catego
 
         it 'inserts missing statistics and upserts new counts to the table' do
           expect { namespace_update_service }.to change { Security::AnalyzerNamespaceStatus.count }.from(2)
-            .to(number_of_groups * diffs.keys.length)
+                                                                                                   .to(number_of_groups * diffs.keys.length)
 
           expect(root_group_sast_status.reload.attributes).to include({ "success" => 3, "failure" => 2 })
           expect(Security::AnalyzerNamespaceStatus.find_by(namespace_id: root_group.id, analyzer_type: "dast")

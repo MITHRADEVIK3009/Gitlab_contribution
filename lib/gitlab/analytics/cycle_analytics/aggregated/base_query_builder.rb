@@ -88,14 +88,14 @@ module Gitlab
 
           def base_query
             query = stage_event_model
-              .by_stage_event_hash_id(stage.stage_event_hash_id)
+                    .by_stage_event_hash_id(stage.stage_event_hash_id)
 
             from = params[:from] || 30.days.ago
             if in_progress?
               query = query
-                .end_event_is_not_happened_yet
-                .opened_state
-                .start_event_timestamp_after(from)
+                      .end_event_is_not_happened_yet
+                      .opened_state
+                      .start_event_timestamp_after(from)
               query = query.start_event_timestamp_before(params[:to]) if params[:to]
             else
               query = query.end_event_timestamp_after(from)

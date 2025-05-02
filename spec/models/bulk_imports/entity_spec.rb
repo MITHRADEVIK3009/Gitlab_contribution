@@ -13,7 +13,7 @@ RSpec.describe BulkImports::Entity, type: :model, feature_category: :importers d
 
     it do
       is_expected.to have_many(:trackers).class_name('BulkImports::Tracker')
-        .with_foreign_key(:bulk_import_entity_id).inverse_of(:entity)
+                                         .with_foreign_key(:bulk_import_entity_id).inverse_of(:entity)
     end
   end
 

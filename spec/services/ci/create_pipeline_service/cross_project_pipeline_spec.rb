@@ -41,19 +41,19 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
   context 'with resource group', :aggregate_failures do
     let(:upstream_config) do
       <<~YAML
-      instrumentation_test:
-        stage: test
-        resource_group: iOS
-        trigger:
-          project: #{downstream_project.full_path}
-          strategy: depend
+        instrumentation_test:
+          stage: test
+          resource_group: iOS
+          trigger:
+            project: #{downstream_project.full_path}
+            strategy: depend
       YAML
     end
 
     let(:downstream_config) do
       <<~YAML
-      test:
-        script: echo "Testing..."
+        test:
+          script: echo "Testing..."
       YAML
     end
 

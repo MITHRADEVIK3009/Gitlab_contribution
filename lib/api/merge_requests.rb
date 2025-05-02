@@ -87,7 +87,7 @@ module API
         merge_requests = MergeRequestsFinder.new(current_user, args).execute
         merge_requests = order_merge_requests(merge_requests)
         merge_requests = paginate(merge_requests)
-                           .preload(:source_project, :target_project)
+                         .preload(:source_project, :target_project)
 
         return merge_requests if args[:view] == 'simple'
 
@@ -149,8 +149,8 @@ module API
 
       def authorize_merge_request_rebase!(merge_request)
         result = ::MergeRequests::RebaseService
-          .new(project: merge_request.source_project, current_user: current_user)
-          .validate(merge_request)
+                 .new(project: merge_request.source_project, current_user: current_user)
+                 .validate(merge_request)
 
         forbidden!(result.message) if result.error?
       end
@@ -474,7 +474,7 @@ module API
         else
           commits =
             paginate(merge_request.merge_request_diff.merge_request_diff_commits)
-              .map { |commit| Commit.from_hash(commit.to_hash, merge_request.project) }
+            .map { |commit| Commit.from_hash(commit.to_hash, merge_request.project) }
         end
 
         present commits, with: Entities::Commit
@@ -711,8 +711,8 @@ module API
         mr_params[:use_specialized_service] = true
 
         merge_request = ::MergeRequests::UpdateService
-          .new(project: user_project, current_user: current_user, params: mr_params)
-          .execute(merge_request)
+                        .new(project: user_project, current_user: current_user, params: mr_params)
+                        .execute(merge_request)
 
         handle_merge_request_errors!(merge_request)
 
@@ -780,7 +780,7 @@ module API
             .execute(merge_request)
         elsif automatically_mergeable
           AutoMergeService.new(merge_request.target_project, current_user, merge_params)
-            .execute(merge_request, merge_request.default_auto_merge_strategy)
+                          .execute(merge_request, merge_request.default_auto_merge_strategy)
         end
 
         if immediately_mergeable && !merge_request.merged?

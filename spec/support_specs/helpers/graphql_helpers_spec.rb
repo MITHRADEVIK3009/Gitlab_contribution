@@ -316,15 +316,15 @@ RSpec.describe GraphqlHelpers do
       literal = attributes_to_graphql(args)
 
       expect(norm(literal)).to eq(norm(<<~EXP))
-      anArray: [1,null,"foo",true,[foo,bar]],
-      aHash: {nested: true, value: "bar"},
-      anInt: 42,
-      aFloat: 0.1,
-      aString: "wibble",
-      anEnum: LOW,
-      null: null,
-      aBool: false,
-      aVar: #{x.to_graphql_value}
+        anArray: [1,null,"foo",true,[foo,bar]],
+        aHash: {nested: true, value: "bar"},
+        anInt: 42,
+        aFloat: 0.1,
+        aString: "wibble",
+        anEnum: LOW,
+        null: null,
+        aBool: false,
+        aVar: #{x.to_graphql_value}
       EXP
     end
   end

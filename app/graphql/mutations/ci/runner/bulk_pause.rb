@@ -34,8 +34,8 @@ module Mutations
           runners = find_all_runners_by_ids(runner_ids)
           if runners.any?
             result = ::Ci::Runners::BulkPauseRunnersService
-              .new(runners: runners, current_user: current_user, paused: runner_attrs[:paused])
-              .execute
+                     .new(runners: runners, current_user: current_user, paused: runner_attrs[:paused])
+                     .execute
             result.payload.slice(:updated_count, :updated_runners, :errors)
           else
             response

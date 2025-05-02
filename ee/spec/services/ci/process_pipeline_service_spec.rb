@@ -50,8 +50,8 @@ RSpec.describe Ci::ProcessPipelineService, '#execute', feature_category: :contin
 
   def expect_statuses(*expected)
     statuses = pipeline.statuses
-      .where(name: expected.map(&:first))
-      .pluck(:name, :status)
+                       .where(name: expected.map(&:first))
+                       .pluck(:name, :status)
 
     expect(statuses).to contain_exactly(*expected)
   end

@@ -33,12 +33,18 @@ RSpec.describe Gitlab::BackgroundMigration::RecalculateShardingKeyIdForOrphanedP
       expect { migration.perform }
         # Orphaned runner without fallback owner is deleted
         .to change { runners.find_by_id(project_runner1.id) }.to(nil)
-        # Orphaned runner will take the fallback owner
-        .and change { project_runner2.reload.sharding_key_id }.from(10).to(11)
-        # Owned project runner is not affected
-        .and not_change { project_runner3.reload.sharding_key_id }.from(11)
-        # Group runner with same numeric ID is not affected
-        .and not_change { group_runner1.reload.sharding_key_id }.from(10)
+                                                             # Orphaned runner will take the fallback owner
+                                                             .and change {
+                                                                    project_runner2.reload.sharding_key_id
+                                                                  }.from(10).to(11)
+                                                                            # Owned project runner is not affected
+                                                                            .and not_change {
+                                                                                   project_runner3.reload.sharding_key_id
+                                                                                 }.from(11)
+                                                                                  # Group runner with same numeric ID is not affected
+                                                                                  .and not_change {
+                                                                                         group_runner1.reload.sharding_key_id
+                                                                                       }.from(10)
     end
   end
 end

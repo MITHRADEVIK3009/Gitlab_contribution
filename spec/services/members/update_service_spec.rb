@@ -101,7 +101,7 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
           members.each do |member|
             expect(TodosDestroyer::EntityLeaveWorker)
               .to receive(:perform_in)
-                    .with(Todo::WAIT_FOR_DELETE, member.user_id, member.source_id, source.class.name).once
+              .with(Todo::WAIT_FOR_DELETE, member.user_id, member.source_id, source.class.name).once
           end
 
           new_access_levels = updated_members.map(&:access_level)

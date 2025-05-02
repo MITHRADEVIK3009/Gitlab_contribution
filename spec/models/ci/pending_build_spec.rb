@@ -212,7 +212,9 @@ RSpec.describe Ci::PendingBuild, feature_category: :continuous_integration do
         group.update!(parent: new_parent_group)
         # reload is called to make sure traversal_ids are reloaded
       end.to change { Ci::PendingBuild.namespace_transfer_params(group.reload) }.to(expected_transfer_params)
-        .and not_change { Ci::PendingBuild.namespace_transfer_params(new_parent_group.reload) }
+                                                                                .and not_change {
+                                                                                       Ci::PendingBuild.namespace_transfer_params(new_parent_group.reload)
+                                                                                     }
     end
   end
 

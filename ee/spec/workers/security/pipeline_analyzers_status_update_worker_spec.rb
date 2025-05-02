@@ -13,7 +13,7 @@ RSpec.describe Security::PipelineAnalyzersStatusUpdateWorker, feature_category: 
 
     before do
       allow(Security::AnalyzersStatus::UpdateService).to receive(:new).with(pipeline)
-        .and_return(analyzer_status_service)
+                                                                      .and_return(analyzer_status_service)
       allow(analyzer_status_service).to receive(:execute)
     end
 

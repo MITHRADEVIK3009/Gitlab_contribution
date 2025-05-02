@@ -9,9 +9,9 @@ RSpec.shared_examples 'a destroyable issuable link' do
     it 'creates notes' do
       # Two-way notes creation
       expect(SystemNoteService).to receive(:unrelate_issuable)
-                                     .with(issuable_link.source, issuable_link.target, user)
+        .with(issuable_link.source, issuable_link.target, user)
       expect(SystemNoteService).to receive(:unrelate_issuable)
-                                     .with(issuable_link.target, issuable_link.source, user)
+        .with(issuable_link.target, issuable_link.source, user)
 
       subject
     end

@@ -41,12 +41,12 @@ FactoryBot.define do
       events = DesignManagement::Action.events
 
       version.actions
-        .where(design_id: evaluator.modified_designs.map(&:id))
-        .update_all(event: events[:modification])
+             .where(design_id: evaluator.modified_designs.map(&:id))
+             .update_all(event: events[:modification])
 
       version.actions
-        .where(design_id: evaluator.deleted_designs.map(&:id))
-        .update_all(event: events[:deletion])
+             .where(design_id: evaluator.deleted_designs.map(&:id))
+             .update_all(event: events[:deletion])
 
       # Ensure version.issue == design.issue for all version.designs
       version.designs.update_all(issue_id: version.issue_id)

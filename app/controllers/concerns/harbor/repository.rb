@@ -35,12 +35,12 @@ module Harbor
       end
 
       repositories_json = ::Integrations::HarborSerializers::RepositorySerializer.new
-                                        .with_pagination(request, response)
-                                        .represent(
-                                          query.repositories,
-                                          url: container.harbor_integration.url,
-                                          project_name: container.harbor_integration.project_name
-                                        )
+                                                                                 .with_pagination(request, response)
+                                                                                 .represent(
+                                                                                   query.repositories,
+                                                                                   url: container.harbor_integration.url,
+                                                                                   project_name: container.harbor_integration.project_name
+                                                                                 )
       render json: repositories_json
     end
 

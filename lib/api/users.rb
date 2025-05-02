@@ -391,12 +391,12 @@ module API
           present user, with: Entities::UserWithAdmin, current_user: current_user
         else
           conflict!('Email has already been taken') if User
-            .by_any_email(user.email.downcase)
-            .any?
+                                                       .by_any_email(user.email.downcase)
+                                                       .any?
 
           conflict!('Username has already been taken') if User
-            .by_username(user.username)
-            .any?
+                                                          .by_username(user.username)
+                                                          .any?
 
           track_weak_password_error(user, 'API::Users', 'create')
 
@@ -1503,8 +1503,8 @@ module API
       # rubocop: disable CodeReuse/ActiveRecord
       get "activities", feature_category: :user_profile do
         activities = User
-          .where(User.arel_table[:last_activity_on].gteq(params[:from]))
-          .reorder(last_activity_on: :asc)
+                     .where(User.arel_table[:last_activity_on].gteq(params[:from]))
+                     .reorder(last_activity_on: :asc)
 
         activities = activities.with_public_profile unless current_user.can_read_all_resources?
 

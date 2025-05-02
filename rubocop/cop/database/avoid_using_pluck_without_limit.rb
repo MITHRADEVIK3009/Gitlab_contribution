@@ -30,7 +30,7 @@ module RuboCop
         RESTRICT_ON_SEND = %i[pluck].freeze
 
         def_node_matcher :pluck_with_limit?, <<~PATTERN
-        (send (send _ :limit _) ...)
+          (send (send _ :limit _) ...)
         PATTERN
 
         def on_send(node)

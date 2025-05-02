@@ -46,40 +46,40 @@ RSpec.describe Gitlab::Ci::Build::Releaser, feature_category: :continuous_integr
       warning_message = "Warning: release-cli will not be supported after 18.0. Please use glab version >= 1.53.0. Troubleshooting: http://localhost/help/user/project/releases/_index.md#gitlab-cli-version-requirement"
 
       unix_result_for_glab_or_release_cli_without_catalog_publish = <<~BASH
-      if command -v glab &> /dev/null; then
-        if [ "$(printf "%s\n%s" "1.53.0" "$(glab --version | grep -oE '[0-9]+.[0-9]+.[0-9]+')" | sort -V | head -n1)" = "1.53.0" ]; then
-          #{described_class::GLAB_ENV_SET_UNIX}
-          #{described_class::GLAB_LOGIN_UNIX}
-          #{glab_create_unix} #{glab_command}
+        if command -v glab &> /dev/null; then
+          if [ "$(printf "%s\n%s" "1.53.0" "$(glab --version | grep -oE '[0-9]+.[0-9]+.[0-9]+')" | sort -V | head -n1)" = "1.53.0" ]; then
+            #{described_class::GLAB_ENV_SET_UNIX}
+            #{described_class::GLAB_LOGIN_UNIX}
+            #{glab_create_unix} #{glab_command}
+          else
+            echo "#{warning_message}"
+
+            #{release_cli_command} #{release_cli_assets_links}
+          fi
         else
           echo "#{warning_message}"
 
           #{release_cli_command} #{release_cli_assets_links}
         fi
-      else
-        echo "#{warning_message}"
-
-        #{release_cli_command} #{release_cli_assets_links}
-      fi
       BASH
       windows_result_for_glab_or_release_cli_without_catalog_publish = <<~POWERSHELL
-      if (Get-Command glab -ErrorAction SilentlyContinue) {
-        $glabVersion = (glab --version | Select-String -Pattern '\d+\.\d+\.\d+').Matches[0].Value
+        if (Get-Command glab -ErrorAction SilentlyContinue) {
+          $glabVersion = (glab --version | Select-String -Pattern '\d+\.\d+\.\d+').Matches[0].Value
 
-        if ([version]"1.53.0" -le [version]$glabVersion) {
-          #{described_class::GLAB_ENV_SET_WINDOWS}
-          #{described_class::GLAB_LOGIN_WINDOWS}
-          #{glab_create_windows} #{glab_command}
+          if ([version]"1.53.0" -le [version]$glabVersion) {
+            #{described_class::GLAB_ENV_SET_WINDOWS}
+            #{described_class::GLAB_LOGIN_WINDOWS}
+            #{glab_create_windows} #{glab_command}
+          }
+          else {
+            Write-Output "#{warning_message}"
+            #{release_cli_command} #{release_cli_assets_links}
+          }
         }
         else {
           Write-Output "#{warning_message}"
           #{release_cli_command} #{release_cli_assets_links}
         }
-      }
-      else {
-        Write-Output "#{warning_message}"
-        #{release_cli_command} #{release_cli_assets_links}
-      }
       POWERSHELL
 
       context 'on different scenarios' do
@@ -115,40 +115,40 @@ RSpec.describe Gitlab::Ci::Build::Releaser, feature_category: :continuous_integr
 
         result_for_release_cli_with_catalog_publish = "#{result_for_release_cli_without_catalog_publish} --catalog-publish"
         unix_result_for_glab_or_release_cli_with_catalog_publish = <<~BASH
-        if command -v glab &> /dev/null; then
-          if [ "$(printf "%s\n%s" "1.53.0" "$(glab --version | grep -oE '[0-9]+.[0-9]+.[0-9]+')" | sort -V | head -n1)" = "1.53.0" ]; then
-            #{described_class::GLAB_ENV_SET_UNIX}
-            #{described_class::GLAB_LOGIN_UNIX}
-            #{glab_create_unix} #{glab_command} --publish-to-catalog
+          if command -v glab &> /dev/null; then
+            if [ "$(printf "%s\n%s" "1.53.0" "$(glab --version | grep -oE '[0-9]+.[0-9]+.[0-9]+')" | sort -V | head -n1)" = "1.53.0" ]; then
+              #{described_class::GLAB_ENV_SET_UNIX}
+              #{described_class::GLAB_LOGIN_UNIX}
+              #{glab_create_unix} #{glab_command} --publish-to-catalog
+            else
+              echo "#{warning_message}"
+
+              #{release_cli_command} #{release_cli_assets_links} --catalog-publish
+            fi
           else
             echo "#{warning_message}"
 
             #{release_cli_command} #{release_cli_assets_links} --catalog-publish
           fi
-        else
-          echo "#{warning_message}"
-
-          #{release_cli_command} #{release_cli_assets_links} --catalog-publish
-        fi
         BASH
         windows_result_for_glab_or_release_cli_with_catalog_publish = <<~POWERSHELL
-        if (Get-Command glab -ErrorAction SilentlyContinue) {
-          $glabVersion = (glab --version | Select-String -Pattern '\d+\.\d+\.\d+').Matches[0].Value
+          if (Get-Command glab -ErrorAction SilentlyContinue) {
+            $glabVersion = (glab --version | Select-String -Pattern '\d+\.\d+\.\d+').Matches[0].Value
 
-          if ([version]"1.53.0" -le [version]$glabVersion) {
-            #{described_class::GLAB_ENV_SET_WINDOWS}
-            #{described_class::GLAB_LOGIN_WINDOWS}
-            #{glab_create_windows} #{glab_command} --publish-to-catalog
+            if ([version]"1.53.0" -le [version]$glabVersion) {
+              #{described_class::GLAB_ENV_SET_WINDOWS}
+              #{described_class::GLAB_LOGIN_WINDOWS}
+              #{glab_create_windows} #{glab_command} --publish-to-catalog
+            }
+            else {
+              Write-Output "#{warning_message}"
+              #{release_cli_command} #{release_cli_assets_links} --catalog-publish
+            }
           }
           else {
             Write-Output "#{warning_message}"
             #{release_cli_command} #{release_cli_assets_links} --catalog-publish
           }
-        }
-        else {
-          Write-Output "#{warning_message}"
-          #{release_cli_command} #{release_cli_assets_links} --catalog-publish
-        }
         POWERSHELL
 
         context 'on different scenarios' do

@@ -37,7 +37,7 @@ RSpec.describe 'Destroying a container repository', feature_category: :container
   shared_examples 'destroying the container repository' do
     it 'marks the container repository as delete_scheduled' do
       expect(::Packages::CreateEventService)
-          .to receive(:new).with(nil, current_user, event_name: :delete_repository, scope: :container).and_call_original
+        .to receive(:new).with(nil, current_user, event_name: :delete_repository, scope: :container).and_call_original
 
       subject
 

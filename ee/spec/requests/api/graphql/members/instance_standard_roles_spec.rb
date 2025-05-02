@@ -7,17 +7,17 @@ RSpec.describe 'Query.instance_standard_role', feature_category: :system_access 
 
   def standard_roles_query
     <<~QUERY
-    {
-      standardRoles {
-        nodes {
-          accessLevel
-          name
-          membersCount
-          usersCount
-          detailsPath
+      {
+        standardRoles {
+          nodes {
+            accessLevel
+            name
+            membersCount
+            usersCount
+            detailsPath
+          }
         }
       }
-    }
     QUERY
   end
 

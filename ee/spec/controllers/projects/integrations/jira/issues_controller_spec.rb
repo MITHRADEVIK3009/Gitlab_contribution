@@ -134,7 +134,7 @@ RSpec.describe Projects::Integrations::Jira::IssuesController, feature_category:
       it 'renders bad request for IntegrationError' do
         expect_next_instance_of(Projects::Integrations::Jira::IssuesFinder) do |instance|
           expect(instance).to receive(:execute)
-                  .and_raise(Projects::Integrations::Jira::IssuesFinder::IntegrationError, 'Integration error')
+            .and_raise(Projects::Integrations::Jira::IssuesFinder::IntegrationError, 'Integration error')
         end
         expect(Gitlab::ErrorTracking).to receive(:track_exception)
 
@@ -147,7 +147,7 @@ RSpec.describe Projects::Integrations::Jira::IssuesController, feature_category:
       it 'renders bad request for RequestError' do
         expect_next_instance_of(Projects::Integrations::Jira::IssuesFinder) do |instance|
           expect(instance).to receive(:execute)
-                  .and_raise(Projects::Integrations::Jira::IssuesFinder::RequestError, 'Request error')
+            .and_raise(Projects::Integrations::Jira::IssuesFinder::RequestError, 'Request error')
         end
         expect(Gitlab::ErrorTracking).to receive(:track_exception)
 

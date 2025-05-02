@@ -12,8 +12,8 @@ module Types
 
       def aggregation_status
         aggregation = ::Analytics::CycleAnalytics::Aggregation
-          .primary_key_in(object.root_ancestor.id)
-          .first
+                      .primary_key_in(object.root_ancestor.id)
+                      .first
 
         return if aggregation.nil?
 

@@ -50,10 +50,13 @@ rescue JSON::ParserError
 end
 
 results = ARGV
-  .lazy
-  .flat_map { |pattern| Dir.glob(pattern) }
-  .map { |file| make_pretty(file, format: options[:format], verbose: options[:verbose], quiet: options[:quiet]) }
-  .to_a
+          .lazy
+          .flat_map { |pattern| Dir.glob(pattern) }
+          .map do |file|
+  make_pretty(file, format: options[:format], verbose: options[:verbose],
+    quiet: options[:quiet])
+end
+          .to_a
 
 if options[:stats] && !options[:quiet]
   puts format("Scanned total=%<total>d, pretty=%<pretty>d, formatted=%<formatted>d, error=%<error>d",

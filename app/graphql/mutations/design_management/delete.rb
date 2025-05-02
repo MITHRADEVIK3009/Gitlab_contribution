@@ -26,8 +26,8 @@ module Mutations
         designs = resolve_designs(issue, filenames)
 
         result = ::DesignManagement::DeleteDesignsService
-          .new(project, current_user, issue: issue, designs: designs)
-          .execute
+                 .new(project, current_user, issue: issue, designs: designs)
+                 .execute
 
         {
           version: result[:version],

@@ -87,16 +87,20 @@ RSpec.describe Ai::AmazonQ::UpdateService, feature_category: :ai_agents do
             :availability, :auto_review_enabled, :merge_requests_events, :pipeline_events
           )
         }.from(['default_on', false, false, false]).to(['default_on', true, true, true])
-        .and change {
-          project_integration.reload.values_at(
-            :availability, :auto_review_enabled, :merge_requests_events, :pipeline_events
-          )
-        }.from(['default_on', false, false, false]).to(['default_on', true, true, true])
-        .and change {
-          group_integration.reload.values_at(
-            :availability, :auto_review_enabled, :merge_requests_events, :pipeline_events
-          )
-        }.from(['default_on', false, false, false]).to(['default_on', true, true, true])
+                                                   .and change {
+                                                          project_integration.reload.values_at(
+                                                            :availability, :auto_review_enabled, :merge_requests_events, :pipeline_events
+                                                          )
+                                                        }.from(['default_on', false, false,
+                                                          false]).to(['default_on', true, true, true])
+                                                                 .and change {
+                                                                        group_integration.reload.values_at(
+                                                                          :availability, :auto_review_enabled, :merge_requests_events, :pipeline_events
+                                                                        )
+                                                                      }.from(['default_on', false, false,
+                                                                        false]).to([
+                                                                          'default_on', true, true, true
+])
     end
 
     it 'creates an audit event' do

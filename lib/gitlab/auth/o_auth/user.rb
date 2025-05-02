@@ -299,8 +299,8 @@ module Gitlab
 
         def oauth_provider_disabled?
           Gitlab::CurrentSettings.current_application_settings
-                                .disabled_oauth_sign_in_sources
-                                .include?(auth_hash.provider)
+                                 .disabled_oauth_sign_in_sources
+                                 .include?(auth_hash.provider)
         end
 
         def auto_link_user?

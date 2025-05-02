@@ -51,9 +51,9 @@ module Ai
     # rubocop: disable CodeReuse/ActiveRecord -- Will be moved to model after refactoring on https://gitlab.com/gitlab-org/gitlab/-/issues/490601
     def contributors_ids_from_postgresql
       Event.pushed_action
-        .where('created_at >= ?', 1.week.ago.beginning_of_day)
-        .where(project_id: Project.for_group_and_its_subgroups(resource))
-        .select('DISTINCT author_id')
+           .where('created_at >= ?', 1.week.ago.beginning_of_day)
+           .where(project_id: Project.for_group_and_its_subgroups(resource))
+           .select('DISTINCT author_id')
     end
 
     def fetch_contributions_from_new_table?

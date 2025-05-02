@@ -419,8 +419,8 @@ RSpec.describe API::Deployments, feature_category: :continuous_delivery do
         expect(branch).not_to be_nil
 
         result = ::Commits::CherryPickService
-                   .new(project, developer, commit: mr.merge_commit, start_branch: 'stable', branch_name: 'stable')
-                   .execute
+                 .new(project, developer, commit: mr.merge_commit, start_branch: 'stable', branch_name: 'stable')
+                 .execute
         expect(result[:status]).to eq(:success), result[:message]
 
         pick_sha = result[:result]

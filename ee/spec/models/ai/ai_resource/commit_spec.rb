@@ -13,12 +13,12 @@ RSpec.describe Ai::AiResource::Commit, feature_category: :duo_chat do
     it 'calls the serializations class' do
       expect(EE::CommitSerializer).to receive_message_chain(:new, :represent)
                                   .with(current_user: user, project: project)
-                                  .with(commit, {
-                                    user: user,
-                                    notes_limit: 100,
-                                    serializer: 'ai',
-                                    resource: wrapped_commit
-                                  })
+        .with(commit, {
+          user: user,
+          notes_limit: 100,
+          serializer: 'ai',
+          resource: wrapped_commit
+        })
 
       wrapped_commit.serialize_for_ai(content_limit: 100)
     end

@@ -56,15 +56,15 @@ RSpec.describe 'Getting designs related to an issue', feature_category: :design_
 
   def query(note_fields = all_graphql_fields_for(Note, max_depth: 1))
     design_node = <<~NODE
-    designs {
-      nodes {
-        notes {
-          nodes {
-            #{note_fields}
+      designs {
+        nodes {
+          notes {
+            nodes {
+              #{note_fields}
+            }
           }
         }
       }
-    }
     NODE
     graphql_query_for(
       'project',

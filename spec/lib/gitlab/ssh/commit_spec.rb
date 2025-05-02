@@ -115,8 +115,8 @@ RSpec.describe Gitlab::Ssh::Commit, feature_category: :source_code_management do
         before do
           allow(CommitSignatures::SshSignature)
             .to receive(:by_commit_sha)
-                  .with([commit.id])
-                  .and_return([signature_with_no_user])
+            .with([commit.id])
+            .and_return([signature_with_no_user])
         end
 
         context 'when author_email is present' do

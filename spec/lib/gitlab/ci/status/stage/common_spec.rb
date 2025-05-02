@@ -13,7 +13,7 @@ RSpec.describe Gitlab::Ci::Status::Stage::Common do
 
   subject do
     Class.new(Gitlab::Ci::Status::Core)
-      .new(stage, user).extend(described_class)
+         .new(stage, user).extend(described_class)
   end
 
   it 'does not have action' do

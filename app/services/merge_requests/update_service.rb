@@ -334,7 +334,7 @@ module MergeRequests
 
     def assignees_service
       @assignees_service ||= ::MergeRequests::UpdateAssigneesService
-        .new(project: project, current_user: current_user, params: params)
+                             .new(project: project, current_user: current_user, params: params)
     end
 
     def add_time_spent_service

@@ -38,9 +38,9 @@ module API
         end
         get do
           all_project_cars = ::MergeTrains::CarsFinder
-            .new(user_project, current_user, declared_params(include_missing: false))
-            .execute
-            .preload_api_entities
+                             .new(user_project, current_user, declared_params(include_missing: false))
+                             .execute
+                             .preload_api_entities
 
           present paginate(all_project_cars), with: EE::API::Entities::MergeTrains::Car
         end
@@ -67,9 +67,9 @@ module API
           end
           get do
             merge_train = ::MergeTrains::CarsFinder
-              .new(user_project, current_user, declared_params(include_missing: false))
-              .execute
-              .preload_api_entities
+                          .new(user_project, current_user, declared_params(include_missing: false))
+                          .execute
+                          .preload_api_entities
 
             present paginate(merge_train), with: EE::API::Entities::MergeTrains::Car
           end
@@ -137,9 +137,9 @@ module API
 
           if response.success?
             whole_merge_train = ::MergeTrains::CarsFinder
-              .new(user_project, current_user, { target_branch: merge_request.target_branch })
-              .execute
-              .preload_api_entities
+                                .new(user_project, current_user, { target_branch: merge_request.target_branch })
+                                .execute
+                                .preload_api_entities
 
             if merge_request.merge_train_car
               status 201

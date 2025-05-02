@@ -21,7 +21,7 @@ module GroupTree
       format.html
       format.json do
         serializer = GroupChildSerializer.new(current_user: current_user)
-                       .with_pagination(request, response)
+                                         .with_pagination(request, response)
         serializer.expand_hierarchy if params[:filter].present?
         render json: serializer.represent(@groups)
       end

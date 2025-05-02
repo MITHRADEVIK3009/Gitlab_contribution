@@ -19,8 +19,8 @@ module Gitlab
 
       def full_name
         Pathname.new(@path)
-          .relative_path_from(self.class.base_dir)
-          .to_s
+                .relative_path_from(self.class.base_dir)
+                .to_s
       end
 
       def content

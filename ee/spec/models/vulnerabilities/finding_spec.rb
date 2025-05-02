@@ -1600,14 +1600,14 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
   describe "#vulnerable_code" do
     let_it_be(:source_code) do
       <<~SOURCE
-      #include <stdio.h>
+        #include <stdio.h>
 
-      int main(int argc, char *argv[])
-      {
-        char buf[8];
-        memcpy(&buf, "123456789");
-        printf("hello, world!");
-      }
+        int main(int argc, char *argv[])
+        {
+          char buf[8];
+          memcpy(&buf, "123456789");
+          printf("hello, world!");
+        }
       SOURCE
     end
 

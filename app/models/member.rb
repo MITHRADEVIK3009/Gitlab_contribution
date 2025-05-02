@@ -62,8 +62,8 @@ class Member < ApplicationRecord
 
   scope :with_invited_user_state, -> do
     joins('LEFT JOIN users as invited_user ON invited_user.email = members.invite_email')
-    .select('members.*', 'invited_user.state as invited_user_state')
-    .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/417456")
+      .select('members.*', 'invited_user.state as invited_user_state')
+      .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/417456")
   end
 
   scope :in_hierarchy, ->(source) do
@@ -358,8 +358,8 @@ class Member < ApplicationRecord
   class << self
     def search(query)
       scope = joins(:user)
-                .merge(User.search(query, use_minimum_char_limit: false))
-                .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/417456")
+              .merge(User.search(query, use_minimum_char_limit: false))
+              .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/417456")
 
       return scope unless Gitlab::Pagination::Keyset::Order.keyset_aware?(scope)
 

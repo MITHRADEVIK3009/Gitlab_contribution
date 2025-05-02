@@ -471,8 +471,8 @@ RSpec.describe Gitlab::GitalyClient::CommitService, feature_category: :gitaly do
       it 'sends a get_tree_entries message without the limit' do
         expect_any_instance_of(Gitaly::CommitService::Stub)
           .to receive(:get_tree_entries)
-                .with(gitaly_request_with_params({ pagination_params: nil }), kind_of(Hash))
-                .and_return([])
+          .with(gitaly_request_with_params({ pagination_params: nil }), kind_of(Hash))
+          .and_return([])
 
         is_expected.to eq([[], nil])
       end
@@ -517,8 +517,8 @@ RSpec.describe Gitlab::GitalyClient::CommitService, feature_category: :gitaly do
         before do
           expect_any_instance_of(Gitaly::CommitService::Stub)
             .to receive(:get_tree_entries)
-                  .with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
-                  .and_raise(raised_error)
+            .with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
+            .and_raise(raised_error)
         end
 
         let(:raised_error) do
@@ -554,7 +554,7 @@ RSpec.describe Gitlab::GitalyClient::CommitService, feature_category: :gitaly do
           it 'raises an IndexError' do
             expect_any_instance_of(Gitaly::CommitService::Stub)
               .to receive(:get_tree_entries).with(gitaly_request_with_path(storage_name, relative_path), kind_of(Hash))
-                  .and_raise(structured_error)
+                                            .and_raise(structured_error)
 
             expect { subject }.to raise_error do |error|
               expect(error).to be_a(Gitlab::Git::Index::IndexError)

@@ -13,7 +13,7 @@ RSpec.describe WorkItems::Callbacks::AwardEmoji, feature_category: :team_plannin
   describe '#before_update' do
     subject do
       described_class.new(issuable: work_item, current_user: current_user, params: params)
-        .before_update
+                     .before_update
     end
 
     shared_examples 'raises a callback error' do

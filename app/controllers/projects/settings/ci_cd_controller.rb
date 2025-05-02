@@ -82,8 +82,8 @@ module Projects
 
       def export_job_token_authorizations
         response = ::Ci::JobToken::ExportAuthorizationsService
-          .new(current_user: current_user, accessed_project: @project)
-          .execute
+                   .new(current_user: current_user, accessed_project: @project)
+                   .execute
 
         respond_to do |format|
           format.csv do
@@ -183,11 +183,11 @@ module Projects
         @project_runners = @project.runners.ordered.page(params[:project_page]).per(NUMBER_OF_RUNNERS_PER_PAGE).with_tags
 
         @assignable_runners = current_user
-          .ci_owned_runners
-          .assignable_for(project)
-          .ordered
-          .page(params[:specific_page]).per(NUMBER_OF_RUNNERS_PER_PAGE)
-          .with_tags
+                              .ci_owned_runners
+                              .assignable_for(project)
+                              .ordered
+                              .page(params[:specific_page]).per(NUMBER_OF_RUNNERS_PER_PAGE)
+                              .with_tags
 
         active_shared_runners = ::Ci::Runner.instance_type.active
         @shared_runners_count = active_shared_runners.count
@@ -200,17 +200,17 @@ module Projects
 
       def define_ci_variables
         @variable = ::Ci::Variable.new(project: project)
-          .present(current_user: current_user)
+                                  .present(current_user: current_user)
         @variables = project.variables.order_key_asc
-          .map { |variable| variable.present(current_user: current_user) }
+                            .map { |variable| variable.present(current_user: current_user) }
       end
 
       def define_triggers_variables
         @triggers = @project.triggers
-          .present(current_user: current_user)
+                            .present(current_user: current_user)
 
         @trigger = ::Ci::Trigger.new
-          .present(current_user: current_user)
+                                .present(current_user: current_user)
       end
 
       def define_badges_variables

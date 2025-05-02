@@ -185,7 +185,7 @@ RSpec.describe BulkImports::ProcessService, feature_category: :importers do
 
         expect { subject.execute }
           .to change { BulkImports::Tracker.count }
-                .by(BulkImports::Groups::Stage.new(entity_1).pipelines.size * 2)
+          .by(BulkImports::Groups::Stage.new(entity_1).pipelines.size * 2)
 
         expect(entity_1.trackers).not_to be_empty
         expect(entity_2.trackers).not_to be_empty

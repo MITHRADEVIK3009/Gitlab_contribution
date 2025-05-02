@@ -96,8 +96,8 @@ module Projects
 
       transaction do
         next_refresh = processing_queue
-          .lock('FOR UPDATE SKIP LOCKED')
-          .take
+                       .lock('FOR UPDATE SKIP LOCKED')
+                       .take
 
         next_refresh&.process!
       end
@@ -111,10 +111,10 @@ module Projects
 
     def next_batch(limit:)
       project.job_artifacts.select(:id, :size)
-        .id_before(last_job_artifact_id_on_refresh_start)
-        .id_after(last_job_artifact_id.to_i)
-        .ordered_by_id
-        .limit(limit)
+             .id_before(last_job_artifact_id_on_refresh_start)
+             .id_after(last_job_artifact_id.to_i)
+             .ordered_by_id
+             .limit(limit)
     end
 
     def started?

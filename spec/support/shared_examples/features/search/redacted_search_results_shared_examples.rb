@@ -36,7 +36,7 @@ RSpec.shared_examples 'a redacted search results' do
 
     allow(search_service)
       .to receive_message_chain(:search_results, :objects)
-            .and_return(unredacted_results)
+      .and_return(unredacted_results)
   end
 
   context 'for issues' do

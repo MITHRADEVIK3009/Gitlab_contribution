@@ -108,7 +108,7 @@ RSpec.describe BulkImports::SourceInternalUserFinder, feature_category: :importe
         expect(service).to receive(:sleep).exactly(described_class::MAX_RETRIES - 1).times
 
         expect(client).to receive(:execute).exactly(described_class::MAX_RETRIES).times.with(query: query)
-        .and_raise(error)
+                                           .and_raise(error)
 
         allow(Gitlab::ErrorTracking).to receive(:track_exception).once
 

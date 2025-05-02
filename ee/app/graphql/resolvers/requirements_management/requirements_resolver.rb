@@ -86,8 +86,8 @@ module Resolvers
         legacy_iids = args.delete(:iids)
 
         work_items_ids = ::WorkItems::WorkItemsFinder
-                           .new(current_user, args.merge(iids: args[:work_item_iids]))
-                           .execute.select(:id)
+                         .new(current_user, args.merge(iids: args[:work_item_iids]))
+                         .execute.select(:id)
 
         requirements =
           ::RequirementsManagement::Requirement.where(issue_id: work_items_ids.reorder(nil))

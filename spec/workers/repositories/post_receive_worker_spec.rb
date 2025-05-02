@@ -326,8 +326,8 @@ RSpec.describe Repositories::PostReceiveWorker, :clean_gitlab_redis_shared_state
       let(:newrev) { SeedRepo::Commit::ID }
       let(:changes) do
         <<~CHANGES
-            #{oldrev} #{newrev} refs/heads/#{default_branch}
-            #{oldrev} #{newrev} refs/heads/test2
+          #{oldrev} #{newrev} refs/heads/#{default_branch}
+          #{oldrev} #{newrev} refs/heads/test2
         CHANGES
       end
 
@@ -343,8 +343,8 @@ RSpec.describe Repositories::PostReceiveWorker, :clean_gitlab_redis_shared_state
     context 'for branches' do
       let(:changes) do
         <<~CHANGES
-            #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/test1
-            #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/test2
+          #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/test1
+          #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/test2
         CHANGES
       end
 
@@ -426,8 +426,8 @@ RSpec.describe Repositories::PostReceiveWorker, :clean_gitlab_redis_shared_state
         context 'when dealing with branches' do
           let(:changes) do
             <<~CHANGES
-                #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/test1
-                #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/test2
+              #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/test1
+              #{SeedRepo::Commit::PARENT_ID} #{SeedRepo::Commit::ID} refs/heads/test2
             CHANGES
           end
 
@@ -474,7 +474,7 @@ RSpec.describe Repositories::PostReceiveWorker, :clean_gitlab_redis_shared_state
                 expect(worker).to receive(:in_lock).and_raise(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
                 expect(snippet.repository).to receive(:expire_branches_cache).and_call_original
                 expect(Gitlab::GitLogger).to receive(:error)
-                           .with("POST-RECEIVE: Failed to obtain lease for expiring branch name cache")
+                  .with("POST-RECEIVE: Failed to obtain lease for expiring branch name cache")
 
                 perform
               end
@@ -535,7 +535,7 @@ RSpec.describe Repositories::PostReceiveWorker, :clean_gitlab_redis_shared_state
                 expect(worker).to receive(:in_lock).and_raise(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
                 expect(snippet.repository).to receive(:expire_tags_cache).and_call_original
                 expect(Gitlab::GitLogger).to receive(:error)
-                                               .with("POST-RECEIVE: Failed to obtain lease for expiring tag name cache")
+                  .with("POST-RECEIVE: Failed to obtain lease for expiring tag name cache")
 
                 perform
               end

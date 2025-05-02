@@ -26,8 +26,8 @@ RSpec.describe Projects::UpdatePagesService, feature_category: :pages do
     stub_pages_setting(enabled: true)
     allow(::Gitlab::Pages)
       .to receive(:multiple_versions_enabled_for?)
-        .with(build.project)
-        .and_return(multiple_versions_enabled)
+      .with(build.project)
+      .and_return(multiple_versions_enabled)
   end
 
   describe 'expiry' do

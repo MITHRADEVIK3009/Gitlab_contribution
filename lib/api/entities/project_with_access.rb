@@ -30,14 +30,14 @@ module API
 
       def self.postload_relation(projects_relation, options = {})
         options[:project_members] = options[:current_user]
-          .project_members
-          .where(source_id: projects_relation.subquery(:id))
-          .preload(:source, user: [notification_settings: :source])
+                                    .project_members
+                                    .where(source_id: projects_relation.subquery(:id))
+                                    .preload(:source, user: [notification_settings: :source])
 
         options[:group_members] = options[:current_user]
-          .group_members
-          .where(source_id: projects_relation.subquery(:namespace_id))
-          .preload(:source, user: [notification_settings: :source])
+                                  .group_members
+                                  .where(source_id: projects_relation.subquery(:namespace_id))
+                                  .preload(:source, user: [notification_settings: :source])
       end
       # rubocop: enable CodeReuse/ActiveRecord
     end

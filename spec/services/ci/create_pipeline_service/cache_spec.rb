@@ -22,13 +22,13 @@ RSpec.describe Ci::CreatePipelineService,
 
       let(:config) do
         <<~EOY
-        job:
-          script:
-            - ls
-          cache:
-            key: 'a-key'
-            paths: ['logs/', 'binaries/']
-            untracked: true
+          job:
+            script:
+              - ls
+            cache:
+              key: 'a-key'
+              paths: ['logs/', 'binaries/']
+              untracked: true
         EOY
       end
 
@@ -51,16 +51,16 @@ RSpec.describe Ci::CreatePipelineService,
     context 'with cache:key:files' do
       let(:config) do
         <<~EOY
-        job:
-          script:
-            - ls
-          cache:
-            paths:
-              - logs/
-            key:
-              files:
-                - file.lock
-                - missing-file.lock
+          job:
+            script:
+              - ls
+            cache:
+              paths:
+                - logs/
+              key:
+                files:
+                  - file.lock
+                  - missing-file.lock
         EOY
       end
 
@@ -104,16 +104,16 @@ RSpec.describe Ci::CreatePipelineService,
     context 'with cache:key:files and prefix' do
       let(:config) do
         <<~EOY
-        job:
-          script:
-            - ls
-          cache:
-            paths:
-              - logs/
-            key:
-              files:
-                - file.lock
-              prefix: '$ENV_VAR'
+          job:
+            script:
+              - ls
+            cache:
+              paths:
+                - logs/
+              key:
+                files:
+                  - file.lock
+                prefix: '$ENV_VAR'
         EOY
       end
 
@@ -159,18 +159,18 @@ RSpec.describe Ci::CreatePipelineService,
 
       let(:config) do
         <<~EOY
-        job:
-          script:
-            - ls
-          cache:
-            paths: ['logs/', 'binaries/']
-            untracked: true
-            key:
-              files:
-                - file.lock
-                - other-file.lock
-                - extra-file.lock
-              prefix: 'some-prefix'
+          job:
+            script:
+              - ls
+            cache:
+              paths: ['logs/', 'binaries/']
+              untracked: true
+              key:
+                files:
+                  - file.lock
+                  - other-file.lock
+                  - extra-file.lock
+                prefix: 'some-prefix'
         EOY
       end
 

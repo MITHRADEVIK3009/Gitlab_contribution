@@ -272,7 +272,9 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
         expect do
           completion.execute
         end.to change { merge_request.notes.diff_notes.count }.by(3)
-          .and not_change { merge_request.notes.non_diff_notes.count }
+                                                              .and not_change {
+                                                                     merge_request.notes.non_diff_notes.count
+                                                                   }
 
         expect(merge_request.notes.non_diff_notes.last.note).to eq(summary_answer)
       end
@@ -347,7 +349,9 @@ RSpec.describe Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest, feature_
           expect do
             completion.execute
           end.to change { merge_request.notes.diff_notes.count }.by(3)
-            .and change { merge_request.notes.non_diff_notes.count }.by(1)
+                                                                .and change {
+                                                                       merge_request.notes.non_diff_notes.count
+                                                                     }.by(1)
 
           expect(merge_request.notes.non_diff_notes.last.note).to eq(summary_answer)
         end

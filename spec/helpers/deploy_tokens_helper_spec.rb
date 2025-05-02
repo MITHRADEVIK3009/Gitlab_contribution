@@ -38,9 +38,9 @@ RSpec.describe DeployTokensHelper, feature_category: :continuous_delivery do
         allow(Gitlab.config.registry).to receive(:enabled).and_return(registry_enabled)
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?).with(user, :read_container_image, project)
-          .and_return(can_read_container_image)
+                                            .and_return(can_read_container_image)
         allow(Ability).to receive(:allowed?).with(user, :manage_deploy_tokens, project)
-          .and_return(can_manage_deploy_tokens)
+                                            .and_return(can_manage_deploy_tokens)
       end
 
       it 'returns expected value' do
@@ -67,9 +67,9 @@ RSpec.describe DeployTokensHelper, feature_category: :continuous_delivery do
         allow(Gitlab.config.dependency_proxy).to receive(:enabled).and_return(dependency_proxy_enabled)
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?).with(user, :read_dependency_proxy, project)
-          .and_return(can_read_dependency_proxy)
+                                            .and_return(can_read_dependency_proxy)
         allow(Ability).to receive(:allowed?).with(user, :manage_deploy_tokens, project)
-          .and_return(can_manage_deploy_tokens)
+                                            .and_return(can_manage_deploy_tokens)
       end
 
       it 'returns expected value' do
@@ -96,9 +96,9 @@ RSpec.describe DeployTokensHelper, feature_category: :continuous_delivery do
         allow(Gitlab.config.packages).to receive(:enabled).and_return(packages_enabled)
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?).with(user, :read_package, instance_of(::Packages::Policies::Project))
-          .and_return(can_read_package)
+                                            .and_return(can_read_package)
         allow(Ability).to receive(:allowed?).with(user, :manage_deploy_tokens, project)
-          .and_return(can_manage_deploy_tokens)
+                                            .and_return(can_manage_deploy_tokens)
       end
 
       it 'returns expected value' do

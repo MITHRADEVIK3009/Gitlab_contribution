@@ -29,10 +29,10 @@ module GitlabSubscriptions
 
     def members_cte
       query = GroupMember
-                .non_request
-                .non_minimal_access
-                .with_user(user)
-                .select(:source_id)
+              .non_request
+              .non_minimal_access
+              .with_user(user)
+              .select(:source_id)
 
       Gitlab::SQL::CTE.new(:members, query, materialized: true)
     end

@@ -21,7 +21,7 @@ module Mutations
 
         begin
           ::Issues::UpdateService.new(container: project, current_user: current_user, params: { epic: epic })
-            .execute(issue)
+                                 .execute(issue)
         rescue ::Gitlab::Access::AccessDeniedError
           raise_resource_not_available_error!
         rescue EE::Issues::BaseService::EpicAssignmentError => error

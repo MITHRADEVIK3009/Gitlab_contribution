@@ -66,8 +66,10 @@ RSpec.describe Security::Findings::SeverityOverrideService, feature_category: :v
 
         it 'adds only vulnerability related records' do
           expect { execute }.to change { Vulnerability.count }.by(1)
-          .and change { Vulnerabilities::Finding.count }.by(1)
-          .and not_change { Vulnerabilities::SeverityOverride.count }
+                                                              .and change { Vulnerabilities::Finding.count }.by(1)
+                                                                                                            .and not_change {
+                                                                                                                   Vulnerabilities::SeverityOverride.count
+                                                                                                                 }
         end
 
         it 'doesnt create audit event' do
@@ -81,8 +83,10 @@ RSpec.describe Security::Findings::SeverityOverrideService, feature_category: :v
             original_severity = security_finding.severity
 
             expect { execute }.to change { Vulnerability.count }.by(1)
-              .and change { Vulnerabilities::Finding.count }.by(1)
-              .and change { Vulnerabilities::SeverityOverride.count }.by(1)
+                                                                .and change { Vulnerabilities::Finding.count }.by(1)
+                                                                                                              .and change {
+                                                                                                                     Vulnerabilities::SeverityOverride.count
+                                                                                                                   }.by(1)
 
             expect(security_finding.reload.vulnerability.severity).to eq(new_severity)
             expect(security_finding.vulnerability.finding.severity).to eq(new_severity)
@@ -111,9 +115,9 @@ RSpec.describe Security::Findings::SeverityOverrideService, feature_category: :v
 
             it 'doesnt update the updated_at or add a new severity override record' do
               expect { execute }.to not_change { Vulnerability.count }
-              .and not_change { Vulnerabilities::Finding.count }
-              .and not_change { Vulnerabilities::SeverityOverride.count }
-              .and not_change { Vulnerability.last.updated_at }
+                .and not_change { Vulnerabilities::Finding.count }
+                .and not_change { Vulnerabilities::SeverityOverride.count }
+                .and not_change { Vulnerability.last.updated_at }
             end
           end
 

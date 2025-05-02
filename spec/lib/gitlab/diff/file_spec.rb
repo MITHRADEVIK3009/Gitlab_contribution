@@ -292,9 +292,9 @@ RSpec.describe Gitlab::Diff::File, feature_category: :shared do
   describe '#highlighted_diff_lines' do
     it 'highlights the diff and memoises the result' do
       expect(Gitlab::Diff::Highlight).to receive(:new)
-                                           .with(diff_file, repository: project.repository)
-                                           .once
-                                           .and_call_original
+        .with(diff_file, repository: project.repository)
+        .once
+        .and_call_original
 
       diff_file.highlighted_diff_lines
     end

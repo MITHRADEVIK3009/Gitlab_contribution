@@ -73,15 +73,15 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
   describe 'child pipeline triggers' do
     let(:config) do
       <<~YAML
-      test:
-        script: rspec
-      deploy:
-        variables:
-          CROSS: downstream
-        stage: deploy
-        trigger:
-          include:
-            - local: path/to/child.yml
+        test:
+          script: rspec
+        deploy:
+          variables:
+            CROSS: downstream
+          stage: deploy
+          trigger:
+            include:
+              - local: path/to/child.yml
       YAML
     end
 
@@ -104,12 +104,12 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
     context 'with resource group' do
       let(:config) do
         <<~YAML
-        instrumentation_test:
-          stage: test
-          resource_group: iOS
-          trigger:
-            include: path/to/child.yml
-            strategy: depend
+          instrumentation_test:
+            stage: test
+            resource_group: iOS
+            trigger:
+              include: path/to/child.yml
+              strategy: depend
         YAML
       end
 
@@ -154,12 +154,12 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
       context 'when resource group key includes a variable' do
         let(:config) do
           <<~YAML
-          instrumentation_test:
-            stage: test
-            resource_group: $CI_ENVIRONMENT_NAME
-            trigger:
-              include: path/to/child.yml
-              strategy: depend
+            instrumentation_test:
+              stage: test
+              resource_group: $CI_ENVIRONMENT_NAME
+              trigger:
+                include: path/to/child.yml
+                strategy: depend
           YAML
         end
 
@@ -187,15 +187,15 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
     context 'when YAML is valid' do
       let(:config) do
         <<~YAML
-        test:
-          script: rspec
-        deploy:
-          variables:
-            CROSS: downstream
-          stage: deploy
-          trigger:
-            include:
-              - local: path/to/child.yml
+          test:
+            script: rspec
+          deploy:
+            variables:
+              CROSS: downstream
+            stage: deploy
+            trigger:
+              include:
+                - local: path/to/child.yml
         YAML
       end
 
@@ -214,14 +214,14 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
       context 'when trigger:include is specified as a string' do
         let(:config) do
           <<~YAML
-          test:
-            script: rspec
-          deploy:
-            variables:
-              CROSS: downstream
-            stage: deploy
-            trigger:
-              include: path/to/child.yml
+            test:
+              script: rspec
+            deploy:
+              variables:
+                CROSS: downstream
+              stage: deploy
+              trigger:
+                include: path/to/child.yml
           YAML
         end
 
@@ -239,16 +239,16 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
       context 'when trigger:include is specified as array of strings' do
         let(:config) do
           <<~YAML
-          test:
-            script: rspec
-          deploy:
-            variables:
-              CROSS: downstream
-            stage: deploy
-            trigger:
-              include:
-                - path/to/child.yml
-                - path/to/child2.yml
+            test:
+              script: rspec
+            deploy:
+              variables:
+                CROSS: downstream
+              stage: deploy
+              trigger:
+                include:
+                  - path/to/child.yml
+                  - path/to/child2.yml
           YAML
         end
 
@@ -293,14 +293,14 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
       context 'when specified dependency is in the wrong order' do
         let(:config) do
           <<~YAML
-          test:
-            trigger:
-              include:
-                - job: generator
-                  artifact: 'generated.yml'
-          generator:
-            stage: 'deploy'
-            script: 'generator'
+            test:
+              trigger:
+                include:
+                  - job: generator
+                    artifact: 'generated.yml'
+            generator:
+              stage: 'deploy'
+              script: 'generator'
           YAML
         end
 
@@ -312,10 +312,10 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
       context 'when specified dependency is missing :job key' do
         let(:config) do
           <<~YAML
-          test:
-            trigger:
-              include:
-                - artifact: 'generated.yml'
+            test:
+              trigger:
+                include:
+                  - artifact: 'generated.yml'
           YAML
         end
 
@@ -331,17 +331,17 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
       context 'when specifying all attributes' do
         let(:config) do
           <<~YAML
-          test:
-            script: rspec
-          deploy:
-            variables:
-              CROSS: downstream
-            stage: deploy
-            trigger:
-              include:
-                - project: my-namespace/my-project
-                  file: 'path/to/child.yml'
-                  ref: 'master'
+            test:
+              script: rspec
+            deploy:
+              variables:
+                CROSS: downstream
+              stage: deploy
+              trigger:
+                include:
+                  - project: my-namespace/my-project
+                    file: 'path/to/child.yml'
+                    ref: 'master'
           YAML
         end
 
@@ -365,16 +365,16 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
       context 'without specifying file' do
         let(:config) do
           <<~YAML
-          test:
-            script: rspec
-          deploy:
-            variables:
-              CROSS: downstream
-            stage: deploy
-            trigger:
-              include:
-                - project: my-namespace/my-project
-                  ref: 'master'
+            test:
+              script: rspec
+            deploy:
+              variables:
+                CROSS: downstream
+              stage: deploy
+              trigger:
+                include:
+                  - project: my-namespace/my-project
+                    ref: 'master'
           YAML
         end
 
@@ -388,18 +388,18 @@ RSpec.describe Ci::CreatePipelineService, '#execute',
       context 'when specifying multiple files' do
         let(:config) do
           <<~YAML
-          test:
-            script: rspec
-          deploy:
-            variables:
-              CROSS: downstream
-            stage: deploy
-            trigger:
-              include:
-                - project: my-namespace/my-project
-                  file:
-                    - 'path/to/child1.yml'
-                    - 'path/to/child2.yml'
+            test:
+              script: rspec
+            deploy:
+              variables:
+                CROSS: downstream
+              stage: deploy
+              trigger:
+                include:
+                  - project: my-namespace/my-project
+                    file:
+                      - 'path/to/child1.yml'
+                      - 'path/to/child2.yml'
           YAML
         end
 

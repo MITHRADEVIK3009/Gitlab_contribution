@@ -916,9 +916,9 @@ RSpec.describe Clusters::Cluster, :use_clean_rails_memory_store_caching,
         with_them do
           it 'returns cleanup_ongoing when uninstalling applications' do
             cluster.cleanup_status = described_class
-              .state_machines[:cleanup_status]
-              .states[cleanup_status]
-              .value
+                                     .state_machines[:cleanup_status]
+                                     .states[cleanup_status]
+                                     .value
 
             is_expected.to eq status_name
           end

@@ -85,11 +85,11 @@ RSpec.describe 'Projects > Settings > For a forked project', :js, feature_catego
 
         before do
           WebMock.stub_request(:get, sentry_list_projects_url)
-          .to_return(
-            status: 200,
-            headers: { 'Content-Type' => 'application/json' },
-            body: projects_sample_response.to_json
-          )
+                 .to_return(
+                   status: 200,
+                   headers: { 'Content-Type' => 'application/json' },
+                   body: projects_sample_response.to_json
+                 )
         end
 
         it 'successfully fills and submits the form' do
@@ -128,13 +128,13 @@ RSpec.describe 'Projects > Settings > For a forked project', :js, feature_catego
       context 'when project dropdown fails to load' do
         before do
           WebMock.stub_request(:get, sentry_list_projects_url)
-          .to_return(
-            status: 400,
-            headers: { 'Content-Type' => 'application/json' },
-            body: {
-              message: 'Sentry response code: 401'
-            }.to_json
-          )
+                 .to_return(
+                   status: 400,
+                   headers: { 'Content-Type' => 'application/json' },
+                   body: {
+                     message: 'Sentry response code: 401'
+                   }.to_json
+                 )
         end
 
         it 'displays error message' do

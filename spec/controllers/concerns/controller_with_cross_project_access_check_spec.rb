@@ -16,8 +16,8 @@ RSpec.describe ControllerWithCrossProjectAccessCheck do
       allow(Ability).to receive(:allowed).and_call_original
       expect(Ability).to receive(:allowed?).with(user, :log_in, :global).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(user, :read_cross_project, :global)
-                          .and_return(false)
+        .with(user, :read_cross_project, :global)
+        .and_return(false)
     end
 
     describe '#requires_cross_project_access' do

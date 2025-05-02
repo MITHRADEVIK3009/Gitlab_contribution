@@ -14,8 +14,8 @@ RSpec.describe 'getting requirement counts for a project', feature_category: :re
 
   let(:fields) do
     <<~QUERY
-    opened
-    archived
+      opened
+      archived
     QUERY
   end
 

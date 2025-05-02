@@ -13,10 +13,10 @@ module Security
 
       def perform
         build_count = ::Ci::Build.with_pipeline_source_type('security_orchestration_policy')
-                   .with_status(*::Ci::HasStatus::ALIVE_STATUSES)
-                   .created_after(1.hour.ago)
-                   .updated_after(1.hour.ago)
-                   .count
+                                 .with_status(*::Ci::HasStatus::ALIVE_STATUSES)
+                                 .created_after(1.hour.ago)
+                                 .updated_after(1.hour.ago)
+                                 .count
 
         limit_metric = Gitlab::Metrics.gauge(:security_policies_active_builds_scheduled_scans,
           'Number of active ci builds created by scan execution policy scheduled scans.',

@@ -69,8 +69,8 @@ RSpec.describe ProjectCacheWorker, feature_category: :source_code_management do
           allow(Gitlab::MarkupHelper).to receive(:plain?).and_return(true)
 
           expect_any_instance_of(Repository).to receive(:refresh_method_caches)
-                                                  .with(%i[readme])
-                                                  .and_call_original
+            .with(%i[readme])
+            .and_call_original
           worker.perform(project.id, %w[readme])
         end
       end

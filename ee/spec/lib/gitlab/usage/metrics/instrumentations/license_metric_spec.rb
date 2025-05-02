@@ -50,8 +50,8 @@ RSpec.describe Gitlab::Usage::Metrics::Instrumentations::LicenseMetric, feature_
 
     let_it_be(:unparsable_license) do
       data = Gitlab::License::Encryptor
-        .new(OpenSSL::PKey::RSA.generate(3072))
-        .encrypt(Gitlab::License.new.to_json)
+             .new(OpenSSL::PKey::RSA.generate(3072))
+             .encrypt(Gitlab::License.new.to_json)
 
       build(:license, data: data)
     end

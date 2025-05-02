@@ -101,8 +101,8 @@ RSpec.describe Projects::RegisterSuggestedReviewersProjectWorker, feature_catego
 
                   expect(Gitlab::ErrorTracking)
                     .to receive(:track_exception)
-                          .with(an_instance_of(StandardError), { project_id: project.id })
-                          .and_call_original
+                    .with(an_instance_of(StandardError), { project_id: project.id })
+                    .and_call_original
 
                   subject.perform(project.id, user.id)
                 end
@@ -136,8 +136,8 @@ RSpec.describe Projects::RegisterSuggestedReviewersProjectWorker, feature_catego
 
                   expect(Gitlab::ErrorTracking)
                     .to receive(:track_and_raise_exception)
-                          .with(an_instance_of(StandardError), { project_id: project.id })
-                          .and_call_original
+                    .with(an_instance_of(StandardError), { project_id: project.id })
+                    .and_call_original
 
                   expect { subject.perform(project.id, user.id) }
                     .to raise_error(StandardError, 'Failed to register project')

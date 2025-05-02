@@ -24,22 +24,22 @@ RSpec.shared_examples 'a GraphQL query for access levels' do |access_level_kind|
 
   let(:query) do
     <<~GQL
-    query($path: ID!) {
-      project(fullPath: $path) {
-        branchRules(first: 2) {
-          nodes {
-            name
-            branchProtection {
-              #{access_level_kind.to_s.camelize(:lower)}AccessLevels {
-                nodes {
-                  #{fields}
+      query($path: ID!) {
+        project(fullPath: $path) {
+          branchRules(first: 2) {
+            nodes {
+              name
+              branchProtection {
+                #{access_level_kind.to_s.camelize(:lower)}AccessLevels {
+                  nodes {
+                    #{fields}
+                  }
                 }
               }
             }
           }
         }
       }
-    }
     GQL
   end
 

@@ -582,7 +582,7 @@ RSpec.describe Projects::UpdateService, '#execute', feature_category: :groups_an
       it 'calls perform_async' do
         expect(::Projects::RegisterSuggestedReviewersProjectWorker)
           .to receive(:perform_async)
-                .with(project.id, user.id)
+          .with(project.id, user.id)
 
         update_project(project, user, opts)
       end

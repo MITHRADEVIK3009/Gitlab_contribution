@@ -16,8 +16,8 @@ class UpdateProjectStatisticsWorker # rubocop:disable Scalability/IdempotentWork
   #                 refresh, if empty all columns will be refreshed
   def perform(lease_key, project_id, statistics = [])
     return unless Gitlab::ExclusiveLease
-      .new(lease_key, timeout: ProjectCacheWorker::LEASE_TIMEOUT)
-      .try_obtain
+                  .new(lease_key, timeout: ProjectCacheWorker::LEASE_TIMEOUT)
+                  .try_obtain
 
     project = Project.find_by_id(project_id)
 

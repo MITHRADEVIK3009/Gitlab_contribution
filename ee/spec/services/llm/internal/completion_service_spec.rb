@@ -277,10 +277,10 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
         it 'updates error rate' do
           expect(Gitlab::Metrics::Sli::ErrorRate[:llm_completion])
             .to receive(:increment)
-              .with(labels: {
-                feature_category: :ai_abstraction_layer,
-                service_class: 'Gitlab::Llm::Completions::SummarizeAllOpenNotes'
-              }, error: true)
+            .with(labels: {
+              feature_category: :ai_abstraction_layer,
+              service_class: 'Gitlab::Llm::Completions::SummarizeAllOpenNotes'
+            }, error: true)
 
           expect do
             execute

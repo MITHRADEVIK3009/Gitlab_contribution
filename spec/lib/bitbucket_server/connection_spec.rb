@@ -13,7 +13,7 @@ RSpec.describe BitbucketServer::Connection, feature_category: :importers do
   describe '#get' do
     before do
       WebMock.stub_request(:get, url).with(headers: { 'Accept' => 'application/json' })
-        .to_return(body: payload.to_json, status: 200, headers: headers)
+             .to_return(body: payload.to_json, status: 200, headers: headers)
     end
 
     it 'runs with retry_with_delay' do

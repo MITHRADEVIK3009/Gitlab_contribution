@@ -37,7 +37,7 @@ module EE
 
           logger.instrument(:config_pipeline_execution_policy_stages_inject, once: true) do
             config = ::Gitlab::Ci::Pipeline::PipelineExecutionPolicies::ReservedStagesInjector
-                       .inject_reserved_stages(config)
+                     .inject_reserved_stages(config)
 
             if pipeline_policy_context.creating_project_pipeline?
               if pipeline_policy_context.has_override_stages?
@@ -46,7 +46,7 @@ module EE
 
               if pipeline_policy_context.has_injected_stages?
                 config[:stages] = ::Gitlab::Ci::Pipeline::PipelineExecutionPolicies::CustomStagesInjector
-                           .inject(config[:stages], pipeline_policy_context.injected_policy_stages)
+                                  .inject(config[:stages], pipeline_policy_context.injected_policy_stages)
               end
             end
 

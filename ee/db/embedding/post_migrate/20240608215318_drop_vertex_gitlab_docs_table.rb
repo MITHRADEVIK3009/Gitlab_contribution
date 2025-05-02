@@ -26,9 +26,9 @@ class DropVertexGitlabDocsTable < Gitlab::Database::Migration[2.2]
     add_concurrent_index :vertex_gitlab_docs, :version, where: 'embedding IS NULL', name: INDEX_NAME
     disable_statement_timeout do
       execute <<~SQL
-      CREATE INDEX CONCURRENTLY #{INDEX_NAME2}
-      ON vertex_gitlab_docs
-      USING BTREE (version, (metadata->>'source'), id)
+        CREATE INDEX CONCURRENTLY #{INDEX_NAME2}
+        ON vertex_gitlab_docs
+        USING BTREE (version, (metadata->>'source'), id)
       SQL
     end
   end

@@ -28,7 +28,7 @@ RSpec.describe Gitlab::ContributionAnalytics::PostgresqlDataCollector, feature_c
 
     data =
       described_class.new(group: group, from: 3.months.ago, to: 1.week.ago)
-        .totals_by_author_target_type_action
+                     .totals_by_author_target_type_action
 
     expect(data).to be_an_instance_of(Hash)
     expect(data).to eq(

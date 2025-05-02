@@ -67,7 +67,7 @@ RSpec.describe Search::Zoekt::RolloutWorker, feature_category: :global_search do
 
       it 'calls Search::Zoekt::RolloutService' do
         expect(Search::Zoekt::RolloutService).to receive(:execute).with(dry_run: false, batch_size: batch_size)
-          .and_return(result)
+                                                                  .and_return(result)
         perform_worker
       end
 
@@ -79,7 +79,7 @@ RSpec.describe Search::Zoekt::RolloutWorker, feature_category: :global_search do
 
         it 'calls the worker again' do
           expect(Search::Zoekt::RolloutService).to receive(:execute).with(dry_run: false, batch_size: batch_size)
-            .and_return(result)
+                                                                    .and_return(result)
           expect(described_class).to receive(:perform_async)
           perform_worker
         end
@@ -88,7 +88,7 @@ RSpec.describe Search::Zoekt::RolloutWorker, feature_category: :global_search do
       context 'when retry_count is less than MAX_RETRIES' do
         it 'calls the worker again with a delay' do
           expect(Search::Zoekt::RolloutService).to receive(:execute).with(dry_run: false, batch_size: batch_size)
-            .and_return(result)
+                                                                    .and_return(result)
           expect(described_class).to receive(:perform_in)
           perform_worker
         end
@@ -97,7 +97,7 @@ RSpec.describe Search::Zoekt::RolloutWorker, feature_category: :global_search do
       context 'when retry_count is not less than MAX_RETRIES' do
         it 'does not calls the worker again' do
           expect(Search::Zoekt::RolloutService).to receive(:execute).with(dry_run: false, batch_size: batch_size)
-            .and_return(result)
+                                                                    .and_return(result)
           expect(described_class).not_to receive(:perform_at)
           expect(described_class).not_to receive(:perform_in)
           expect(described_class).not_to receive(:perform_async)

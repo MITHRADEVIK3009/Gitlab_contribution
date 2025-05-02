@@ -17,7 +17,7 @@ module JiraConnect
 
     def available_namespaces
       @_available_namespaces ||= Namespace.without_project_namespaces
-        .with_jira_installation(current_jira_installation.id)
+                                          .with_jira_installation(current_jira_installation.id)
     end
   end
 end

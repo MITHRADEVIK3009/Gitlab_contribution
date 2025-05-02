@@ -445,9 +445,9 @@ RSpec.describe "User with admin_runners custom role", feature_category: :runner 
 
     it "does not allow updating settings that are not related to runners" do
       arguments = described_class
-        .own_arguments
-        .map { |key, _value| key.underscore.to_sym }
-        .excluding(:allow_stale_runner_pruning, :full_path)
+                  .own_arguments
+                  .map { |key, _value| key.underscore.to_sym }
+                  .excluding(:allow_stale_runner_pruning, :full_path)
       expect(arguments).to be_empty
     end
   end

@@ -1155,7 +1155,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
         it 'returns status and data' do
           expect_any_instance_of(Ci::CompareSecurityReportsService)
-              .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
+            .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
 
           subject
         end
@@ -1163,7 +1163,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         context 'when cached results is not latest' do
           before do
             allow_any_instance_of(Ci::CompareSecurityReportsService)
-                .to receive(:latest?).and_return(false)
+              .to receive(:latest?).and_return(false)
           end
 
           it 'raises and InvalidateReactiveCache error' do
@@ -1218,7 +1218,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
         it 'returns status and data' do
           expect_any_instance_of(Ci::CompareSecurityReportsService)
-              .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
+            .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
 
           subject
         end
@@ -1226,7 +1226,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         context 'when cached results is not latest' do
           before do
             allow_any_instance_of(Ci::CompareSecurityReportsService)
-                .to receive(:latest?).and_return(false)
+              .to receive(:latest?).and_return(false)
           end
 
           it 'raises and InvalidateReactiveCache error' do
@@ -1281,7 +1281,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
         it 'returns status and data' do
           expect_any_instance_of(Ci::CompareSecurityReportsService)
-              .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
+            .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
 
           subject
         end
@@ -1289,7 +1289,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         context 'when cached results is not latest' do
           before do
             allow_any_instance_of(Ci::CompareSecurityReportsService)
-                .to receive(:latest?).and_return(false)
+              .to receive(:latest?).and_return(false)
           end
 
           it 'raises and InvalidateReactiveCache error' do
@@ -1617,7 +1617,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         context 'when cached results is not latest' do
           before do
             allow_any_instance_of(Ci::CompareSecurityReportsService)
-                .to receive(:latest?).and_return(false)
+              .to receive(:latest?).and_return(false)
           end
 
           it 'raises and InvalidateReactiveCache error' do
@@ -1680,7 +1680,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         context 'when cached results is not latest' do
           before do
             allow_any_instance_of(Ci::CompareSecurityReportsService)
-                .to receive(:latest?).and_return(false)
+              .to receive(:latest?).and_return(false)
           end
 
           it 'raises an InvalidateReactiveCache error' do
@@ -1912,7 +1912,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         allow(merge_request).to receive(:only_allow_merge_if_all_status_checks_passed_enabled?).and_return(true)
         allow(merge_request.project).to receive(:only_allow_merge_if_all_status_checks_passed).and_return(true)
         allow(merge_request.project).to receive(:any_external_status_checks_not_passed?)
-                            .and_return(any_external_status_checks_not_passed?)
+          .and_return(any_external_status_checks_not_passed?)
         stub_licensed_features(external_status_checks: true)
       end
 
@@ -2282,7 +2282,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       it 'resets the approvals_required for the provided approval_rules to match the project rules' do
         expect { execute }.to change { approval_rules.first.reload.approvals_required }.from(0).to(2)
-          .and change { approval_rules.second.reload.approvals_required }.from(0).to(2)
+                                                                                       .and change { approval_rules.second.reload.approvals_required }.from(0).to(2)
       end
 
       it 'does not reset other approval rules' do

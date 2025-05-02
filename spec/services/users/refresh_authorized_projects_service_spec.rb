@@ -79,7 +79,7 @@ RSpec.describe Users::RefreshAuthorizedProjectsService, feature_category: :user_
     it 'updates the authorized projects of the user' do
       project2 = create(:project)
       project_authorization = user.project_authorizations
-        .create!(project: project2, access_level: Gitlab::Access::MAINTAINER)
+                                  .create!(project: project2, access_level: Gitlab::Access::MAINTAINER)
 
       to_be_removed = [project_authorization.project_id]
 
@@ -97,7 +97,7 @@ RSpec.describe Users::RefreshAuthorizedProjectsService, feature_category: :user_
       user.project_authorizations.delete_all
 
       project_authorization = user.project_authorizations
-        .create!(project: project, access_level: Gitlab::Access::DEVELOPER)
+                                  .create!(project: project, access_level: Gitlab::Access::DEVELOPER)
 
       to_be_removed = [project_authorization.project_id]
 

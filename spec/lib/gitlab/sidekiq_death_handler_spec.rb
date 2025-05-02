@@ -23,7 +23,7 @@ RSpec.describe Gitlab::SidekiqDeathHandler, :clean_gitlab_redis_queues do
       it 'uses the attributes from the worker' do
         expect(described_class.counter)
           .to receive(:increment)
-                .with({ queue: 'test_queue', worker: 'TestWorker',
+          .with({ queue: 'test_queue', worker: 'TestWorker',
                         urgency: 'low', external_dependencies: 'yes',
                         feature_category: 'user_profile', boundary: 'cpu', destination_shard_redis: 'main' })
 
@@ -39,7 +39,7 @@ RSpec.describe Gitlab::SidekiqDeathHandler, :clean_gitlab_redis_queues do
       it 'uses blank attributes' do
         expect(described_class.counter)
           .to receive(:increment)
-                .with({ queue: 'test_queue', worker: 'TestWorker',
+          .with({ queue: 'test_queue', worker: 'TestWorker',
                         urgency: '', external_dependencies: 'no',
                         feature_category: '', boundary: '', destination_shard_redis: 'main' })
 

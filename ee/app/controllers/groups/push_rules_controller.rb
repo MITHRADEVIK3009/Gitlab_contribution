@@ -15,8 +15,8 @@ class Groups::PushRulesController < Groups::ApplicationController
 
   def update
     service_response = PushRules::CreateOrUpdateService
-      .new(container: group, current_user: current_user, params: push_rule_params)
-      .execute
+                       .new(container: group, current_user: current_user, params: push_rule_params)
+                       .execute
 
     if service_response.success?
       flash[:notice] = _('Push rule updated successfully.')

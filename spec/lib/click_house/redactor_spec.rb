@@ -12,9 +12,9 @@ RSpec.describe ClickHouse::Redactor, feature_category: :database do
 
       it 'redacts equality conditions correctly' do
         expected_redacted_sql = <<~SQL.chomp.lines(chomp: true).join(' ')
-            SELECT * FROM "test_table"
-            WHERE "test_table"."column1" = $1
-            AND "test_table"."column2" = $2
+          SELECT * FROM "test_table"
+          WHERE "test_table"."column1" = $1
+          AND "test_table"."column2" = $2
         SQL
 
         expect(redacted_query).to eq(expected_redacted_sql)
@@ -27,8 +27,8 @@ RSpec.describe ClickHouse::Redactor, feature_category: :database do
 
       it 'redacts IN conditions correctly' do
         expected_redacted_sql = <<~SQL.lines(chomp: true).join(' ')
-            SELECT * FROM "test_table"
-            WHERE "test_table"."column1" IN ($1, $2, $3)
+          SELECT * FROM "test_table"
+          WHERE "test_table"."column1" IN ($1, $2, $3)
         SQL
 
         expect(redacted_query).to eq(expected_redacted_sql)
@@ -41,8 +41,8 @@ RSpec.describe ClickHouse::Redactor, feature_category: :database do
         redacted_query = described_class.redact(new_builder)
 
         expected_redacted_sql = <<~SQL.lines(chomp: true).join(' ')
-            SELECT * FROM "test_table"
-            WHERE "test_table"."column1" IN ($1, $2)
+          SELECT * FROM "test_table"
+          WHERE "test_table"."column1" IN ($1, $2)
         SQL
 
         expect(redacted_query).to eq(expected_redacted_sql)
@@ -53,8 +53,8 @@ RSpec.describe ClickHouse::Redactor, feature_category: :database do
         redacted_query = described_class.redact(new_builder)
 
         expected_redacted_sql = <<~SQL.lines(chomp: true).join(' ')
-            SELECT * FROM "test_table"
-            WHERE "test_table"."column1" = $1
+          SELECT * FROM "test_table"
+          WHERE "test_table"."column1" = $1
         SQL
 
         expect(redacted_query).to eq(expected_redacted_sql)
@@ -65,8 +65,8 @@ RSpec.describe ClickHouse::Redactor, feature_category: :database do
         redacted_query = described_class.redact(new_builder)
 
         expected_redacted_sql = <<~SQL.lines(chomp: true).join(' ')
-            SELECT * FROM "test_table"
-            WHERE "test_table"."column1" < $1
+          SELECT * FROM "test_table"
+          WHERE "test_table"."column1" < $1
         SQL
 
         expect(redacted_query).to eq(expected_redacted_sql)
@@ -77,8 +77,8 @@ RSpec.describe ClickHouse::Redactor, feature_category: :database do
         redacted_query = described_class.redact(new_builder)
 
         expected_redacted_sql = <<~SQL.lines(chomp: true).join(' ')
-            SELECT * FROM "test_table"
-            WHERE "test_table"."column1" <= $1
+          SELECT * FROM "test_table"
+          WHERE "test_table"."column1" <= $1
         SQL
 
         expect(redacted_query).to eq(expected_redacted_sql)
@@ -89,8 +89,8 @@ RSpec.describe ClickHouse::Redactor, feature_category: :database do
         redacted_query = described_class.redact(new_builder)
 
         expected_redacted_sql = <<~SQL.lines(chomp: true).join(' ')
-            SELECT * FROM "test_table"
-            WHERE "test_table"."column1" > $1
+          SELECT * FROM "test_table"
+          WHERE "test_table"."column1" > $1
         SQL
 
         expect(redacted_query).to eq(expected_redacted_sql)
@@ -101,8 +101,8 @@ RSpec.describe ClickHouse::Redactor, feature_category: :database do
         redacted_query = described_class.redact(new_builder)
 
         expected_redacted_sql = <<~SQL.lines(chomp: true).join(' ')
-            SELECT * FROM "test_table"
-            WHERE "test_table"."column1" >= $1
+          SELECT * FROM "test_table"
+          WHERE "test_table"."column1" >= $1
         SQL
 
         expect(redacted_query).to eq(expected_redacted_sql)
@@ -180,10 +180,10 @@ RSpec.describe ClickHouse::Redactor, feature_category: :database do
 
       it 'redacts chained conditions correctly' do
         expected_redacted_sql = <<~SQL.lines(chomp: true).join(' ')
-            SELECT * FROM "test_table"
-            WHERE "test_table"."column1" = $1
-            AND "test_table"."column2" = $2
-            AND "test_table"."column3" >= $3
+          SELECT * FROM "test_table"
+          WHERE "test_table"."column1" = $1
+          AND "test_table"."column2" = $2
+          AND "test_table"."column3" >= $3
         SQL
         expect(redacted_query).to eq(expected_redacted_sql)
       end

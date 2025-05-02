@@ -21,7 +21,7 @@ RSpec.describe EE::Gitlab::GonHelper do
         helper.add_gon_variables
 
         expect(helper).to have_received(:push_frontend_feature_flag)
-                            .with(flag_name, helper.current_user)
+          .with(flag_name, helper.current_user)
       end
     end
 

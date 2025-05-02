@@ -20,7 +20,7 @@ module Mutations
           raise_resource_not_available_error! unless can_admin_list?(list)
 
           response = ::Boards::Lists::DestroyService.new(list.board.resource_parent, current_user)
-            .execute(list)
+                                                    .execute(list)
 
           {
             list: response.success? ? nil : list,

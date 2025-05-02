@@ -72,8 +72,8 @@ RSpec.describe API::Ml::MlflowArtifacts::Artifacts, feature_category: :mlops do
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                            .with(current_user, :read_model_registry, project)
-                            .and_return(false)
+          .with(current_user, :read_model_registry, project)
+          .and_return(false)
       end
 
       it 'returns not found' do
@@ -152,8 +152,8 @@ RSpec.describe API::Ml::MlflowArtifacts::Artifacts, feature_category: :mlops do
       before do
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?)
-                            .with(current_user, :read_model_registry, project)
-                            .and_return(false)
+          .with(current_user, :read_model_registry, project)
+          .and_return(false)
       end
 
       it 'returns not found' do

@@ -41,7 +41,7 @@ RSpec.shared_examples 'publish incidents' do
 
     before do
       allow(storage_client).to receive(:upload_object).with(key, content_json)
-        .and_raise(exception)
+                                                      .and_raise(exception)
     end
 
     it 'propagates the exception' do

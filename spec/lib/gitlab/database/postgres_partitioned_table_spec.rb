@@ -84,8 +84,8 @@ RSpec.describe Gitlab::Database::PostgresPartitionedTable, type: :model do
 
       it 'yields control with partition as argument' do
         args = Gitlab::Database::PostgresPartition
-          .where(identifier: [partition1_name, partition2_name])
-          .order(:name).to_a
+               .where(identifier: [partition1_name, partition2_name])
+               .order(:name).to_a
 
         expect { |b| described_class.each_partition(name, &b) }.to yield_successive_args(*args)
       end

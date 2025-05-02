@@ -399,10 +399,10 @@ RSpec.describe 'Database schema',
                 matching_indexes = duplicate_indexes[btree_index]
 
                 error_message = <<~ERROR
-                    Duplicate index: #{btree_index.name} with #{matching_indexes.map(&:name)}
-                    #{btree_index.name} : #{btree_index.columns.inspect}
-                    #{matching_indexes.first.name} : #{matching_indexes.first.columns.inspect}.
-                    Consider dropping the indexes #{matching_indexes.map(&:name).join(', ')}
+                  Duplicate index: #{btree_index.name} with #{matching_indexes.map(&:name)}
+                  #{btree_index.name} : #{btree_index.columns.inspect}
+                  #{matching_indexes.first.name} : #{matching_indexes.first.columns.inspect}.
+                  Consider dropping the indexes #{matching_indexes.map(&:name).join(', ')}
                 ERROR
                 raise error_message
               end
@@ -496,16 +496,16 @@ RSpec.describe 'Database schema',
 
     def failure_message(model, column)
       <<~FAILURE_MESSAGE
-              Expected #{model.name} to validate the schema of #{column}.
+        Expected #{model.name} to validate the schema of #{column}.
 
-              Use JsonSchemaValidator in your model when using a jsonb column.
-              See doc/development/migration_style_guide.html#storing-json-in-database for more information.
+        Use JsonSchemaValidator in your model when using a jsonb column.
+        See doc/development/migration_style_guide.html#storing-json-in-database for more information.
 
-              To fix this, please add `validates :#{column}, json_schema: { filename: "filename" }` in your model file, for example:
+        To fix this, please add `validates :#{column}, json_schema: { filename: "filename" }` in your model file, for example:
 
-              class #{model.name}
-                validates :#{column}, json_schema: { filename: "filename" }
-              end
+        class #{model.name}
+          validates :#{column}, json_schema: { filename: "filename" }
+        end
       FAILURE_MESSAGE
     end
 

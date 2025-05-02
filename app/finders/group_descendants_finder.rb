@@ -70,10 +70,10 @@ class GroupDescendantsFinder
 
     if current_user
       authorized_groups = GroupsFinder.new(current_user, all_available: false) # rubocop: disable CodeReuse/Finder
-        .execute.arel.as('authorized')
+                                      .execute.arel.as('authorized')
       authorized_to_user = groups_table.project(1).from(authorized_groups)
-        .where(authorized_groups[:id].eq(groups_table[:id]))
-        .exists
+                                       .where(authorized_groups[:id].eq(groups_table[:id]))
+                                       .exists
       visible_to_user = visible_to_user.or(authorized_to_user)
     end
 

@@ -20,7 +20,7 @@ RSpec.shared_examples 'work item does not support weights widget updates via qui
 
   before do
     WorkItems::Type.default_by_type(:issue).widget_definitions
-      .find_by_widget_type(:weight).update!(disabled: true)
+                   .find_by_widget_type(:weight).update!(disabled: true)
   end
 
   it 'ignores the quick action' do
@@ -51,7 +51,7 @@ RSpec.shared_examples 'work item does not support health status widget updates v
 
   before do
     WorkItems::Type.default_by_type(:issue).widget_definitions
-      .find_by_widget_type(:health_status).update!(disabled: true)
+                   .find_by_widget_type(:health_status).update!(disabled: true)
 
     noteable.update!(health_status: nil)
   end

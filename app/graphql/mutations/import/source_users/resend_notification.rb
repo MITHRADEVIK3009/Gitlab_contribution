@@ -27,7 +27,7 @@ module Mutations
           verify_rate_limit!(import_source_user)
 
           result = ::Import::SourceUsers::ResendNotificationService.new(import_source_user, current_user: current_user)
-            .execute
+                                                                   .execute
 
           { import_source_user: result.payload, errors: result.errors }
         end

@@ -69,11 +69,11 @@ RSpec.describe Ci::Partitionable::Switch, :aggregate_failures, feature_category:
 
     allow(Feature::Definition).to receive(:get).and_call_original
     allow(Feature::Definition).to receive(:get).with(table_rollout_flag)
-      .and_return(
-        Feature::Definition.new("development/#{table_rollout_flag}.yml",
-          { type: 'gitlab_com_derisk', name: table_rollout_flag }
-        )
-      )
+                                               .and_return(
+                                                 Feature::Definition.new("development/#{table_rollout_flag}.yml",
+                                                   { type: 'gitlab_com_derisk', name: table_rollout_flag }
+                                                 )
+                                               )
   end
 
   # the models defined here are leaked to other tests through
@@ -316,8 +316,8 @@ RSpec.describe Ci::Partitionable::Switch, :aggregate_failures, feature_category:
 
   def sql(filter: nil, &block)
     ActiveRecord::QueryRecorder.new(&block)
-      .log
-      .select { |statement| Array.wrap(filter).all? { |regex| statement.match?(regex) } }
-      .tap { |result| expect(result).not_to be_empty }
+                               .log
+                               .select { |statement| Array.wrap(filter).all? { |regex| statement.match?(regex) } }
+                               .tap { |result| expect(result).not_to be_empty }
   end
 end

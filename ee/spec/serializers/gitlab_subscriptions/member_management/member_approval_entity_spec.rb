@@ -31,9 +31,9 @@ RSpec.describe GitlabSubscriptions::MemberManagement::MemberApprovalEntity,
   describe 'when assigning the member presenter' do
     it 'is only set once' do
       expect(::GitlabSubscriptions::MemberManagement::MemberApprovalPresenter).to receive(:new)
-                                         .with(pending_member_approval)
-                                         .and_call_original
-                                         .once
+        .with(pending_member_approval)
+        .and_call_original
+        .once
       member_approval_entity.as_json
     end
   end

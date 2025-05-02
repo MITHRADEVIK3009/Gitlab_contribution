@@ -129,9 +129,9 @@ RSpec.describe Projects::ArtifactsController, feature_category: :job_artifacts d
       context 'and user has access to project' do
         it 'downloads' do
           expect(controller).to receive(:send_file)
-                          .with(
-                            job.artifacts_file.file.path,
-                            hash_including(disposition: 'attachment', filename: filename)).and_call_original
+            .with(
+              job.artifacts_file.file.path,
+              hash_including(disposition: 'attachment', filename: filename)).and_call_original
 
           download_artifact(file_type: 'archive')
 

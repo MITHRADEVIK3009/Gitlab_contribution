@@ -105,9 +105,9 @@ module Packages
 
         def parse_and_merge_metadata(file, entry_name, module_type)
           parsed_content = ::Packages::TerraformModule::Metadata::ProcessFileService
-                             .new(file, entry_name, module_type)
-                             .execute
-                             .payload
+                           .new(file, entry_name, module_type)
+                           .execute
+                           .payload
 
           deep_merge_metadata(parsed_content)
         end

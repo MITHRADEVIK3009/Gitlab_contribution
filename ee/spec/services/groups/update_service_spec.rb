@@ -633,7 +633,7 @@ RSpec.describe Groups::UpdateService, '#execute', feature_category: :groups_and_
 
       it 'does not change settings' do
         expect { update_group(group, user, params) }
-         .not_to(change { group.namespace_settings.lock_duo_features_enabled })
+          .not_to(change { group.namespace_settings.lock_duo_features_enabled })
       end
     end
 

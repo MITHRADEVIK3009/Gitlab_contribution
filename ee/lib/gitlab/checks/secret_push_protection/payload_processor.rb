@@ -223,10 +223,10 @@ module Gitlab
 
         def revisions
           @revisions ||= changes_access
-            .changes
-            .pluck(:newrev) # rubocop:disable CodeReuse/ActiveRecord -- Array#pluck
-            .reject { |r| ::Gitlab::Git.blank_ref?(r) }
-            .compact
+                         .changes
+                         .pluck(:newrev) # rubocop:disable CodeReuse/ActiveRecord -- Array#pluck
+                         .reject { |r| ::Gitlab::Git.blank_ref?(r) }
+                         .compact
         end
 
         def exclusions_manager

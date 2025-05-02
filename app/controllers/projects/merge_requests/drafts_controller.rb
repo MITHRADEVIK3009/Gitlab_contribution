@@ -102,8 +102,8 @@ class Projects::MergeRequests::DraftsController < Projects::MergeRequests::Appli
   # rubocop: disable CodeReuse/ActiveRecord
   def merge_request
     @merge_request ||= MergeRequestsFinder
-      .new(current_user, project_id: @project.id)
-      .find_by!(iid: params[:merge_request_id])
+                       .new(current_user, project_id: @project.id)
+                       .find_by!(iid: params[:merge_request_id])
   end
   # rubocop: enable CodeReuse/ActiveRecord
 
@@ -156,7 +156,7 @@ class Projects::MergeRequests::DraftsController < Projects::MergeRequests::Appli
   def render_draft_note(note)
     params = { target_id: merge_request.iid, target_type: 'MergeRequest', text: note.note }
     result = PreviewMarkdownService.new(container: @project, current_user: current_user, params: params)
-      .execute do |text|
+                                   .execute do |text|
       markdown_params = { issuable_reference_expansion_enabled: true }
       view_context.markdown(text, markdown_params)
     end

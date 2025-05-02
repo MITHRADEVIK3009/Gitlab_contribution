@@ -11,10 +11,10 @@ RSpec.describe MergeRequestMergeabilityCheckWorker, feature_category: :code_revi
         expect(MergeRequests::MergeabilityCheckService).not_to receive(:new)
 
         expect(Sidekiq.logger).to receive(:error).once
-          .with(
-            merge_request_id: 1,
-            worker: "MergeRequestMergeabilityCheckWorker",
-            message: 'Failed to find merge request')
+                                                 .with(
+                                                   merge_request_id: 1,
+                                                   worker: "MergeRequestMergeabilityCheckWorker",
+                                                   message: 'Failed to find merge request')
 
         subject.perform(1)
       end
@@ -37,11 +37,11 @@ RSpec.describe MergeRequestMergeabilityCheckWorker, feature_category: :code_revi
         end
 
         expect(Sidekiq.logger).to receive(:error).once
-          .with(
-            'correlation_id' => an_instance_of(String),
-            merge_request_id: merge_request.id,
-            worker: "MergeRequestMergeabilityCheckWorker",
-            message: 'Failed to check mergeability of merge request: solar flares')
+                                                 .with(
+                                                   'correlation_id' => an_instance_of(String),
+                                                   merge_request_id: merge_request.id,
+                                                   worker: "MergeRequestMergeabilityCheckWorker",
+                                                   message: 'Failed to check mergeability of merge request: solar flares')
 
         subject.perform(merge_request.id)
       end

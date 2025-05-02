@@ -100,7 +100,7 @@ module UpdateRepositoryStorageMethods
     hint = object_pool ? object_pool.relative_path : ""
 
     ::Repositories::ReplicateService.new(raw_repository)
-      .execute(new_repository, type.name, partition_hint: hint)
+                                    .execute(new_repository, type.name, partition_hint: hint)
   end
 
   def same_filesystem?

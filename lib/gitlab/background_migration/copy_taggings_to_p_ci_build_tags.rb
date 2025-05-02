@@ -11,9 +11,9 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           scope = sub_batch
-            .where(taggable_type: 'CommitStatus')
-            .joins('inner join p_ci_builds on p_ci_builds.id = taggings.taggable_id')
-            .select(:tag_id, 'taggable_id as build_id', :partition_id, :project_id)
+                  .where(taggable_type: 'CommitStatus')
+                  .joins('inner join p_ci_builds on p_ci_builds.id = taggings.taggable_id')
+                  .select(:tag_id, 'taggable_id as build_id', :partition_id, :project_id)
 
           connection.execute(<<~SQL.squish)
             INSERT INTO p_ci_build_tags(tag_id, build_id, partition_id, project_id)

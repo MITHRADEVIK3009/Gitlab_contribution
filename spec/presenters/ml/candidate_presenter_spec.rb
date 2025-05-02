@@ -45,8 +45,8 @@ RSpec.describe Ml::CandidatePresenter, feature_category: :mlops do
         before do
           allow(Ability).to receive(:allowed?).and_call_original
           allow(Ability).to receive(:allowed?)
-                              .with(user, :read_build, build)
-                              .and_return(false)
+            .with(user, :read_build, build)
+            .and_return(false)
         end
 
         it { is_expected.to be_nil }

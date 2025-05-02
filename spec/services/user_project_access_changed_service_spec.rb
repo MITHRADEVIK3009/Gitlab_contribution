@@ -65,8 +65,8 @@ RSpec.describe UserProjectAccessChangedService, feature_category: :system_access
 
     before do
       expect(AuthorizedProjectsWorker).to receive(:bulk_perform_async)
-                                            .with([[1], [2]])
-                                            .and_return(10)
+        .with([[1], [2]])
+        .and_return(10)
     end
 
     it 'sticks all the updated users and returns the original result', :aggregate_failures do
@@ -84,8 +84,8 @@ RSpec.describe UserProjectAccessChangedService, feature_category: :system_access
       service = described_class.new([1, 2, 3, 4, 5])
 
       allow(AuthorizedProjectsWorker).to receive(:bulk_perform_async)
-                                            .with([[1], [2], [3], [4], [5]])
-                                            .and_return(10)
+        .with([[1], [2], [3], [4], [5]])
+        .and_return(10)
 
       expect { service.execute }.not_to exceed_all_query_limit(control)
     end

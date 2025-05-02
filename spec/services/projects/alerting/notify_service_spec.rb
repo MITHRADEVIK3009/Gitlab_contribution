@@ -50,8 +50,8 @@ RSpec.describe Projects::Alerting::NotifyService, feature_category: :groups_and_
 
           let(:last_alert_attributes) do
             AlertManagement::Alert.last.attributes
-              .except('id', 'iid', 'created_at', 'updated_at')
-              .with_indifferent_access
+                                  .except('id', 'iid', 'created_at', 'updated_at')
+                                  .with_indifferent_access
           end
 
           it_behaves_like 'processes new firing alert'

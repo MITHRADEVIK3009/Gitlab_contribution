@@ -96,7 +96,7 @@ RSpec.describe ResourceAccessTokens::CreateService, feature_category: :system_ac
               audit_event = AuditEvent.where(author_id: user.id).last
               access_token = response.payload[:access_token]
               custom_message = <<~MESSAGE.squish
-              Created #{resource_type} access token with token_id: #{access_token.id} with scopes: #{access_token.scopes} and Maintainer access level.
+                Created #{resource_type} access token with token_id: #{access_token.id} with scopes: #{access_token.scopes} and Maintainer access level.
               MESSAGE
 
               expect(audit_event.details).to include(
@@ -125,8 +125,8 @@ RSpec.describe ResourceAccessTokens::CreateService, feature_category: :system_ac
 
                 audit_event = AuditEvent.where(author_id: user.id).last
                 custom_message = <<~MESSAGE.squish
-                Attempted to create #{resource_type} access token but failed with message:
-                User does not have permission to create #{resource_type} access token
+                  Attempted to create #{resource_type} access token but failed with message:
+                  User does not have permission to create #{resource_type} access token
                 MESSAGE
 
                 expect(audit_event.details).to include(
@@ -154,7 +154,7 @@ RSpec.describe ResourceAccessTokens::CreateService, feature_category: :system_ac
                 end
 
                 allow(unpersisted_member).to receive_message_chain(:errors, :full_messages, :to_sentence)
-                                  .and_return('error message')
+                  .and_return('error message')
               end
 
               before_all do
@@ -168,8 +168,8 @@ RSpec.describe ResourceAccessTokens::CreateService, feature_category: :system_ac
 
                 audit_event = AuditEvent.where(author_id: user.id).last
                 custom_message = <<~MESSAGE.squish
-                Attempted to create #{resource_type} access token but failed with message:
-                Could not provision maintainer access to the access token. ERROR: error message
+                  Attempted to create #{resource_type} access token but failed with message:
+                  Could not provision maintainer access to the access token. ERROR: error message
                 MESSAGE
 
                 expect(audit_event.details).to include(
@@ -200,7 +200,7 @@ RSpec.describe ResourceAccessTokens::CreateService, feature_category: :system_ac
 
       it 'causes an error and does not change bots or members count' do
         expect { service_execute }.to not_change { resource.members.count }
-                          .and not_change { User.bots.count }
+          .and not_change { User.bots.count }
         expect(service_execute.error?).to be true
       end
     end

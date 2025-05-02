@@ -16,12 +16,12 @@ RSpec.describe Tooling::Danger::Specs::FeatureCategorySuggestion, feature_catego
 
   let(:template) do
     <<~SUGGESTION_MARKDOWN.chomp
-    ```suggestion
-    %<suggested_line>s
-    ```
+      ```suggestion
+      %<suggested_line>s
+      ```
 
-    Consider adding `feature_category: <feature_category_name>` for this example if it is not set already.
-    See [testing best practices](https://docs.gitlab.com/development/testing_guide/best_practices/#feature-category-metadata).
+      Consider adding `feature_category: <feature_category_name>` for this example if it is not set already.
+      See [testing best practices](https://docs.gitlab.com/development/testing_guide/best_practices/#feature-category-metadata).
     SUGGESTION_MARKDOWN
   end
 

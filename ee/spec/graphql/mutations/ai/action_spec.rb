@@ -451,13 +451,13 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
     context 'when explain_vulnerability input is set', :saas do
       before do
         allow(Ability)
-            .to receive(:allowed?)
-            .and_call_original
+          .to receive(:allowed?)
+          .and_call_original
 
         allow(Ability)
-            .to receive(:allowed?)
-            .with(user, :explain_vulnerability, user)
-            .and_return(true)
+          .to receive(:allowed?)
+          .with(user, :explain_vulnerability, user)
+          .and_return(true)
       end
 
       let(:input) { { explain_vulnerability: { resource_id: resource_id, include_source_code: true } } }

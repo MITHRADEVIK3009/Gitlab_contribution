@@ -31,7 +31,7 @@ RSpec.describe ComplianceManagement::Standards::Soc2::AtLeastOneNonAuthorApprova
       it 'enqueues AtLeastTwoApprovalsWorker' do
         allow(::ComplianceManagement::Standards::Soc2::AtLeastOneNonAuthorApprovalWorker)
           .to receive(:bulk_perform_async)
-            .with([[{ 'project_id' => project.id, 'user_id' => nil, 'track_progress' => true }]]).and_call_original
+          .with([[{ 'project_id' => project.id, 'user_id' => nil, 'track_progress' => true }]]).and_call_original
 
         worker.perform(job_args)
       end

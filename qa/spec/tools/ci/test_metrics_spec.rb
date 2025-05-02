@@ -33,9 +33,9 @@ RSpec.describe QA::Tools::Ci::TestMetrics do
     allow(InfluxDB2::Client).to receive(:new) { influx_client }
 
     allow(Fog::Storage::Google).to receive(:new)
-                                     .with(google_project: metrics_gcs_project_id,
-                                       google_json_key_string: metrics_gcs_creds)
-                                     .and_return(gcs_client)
+      .with(google_project: metrics_gcs_project_id,
+        google_json_key_string: metrics_gcs_creds)
+      .and_return(gcs_client)
     allow(Gitlab::QA::TestLogger).to receive(:logger) { logger }
     allow(Dir).to receive(:glob).with(glob) { paths }
     allow(File).to receive(:read).with(paths.first) { metrics_json }

@@ -121,8 +121,8 @@ RSpec.describe Support::AbilityCheck, feature_category: :system_access do # rubo
       context 'when ignored in TODO YAML' do
         let(:yaml_content) do
           <<~YAML
-          Testing::ChildPolicy:
-          - #{ability}
+            Testing::ChildPolicy:
+            - #{ability}
           YAML
         end
 

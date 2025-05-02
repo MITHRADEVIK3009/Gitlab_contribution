@@ -29,8 +29,8 @@ RSpec.describe Gitlab::Usage::Metrics::Instrumentations::LicenseeMetrics, featur
     it_behaves_like 'a correct instrumented metric value', { time_frame: 'all' } do
       let(:license) do
         data = Gitlab::License::Encryptor
-          .new(OpenSSL::PKey::RSA.generate(3072))
-          .encrypt(Gitlab::License.new.to_json)
+               .new(OpenSSL::PKey::RSA.generate(3072))
+               .encrypt(Gitlab::License.new.to_json)
 
         build(:license, data: data)
       end

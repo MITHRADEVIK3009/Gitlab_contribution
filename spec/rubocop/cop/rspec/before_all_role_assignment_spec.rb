@@ -221,7 +221,7 @@ RSpec.describe Rubocop::Cop::RSpec::BeforeAllRoleAssignment, :rubocop_rspec, fea
     before do
       other_cops.tap do |config|
         config.dig('RSpec', 'Language', 'Helpers')
-          .push('let_it_be', 'let_it_be_with_reload', 'let_it_be_with_refind')
+              .push('let_it_be', 'let_it_be_with_reload', 'let_it_be_with_refind')
       end
     end
 

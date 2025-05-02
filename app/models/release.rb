@@ -92,9 +92,9 @@ class Release < ApplicationRecord
       releases_table = Release.arel_table
 
       join_query = Release
-        .where(projects_table[:id].eq(releases_table[:project_id]))
-        .sort_by_attribute("#{order_by}_desc")
-        .limit(1)
+                   .where(projects_table[:id].eq(releases_table[:project_id]))
+                   .sort_by_attribute("#{order_by}_desc")
+                   .limit(1)
 
       project_ids_list = projects.map { |project| "(#{project.id})" }.join(',')
 

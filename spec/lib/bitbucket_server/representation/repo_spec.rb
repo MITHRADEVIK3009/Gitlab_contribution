@@ -5,49 +5,49 @@ require 'spec_helper'
 RSpec.describe BitbucketServer::Representation::Repo do
   let(:sample_data) do
     <<~DATA
-    {
-      "slug": "rouge",
-      "id": 1,
-      "name": "rouge",
-      "description": "Rogue Repo",
-      "scmId": "git",
-      "state": "AVAILABLE",
-      "statusMessage": "Available",
-      "forkable": true,
-      "project": {
-        "key": "TEST",
+      {
+        "slug": "rouge",
         "id": 1,
-        "name": "test",
-        "description": "Test Project",
+        "name": "rouge",
+        "description": "Rogue Repo",
+        "scmId": "git",
+        "state": "AVAILABLE",
+        "statusMessage": "Available",
+        "forkable": true,
+        "project": {
+          "key": "TEST",
+          "id": 1,
+          "name": "test",
+          "description": "Test Project",
+          "public": false,
+          "type": "NORMAL",
+          "links": {
+            "self": [
+              {
+                "href": "http://localhost:7990/projects/TEST"
+              }
+            ]
+          }
+        },
         "public": false,
-        "type": "NORMAL",
         "links": {
+          "clone": [
+            {
+              "href": "http://root@localhost:7990/scm/test/rouge.git",
+              "name": "http"
+            },
+            {
+              "href": "ssh://git@localhost:7999/test/rouge.git",
+              "name": "ssh"
+            }
+          ],
           "self": [
             {
-              "href": "http://localhost:7990/projects/TEST"
+              "href": "http://localhost:7990/projects/TEST/repos/rouge/browse"
             }
           ]
         }
-      },
-      "public": false,
-      "links": {
-        "clone": [
-          {
-            "href": "http://root@localhost:7990/scm/test/rouge.git",
-            "name": "http"
-          },
-          {
-            "href": "ssh://git@localhost:7999/test/rouge.git",
-            "name": "ssh"
-          }
-        ],
-        "self": [
-          {
-            "href": "http://localhost:7990/projects/TEST/repos/rouge/browse"
-          }
-        ]
       }
-    }
     DATA
   end
 

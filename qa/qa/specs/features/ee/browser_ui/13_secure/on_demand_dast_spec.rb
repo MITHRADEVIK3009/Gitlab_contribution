@@ -42,13 +42,13 @@ module QA
               action: 'create',
               file_path: '.gitlab-ci.yml',
               content: <<~YML
-            stages:          # List of stages for jobs, and their order of execution
-              - build
+                stages:          # List of stages for jobs, and their order of execution
+                  - build
 
-            build-job:       # This job runs in the build stage, which runs first.
-              stage: build
-              script:
-                - echo "Compiling the code..."
+                build-job:       # This job runs in the build stage, which runs first.
+                  stage: build
+                  script:
+                    - echo "Compiling the code..."
               YML
             }
           ])

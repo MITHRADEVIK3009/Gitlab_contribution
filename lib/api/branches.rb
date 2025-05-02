@@ -182,7 +182,7 @@ module API
         authorize_push_project
 
         result = ::Branches::CreateService.new(user_project, current_user)
-                 .execute(params[:branch], params[:ref])
+                                          .execute(params[:branch], params[:ref])
 
         if result[:status] == :success
           present result[:branch],
@@ -211,7 +211,7 @@ module API
 
         destroy_conditionally!(commit, last_updated: commit.authored_date) do
           result = ::Branches::DeleteService.new(user_project, current_user)
-                    .execute(params[:branch])
+                                            .execute(params[:branch])
 
           if result.error?
             render_api_error!(result.message, result.http_status)

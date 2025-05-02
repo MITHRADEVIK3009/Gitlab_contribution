@@ -77,8 +77,8 @@ module Routes
       # `upsert_all` switches to an update operation for those specific conflicted records.
       # And this is the way we get to update `path` and/or `name` of multiple, existing route records in one go.
       @routes_to_update << descendant_route
-        .attributes.symbolize_keys
-        .merge(attributes_to_update)
+                           .attributes.symbolize_keys
+                           .merge(attributes_to_update)
     end
 
     def push_to_redirect_routes_data(descendant_route)

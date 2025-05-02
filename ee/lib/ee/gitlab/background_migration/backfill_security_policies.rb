@@ -504,8 +504,8 @@ module EE
 
         def create_policies_by_type(db_policies, policy_configuration, yaml_policies, policy_type)
           db_policies_by_index = db_policies
-            .select { |policy| policy.type == policy_type.to_s }
-            .group_by(&:policy_index)
+                                 .select { |policy| policy.type == policy_type.to_s }
+                                 .group_by(&:policy_index)
 
           yaml_policies.each_with_index do |policy_hash, index|
             next if db_policies_by_index[index]

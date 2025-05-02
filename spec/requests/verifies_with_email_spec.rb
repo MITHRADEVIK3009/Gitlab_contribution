@@ -200,11 +200,19 @@ RSpec.describe 'VerifiesWithEmail', :clean_gitlab_redis_sessions, :clean_gitlab_
 
         it 'unlocks the user, create logs and records the activity', :freeze_time do
           expect { submit_token }.to change { user.reload.unlock_token }.to(nil)
-            .and change { user.locked_at }.to(nil)
-            .and change { AuditEvent.count }.by(1)
-            .and change { AuthenticationEvent.count }.by(1)
-            .and change { user.last_activity_on }.to(Date.today)
-            .and change { user.email_reset_offered_at }.to(Time.current)
+                                                                        .and change { user.locked_at }.to(nil)
+                                                                                                      .and change {
+                                                                                                             AuditEvent.count
+                                                                                                           }.by(1)
+                                                                                                            .and change {
+                                                                                                                   AuthenticationEvent.count
+                                                                                                                 }.by(1)
+                                                                                                                  .and change {
+                                                                                                                         user.last_activity_on
+                                                                                                                       }.to(Date.today)
+                                                                                                                        .and change {
+                                                                                                                               user.email_reset_offered_at
+                                                                                                                             }.to(Time.current)
         end
 
         it 'returns the success status and a redirect path' do

@@ -83,7 +83,7 @@ class ProcessCommitWorker
     return if mentioned_issues.empty?
 
     Issue::Metrics.for_issues(mentioned_issues)
-      .with_first_mention_not_earlier_than(commit.committed_date)
-      .update_all(first_mentioned_in_commit_at: commit.committed_date)
+                  .with_first_mention_not_earlier_than(commit.committed_date)
+                  .update_all(first_mentioned_in_commit_at: commit.committed_date)
   end
 end

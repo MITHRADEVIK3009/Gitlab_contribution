@@ -104,7 +104,9 @@ RSpec.describe GitlabSubscriptions::Provision::SyncNamespaceService, :aggregate_
 
       it 'updates the storage attributes for the namespace' do
         expect { result }.to change { namespace.reload.eligible_additional_purchased_storage_size }.to(10_000)
-          .and change { namespace.reload.additional_purchased_storage_ends_on }.to(Date.parse(end_date))
+                                                                                                   .and change {
+                                                                                                          namespace.reload.additional_purchased_storage_ends_on
+                                                                                                        }.to(Date.parse(end_date))
       end
 
       context 'when invalid record params are sent' do

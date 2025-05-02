@@ -35,7 +35,7 @@ module Projects
 
       def project_params
         params.require(:project)
-          .permit(project_params_attributes)
+              .permit(project_params_attributes)
       end
 
       def project_setting_attributes

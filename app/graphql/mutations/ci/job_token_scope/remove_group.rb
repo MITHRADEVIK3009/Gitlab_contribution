@@ -34,8 +34,8 @@ module Mutations
           target_group = Group.find_by_full_path(target_group_path)
 
           result = ::Ci::JobTokenScope::RemoveGroupService
-            .new(project, current_user)
-            .execute(target_group)
+                   .new(project, current_user)
+                   .execute(target_group)
 
           if result.success?
             {

@@ -222,17 +222,17 @@ RSpec.describe GroupsHelper, feature_category: :groups_and_projects do
 
             allow(helper).to receive(:current_user).and_return(users[current_user])
             allow(helper).to receive(:can?)
-                               .with(users[current_user], :change_share_with_group_lock, subgroup)
-                               .and_return(Ability.allowed?(users[current_user], :change_share_with_group_lock, subgroup))
+              .with(users[current_user], :change_share_with_group_lock, subgroup)
+              .and_return(Ability.allowed?(users[current_user], :change_share_with_group_lock, subgroup))
 
             ancestor = possible_linked_ancestors[linked_ancestor]
             if ancestor
               allow(helper).to receive(:can?)
-                                 .with(users[current_user], :read_group, ancestor)
-                                 .and_return(Ability.allowed?(users[current_user], :read_group, ancestor))
+                .with(users[current_user], :read_group, ancestor)
+                .and_return(Ability.allowed?(users[current_user], :read_group, ancestor))
               allow(helper).to receive(:can?)
-                                 .with(users[current_user], :admin_group, ancestor)
-                                 .and_return(Ability.allowed?(users[current_user], :admin_group, ancestor))
+                .with(users[current_user], :admin_group, ancestor)
+                .and_return(Ability.allowed?(users[current_user], :admin_group, ancestor))
             end
           end
 

@@ -15,8 +15,8 @@ module RemoteDevelopment
 
           result =
             initial_result
-              .and_then(ClusterAgentValidator.method(:validate))
-              .and_then(MappingCreator.method(:create))
+            .and_then(ClusterAgentValidator.method(:validate))
+            .and_then(MappingCreator.method(:create))
           case result
           in { err: NamespaceClusterAgentMappingAlreadyExists |
             NamespaceClusterAgentMappingCreateFailed |

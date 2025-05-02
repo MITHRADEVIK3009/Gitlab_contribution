@@ -62,10 +62,10 @@ module Gitlab
             cte << data_collector_query
 
             q = cte
-              .apply_to(model.where({})
+                .apply_to(model.where({})
               .with(selector_cte.to_arel))
-              .select(finder_strategy.final_projections)
-              .where("count <> 0") # filter out the initializer row
+                .select(finder_strategy.final_projections)
+                .where("count <> 0") # filter out the initializer row
 
             model.select(Arel.star).from(q.arel.as(table_name))
           end
@@ -116,9 +116,9 @@ module Gitlab
           # |2020-01-10| 5|
           def build_column_arrays_query
             q = Arel::SelectManager.new
-              .project(array_scope_columns.array_aggregated_columns + order_by_columns.array_aggregated_columns)
-              .from(array_cte)
-              .join(Arel.sql("LEFT JOIN LATERAL (#{initial_keyset_query.to_sql}) #{table_name} ON TRUE"))
+                                   .project(array_scope_columns.array_aggregated_columns + order_by_columns.array_aggregated_columns)
+                                   .from(array_cte)
+                                   .join(Arel.sql("LEFT JOIN LATERAL (#{initial_keyset_query.to_sql}) #{table_name} ON TRUE"))
 
             order_by_columns.each { |c| q.where(c.column_expression.not_eq(nil)) unless c.column.nullable? }
 
@@ -127,9 +127,9 @@ module Gitlab
 
           def array_cte
             Arel::SelectManager.new
-              .project(array_scope_columns.arel_columns)
-              .from(Arel.sql(array_scope_columns.array_scope_cte_name))
-              .as(array_scope_columns.array_scope_cte_name)
+                               .project(array_scope_columns.arel_columns)
+                               .from(Arel.sql(array_scope_columns.array_scope_cte_name))
+                               .as(array_scope_columns.array_scope_cte_name)
           end
 
           def initial_keyset_query
@@ -197,8 +197,8 @@ module Gitlab
           # From the position, we can tell that the record belongs to the project with id 2.
           def array_order_query
             q = Arel::SelectManager.new
-              .project([*order_by_columns.original_column_names_as_arel_string, Arel.sql('position')])
-              .from("UNNEST(#{list(order_by_columns.array_aggregated_column_names)}) WITH ORDINALITY AS u(#{list(order_by_columns.original_column_names)}, position)")
+                                   .project([*order_by_columns.original_column_names_as_arel_string, Arel.sql('position')])
+                                   .from("UNNEST(#{list(order_by_columns.array_aggregated_column_names)}) WITH ORDINALITY AS u(#{list(order_by_columns.original_column_names)}, position)")
 
             order_by_columns.each { |c| q.where(Arel.sql(c.original_column_name).not_eq(nil)) unless c.column.nullable? } # ignore rows where all columns are NULL
 
@@ -226,8 +226,8 @@ module Gitlab
             array_mapping_scope_columns = array_scope_columns.array_lookup_expressions_by_position(RECURSIVE_CTE_NAME)
 
             keyset_scope = scope
-              .reselect(*order_by_columns.arel_columns)
-              .merge(array_mapping_scope.call(*array_mapping_scope_columns))
+                           .reselect(*order_by_columns.arel_columns)
+                           .merge(array_mapping_scope.call(*array_mapping_scope_columns))
 
             order
               .apply_cursor_conditions(keyset_scope, cursor_values, use_union_optimization: true)

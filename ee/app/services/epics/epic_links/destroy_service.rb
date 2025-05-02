@@ -67,7 +67,7 @@ module Epics
         return unless parent_link.present?
 
         service_response = ::WorkItems::ParentLinks::DestroyService
-                              .new(parent_link, current_user, { synced_work_item: true }).execute
+                           .new(parent_link, current_user, { synced_work_item: true }).execute
         return if service_response[:status] == :success
 
         synced_work_item_error!(service_response[:message])

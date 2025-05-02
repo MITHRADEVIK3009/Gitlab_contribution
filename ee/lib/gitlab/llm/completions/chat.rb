@@ -61,7 +61,7 @@ module Gitlab
           # We then can only use `chat_response_handler`.
           # https://gitlab.com/gitlab-org/gitlab/-/issues/423080
           response_handler = ::Gitlab::Llm::ResponseService
-            .new(context, response_options.except(:client_subscription_id))
+                             .new(context, response_options.except(:client_subscription_id))
 
           response = agent_or_tool_response(response_handler)
           response_modifier = Gitlab::Llm::Chain::ResponseModifier.new(response)
@@ -81,7 +81,7 @@ module Gitlab
           # Send full message to custom clientSubscriptionId at the end of streaming.
           if response_options[:client_subscription_id]
             ::Gitlab::Llm::ResponseService.new(context, response_options)
-              .execute(response: response_modifier, save_message: false)
+                                          .execute(response: response_modifier, save_message: false)
           end
 
           response_handler.execute(response: response_modifier)

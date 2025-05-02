@@ -298,7 +298,7 @@ RSpec.describe GitlabSchema.types['PipelineSecurityReportFinding'], feature_cate
       context 'when a blob path exists' do
         it 'returns the blob path' do
           blob_paths = graphql_dig_at(subject, :data, :project, :pipeline, :security_report_findings, :nodes, :location)
-                         .map { |location| graphql_dig_at(location, :blob_path) }
+                       .map { |location| graphql_dig_at(location, :blob_path) }
           expect(blob_paths).to all(match blob_path_regex)
         end
       end
@@ -350,7 +350,7 @@ RSpec.describe GitlabSchema.types['PipelineSecurityReportFinding'], feature_cate
 
       it 'returns the linked merged requests' do
         ids = graphql_dig_at(subject, :data, :project, :pipeline, :security_report_findings, :nodes)
-          .filter_map { |node| graphql_dig_at(node, :merge_request, :id) }
+              .filter_map { |node| graphql_dig_at(node, :merge_request, :id) }
 
         expect(ids).to match_array(merge_requests.map { |mr| mr.to_global_id.to_s })
       end

@@ -41,7 +41,7 @@ class BackfillUserProvidedWorkspaceVariables < Gitlab::Database::Migration[2.2]
 
     WorkspaceVariable.each_batch(of: BATCH_SIZE) do |batch|
       batch.where(variable_type: VARIABLE_ENV_TYPE).where.not(key: WORKSPACE_INTERNAL_VARIABLES)
-      .update_all(user_provided: true)
+           .update_all(user_provided: true)
     end
   end
 

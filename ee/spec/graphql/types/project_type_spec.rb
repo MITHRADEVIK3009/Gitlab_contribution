@@ -165,7 +165,7 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
   describe 'components' do
     subject(:components) do
       GitlabSchema.execute(query, context: { current_user: user })
-        .as_json.dig(*%w[data project components])
+                  .as_json.dig(*%w[data project components])
     end
 
     let_it_be(:guest) { create(:user) }

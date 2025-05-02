@@ -196,7 +196,7 @@ class Projects::CompareController < Projects::ApplicationController
   # rubocop: disable CodeReuse/ActiveRecord
   def merge_request
     @merge_request ||= MergeRequestsFinder.new(current_user, project_id: target_project.id).execute.opened
-      .find_by(source_project: source_project, source_branch: head_ref, target_branch: start_ref)
+                                          .find_by(source_project: source_project, source_branch: head_ref, target_branch: start_ref)
   end
   # rubocop: enable CodeReuse/ActiveRecord
 

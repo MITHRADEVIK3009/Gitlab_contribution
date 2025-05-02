@@ -69,8 +69,8 @@ module Gitlab
             # loop.
             loop do
               occurrences = Occurrence.includes(:component_version)
-                .where(component_id: src_component.id)
-                .limit(OCCURRENCE_BATCH_SIZE)
+                                      .where(component_id: src_component.id)
+                                      .limit(OCCURRENCE_BATCH_SIZE)
 
               break unless occurrences.present?
 
@@ -126,16 +126,16 @@ module Gitlab
         values_expression = Arel::Nodes::ValuesList.new(values).to_sql
 
         update_statement = <<~SQL
-        WITH "updated_values" (id, component_version_id, component_id, component_name) AS (
-        #{values_expression}
-        )
-        UPDATE "sbom_occurrences"
-        SET "updated_at" = CURRENT_TIMESTAMP,
-        "component_version_id" = "updated_values"."component_version_id"::bigint,
-        "component_id" = "updated_values"."component_id",
-        "component_name" = "updated_values"."component_name"
-        FROM "updated_values"
-        WHERE "sbom_occurrences"."id" = "updated_values"."id"
+          WITH "updated_values" (id, component_version_id, component_id, component_name) AS (
+          #{values_expression}
+          )
+          UPDATE "sbom_occurrences"
+          SET "updated_at" = CURRENT_TIMESTAMP,
+          "component_version_id" = "updated_values"."component_version_id"::bigint,
+          "component_id" = "updated_values"."component_id",
+          "component_name" = "updated_values"."component_name"
+          FROM "updated_values"
+          WHERE "sbom_occurrences"."id" = "updated_values"."id"
         SQL
 
         connection.execute(update_statement)

@@ -100,8 +100,8 @@ module API
 
           access_requester = source.requesters.find_by!(user_id: params[:user_id])
           result = ::Members::ApproveAccessRequestService
-            .new(current_user, declared_params)
-            .execute(access_requester)
+                   .new(current_user, declared_params)
+                   .execute(access_requester)
 
           status :created
           present result[:member], with: Entities::Member

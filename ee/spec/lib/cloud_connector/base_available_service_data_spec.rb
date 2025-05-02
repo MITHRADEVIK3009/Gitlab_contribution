@@ -108,8 +108,8 @@ RSpec.describe CloudConnector::BaseAvailableServiceData, feature_category: :clou
       it 'calls by_namespace' do
         expect(GitlabSubscriptions::AddOnPurchase)
           .to receive(:by_namespace)
-                .with(namespace.self_and_ancestor_ids)
-                .and_call_original
+          .with(namespace.self_and_ancestor_ids)
+          .and_call_original
 
         add_on_purchases
       end

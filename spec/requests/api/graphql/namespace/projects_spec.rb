@@ -20,14 +20,14 @@ RSpec.describe 'getting projects', feature_category: :groups_and_projects do
       'namespace',
       { 'fullPath' => subject.full_path },
       <<~QUERY
-      id
-      projects(includeSubgroups: #{include_subgroups}) {
-        edges {
-          node {
-            #{all_graphql_fields_for('Project', max_depth: 1, excluded: ['productAnalyticsState'])}
+        id
+        projects(includeSubgroups: #{include_subgroups}) {
+          edges {
+            node {
+              #{all_graphql_fields_for('Project', max_depth: 1, excluded: ['productAnalyticsState'])}
+            }
           }
         }
-      }
       QUERY
     )
   end

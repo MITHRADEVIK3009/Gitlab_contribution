@@ -14,8 +14,8 @@ RSpec.describe Geo::ContainerRepositoryRegistryRemovalService, :geo, feature_cat
 
   def expect_to_log_a_message_with(container_repository_id, message, level: :error)
     allow(Gitlab::Geo::Logger)
-        .to receive(level)
-        .with(any_args)
+      .to receive(level)
+      .with(any_args)
 
     Array(message).each do |message|
       expect(Gitlab::Geo::Logger)
@@ -58,7 +58,7 @@ RSpec.describe Geo::ContainerRepositoryRegistryRemovalService, :geo, feature_cat
         before do
           allow_next_instance_of(ContainerRepository) do |container_repository|
             allow(container_repository).to receive(:delete_tags!)
-                                             .and_raise(SystemCallError, 'Something went wrong')
+              .and_raise(SystemCallError, 'Something went wrong')
           end
         end
 

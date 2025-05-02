@@ -38,7 +38,7 @@ RSpec.describe 'Query.project(fullPath).pipelines.jobs.manualVariables', feature
     post_graphql(query, current_user: user)
 
     variables_data = graphql_data.dig('project', 'pipelines', 'nodes').first
-      .dig('jobs', 'nodes').flat_map { |job| job.dig('manualVariables', 'nodes') }
+                                 .dig('jobs', 'nodes').flat_map { |job| job.dig('manualVariables', 'nodes') }
     expect(variables_data.map { |var| var['key'] }).to match_array(['MANUAL_TEST_VAR'])
   end
 
@@ -49,7 +49,7 @@ RSpec.describe 'Query.project(fullPath).pipelines.jobs.manualVariables', feature
     post_graphql(query, current_user: user)
 
     variables_data = graphql_data.dig('project', 'pipelines', 'nodes').first
-      .dig('jobs', 'nodes').flat_map { |job| job.dig('manualVariables', 'nodes') }
+                                 .dig('jobs', 'nodes').flat_map { |job| job.dig('manualVariables', 'nodes') }
     expect(variables_data).to be_empty
   end
 
@@ -59,7 +59,7 @@ RSpec.describe 'Query.project(fullPath).pipelines.jobs.manualVariables', feature
     post_graphql(query, current_user: user)
 
     variables_data = graphql_data.dig('project', 'pipelines', 'nodes').first
-      .dig('jobs', 'nodes').flat_map { |job| job.dig('manualVariables', 'nodes') }
+                                 .dig('jobs', 'nodes').flat_map { |job| job.dig('manualVariables', 'nodes') }
     expect(variables_data).to be_empty
   end
 
@@ -74,7 +74,7 @@ RSpec.describe 'Query.project(fullPath).pipelines.jobs.manualVariables', feature
     end
 
     variables_data = graphql_data.dig('project', 'pipelines', 'nodes').first
-      .dig('jobs', 'nodes').flat_map { |job| job.dig('manualVariables', 'nodes') }
+                                 .dig('jobs', 'nodes').flat_map { |job| job.dig('manualVariables', 'nodes') }
     expect(variables_data.map { |var| var['key'] }).to match_array(['MANUAL_TEST_VAR_1'])
 
     job = create(:ci_build, :manual, pipeline: pipeline)
@@ -85,7 +85,7 @@ RSpec.describe 'Query.project(fullPath).pipelines.jobs.manualVariables', feature
     end.not_to exceed_query_limit(control_count)
 
     variables_data = graphql_data.dig('project', 'pipelines', 'nodes').first
-      .dig('jobs', 'nodes').flat_map { |job| job.dig('manualVariables', 'nodes') }
+                                 .dig('jobs', 'nodes').flat_map { |job| job.dig('manualVariables', 'nodes') }
     expect(variables_data.map { |var| var['key'] }).to match_array(%w[MANUAL_TEST_VAR_1 MANUAL_TEST_VAR_2])
   end
 end

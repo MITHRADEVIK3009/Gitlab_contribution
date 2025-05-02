@@ -22,8 +22,8 @@ RSpec.describe Gitlab::GroupPlansPreloader, :saas, :request_store do
     shared_examples 'preloading cases' do
       it 'only executes three SQL queries to preload the data' do
         amount = ActiveRecord::QueryRecorder
-          .new { preloaded_groups }
-          .count
+                 .new { preloaded_groups }
+                 .count
 
         # One query to get the groups and their ancestors, one query to get their
         # plans, and one query to _just_ get the groups.
@@ -40,8 +40,8 @@ RSpec.describe Gitlab::GroupPlansPreloader, :saas, :request_store do
         preloaded_groups
 
         amount = ActiveRecord::QueryRecorder
-          .new { preloaded_groups.each(&:actual_plan) }
-          .count
+                 .new { preloaded_groups.each(&:actual_plan) }
+                 .count
 
         expect(amount).to be_zero
       end

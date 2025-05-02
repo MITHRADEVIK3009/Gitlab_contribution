@@ -180,7 +180,7 @@ RSpec.describe ReactiveCaching, :use_clean_rails_memory_store_caching do
 
       before do
         allow(instance.class).to receive(:find_by).with(id: instance.id)
-          .and_return(instance)
+                                                  .and_return(instance)
       end
 
       it 'calls the activerecord find_by method' do

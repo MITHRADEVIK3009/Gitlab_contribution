@@ -12,7 +12,7 @@ class Projects::DeploymentsController < Projects::ApplicationController
     deployments = deployments.where('created_at > ?', params[:after].to_time) if params[:after]&.to_time
 
     render json: { deployments: DeploymentSerializer.new(project: project)
-                                  .represent_concise(deployments) }
+                                                    .represent_concise(deployments) }
   end
   # rubocop: enable CodeReuse/ActiveRecord
 

@@ -6,15 +6,15 @@ require_relative '../../../../rubocop/cop/database/multiple_databases'
 RSpec.describe RuboCop::Cop::Database::MultipleDatabases do
   it 'flags the use of ActiveRecord::Base.connection' do
     expect_offense(<<~SOURCE)
-    ActiveRecord::Base.connection.inspect
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Do not use methods from ActiveRecord::Base, [...]
+      ActiveRecord::Base.connection.inspect
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Do not use methods from ActiveRecord::Base, [...]
     SOURCE
   end
 
   it 'flags the use of ::ActiveRecord::Base.connection' do
     expect_offense(<<~SOURCE)
-    ::ActiveRecord::Base.connection.inspect
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Do not use methods from ActiveRecord::Base, [...]
+      ::ActiveRecord::Base.connection.inspect
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Do not use methods from ActiveRecord::Base, [...]
     SOURCE
   end
 

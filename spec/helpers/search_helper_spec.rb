@@ -217,7 +217,7 @@ RSpec.describe SearchHelper, feature_category: :global_search do
 
           expect(::Gitlab::Search::RecentIssues).to receive(:new).with(user: user).and_return(recent_issues)
           expect(recent_issues).to receive(:search).with(search_term)
-            .and_return(Issue.id_in_ordered([issue1.id, issue2.id]))
+                                                   .and_return(Issue.id_in_ordered([issue1.id, issue2.id]))
 
           results = search_autocomplete_opts(search_term)
 
@@ -254,7 +254,7 @@ RSpec.describe SearchHelper, feature_category: :global_search do
           issue2 = create(:issue, title: 'issue same_name', project: project2)
 
           expect(recent_issues).to receive(:search).with(search_term)
-            .and_return(Issue.id_in_ordered([issue1.id, issue2.id]))
+                                                   .and_return(Issue.id_in_ordered([issue1.id, issue2.id]))
 
           results = search_autocomplete_opts(search_term)
 
@@ -279,7 +279,7 @@ RSpec.describe SearchHelper, feature_category: :global_search do
 
         it 'includes the users recently viewed merge requests', :aggregate_failures do
           expect(::Gitlab::Search::RecentMergeRequests).to receive(:new).with(user: user)
-            .and_return(recent_merge_requests)
+                                                                        .and_return(recent_merge_requests)
 
           merge_request1 = create(:merge_request, :unique_branches,
             title: 'Merge request 1', target_project: project1, source_project: project1)
@@ -287,7 +287,7 @@ RSpec.describe SearchHelper, feature_category: :global_search do
             title: 'Merge request 2', target_project: project2, source_project: project2)
 
           expect(recent_merge_requests).to receive(:search).with(search_term)
-            .and_return(MergeRequest.id_in_ordered([merge_request1.id, merge_request2.id]))
+                                                           .and_return(MergeRequest.id_in_ordered([merge_request1.id, merge_request2.id]))
 
           results = search_autocomplete_opts(search_term)
 
@@ -334,15 +334,15 @@ RSpec.describe SearchHelper, feature_category: :global_search do
           merge_request_ids = [merge_request1.id, merge_request2.id]
 
           expect(::Gitlab::Search::RecentMergeRequests).to receive(:new).with(user: user)
-            .and_return(recent_merge_requests).twice
+                                                                        .and_return(recent_merge_requests).twice
           expect(recent_merge_requests).to receive(:search).with(search_term)
-            .and_return(MergeRequest.id_in_ordered(merge_request_ids))
+                                                           .and_return(MergeRequest.id_in_ordered(merge_request_ids))
 
           control = ActiveRecord::QueryRecorder.new(skip_cached: true) { search_autocomplete_opts(search_term) }
 
           merge_request_ids += create_list(:merge_request, 3, :unique_branches).map(&:id)
           expect(recent_merge_requests).to receive(:search).with(search_term)
-            .and_return(MergeRequest.id_in_ordered(merge_request_ids))
+                                                           .and_return(MergeRequest.id_in_ordered(merge_request_ids))
 
           expect { search_autocomplete_opts(search_term) }.to issue_same_number_of_queries_as(control)
         end
@@ -683,7 +683,7 @@ RSpec.describe SearchHelper, feature_category: :global_search do
         collection = Kaminari.paginate_array([:foo]).page(1).per(10)
 
         expect(search_entries_info(collection, scope, 'foo'))
-         .to eq("Showing 1 #{label} for <span>&nbsp;<code>foo</code>&nbsp;</span>")
+          .to eq("Showing 1 #{label} for <span>&nbsp;<code>foo</code>&nbsp;</span>")
       end
 
       it 'uses the correct plural label' do

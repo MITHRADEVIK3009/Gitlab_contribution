@@ -280,8 +280,8 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         it 'runs a worker' do
           expect(Security::SyncLinkedPipelineExecutionPolicyConfigsWorker)
             .to receive(:perform_async)
-                  .with(project.id, user.id, oldrev, newrev, ref)
-                  .ordered
+            .with(project.id, user.id, oldrev, newrev, ref)
+            .ordered
 
           branch_push_service.execute
         end

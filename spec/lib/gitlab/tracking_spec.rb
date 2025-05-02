@@ -114,11 +114,11 @@ RSpec.describe Gitlab::Tracking, feature_category: :application_instrumentation 
         allow_any_instance_of(destination_class).to receive(:event).and_raise(error)
 
         expect(Gitlab::ErrorTracking).to receive(:track_and_raise_for_dev_exception)
-                                           .with(
-                                             error,
-                                             snowplow_category: category,
-                                             snowplow_action: action
-                                           )
+          .with(
+            error,
+            snowplow_category: category,
+            snowplow_action: action
+          )
 
         expect { tracking_method }.not_to raise_error
       end
@@ -137,8 +137,8 @@ RSpec.describe Gitlab::Tracking, feature_category: :application_instrumentation 
 
         expect(Gitlab::Tracking::StandardContext)
           .to receive(:new)
-                .with(project_id: project.id, user: user, namespace_id: namespace.id, plan_name: namespace.actual_plan_name, extra_key_1: 'extra value 1', extra_key_2: 'extra value 2')
-                .and_call_original
+          .with(project_id: project.id, user: user, namespace_id: namespace.id, plan_name: namespace.actual_plan_name, extra_key_1: 'extra value 1', extra_key_2: 'extra value 2')
+          .and_call_original
 
         expect_any_instance_of(klass).to receive(:event) do |_, category, action, args|
           expect(category).to eq('category')

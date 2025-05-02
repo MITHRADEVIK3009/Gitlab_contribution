@@ -28,7 +28,7 @@ class DashboardEnvironmentsSerializer < BaseSerializer
     environments = projects.map(&:environments_for_dashboard).flatten
 
     Preloaders::Environments::DeploymentPreloader.new(environments)
-      .execute_with_union(:last_visible_deployment, deployment_associations)
+                                                 .execute_with_union(:last_visible_deployment, deployment_associations)
 
     projects
   end

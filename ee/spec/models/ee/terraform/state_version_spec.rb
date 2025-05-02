@@ -12,9 +12,9 @@ RSpec.describe Terraform::StateVersion, feature_category: :infrastructure_as_cod
   describe 'associations' do
     it do
       is_expected.to have_one(:terraform_state_version_state)
-                       .class_name('Geo::TerraformStateVersionState')
-                       .with_foreign_key(:terraform_state_version_id)
-                       .inverse_of(:terraform_state_version)
+        .class_name('Geo::TerraformStateVersionState')
+        .with_foreign_key(:terraform_state_version_id)
+        .inverse_of(:terraform_state_version)
     end
   end
 

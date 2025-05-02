@@ -14,9 +14,9 @@ RSpec.describe ProtectedEnvironment do
 
     it do
       is_expected.to validate_numericality_of(:required_approval_count)
-                       .only_integer
-                       .is_greater_than_or_equal_to(0)
-                       .is_less_than_or_equal_to(5)
+        .only_integer
+        .is_greater_than_or_equal_to(0)
+        .is_less_than_or_equal_to(5)
     end
 
     it 'can not belong to both group and project' do

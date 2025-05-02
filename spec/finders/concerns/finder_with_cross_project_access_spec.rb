@@ -40,7 +40,7 @@ RSpec.describe FinderWithCrossProjectAccess do
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?).with(user, :read_cross_project)
-                          .and_return(false)
+                                          .and_return(false)
     end
 
     describe '#execute' do
@@ -113,7 +113,7 @@ RSpec.describe FinderWithCrossProjectAccess do
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?).with(user, :read_cross_project)
-                          .and_return(true)
+                                          .and_return(true)
     end
 
     it 'returns the result' do

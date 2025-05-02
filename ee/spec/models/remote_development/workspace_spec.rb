@@ -60,9 +60,9 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       it 'has correct relation setup' do
         is_expected
           .to belong_to(:agent)
-                .class_name("Clusters::Agent")
-                .with_foreign_key(:cluster_agent_id)
-                .inverse_of(:workspaces)
+          .class_name("Clusters::Agent")
+          .with_foreign_key(:cluster_agent_id)
+          .inverse_of(:workspaces)
       end
     end
 
@@ -249,7 +249,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       before do
         allow(workspace)
           .to receive(:workspaces_count_for_current_user_and_agent)
-                .and_return(workspaces_count_for_current_user_and_agent)
+          .and_return(workspaces_count_for_current_user_and_agent)
       end
 
       describe "when quotas are not exceeded" do

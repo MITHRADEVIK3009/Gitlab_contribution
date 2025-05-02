@@ -2959,17 +2959,17 @@ RSpec.describe Repository, feature_category: :source_code_management do
 
     it 'returns the first avatar file found in the repository' do
       expect(repository).to receive(:file_on_head)
-                              .with(:avatar)
-                              .and_return(double(:tree, path: 'logo.png'))
+        .with(:avatar)
+        .and_return(double(:tree, path: 'logo.png'))
 
       expect(repository.avatar).to eq('logo.png')
     end
 
     it 'caches the output' do
       expect(repository).to receive(:file_on_head)
-                              .with(:avatar)
-                              .once
-                              .and_return(double(:tree, path: 'logo.png'))
+        .with(:avatar)
+        .once
+        .and_return(double(:tree, path: 'logo.png'))
 
       2.times { expect(repository.avatar).to eq('logo.png') }
     end

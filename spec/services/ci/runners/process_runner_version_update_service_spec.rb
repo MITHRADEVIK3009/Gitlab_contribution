@@ -16,7 +16,7 @@ RSpec.describe Ci::Runners::ProcessRunnerVersionUpdateService, feature_category:
 
       before do
         allow(service_double).to receive(:check_runner_upgrade_suggestion).with(version)
-          .and_return([version, :error])
+                                                                          .and_return([version, :error])
         allow(service).to receive(:upgrade_check_service).and_return(service_double)
       end
 

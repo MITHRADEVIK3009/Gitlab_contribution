@@ -19,8 +19,8 @@ RSpec.shared_examples 'issuable link' do
 
     it do
       is_expected.to validate_uniqueness_of(:source)
-                       .scoped_to(:target_id)
-                       .with_message(/already related/)
+        .scoped_to(:target_id)
+        .with_message(/already related/)
     end
 
     it 'is not valid if an opposite link already exists' do

@@ -79,8 +79,8 @@ module EE
       def saml_approval_in_time?
         if group_saml_provider&.enabled?
           return ::Gitlab::Auth::GroupSaml::SsoState
-            .new(group_saml_provider.id)
-            .active_since?(SAML_APPROVE_TIMEOUT.ago)
+                 .new(group_saml_provider.id)
+                 .active_since?(SAML_APPROVE_TIMEOUT.ago)
         end
 
         current_user_instance_saml_identities.any? do |identity|

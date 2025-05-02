@@ -84,9 +84,9 @@ module Gitlab
         # MAX(relative_position) without the GROUP BY, due to index usage:
         # https://gitlab.com/gitlab-org/gitlab-foss/issues/54276#note_119340977
         relation = scoped_items
-                     .order(Arel.sql('position').desc.nulls_last)
-                     .group(grouping_column)
-                     .limit(1)
+                   .order(Arel.sql('position').desc.nulls_last)
+                   .group(grouping_column)
+                   .limit(1)
 
         relation = yield relation if block_given?
 
@@ -100,16 +100,16 @@ module Gitlab
 
       def max_sibling
         sib = relative_siblings
-          .order(model_class.arel_table[:relative_position].desc.nulls_last)
-          .first
+              .order(model_class.arel_table[:relative_position].desc.nulls_last)
+              .first
 
         neighbour(sib)
       end
 
       def min_sibling
         sib = relative_siblings
-          .order(model_class.arel_table[:relative_position].asc.nulls_last)
-          .first
+              .order(model_class.arel_table[:relative_position].asc.nulls_last)
+              .first
 
         neighbour(sib)
       end
@@ -142,27 +142,27 @@ module Gitlab
 
       def find_next_gap_before
         items_with_next_pos = scoped_items
-                                .select('relative_position AS pos, LEAD(relative_position) OVER (ORDER BY relative_position DESC) AS next_pos')
-                                .where('relative_position <= ?', relative_position)
-                                .order(relative_position: :desc)
+                              .select('relative_position AS pos, LEAD(relative_position) OVER (ORDER BY relative_position DESC) AS next_pos')
+                              .where('relative_position <= ?', relative_position)
+                              .order(relative_position: :desc)
 
         find_next_gap(items_with_next_pos, range.first)
       end
 
       def find_next_gap_after
         items_with_next_pos = scoped_items
-                                .select('relative_position AS pos, LEAD(relative_position) OVER (ORDER BY relative_position ASC) AS next_pos')
-                                .where('relative_position >= ?', relative_position)
-                                .order(:relative_position)
+                              .select('relative_position AS pos, LEAD(relative_position) OVER (ORDER BY relative_position ASC) AS next_pos')
+                              .where('relative_position >= ?', relative_position)
+                              .order(:relative_position)
 
         find_next_gap(items_with_next_pos, range.last)
       end
 
       def find_next_gap(items_with_next_pos, default_end)
         gap = model_class
-          .from(items_with_next_pos, :items)
-          .where('next_pos IS NULL OR ABS(pos::bigint - next_pos::bigint) >= ?', MIN_GAP)
-          .pick(:pos, :next_pos)
+              .from(items_with_next_pos, :items)
+              .where('next_pos IS NULL OR ABS(pos::bigint - next_pos::bigint) >= ?', MIN_GAP)
+              .pick(:pos, :next_pos)
 
         return if gap.nil? || gap.first == default_end
 

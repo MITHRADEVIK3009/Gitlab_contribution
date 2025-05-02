@@ -56,16 +56,16 @@ RSpec.describe RuboCop::Cop::Migration::BackgroundMigrationMissingActiveConcern 
     context 'when scope_to is used inside prepended block' do
       it 'does not register any offenses if the module does extend ActiveSupport::Concern' do
         expect_no_offenses(<<~RUBY)
-        module Gitlab
-          module BackgroundMigration
-            extend ::Gitlab::Utils::Override
-            extend ActiveSupport::Concern
+          module Gitlab
+            module BackgroundMigration
+              extend ::Gitlab::Utils::Override
+              extend ActiveSupport::Concern
 
-            prepended do
-              scope_to -> (relation) { relation }
+              prepended do
+                scope_to -> (relation) { relation }
+              end
             end
           end
-        end
         RUBY
       end
 

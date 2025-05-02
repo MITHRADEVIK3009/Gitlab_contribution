@@ -16,14 +16,14 @@ RSpec.describe Ci::CreatePipelineService,
     create_list(:ci_bridge, 1, pipeline: existing_pipeline)
 
     stub_ci_pipeline_yaml_file(<<~YAML)
-    job1:
-      script: echo
-    job3:
-      trigger:
-        project: org/my-project
-    job4:
-      script: echo
-      only: [tags]
+      job1:
+        script: echo
+      job3:
+        trigger:
+          project: org/my-project
+      job4:
+        script: echo
+        only: [tags]
     YAML
   end
 

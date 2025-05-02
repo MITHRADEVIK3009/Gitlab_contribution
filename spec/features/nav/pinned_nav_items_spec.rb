@@ -152,8 +152,8 @@ RSpec.describe 'Navigation menu item pinning', :js, feature_category: :navigatio
     it 'keeps pins of non-available features' do
       within_testid 'pinned-nav-items' do
         pinned_items = page.find_all('a', wait: false)
-          .map(&:text)
-          .map { |text| text.split("\n").first } # to drop the counter badge text from "Issues\n0"
+                           .map(&:text)
+                           .map { |text| text.split("\n").first } # to drop the counter badge text from "Issues\n0"
         expect(pinned_items).to eq ["Work items", "Merge requests", "Commits", "Members", "Activity"]
       end
     end

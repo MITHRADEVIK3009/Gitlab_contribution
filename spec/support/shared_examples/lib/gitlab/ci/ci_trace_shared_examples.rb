@@ -285,8 +285,8 @@ RSpec.shared_examples 'common trace features' do
 
       it 'calls ::Ci::Build.sticking.stick' do
         expect(::Ci::Build.sticking).to receive(:stick)
-                                          .with(described_class::LOAD_BALANCING_STICKING_NAMESPACE, trace.job.id)
-                                          .and_call_original
+          .with(described_class::LOAD_BALANCING_STICKING_NAMESPACE, trace.job.id)
+          .and_call_original
 
         subject
       end

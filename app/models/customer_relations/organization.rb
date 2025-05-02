@@ -56,7 +56,7 @@ class CustomerRelations::Organization < ApplicationRecord
 
   def self.find_by_name(group_id, name)
     where(group: group_id)
-    .where('LOWER(name) = LOWER(?)', name)
+      .where('LOWER(name) = LOWER(?)', name)
   end
 
   def self.counts_by_state

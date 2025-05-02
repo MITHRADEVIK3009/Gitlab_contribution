@@ -95,8 +95,8 @@ RSpec.describe Projects::UnlinkForkService, :use_clean_rails_memory_store_cachin
 
       before do
         allow(MergeRequests::CloseService).to receive(:new)
-                                                .with(project: project, current_user: user)
-                                                .and_return(mr_close_service)
+          .with(project: project, current_user: user)
+          .and_return(mr_close_service)
       end
 
       it 'closes all pending merge requests' do

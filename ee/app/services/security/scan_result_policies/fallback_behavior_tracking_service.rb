@@ -13,7 +13,7 @@ module Security
         @head_pipeline = merge_request.diff_head_pipeline
         @approval_rules = merge_request.approval_rules.with_scan_result_policy_read
         @update_approvals_service = Security::ScanResultPolicies::UpdateApprovalsService
-            .new(merge_request: merge_request, pipeline: head_pipeline)
+                                    .new(merge_request: merge_request, pipeline: head_pipeline)
       end
 
       def execute

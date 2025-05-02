@@ -193,7 +193,7 @@ RSpec.describe Groups::ComplianceReportCsvService, :freeze_time, feature_categor
 
       expect(response).to be_success
       expect(ComplianceManagement::ChainOfCustodyReportWorker).to have_received(:perform_async)
-                                                                    .with(expected_worker_args)
+        .with(expected_worker_args)
     end
   end
 end

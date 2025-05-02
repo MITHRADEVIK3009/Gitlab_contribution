@@ -12,10 +12,10 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
   let(:command) { Gitlab::Ci::Pipeline::Chain::Command.new(project: project, content: content, source: source) }
   let(:content_result) do
     <<~EOY
-    ---
-    include:
-    - project: compliance/hippa
-      file: ".compliance-gitlab-ci.yml"
+      ---
+      include:
+      - project: compliance/hippa
+        file: ".compliance-gitlab-ci.yml"
     EOY
   end
 
@@ -127,11 +127,11 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
 
     let(:config_content_result) do
       <<~EOY
-          ---
-          Pipeline execution policy trigger:
-            stage: ".pre"
-            script:
-            - echo "Forcing project pipeline to run policy jobs."
+        ---
+        Pipeline execution policy trigger:
+          stage: ".pre"
+          script:
+          - echo "Forcing project pipeline to run policy jobs."
       EOY
     end
 
@@ -161,11 +161,11 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
 
       let(:project_content) do
         <<~EOY
-            ---
-            project job:
-              stage: "test"
-              script:
-              - echo "Run a test"
+          ---
+          project job:
+            stage: "test"
+            script:
+            - echo "Run a test"
         EOY
       end
 

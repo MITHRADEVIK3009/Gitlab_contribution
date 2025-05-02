@@ -94,8 +94,8 @@ module Ci
 
     def set_next_run_at
       self.next_run_at = ::Ci::PipelineSchedules::CalculateNextRunService # rubocop: disable CodeReuse/ServiceClass
-                           .new(project)
-                           .execute(self, fallback_method: method(:calculate_next_run_at))
+                         .new(project)
+                         .execute(self, fallback_method: method(:calculate_next_run_at))
     end
 
     def daily_limit

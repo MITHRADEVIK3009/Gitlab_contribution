@@ -54,12 +54,12 @@ RSpec.describe Gitlab::Email::ServiceDeskReceiver, feature_category: :service_de
       context 'when in a X-Original-To header' do
         let(:email) do
           <<~EMAIL
-          From: from@example.com
-          To: to@example.com
-          X-Original-To: #{service_desk_email}
-          Subject: Issue titile
+            From: from@example.com
+            To: to@example.com
+            X-Original-To: #{service_desk_email}
+            Subject: Issue titile
 
-          Issue description
+            Issue description
           EMAIL
         end
 
@@ -69,12 +69,12 @@ RSpec.describe Gitlab::Email::ServiceDeskReceiver, feature_category: :service_de
       context 'when in a X-Forwarded-To header' do
         let(:email) do
           <<~EMAIL
-          From: from@example.com
-          To: to@example.com
-          X-Forwarded-To: #{service_desk_email}
-          Subject: Issue titile
+            From: from@example.com
+            To: to@example.com
+            X-Forwarded-To: #{service_desk_email}
+            Subject: Issue titile
 
-          Issue description
+            Issue description
           EMAIL
         end
 
@@ -84,12 +84,12 @@ RSpec.describe Gitlab::Email::ServiceDeskReceiver, feature_category: :service_de
       context 'when in a X-Delivered-To header' do
         let(:email) do
           <<~EMAIL
-          From: from@example.com
-          To: to@example.com
-          X-Delivered-To: #{service_desk_email}
-          Subject: Issue titile
+            From: from@example.com
+            To: to@example.com
+            X-Delivered-To: #{service_desk_email}
+            Subject: Issue titile
 
-          Issue description
+            Issue description
           EMAIL
         end
 
@@ -99,12 +99,12 @@ RSpec.describe Gitlab::Email::ServiceDeskReceiver, feature_category: :service_de
       context 'when in a Cc header' do
         let(:email) do
           <<~EMAIL
-          From: from@example.com
-          To: to@example.com
-          Cc: #{service_desk_email}
-          Subject: Issue titile
+            From: from@example.com
+            To: to@example.com
+            Cc: #{service_desk_email}
+            Subject: Issue titile
 
-          Issue description
+            Issue description
           EMAIL
         end
 

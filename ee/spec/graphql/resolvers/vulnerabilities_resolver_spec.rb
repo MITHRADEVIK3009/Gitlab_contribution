@@ -404,7 +404,7 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
             )
 
             allow(::Security::ProjectStatistics).to receive(:sum_vulnerability_count_for_group)
-                                                      .with(group).and_return(group.vulnerabilities.count)
+              .with(group).and_return(group.vulnerabilities.count)
           end
 
           it 'raises an error' do

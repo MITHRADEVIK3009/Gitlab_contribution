@@ -26,7 +26,7 @@ module Search
                                                                 .pluck(:namespace_id) # rubocop: disable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord -- limited by each_batch already
 
             namespace_to_remove_ids = (namespace_ids - namespace_with_subscription_ids)
-              .first(MAX_NAMESPACES_TO_REMOVE - namespaces_removed)
+                                      .first(MAX_NAMESPACES_TO_REMOVE - namespaces_removed)
             next if namespace_to_remove_ids.empty?
 
             namespace_to_remove_ids.each_slice(DELETE_BATCH_SIZE) do |ids|

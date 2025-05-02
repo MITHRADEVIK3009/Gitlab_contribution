@@ -48,9 +48,9 @@ module Gitlab
         # rubocop: disable CodeReuse/ActiveRecord
         def entry_create!(key, value)
           factory = self.class
-            .nodes[key]
-            .value(value)
-            .with(key: key, parent: self)
+                        .nodes[key]
+                        .value(value)
+                        .with(key: key, parent: self)
 
           entries[key] = factory.create!
         end
@@ -81,12 +81,12 @@ module Gitlab
             raise ArgumentError, "Entry '#{key}' already defined in '#{name}'" if @nodes.to_h[entry_name]
 
             factory = ::Gitlab::Config::Entry::Factory.new(entry)
-              .with(description: description)
-              .with(default: default)
-              .with(inherit: inherit)
-              .with(reserved: reserved)
-              .with(deprecation: deprecation)
-              .metadata(metadata)
+                                                      .with(description: description)
+                                                      .with(default: default)
+                                                      .with(inherit: inherit)
+                                                      .with(reserved: reserved)
+                                                      .with(deprecation: deprecation)
+                                                      .metadata(metadata)
 
             @nodes ||= {}
             @nodes[entry_name] = factory

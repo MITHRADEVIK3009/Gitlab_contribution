@@ -303,7 +303,7 @@ RSpec.describe ::Ml::CreateModelVersionService, feature_category: :mlops do
 
       it 'does not create model version or package' do
         expect { service }.to not_change { Ml::ModelVersion.count }
-                                .and not_change { Packages::MlModel::Package.count }
+          .and not_change { Packages::MlModel::Package.count }
       end
 
       it 'does not track events or audit' do
@@ -329,7 +329,7 @@ RSpec.describe ::Ml::CreateModelVersionService, feature_category: :mlops do
 
       it 'does not create model version or package' do
         expect { service }.to not_change { Ml::ModelVersion.count }
-                                .and not_change { Packages::MlModel::Package.count }
+          .and not_change { Packages::MlModel::Package.count }
       end
 
       it 'does not track events or audit' do

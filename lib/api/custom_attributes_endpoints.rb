@@ -54,7 +54,7 @@ module API
         authorize! :update_custom_attribute
 
         custom_attribute = resource.custom_attributes
-          .find_or_initialize_by(key: params[:key])
+                                   .find_or_initialize_by(key: params[:key])
 
         custom_attribute.update(value: params[:value])
 

@@ -32,9 +32,9 @@ module Gitlab
         index_table = arel_table
 
         parent_tables_query = PostgresPartitionedTable
-          .where(partitioned_table[:schema].eq(index_table[:schema]))
-          .where(partitioned_table[:name].eq(index_table[:tablename]))
-          .select(1)
+                              .where(partitioned_table[:schema].eq(index_table[:schema]))
+                              .where(partitioned_table[:name].eq(index_table[:tablename]))
+                              .select(1)
 
         where('NOT EXISTS (?)', parent_tables_query)
       end

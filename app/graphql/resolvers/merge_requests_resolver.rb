@@ -64,16 +64,16 @@ module Resolvers
       required: false,
       as: :source_branch,
       description: <<~DESC
-               Array of source branch names.
-               All resolved merge requests will have one of these branches as their source.
+        Array of source branch names.
+        All resolved merge requests will have one of these branches as their source.
       DESC
 
     argument :target_branches, [GraphQL::Types::String],
       required: false,
       as: :target_branch,
       description: <<~DESC
-               Array of target branch names.
-               All resolved merge requests will have one of these branches as their target.
+        Array of target branch names.
+        All resolved merge requests will have one of these branches as their target.
       DESC
 
     argument :state, ::Types::MergeRequestStateEnum,
@@ -87,17 +87,17 @@ module Resolvers
     argument :approved, GraphQL::Types::Boolean,
       required: false,
       description: <<~DESC
-               Limit results to approved merge requests.
-               Available only when the feature flag `mr_approved_filter` is enabled.
+        Limit results to approved merge requests.
+        Available only when the feature flag `mr_approved_filter` is enabled.
       DESC
 
     argument :blob_path, GraphQL::Types::String,
       required: false,
       experiment: { milestone: '17.7' },
       description: <<~DESC
-               Path of the blob changed in merge request.
-               Requires state, targetBranches, and createdAfter arguments.
-               Available only when the feature flag `filter_blob_path` is enabled.
+        Path of the blob changed in merge request.
+        Requires state, targetBranches, and createdAfter arguments.
+        Available only when the feature flag `filter_blob_path` is enabled.
       DESC
 
     argument :created_after, Types::TimeType,

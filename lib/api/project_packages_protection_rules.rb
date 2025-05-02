@@ -68,8 +68,8 @@ module API
 
           response =
             ::Packages::Protection::CreateRuleService
-              .new(project: user_project, current_user: current_user, params: params)
-              .execute
+            .new(project: user_project, current_user: current_user, params: params)
+            .execute
 
           render_api_error!({ error: response.message }, :unprocessable_entity) if response.error?
 
@@ -120,8 +120,8 @@ module API
 
             response =
               ::Packages::Protection::UpdateRuleService
-                .new(package_protection_rule, current_user: current_user, params: params)
-                .execute
+              .new(package_protection_rule, current_user: current_user, params: params)
+              .execute
 
             render_api_error!({ error: response.message }, :unprocessable_entity) if response.error?
 

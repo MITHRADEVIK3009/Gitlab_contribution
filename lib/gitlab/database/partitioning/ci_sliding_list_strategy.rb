@@ -42,9 +42,9 @@ module Gitlab
 
         def desired_partitions
           result = next_partitions(active_partition.values.max.next)
-            .prepend(active_partition)
-            .each_cons(2)
-            .with_object([]) { |(prev, current), result| result << current if next_partition_if.call(prev) }
+                   .prepend(active_partition)
+                   .each_cons(2)
+                   .with_object([]) { |(prev, current), result| result << current if next_partition_if.call(prev) }
           result.prepend(initial_partition) if no_partitions_exist?
           result
         end

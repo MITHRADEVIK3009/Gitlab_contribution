@@ -70,8 +70,8 @@ RSpec.describe API::Ml::Mlflow::ModelVersions, feature_category: :mlops do
           before do
             allow(Ability).to receive(:allowed?).and_call_original
             allow(Ability).to receive(:allowed?)
-                                .with(current_user, :read_model_registry, project)
-                                .and_return(false)
+              .with(current_user, :read_model_registry, project)
+              .and_return(false)
           end
 
           it "is Not Found" do
@@ -122,8 +122,8 @@ RSpec.describe API::Ml::Mlflow::ModelVersions, feature_category: :mlops do
           before do
             allow(Ability).to receive(:allowed?).and_call_original
             allow(Ability).to receive(:allowed?)
-                                .with(current_user, :write_model_registry, project)
-                                .and_return(false)
+              .with(current_user, :write_model_registry, project)
+              .and_return(false)
           end
 
           it "is Not Found" do

@@ -63,7 +63,7 @@ module Sidebars
     # Serializes every renderable menu and returns a flattened result
     def super_sidebar_menu_items
       @super_sidebar_menu_items ||= renderable_menus
-        .flat_map(&:serialize_for_super_sidebar)
+                                    .flat_map(&:serialize_for_super_sidebar)
     end
 
     def super_sidebar_context_header

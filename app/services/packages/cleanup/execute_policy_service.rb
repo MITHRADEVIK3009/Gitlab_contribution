@@ -55,24 +55,24 @@ module Packages
       def unique_package_id_and_file_name_from(package_files)
         # rubocop: disable CodeReuse/ActiveRecord -- This is a highly custom query for this service, that's why it's not in the model.
         package_files.group(:package_id, :file_name)
-          .having("COUNT(*) > #{@policy.keep_n_duplicated_package_files}")
-          .pluck(:package_id, :file_name) # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- package_files is already in batches
+                     .having("COUNT(*) > #{@policy.keep_n_duplicated_package_files}")
+                     .pluck(:package_id, :file_name) # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- package_files is already in batches
         # rubocop: enable CodeReuse/ActiveRecord
       end
 
       def remove_duplicated_files_for(package_id:, file_name:)
         base = ::Packages::PackageFile.for_package_ids(package_id)
-                 .installable
-                 .with_file_name(file_name)
+                                      .installable
+                                      .with_file_name(file_name)
         ids_to_keep = base.recent
-                        .limit(@policy.keep_n_duplicated_package_files)
-                        .pluck_primary_key
+                          .limit(@policy.keep_n_duplicated_package_files)
+                          .pluck_primary_key
 
         keep_conan_manifest_file(base, ids_to_keep) if file_name == ::Packages::Conan::FileMetadatum::CONAN_MANIFEST
 
         duplicated_package_files = base.id_not_in(ids_to_keep)
         ::Packages::MarkPackageFilesForDestructionService.new(duplicated_package_files)
-          .execute(batch_deadline: batch_deadline, batch_size: MARK_PACKAGE_FILES_FOR_DESTRUCTION_SERVICE_BATCH_SIZE)
+                                                         .execute(batch_deadline: batch_deadline, batch_size: MARK_PACKAGE_FILES_FOR_DESTRUCTION_SERVICE_BATCH_SIZE)
       end
 
       def keep_conan_manifest_file(base, ids)

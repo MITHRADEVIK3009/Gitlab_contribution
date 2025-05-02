@@ -13,8 +13,8 @@ RSpec.describe Clusters::EnvironmentSerializer do
 
   let(:json_entity) do
     described_class.new(cluster: cluster, current_user: user)
-      .represent(resource)
-      .with_indifferent_access
+                   .represent(resource)
+                   .with_indifferent_access
   end
 
   it 'matches clusters/environment json schema' do

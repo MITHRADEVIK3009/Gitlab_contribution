@@ -8,8 +8,8 @@ module Projects
     # rubocop: disable CodeReuse/ActiveRecord
     def global_count
       @global_count ||= count_service.query(project_ids)
-                     .group(:forked_from_project_id)
-                     .count
+                                     .group(:forked_from_project_id)
+                                     .count
     end
     # rubocop: enable CodeReuse/ActiveRecord
 

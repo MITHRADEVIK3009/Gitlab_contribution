@@ -6,8 +6,8 @@ module Gitlab
       class MergeRequestTool
         def self.extract_diff(source_project:, source_branch:, target_project:, target_branch:, character_limit:)
           compare = CompareService
-            .new(source_project, source_branch)
-            .execute(target_project, target_branch)
+                    .new(source_project, source_branch)
+                    .execute(target_project, target_branch)
 
           return unless compare
 

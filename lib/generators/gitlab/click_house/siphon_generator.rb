@@ -87,15 +87,15 @@ module Gitlab
       end
 
       def table_definition
-        <<-TEXT.chomp
-CREATE TABLE IF NOT EXISTS #{clickhouse_table_name}
-      (
-      #{table_fields},
-        _siphon_replicated_at DateTime64(6, 'UTC') DEFAULT now(),
-        _siphon_deleted Bool DEFAULT FALSE
-      )
-      ENGINE = ReplacingMergeTree(_siphon_replicated_at, _siphon_deleted)
-      PRIMARY KEY id
+        <<~TEXT.chomp
+          CREATE TABLE IF NOT EXISTS #{clickhouse_table_name}
+                (
+                #{table_fields},
+                  _siphon_replicated_at DateTime64(6, 'UTC') DEFAULT now(),
+                  _siphon_deleted Bool DEFAULT FALSE
+                )
+                ENGINE = ReplacingMergeTree(_siphon_replicated_at, _siphon_deleted)
+                PRIMARY KEY id
         TEXT
       end
 
@@ -142,17 +142,17 @@ CREATE TABLE IF NOT EXISTS #{clickhouse_table_name}
 
       def pg_fields_metadata
         @fields_metadata ||= ApplicationRecord.connection.execute <<~SQL
-            SELECT
-                column_name AS field_name,
-                column_default AS default,
-                is_nullable AS nullable,
-                pg_type.oid AS field_type_id
-            FROM
-                information_schema.columns
-            JOIN
-                pg_catalog.pg_type ON pg_catalog.pg_type.typname = information_schema.columns.udt_name
-            WHERE
-                table_name = '#{table_name}';
+          SELECT
+              column_name AS field_name,
+              column_default AS default,
+              is_nullable AS nullable,
+              pg_type.oid AS field_type_id
+          FROM
+              information_schema.columns
+          JOIN
+              pg_catalog.pg_type ON pg_catalog.pg_type.typname = information_schema.columns.udt_name
+          WHERE
+              table_name = '#{table_name}';
         SQL
       end
     end

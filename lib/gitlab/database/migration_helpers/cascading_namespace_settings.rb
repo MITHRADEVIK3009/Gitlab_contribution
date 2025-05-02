@@ -61,9 +61,9 @@ module Gitlab
           return if existing_columns.empty?
 
           raise <<~ERROR
-          One or more cascading namespace columns already exist. `add_cascading_namespace_setting` helper
-          can only be used for new settings, when none of the required columns already exist.
-          Existing columns: #{existing_columns.join(', ')}
+            One or more cascading namespace columns already exist. `add_cascading_namespace_setting` helper
+            can only be used for new settings, when none of the required columns already exist.
+            Existing columns: #{existing_columns.join(', ')}
           ERROR
         end
       end

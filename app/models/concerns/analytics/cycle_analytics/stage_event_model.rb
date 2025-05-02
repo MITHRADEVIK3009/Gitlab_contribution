@@ -81,8 +81,8 @@ module Analytics
         scope :not_authored, ->(user_id) { where(author_id: nil).or(where.not(author_id: user_id)) }
         scope :not_assigned_to, ->(user) do
           condition = assignees_model
-            .where(user_id: user)
-            .where(arel_table[issuable_id_column].eq(assignees_model.arel_table[issuable_id_column]))
+                      .where(user_id: user)
+                      .where(arel_table[issuable_id_column].eq(assignees_model.arel_table[issuable_id_column]))
 
           where(condition.arel.exists.not)
         end
@@ -103,14 +103,14 @@ module Analytics
           value_list = Arel::Nodes::ValuesList.new(upsert_values).to_sql
 
           query = <<~SQL
-          INSERT INTO #{quoted_table_name}
-          (
-            #{insert_column_list.join(",\n")}
-          )
-          #{value_list}
-          ON CONFLICT(stage_event_hash_id, #{issuable_id_column})
-          DO UPDATE SET
-            #{column_updates.join(",\n")}
+            INSERT INTO #{quoted_table_name}
+            (
+              #{insert_column_list.join(",\n")}
+            )
+            #{value_list}
+            ON CONFLICT(stage_event_hash_id, #{issuable_id_column})
+            DO UPDATE SET
+              #{column_updates.join(",\n")}
           SQL
 
           result = connection.execute(query)

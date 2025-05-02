@@ -30,10 +30,10 @@ RSpec.shared_examples 'base SamlProvider service' do
       service.execute
       group.reload
     end.to change { group.saml_provider&.sso_url }.to('https://test')
-             .and change { group.saml_provider&.certificate_fingerprint }.to(fingerprint)
-             .and change { group.saml_provider&.enabled? }.to(true)
-             .and change { group.saml_provider&.enforced_sso? }.to(true)
-             .and change { AuditEvent.count }.by(4)
+                                                  .and change { group.saml_provider&.certificate_fingerprint }.to(fingerprint)
+                                                                                                              .and change { group.saml_provider&.enabled? }.to(true)
+                                                                                                                                                           .and change { group.saml_provider&.enforced_sso? }.to(true)
+                                                                                                                                                                                                             .and change { AuditEvent.count }.by(4)
 
     audit_event_messages = [
       %r{enabled changed([\w\s]*)to true},
@@ -73,7 +73,7 @@ RSpec.shared_examples 'base SamlProvider service' do
           service.execute
           group.reload
         end.to change { group.saml_provider&.default_membership_role }.to(member_role.base_access_level)
-          .and change { group.saml_provider&.member_role }.to(member_role)
+                                                                      .and change { group.saml_provider&.member_role }.to(member_role)
 
         audit_event_details = AuditEvent.last(2).pluck(:details)
         expect(audit_event_details).to include(hash_including(custom_message: /default_membership_role changed([\w\s]*)to 30/))

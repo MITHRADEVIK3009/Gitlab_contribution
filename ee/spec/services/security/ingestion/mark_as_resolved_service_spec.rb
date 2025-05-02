@@ -140,7 +140,7 @@ RSpec.describe Security::Ingestion::MarkAsResolvedService, feature_category: :vu
 
           expect(vulnerability.reload).to be_resolved_on_default_branch
           representation_info = Vulnerabilities::RepresentationInformation
-                                  .find_or_initialize_by(vulnerability_id: vulnerability.id)
+                                .find_or_initialize_by(vulnerability_id: vulnerability.id)
           representation_info.update!(
             project_id: vulnerability.project_id,
             resolved_in_commit_sha: vulnerability.findings.first.sha

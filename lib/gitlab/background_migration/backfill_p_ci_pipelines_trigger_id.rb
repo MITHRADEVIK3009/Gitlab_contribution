@@ -18,8 +18,8 @@ module Gitlab
       def correct_existing_trigger_id_for(sub_batch)
         prev_incorrect_sub_query =
           sub_batch
-            .select('p_ci_builds.commit_id AS pipeline_id, p_ci_builds.partition_id')
-            .joins('INNER JOIN p_ci_builds ON p_ci_builds.id = ci_trigger_requests.commit_id')
+          .select('p_ci_builds.commit_id AS pipeline_id, p_ci_builds.partition_id')
+          .joins('INNER JOIN p_ci_builds ON p_ci_builds.id = ci_trigger_requests.commit_id')
 
         connection.execute(<<~SQL)
           UPDATE p_ci_pipelines
@@ -38,8 +38,8 @@ module Gitlab
       def backfill_trigger_id_from_commit_id(sub_batch)
         sub_query =
           sub_batch
-            .select('commit_id AS pipeline_id, trigger_id')
-            .where.not(commit_id: nil)
+          .select('commit_id AS pipeline_id, trigger_id')
+          .where.not(commit_id: nil)
 
         connection.execute(<<~SQL)
           UPDATE p_ci_pipelines

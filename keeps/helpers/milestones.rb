@@ -28,8 +28,8 @@ module Keeps
       def current_milestone
         @current_milestone ||=
           File.read(File.expand_path('../../VERSION', __dir__))
-          .gsub(/^(\d+\.\d+).*$/, '\1')
-          .chomp
+              .gsub(/^(\d+\.\d+).*$/, '\1')
+              .chomp
       end
 
       def current_milestone_index

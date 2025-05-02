@@ -229,7 +229,7 @@ RSpec.describe ClickHouse::DataIngestion::CiFinishedBuildsSyncService,
       before do
         lock_name = "#{described_class.name.underscore}/worker/2"
         allow(service).to receive(:in_lock).with(lock_name, retries: 0, ttl: 360)
-          .and_raise(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
+                                           .and_raise(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
       end
 
       it 'does nothing' do

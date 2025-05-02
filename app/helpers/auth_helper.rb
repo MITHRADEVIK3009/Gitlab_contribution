@@ -170,9 +170,9 @@ module AuthHelper
 
     # Get provider configuration for step up auth scope
     provider_config = Gitlab::Auth::OAuth::Provider
-      .config_for(provider_name)
-      &.dig('step_up_auth', step_up_auth_scope.to_s)
-      &.to_h
+                      .config_for(provider_name)
+                      &.dig('step_up_auth', step_up_auth_scope.to_s)
+                      &.to_h
 
     return {} if provider_config.blank?
 

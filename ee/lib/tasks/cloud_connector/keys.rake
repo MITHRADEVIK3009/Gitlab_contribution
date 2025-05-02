@@ -8,9 +8,9 @@ namespace :cloud_connector do
       keys = truncate_keys ? CloudConnector::Keys.valid.map(&:truncated_pem) : CloudConnector::Keys.all_as_pem
 
       puts <<~TXT.strip
-      ================================================================================
-      #{keys.any? ? keys.join("\n") : 'No keys found.'}
-      ================================================================================
+        ================================================================================
+        #{keys.any? ? keys.join("\n") : 'No keys found.'}
+        ================================================================================
       TXT
     rescue StandardError => e
       exit_with_message(e.message)
@@ -21,14 +21,14 @@ namespace :cloud_connector do
       key = CloudConnector::Keys.create_new_key!
 
       puts <<~TXT.strip
-      ================================================================================
-      Key created: #{key.truncated_pem}
+        ================================================================================
+        Key created: #{key.truncated_pem}
 
-      This key will now be published via /oauth/discovery/keys.
+        This key will now be published via /oauth/discovery/keys.
 
-      If an older key existed prior to creation, run
-      `bundle exec rake cloud_connector:keys:rotate` to use it for signing tokens.
-      ================================================================================
+        If an older key existed prior to creation, run
+        `bundle exec rake cloud_connector:keys:rotate` to use it for signing tokens.
+        ================================================================================
       TXT
     rescue StandardError => e
       exit_with_message(e.message)
@@ -39,14 +39,14 @@ namespace :cloud_connector do
       CloudConnector::Keys.rotate!
 
       puts <<~TXT.strip
-      ================================================================================
-      Keys swapped successfully.
+        ================================================================================
+        Keys swapped successfully.
 
-      Run this task again to revert to using the previous key.
+        Run this task again to revert to using the previous key.
 
-      If the key that is now used to sign tokens should remain in use, run
-      `bundle exec rake cloud_connector:keys:trim` to remove the old key.
-      ================================================================================
+        If the key that is now used to sign tokens should remain in use, run
+        `bundle exec rake cloud_connector:keys:trim` to remove the old key.
+        ================================================================================
       TXT
     rescue StandardError => e
       exit_with_message(e.message)
@@ -57,9 +57,9 @@ namespace :cloud_connector do
       key = CloudConnector::Keys.trim!
 
       puts <<~TXT.strip
-      ================================================================================
-      Key removed: #{key.truncated_pem}
-      ================================================================================
+        ================================================================================
+        Key removed: #{key.truncated_pem}
+        ================================================================================
       TXT
     rescue StandardError => e
       exit_with_message(e.message)
@@ -69,9 +69,9 @@ namespace :cloud_connector do
 
     def exit_with_message(message)
       puts <<~TXT.strip
-      ================================================================================
-      ERROR: #{message}
-      ================================================================================
+        ================================================================================
+        ERROR: #{message}
+        ================================================================================
       TXT
 
       exit(1)

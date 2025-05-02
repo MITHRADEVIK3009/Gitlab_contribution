@@ -153,7 +153,9 @@ RSpec.describe API::Ci::Helpers::Runner, feature_category: :runner do
       success_counter = ::Gitlab::Ci::Runner::Metrics.runner_authentication_success_counter
       failure_counter = ::Gitlab::Ci::Runner::Metrics.runner_authentication_failure_counter
       expect { subject }.to change { success_counter.get(runner_type: 'instance_type') }.by(1)
-        .and not_change { success_counter.get(runner_type: 'project_type') }
+                                                                                        .and not_change {
+                                                                                               success_counter.get(runner_type: 'project_type')
+                                                                                             }
         .and not_change { failure_counter.get }
     end
 
@@ -163,7 +165,9 @@ RSpec.describe API::Ci::Helpers::Runner, feature_category: :runner do
       success_counter = ::Gitlab::Ci::Runner::Metrics.runner_authentication_success_counter
       failure_counter = ::Gitlab::Ci::Runner::Metrics.runner_authentication_failure_counter
       expect { subject }.to change { failure_counter.get }.by(1)
-        .and not_change { success_counter.get(runner_type: 'instance_type') }
+                                                          .and not_change {
+                                                                 success_counter.get(runner_type: 'instance_type')
+                                                               }
         .and not_change { success_counter.get(runner_type: 'project_type') }
     end
   end

@@ -101,8 +101,8 @@ module QA
           name: branch_name,
           code_owner_approval_required: require_code_owner_approval
         }
-        .merge(allowed_to_push_hash)
-        .merge(allowed_to_merge_hash)
+          .merge(allowed_to_push_hash)
+          .merge(allowed_to_merge_hash)
       end
 
       def allowed_to_push_hash

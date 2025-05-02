@@ -26,6 +26,6 @@ RSpec.shared_context 'stub status page enabled' do
   before do
     stub_licensed_features(status_page: true)
     allow(project).to receive(:status_page_setting)
-    .and_return(status_page_setting)
+      .and_return(status_page_setting)
   end
 end

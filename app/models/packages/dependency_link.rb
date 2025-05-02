@@ -23,12 +23,12 @@ class Packages::DependencyLink < ApplicationRecord
 
   def self.dependency_ids_grouped_by_type(packages)
     inner_query = where(package_id: packages)
-                    .select('
+                  .select('
                       package_id,
                       dependency_type,
                       ARRAY_AGG(dependency_id) as dependency_ids
                     ')
-                    .group(:package_id, :dependency_type)
+                  .group(:package_id, :dependency_type)
 
     cte = Gitlab::SQL::CTE.new(:dependency_links_cte, inner_query)
     cte_alias = cte.table.alias(table_name)

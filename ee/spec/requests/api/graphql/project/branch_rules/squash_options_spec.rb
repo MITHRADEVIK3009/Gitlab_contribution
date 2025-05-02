@@ -16,18 +16,18 @@ RSpec.describe 'getting squash options for a branch rule', feature_category: :so
 
   let(:query) do
     <<~GQL
-    query($path: ID!) {
-      project(fullPath: $path) {
-        branchRules {
-          nodes{
-            name
-            squashOption {
-              #{fields}
+      query($path: ID!) {
+        project(fullPath: $path) {
+          branchRules {
+            nodes{
+              name
+              squashOption {
+                #{fields}
+              }
             }
           }
         }
       }
-    }
     GQL
   end
 

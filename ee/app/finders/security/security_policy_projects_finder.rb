@@ -40,24 +40,24 @@ module Security
 
     def global_matching_projects
       subquery = Route
-                   .for_routable_type(Project)
-                   .fuzzy_search(params[:search], %i[path])
-                   .limit(SEARCH_SPACE_LIMIT)
-                   .select(:source_id)
+                 .for_routable_type(Project)
+                 .fuzzy_search(params[:search], %i[path])
+                 .limit(SEARCH_SPACE_LIMIT)
+                 .select(:source_id)
 
       base_relation.id_in(subquery)
     end
 
     def global_linked_projects
       subquery_a = base_relation
-                     .id_in(Security::OrchestrationPolicyConfiguration.select(:security_policy_management_project_id))
-                     .select(:id)
+                   .id_in(Security::OrchestrationPolicyConfiguration.select(:security_policy_management_project_id))
+                   .select(:id)
 
       subquery_b = Route
-                     .for_routable_type(Project)
-                     .where(source_id: subquery_a)
-                     .fuzzy_search(params[:search], %i[path])
-                     .select(:source_id)
+                   .for_routable_type(Project)
+                   .where(source_id: subquery_a)
+                   .fuzzy_search(params[:search], %i[path])
+                   .select(:source_id)
 
       Project.id_in(subquery_b)
     end

@@ -46,9 +46,15 @@ RSpec.describe 'Bulk update work items', feature_category: :team_planning do
           expect do
             post_graphql_mutation(mutation, current_user: current_user)
           end.to change { work_item1.reload.label_ids }.from([label1.id]).to([label2.id])
-            .and change { work_item2.reload.label_ids }.from([label1.id]).to([label2.id])
-            .and not_change { work_item3.reload.label_ids }.from([label1.id])
-            .and not_change { work_item4.reload.label_ids }.from([label3.id])
+                                                       .and change {
+                                                              work_item2.reload.label_ids
+                                                            }.from([label1.id]).to([label2.id])
+                                                                               .and not_change {
+                                                                                      work_item3.reload.label_ids
+                                                                                    }.from([label1.id])
+                                                                                     .and not_change {
+                                                                                            work_item4.reload.label_ids
+                                                                                          }.from([label3.id])
         end
 
         context 'when current user cannot read the specified group' do

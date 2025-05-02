@@ -20,8 +20,8 @@ RSpec.describe UseSqlFunctionForPrimaryKeyLookups, feature_category: :groups_and
 
   it 'uses the function-based finder query' do
     query = <<~SQL
-        SELECT "users".* FROM find_users_by_id(#{user.id})#{' '}
-        AS users WHERE ("users"."id" IS NOT NULL) LIMIT 1
+      SELECT "users".* FROM find_users_by_id(#{user.id})#{' '}
+      AS users WHERE ("users"."id" IS NOT NULL) LIMIT 1
     SQL
     query_log = ActiveRecord::QueryRecorder.new { model.find(user.id) }.log
 
@@ -30,8 +30,8 @@ RSpec.describe UseSqlFunctionForPrimaryKeyLookups, feature_category: :groups_and
 
   it 'uses query cache', :use_sql_query_cache do
     query = <<~SQL
-        SELECT "users".* FROM find_users_by_id(#{user.id})#{' '}
-        AS users WHERE ("users"."id" IS NOT NULL) LIMIT 1
+      SELECT "users".* FROM find_users_by_id(#{user.id})#{' '}
+      AS users WHERE ("users"."id" IS NOT NULL) LIMIT 1
     SQL
 
     recorder = ActiveRecord::QueryRecorder.new do
@@ -59,8 +59,8 @@ RSpec.describe UseSqlFunctionForPrimaryKeyLookups, feature_category: :groups_and
       expect(column_list).not_to include(%("users"."encrypted_password"))
 
       query = <<~SQL
-          SELECT #{column_list} FROM find_users_by_id(#{user.id})#{' '}
-          AS users WHERE ("users"."id" IS NOT NULL) LIMIT 1
+        SELECT #{column_list} FROM find_users_by_id(#{user.id})#{' '}
+        AS users WHERE ("users"."id" IS NOT NULL) LIMIT 1
       SQL
       query_log = ActiveRecord::QueryRecorder.new { model.find(user.id) }.log
 

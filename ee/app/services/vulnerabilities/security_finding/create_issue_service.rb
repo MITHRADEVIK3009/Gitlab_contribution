@@ -58,8 +58,8 @@ module Vulnerabilities
 
       def create_vulnerability_issue_link(vulnerability, issue)
         issue_link_response = VulnerabilityIssueLinks::CreateService
-          .new(@current_user, vulnerability, issue, link_type: Vulnerabilities::IssueLink.link_types[:created])
-          .execute
+                              .new(@current_user, vulnerability, issue, link_type: Vulnerabilities::IssueLink.link_types[:created])
+                              .execute
 
         if issue_link_response[:status] == :error
           @error_message = issue_link_response[:message]

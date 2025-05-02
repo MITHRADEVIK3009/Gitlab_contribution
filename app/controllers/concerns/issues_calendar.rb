@@ -6,9 +6,9 @@ module IssuesCalendar
   # rubocop:disable Gitlab/ModuleWithInstanceVariables
   def render_issues_calendar(issuables)
     @issues = issuables
-                  .non_archived
-                  .with_due_date
-                  .limit(100)
+              .non_archived
+              .with_due_date
+              .limit(100)
 
     respond_to do |format|
       format.ics do

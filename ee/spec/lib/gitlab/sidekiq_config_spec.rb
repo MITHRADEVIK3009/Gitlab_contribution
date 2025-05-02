@@ -63,22 +63,22 @@ RSpec.describe Gitlab::SidekiqConfig do
       allow(Gitlab).to receive(:jh?).and_return(false)
 
       allow(YAML).to receive(:load_file)
-                       .with(described_class::FOSS_QUEUE_CONFIG_PATH)
-                       .and_return([])
+        .with(described_class::FOSS_QUEUE_CONFIG_PATH)
+        .and_return([])
     end
 
     it 'returns true if the YAML file does not match the application code' do
       allow(YAML).to receive(:load_file)
-                       .with(described_class::EE_QUEUE_CONFIG_PATH)
-                       .and_return([workers.first.to_yaml])
+        .with(described_class::EE_QUEUE_CONFIG_PATH)
+        .and_return([workers.first.to_yaml])
 
       expect(described_class.all_queues_yml_outdated?).to be(true)
     end
 
     it 'returns false if the YAML file matches the application code' do
       allow(YAML).to receive(:load_file)
-                       .with(described_class::EE_QUEUE_CONFIG_PATH)
-                       .and_return(workers.map(&:to_yaml))
+        .with(described_class::EE_QUEUE_CONFIG_PATH)
+        .and_return(workers.map(&:to_yaml))
 
       expect(described_class.all_queues_yml_outdated?).to be(false)
     end

@@ -135,7 +135,7 @@ RSpec.describe ::Search::ClusterHealthCheck::IndexValidationService, feature_cat
           it 'returns false and logs an error' do
             aliases.each do |alias_name|
               expect(logger).to receive(:warn)
-              .with(hash_including('message' => 'alias does not exist', 'alias_name' => alias_name))
+                .with(hash_including('message' => 'alias does not exist', 'alias_name' => alias_name))
             end
 
             expect(service.execute).to be true

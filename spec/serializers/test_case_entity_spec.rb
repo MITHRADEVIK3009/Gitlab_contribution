@@ -74,7 +74,7 @@ RSpec.describe TestCaseEntity do
 
       it 'returns an attachment_url without duplicating the relative root' do
         expect(Gitlab::Application.routes).to receive(:default_url_options)
-        .and_return(protocol: 'http', host: 'example.com', port: nil, script_name: '/gitlab')
+          .and_return(protocol: 'http', host: 'example.com', port: nil, script_name: '/gitlab')
 
         expect(subject).to include(:attachment_url)
         expect(subject[:attachment_url].include?('/gitlab/namespace')).to be_truthy

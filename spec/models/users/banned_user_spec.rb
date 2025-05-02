@@ -11,7 +11,7 @@ RSpec.describe Users::BannedUser, feature_category: :user_management do
 
     it do
       is_expected.to have_many(:emails).with_primary_key('user_id').with_foreign_key('user_id')
-        .inverse_of(:banned_user)
+                                       .inverse_of(:banned_user)
     end
   end
 

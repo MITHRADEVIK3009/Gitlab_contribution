@@ -74,7 +74,7 @@ RSpec.describe Repositories::ChangelogService, feature_category: :source_code_ma
           ])
 
       service = described_class
-        .new(project, creator, version: '1.0.0', from: sha1, to: sha3)
+                .new(project, creator, version: '1.0.0', from: sha1, to: sha3)
 
       recorder = ActiveRecord::QueryRecorder.new { service.execute(commit_to_changelog: commit_to_changelog) }
       changelog = project.repository.blob_at('master', 'CHANGELOG.md')&.data
@@ -143,7 +143,7 @@ RSpec.describe Repositories::ChangelogService, feature_category: :source_code_ma
             ])
 
         service = described_class
-          .new(project, creator, version: '1.0.0', from: sha1, to: sha3)
+                  .new(project, creator, version: '1.0.0', from: sha1, to: sha3)
 
         changelog = service.execute(commit_to_changelog: commit_to_changelog)
 
@@ -215,7 +215,7 @@ RSpec.describe Repositories::ChangelogService, feature_category: :source_code_ma
     context 'when the "from" argument is specified' do
       it 'returns the value of the argument' do
         service = described_class
-          .new(project, user, version: '1.0.0', from: 'foo', to: 'bar')
+                  .new(project, user, version: '1.0.0', from: 'foo', to: 'bar')
 
         expect(service.start_of_commit_range(config)).to eq('foo')
       end
@@ -224,7 +224,7 @@ RSpec.describe Repositories::ChangelogService, feature_category: :source_code_ma
     context 'when the "from" argument is unspecified' do
       it 'returns the tag commit of the previous version' do
         service = described_class
-          .new(project, user, version: '1.0.0', to: 'bar')
+                  .new(project, user, version: '1.0.0', to: 'bar')
 
         finder_spy = instance_spy(::Repositories::ChangelogTagFinder)
         tag = double(:tag, target_commit: double(:commit, id: '123'))
@@ -244,7 +244,7 @@ RSpec.describe Repositories::ChangelogService, feature_category: :source_code_ma
 
       it 'raises an error when no tag is found' do
         service = described_class
-          .new(project, user, version: '1.0.0', to: 'bar')
+                  .new(project, user, version: '1.0.0', to: 'bar')
 
         finder_spy = instance_spy(::Repositories::ChangelogTagFinder)
 

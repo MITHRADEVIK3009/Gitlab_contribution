@@ -14,10 +14,10 @@ module EE
           with(
             ::Gitlab::SQL::CTE.new(:latest_by_project, select(:project_id, 'MAX(date) AS date').group(:project_id)).to_arel
           )
-          .joins(
-            'JOIN latest_by_project ON ci_daily_build_group_report_results.date = latest_by_project.date
+            .joins(
+              'JOIN latest_by_project ON ci_daily_build_group_report_results.date = latest_by_project.date
             AND ci_daily_build_group_report_results.project_id = latest_by_project.project_id'
-          )
+            )
         end
 
         def self.summaries_per_project
@@ -42,7 +42,7 @@ module EE
             Arel.sql("COUNT(DISTINCT ci_daily_build_group_report_results.project_id)"),
             Arel.sql("date")
           )
-          .each_with_object([]) do |(average_coverage, coverage_count, project_count, date), result|
+                      .each_with_object([]) do |(average_coverage, coverage_count, project_count, date), result|
             result << {
               average_coverage: average_coverage,
               coverage_count: coverage_count,

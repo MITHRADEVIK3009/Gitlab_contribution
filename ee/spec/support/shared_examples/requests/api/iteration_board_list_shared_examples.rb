@@ -21,7 +21,7 @@ RSpec.shared_examples 'iteration board list' do
 
       expect(response).to have_gitlab_http_status(:bad_request)
       expect(json_response.dig('message', 'error'))
-          .to eq('Iteration lists not available with your current license')
+        .to eq('Iteration lists not available with your current license')
     end
 
     it 'creates an iteration list if iteration is found' do

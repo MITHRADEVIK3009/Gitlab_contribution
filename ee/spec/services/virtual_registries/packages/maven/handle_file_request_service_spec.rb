@@ -200,7 +200,7 @@ RSpec.describe VirtualRegistries::Packages::Maven::HandleFileRequestService, :ag
 
     def stub_external_registry_request(status: 200, raise_error: false, etag: nil)
       request = stub_request(:head, upstream_resource_url)
-        .with(headers: upstream.headers)
+                .with(headers: upstream.headers)
 
       if raise_error
         request.to_raise(Gitlab::HTTP::BlockedUrlError)

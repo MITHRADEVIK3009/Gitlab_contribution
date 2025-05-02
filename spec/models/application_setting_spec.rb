@@ -196,7 +196,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
     it 'ensures max_pages_size is an integer greater than 0 (or equal to 0 to indicate unlimited/maximum)' do
       is_expected.to validate_numericality_of(:max_pages_size).only_integer.is_greater_than_or_equal_to(0)
-                       .is_less_than(::Gitlab::Pages::MAX_SIZE / 1.megabyte)
+                                                              .is_less_than(::Gitlab::Pages::MAX_SIZE / 1.megabyte)
     end
 
     it { is_expected.not_to allow_value(7).for(:minimum_password_length) }
@@ -215,12 +215,12 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
     it 'rejects negative repository storage weights' do
       is_expected.not_to allow_value('default' => -1).for(:repository_storages_weighted)
-        .with_message("value for 'default' must be between 0 and 100")
+                                                     .with_message("value for 'default' must be between 0 and 100")
     end
 
     it 'rejects repository storage weights over 100' do
       is_expected.not_to allow_value('default' => 101).for(:repository_storages_weighted)
-        .with_message("value for 'default' must be between 0 and 100")
+                                                      .with_message("value for 'default' must be between 0 and 100")
     end
 
     it 'rejects repository storage weights with invalid keys' do
@@ -506,8 +506,8 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
           it 'does not allow the value' do
             is_expected.not_to allow_value(value)
-                                 .for(:help_page_documentation_base_url)
-                                 .with_message('is too long (maximum is 255 characters)')
+              .for(:help_page_documentation_base_url)
+              .with_message('is too long (maximum is 255 characters)')
           end
         end
       end
@@ -1015,7 +1015,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         specify do
           is_expected.to validate_presence_of(timeout_name)
           is_expected.to validate_numericality_of(timeout_name).only_integer
-            .is_greater_than_or_equal_to(0)
+                                                               .is_greater_than_or_equal_to(0)
         end
       end
 
@@ -1769,9 +1769,9 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
         it 'validates diff_max_patch_bytes is an integer within defined bounds' do
           is_expected.to validate_numericality_of(:diff_max_patch_bytes)
-          .only_integer
-          .is_greater_than_or_equal_to(Gitlab::Git::Diff::DEFAULT_MAX_PATCH_BYTES)
-          .is_less_than_or_equal_to(Gitlab::Git::Diff::MAX_PATCH_BYTES_UPPER_BOUND)
+            .only_integer
+            .is_greater_than_or_equal_to(Gitlab::Git::Diff::DEFAULT_MAX_PATCH_BYTES)
+            .is_less_than_or_equal_to(Gitlab::Git::Diff::MAX_PATCH_BYTES_UPPER_BOUND)
         end
       end
     end
@@ -1836,7 +1836,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     with_them do
       it 'permits instance review when user count meets minimum requirement' do
         expect(Rails.cache).to receive(:fetch).with('limited_users_count', anything)
-          .and_return(::ApplicationSetting::INSTANCE_REVIEW_MIN_USERS + users_over_minimum)
+                                              .and_return(::ApplicationSetting::INSTANCE_REVIEW_MIN_USERS + users_over_minimum)
         is_expected.to be(users_over_minimum >= 0)
       end
     end

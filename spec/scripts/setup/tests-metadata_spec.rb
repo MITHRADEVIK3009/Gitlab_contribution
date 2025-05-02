@@ -214,7 +214,7 @@ RSpec.describe TestsMetadata, feature_category: :tooling do # rubocop:disable RS
 
     before do
       allow(Dir).to receive(:[]).with("#{knapsack_report_dir}/rspec*.json")
-        .and_return(individual_knapsack_reports)
+                                .and_return(individual_knapsack_reports)
     end
 
     it 'updates knapsack report' do
@@ -285,7 +285,7 @@ RSpec.describe TestsMetadata, feature_category: :tooling do # rubocop:disable RS
 
     before do
       allow(Dir).to receive(:[]).with("#{flaky_report_dir}/all_*.json")
-        .and_return(individual_flaky_reports)
+                                .and_return(individual_flaky_reports)
     end
 
     it 'updates flaky report' do

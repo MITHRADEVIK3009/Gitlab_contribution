@@ -394,12 +394,12 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
     context 'when yaml uses circular !reference' do
       let(:yml) do
         <<~YAML
-        job-1:
-          script:
-            - !reference [job-2, before_script]
+          job-1:
+            script:
+              - !reference [job-2, before_script]
 
-        job-2:
-          before_script: !reference [job-1, script]
+          job-2:
+            before_script: !reference [job-1, script]
         YAML
       end
 
@@ -435,11 +435,11 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
 
     let(:remote_file_content) do
       <<~HEREDOC
-      variables:
-        POSTGRES_USER: user
-        POSTGRES_PASSWORD: testing-password
-        POSTGRES_ENABLED: "true"
-        POSTGRES_DB: $CI_ENVIRONMENT_SLUG
+        variables:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: testing-password
+          POSTGRES_ENABLED: "true"
+          POSTGRES_DB: $CI_ENVIRONMENT_SLUG
       HEREDOC
     end
 
@@ -449,13 +449,13 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
 
     let(:gitlab_ci_yml) do
       <<~HEREDOC
-      include:
-        - #{local_location}
-        - #{remote_location}
-        - project: '$MAIN_PROJECT'
-          ref: '$REF'
-          file: '$FILENAME'
-      image: image:1.0
+        include:
+          - #{local_location}
+          - #{remote_location}
+          - project: '$MAIN_PROJECT'
+            ref: '$REF'
+            file: '$FILENAME'
+        image: image:1.0
       HEREDOC
     end
 
@@ -633,16 +633,16 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
     context "when both external files and gitlab_ci.yml defined the same key" do
       let(:gitlab_ci_yml) do
         <<~HEREDOC
-        include:
-          - #{remote_location}
+          include:
+            - #{remote_location}
 
-        image: image:1.0
+          image: image:1.0
         HEREDOC
       end
 
       let(:remote_file_content) do
         <<~HEREDOC
-        image: php:5-fpm-alpine
+          image: php:5-fpm-alpine
         HEREDOC
       end
 
@@ -654,20 +654,20 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
     context "when both external files and gitlab_ci.yml define a dictionary of distinct variables" do
       let(:remote_file_content) do
         <<~HEREDOC
-        variables:
-          A: 'alpha'
-          B: 'beta'
+          variables:
+            A: 'alpha'
+            B: 'beta'
         HEREDOC
       end
 
       let(:gitlab_ci_yml) do
         <<~HEREDOC
-        include:
-          - #{remote_location}
+          include:
+            - #{remote_location}
 
-        variables:
-          C: 'gamma'
-          D: 'delta'
+          variables:
+            C: 'gamma'
+            D: 'delta'
         HEREDOC
       end
 
@@ -679,21 +679,21 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
     context "when both external files and gitlab_ci.yml define a dictionary of overlapping variables" do
       let(:remote_file_content) do
         <<~HEREDOC
-        variables:
-          A: 'alpha'
-          B: 'beta'
-          C: 'omnicron'
+          variables:
+            A: 'alpha'
+            B: 'beta'
+            C: 'omnicron'
         HEREDOC
       end
 
       let(:gitlab_ci_yml) do
         <<~HEREDOC
-        include:
-          - #{remote_location}
+          include:
+            - #{remote_location}
 
-        variables:
-          C: 'gamma'
-          D: 'delta'
+          variables:
+            C: 'gamma'
+            D: 'delta'
         HEREDOC
       end
 
@@ -705,20 +705,20 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
     context 'when both external files and gitlab_ci.yml define a job' do
       let(:remote_file_content) do
         <<~HEREDOC
-        job1:
-          script:
-          - echo 'hello from remote file'
+          job1:
+            script:
+            - echo 'hello from remote file'
         HEREDOC
       end
 
       let(:gitlab_ci_yml) do
         <<~HEREDOC
-        include:
-          - #{remote_location}
+          include:
+            - #{remote_location}
 
-        job1:
-          variables:
-            VARIABLE_DEFINED_IN_MAIN_FILE: 'some value'
+          job1:
+            variables:
+              VARIABLE_DEFINED_IN_MAIN_FILE: 'some value'
         HEREDOC
       end
 
@@ -736,14 +736,14 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
       context 'when the script key is in both' do
         let(:gitlab_ci_yml) do
           <<~HEREDOC
-          include:
-            - #{remote_location}
+            include:
+              - #{remote_location}
 
-          job1:
-            script:
-            - echo 'hello from main file'
-            variables:
-              VARIABLE_DEFINED_IN_MAIN_FILE: 'some value'
+            job1:
+              script:
+              - echo 'hello from main file'
+              variables:
+                VARIABLE_DEFINED_IN_MAIN_FILE: 'some value'
           HEREDOC
         end
 
@@ -772,9 +772,9 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
 
       let(:gitlab_ci_yml) do
         <<~HEREDOC
-        include:
-          - artifact: generated.yml
-            job: rspec
+          include:
+            - artifact: generated.yml
+              job: rspec
         HEREDOC
       end
 
@@ -793,8 +793,8 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
         context 'when job key is missing' do
           let(:gitlab_ci_yml) do
             <<~HEREDOC
-            include:
-              - artifact: generated.yml
+              include:
+                - artifact: generated.yml
             HEREDOC
           end
 
@@ -809,8 +809,8 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
         context 'when artifact key is missing' do
           let(:gitlab_ci_yml) do
             <<~HEREDOC
-            include:
-              - job: rspec
+              include:
+                - job: rspec
             HEREDOC
           end
 
@@ -836,25 +836,25 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
 
       let(:other_file_content) do
         <<~HEREDOC
-        build:
-          stage: build
-          script: echo hello
+          build:
+            stage: build
+            script: echo hello
 
-        rspec:
-          stage: test
-          script: bundle exec rspec
+          rspec:
+            stage: test
+            script: bundle exec rspec
         HEREDOC
       end
 
       let(:gitlab_ci_yml) do
         <<~HEREDOC
-        include:
-          - project: #{project.full_path}
-            file:
-              - #{local_location}
-              - #{other_file_location}
+          include:
+            - project: #{project.full_path}
+              file:
+                - #{local_location}
+                - #{other_file_location}
 
-        image: image:1.0
+          image: image:1.0
         HEREDOC
       end
 
@@ -884,11 +884,11 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
       context "when the rule is an if" do
         let(:gitlab_ci_yml) do
           <<~HEREDOC
-          include:
-            - local: #{local_location}
-              rules:
-                - if: $CI_PROJECT_ID == "#{project_id}"
-          image: image:1.0
+            include:
+              - local: #{local_location}
+                rules:
+                  - if: $CI_PROJECT_ID == "#{project_id}"
+            image: image:1.0
           HEREDOC
         end
 
@@ -912,11 +912,11 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
       context "when the rule is an exists" do
         let(:gitlab_ci_yml) do
           <<~HEREDOC
-          include:
-            - local: #{local_location}
-              rules:
-                - exists: "#{filename}"
-          image: image:1.0
+            include:
+              - local: #{local_location}
+                rules:
+                  - exists: "#{filename}"
+            image: image:1.0
           HEREDOC
         end
 
@@ -947,10 +947,10 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
     context "when an 'include' has rules with a pipeline variable" do
       let(:gitlab_ci_yml) do
         <<~HEREDOC
-        include:
-          - local: #{local_location}
-            rules:
-              - if: $CI_COMMIT_REF_NAME == "master"
+          include:
+            - local: #{local_location}
+              rules:
+                - if: $CI_COMMIT_REF_NAME == "master"
         HEREDOC
       end
 

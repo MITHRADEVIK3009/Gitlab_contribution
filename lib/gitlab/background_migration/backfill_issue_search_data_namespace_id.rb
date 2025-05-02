@@ -15,9 +15,9 @@ module Gitlab
       def perform
         each_sub_batch do |sub_batch|
           issues_by_project = sub_batch
-            .where.not(project_id: nil)
-            .pluck(:project_id, :namespace_id, :id)
-            .group_by(&:first)
+                              .where.not(project_id: nil)
+                              .pluck(:project_id, :namespace_id, :id)
+                              .group_by(&:first)
 
           issues_by_project.each do |project_id, issues|
             namespace_id = issues.first[1]

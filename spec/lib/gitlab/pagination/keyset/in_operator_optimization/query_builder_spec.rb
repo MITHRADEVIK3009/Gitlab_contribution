@@ -77,10 +77,10 @@ RSpec.describe Gitlab::Pagination::Keyset::InOperatorOptimization::QueryBuilder,
 
       it 'loads only the order by column' do
         order_by_attribute_names = iterator
-          .send(:order)
-          .column_definitions
-          .map(&:attribute_name)
-          .map(&:to_s)
+                                   .send(:order)
+                                   .column_definitions
+                                   .map(&:attribute_name)
+                                   .map(&:to_s)
 
         record = all_records.first
         loaded_attributes = record.attributes.keys - ['time_estimate'] # time_estimate is always present (has default value)

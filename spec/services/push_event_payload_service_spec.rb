@@ -62,7 +62,7 @@ RSpec.describe PushEventPayloadService, feature_category: :source_code_managemen
 
     it 'includes the first line of a commit message if the message spans multiple lines' do
       service = described_class
-        .new(event, commits: [{ message: "Hello\n\nworld" }])
+                .new(event, commits: [{ message: "Hello\n\nworld" }])
 
       expect(service.commit_title).to eq('Hello')
     end

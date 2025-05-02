@@ -46,10 +46,10 @@ module Vulnerabilities
 
     def self.search_identifier_name(project_id, search_pattern)
       result = where(project_id: project_id)
-        .loose_index_scan(column: :name)
-        .where("name ILIKE ?", ["%", sanitize_sql_like(search_pattern), "%"].join)
-        .order(:name)
-        .limit(SEARCH_RESULTS_LIMIT)
+               .loose_index_scan(column: :name)
+               .where("name ILIKE ?", ["%", sanitize_sql_like(search_pattern), "%"].join)
+               .order(:name)
+               .limit(SEARCH_RESULTS_LIMIT)
 
       result.map(&:name)
     end
@@ -61,11 +61,11 @@ module Vulnerabilities
       if ::Feature.enabled?(:search_identifier_name_in_group_using_vulnerability_statistics, group) || ::Gitlab.com?
         project_ids = ::Vulnerabilities::Statistic.by_group(group).unarchived.select(:project_id)
         return where(project_id: project_ids)
-          .distinct
-          .where("name ILIKE ?", ["%", sanitize_sql_like(search_pattern), "%"].join)
-          .order(:name)
-          .limit(SEARCH_RESULTS_LIMIT)
-          .pluck(:name)
+               .distinct
+               .where("name ILIKE ?", ["%", sanitize_sql_like(search_pattern), "%"].join)
+               .order(:name)
+               .limit(SEARCH_RESULTS_LIMIT)
+               .pluck(:name)
       end
       # rubocop:enable Gitlab/AvoidGitlabInstanceChecks
 

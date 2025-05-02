@@ -36,28 +36,28 @@ module Milestones
     # rubocop: disable CodeReuse/ActiveRecord
     def milestones_to_transfer
       Milestone.from_union([group_milestones_applied_to_issues, group_milestones_applied_to_merge_requests])
-        .reorder(nil)
-        .distinct
+               .reorder(nil)
+               .distinct
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
     # rubocop: disable CodeReuse/ActiveRecord
     def group_milestones_applied_to_issues
       Milestone.joins(:issues)
-        .where(
-          issues: { project_id: project.id },
-          group_id: old_group.self_and_ancestors
-        )
+               .where(
+                 issues: { project_id: project.id },
+                 group_id: old_group.self_and_ancestors
+               )
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
     # rubocop: disable CodeReuse/ActiveRecord
     def group_milestones_applied_to_merge_requests
       Milestone.joins(:merge_requests)
-        .where(
-          merge_requests: { target_project_id: project.id },
-          group_id: old_group.self_and_ancestors
-        )
+               .where(
+                 merge_requests: { target_project_id: project.id },
+                 group_id: old_group.self_and_ancestors
+               )
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -70,14 +70,14 @@ module Milestones
     # rubocop: disable CodeReuse/ActiveRecord
     def update_issues_milestone(old_milestone, new_milestone)
       Issue.where(project: project, milestone_id: old_milestone.id)
-        .update_all(milestone_id: new_milestone&.id)
+           .update_all(milestone_id: new_milestone&.id)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
     # rubocop: disable CodeReuse/ActiveRecord
     def update_merge_requests_milestone(old_milestone_id, new_milestone_id)
       MergeRequest.where(project: project, milestone_id: old_milestone_id)
-        .update_all(milestone_id: new_milestone_id)
+                  .update_all(milestone_id: new_milestone_id)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 

@@ -72,8 +72,8 @@ RSpec.describe Ci::ClickHouse::DataIngestion::FinishedPipelinesSyncService, '#ex
     context 'when a finished pipeline has been deleted' do
       it 'marks the sync event as processed' do
         sync_event = Ci::FinishedPipelineChSyncEvent
-          .new(pipeline_id: non_existing_record_id, pipeline_finished_at: Time.current, project_namespace_id: 1)
-          .tap(&:save!)
+                     .new(pipeline_id: non_existing_record_id, pipeline_finished_at: Time.current, project_namespace_id: 1)
+                     .tap(&:save!)
 
         expect { execute }
           .to change { ci_finished_pipelines_row_count }.by(4)
@@ -217,7 +217,7 @@ RSpec.describe Ci::ClickHouse::DataIngestion::FinishedPipelinesSyncService, '#ex
       before do
         lock_name = "#{described_class.name.underscore}/worker/2"
         allow(service).to receive(:in_lock).with(lock_name, retries: 0, ttl: 360)
-          .and_raise(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
+                                           .and_raise(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
       end
 
       it 'does nothing' do

@@ -39,8 +39,8 @@ module API
             def model_gateway_headers(headers, code_suggestions_data)
               Gitlab::AiGateway.headers(user: current_job.user, service: code_suggestions_data,
                 agent: headers["User-Agent"])
-                .merge(saas_headers)
-                .transform_values { |v| Array(v) }
+                               .merge(saas_headers)
+                               .transform_values { |v| Array(v) }
             end
 
             def saas_headers

@@ -14,7 +14,7 @@ RSpec.describe Projects::DeletionSchedule, type: :model, feature_category: :grou
 
     specify do
       expect(project_deletion_schedule).to belong_to(:deleting_user).class_name('User').with_foreign_key('user_id')
-        .inverse_of(:project_deletion_schedules)
+                                                                    .inverse_of(:project_deletion_schedules)
     end
   end
 end

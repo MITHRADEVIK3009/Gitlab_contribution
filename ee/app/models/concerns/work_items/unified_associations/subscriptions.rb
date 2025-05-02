@@ -54,7 +54,7 @@ module WorkItems
               user: user
             )
           ]).order('id DESC').limit(1)
-            .group_by { |subscription| [subscription.subscribable_id, subscription.subscribable_type] }
+                      .group_by { |subscription| [subscription.subscribable_id, subscription.subscribable_type] }
       end
     end
   end

@@ -84,16 +84,16 @@ RSpec.describe 'getting iterations', feature_category: :team_planning do
       QUERY
     else
       <<~QUERY
-      query($id: IterationsCadenceID!) {
-        project(fullPath: "#{parent.full_path}") {
-          id,
-          iterationCadences(id: $id) {
-            nodes {
-              id
+        query($id: IterationsCadenceID!) {
+          project(fullPath: "#{parent.full_path}") {
+            id,
+            iterationCadences(id: $id) {
+              nodes {
+                id
+              }
             }
           }
         }
-      }
       QUERY
     end
   end

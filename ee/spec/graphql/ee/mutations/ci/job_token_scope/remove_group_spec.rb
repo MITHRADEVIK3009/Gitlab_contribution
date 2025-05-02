@@ -95,7 +95,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::RemoveGroup, feature_category: :con
             expect_next_instance_of(::Ci::JobTokenScope::RemoveGroupService) do |service|
               expect(service)
                 .to receive(:validate_group_remove!)
-              .and_raise(::Ci::JobTokenScope::EditScopeValidations::ValidationError)
+                .and_raise(::Ci::JobTokenScope::EditScopeValidations::ValidationError)
             end
 
             expect(::Gitlab::Audit::Auditor).not_to receive(:audit)

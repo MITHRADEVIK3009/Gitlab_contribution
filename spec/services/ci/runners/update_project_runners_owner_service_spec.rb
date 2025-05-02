@@ -46,21 +46,43 @@ RSpec.describe ::Ci::Runners::UpdateProjectRunnersOwnerService, '#execute', feat
       .to change { owned_runner1.reload.sharding_key_id }.from(owner_project.id).to(new_projects.first.id)
       .and change { owned_runner1_manager.reload.sharding_key_id }.from(owner_project.id).to(new_projects.first.id)
       .and change { tagging_sharding_key_id_for_runner(owned_runner1) }.from(owner_project.id).to(new_projects.first.id)
-      # owned_runner2's owner project was deleted and there were no other associated projects to fall back to
-      .and change { Ci::Runner.find_by_id(owned_runner2) }.to(nil) # delete, since no other project to adopt it
-      .and change { Ci::RunnerManager.find_by_id(owned_runner2_manager) }.to(nil)
-      .and change { Ci::RunnerTagging.find_by_runner_id(owned_runner2) }.to(nil)
-      # owned_runner3's owner project was deleted
-      .and change { owned_runner3.reload.sharding_key_id }.from(owner_project.id).to(new_projects.last.id)
-      .and change { owned_runner3_manager.reload.sharding_key_id }.from(owner_project.id).to(new_projects.last.id)
-      .and change { tagging_sharding_key_id_for_runner(owned_runner3) }.from(owner_project.id).to(new_projects.last.id)
-      # owned_runner4's owner project was deleted
-      .and change { owned_runner4.reload.sharding_key_id }.from(owner_project.id).to(new_projects.first.id)
-      .and change { owned_runner4_manager.reload.sharding_key_id }.from(owner_project.id).to(new_projects.first.id)
-      .and change { tagging_sharding_key_id_for_runner(owned_runner4) }.from(owner_project.id).to(new_projects.first.id)
-      # runners whose owner project was not affected
-      .and not_change { other_runner.reload.sharding_key_id }.from(new_projects.first.id)
-      .and not_change { orphaned_runner.reload.sharding_key_id }
+                                                                       # owned_runner2's owner project was deleted and there were no other associated projects to fall back to
+                                                                       .and change {
+                                                                              Ci::Runner.find_by_id(owned_runner2)
+                                                                            }.to(nil) # delete, since no other project to adopt it
+                                                                             .and change {
+                                                                                    Ci::RunnerManager.find_by_id(owned_runner2_manager)
+                                                                                  }.to(nil)
+                                                                                   .and change {
+                                                                                          Ci::RunnerTagging.find_by_runner_id(owned_runner2)
+                                                                                        }.to(nil)
+                                                                                         # owned_runner3's owner project was deleted
+                                                                                         .and change {
+                                                                                                owned_runner3.reload.sharding_key_id
+                                                                                              }.from(owner_project.id).to(new_projects.last.id)
+                                                                                                                      .and change {
+                                                                                                                             owned_runner3_manager.reload.sharding_key_id
+                                                                                                                           }.from(owner_project.id).to(new_projects.last.id)
+                                                                                                                                                   .and change {
+                                                                                                                                                          tagging_sharding_key_id_for_runner(owned_runner3)
+                                                                                                                                                        }.from(owner_project.id).to(new_projects.last.id)
+                                                                                                                                                                                # owned_runner4's owner project was deleted
+                                                                                                                                                                                .and change {
+                                                                                                                                                                                       owned_runner4.reload.sharding_key_id
+                                                                                                                                                                                     }.from(owner_project.id).to(new_projects.first.id)
+                                                                                                                                                                                                             .and change {
+                                                                                                                                                                                                                    owned_runner4_manager.reload.sharding_key_id
+                                                                                                                                                                                                                  }.from(owner_project.id).to(new_projects.first.id)
+                                                                                                                                                                                                                                          .and change {
+                                                                                                                                                                                                                                                 tagging_sharding_key_id_for_runner(owned_runner4)
+                                                                                                                                                                                                                                               }.from(owner_project.id).to(new_projects.first.id)
+                                                                                                                                                                                                                                                                       # runners whose owner project was not affected
+                                                                                                                                                                                                                                                                       .and not_change {
+                                                                                                                                                                                                                                                                              other_runner.reload.sharding_key_id
+                                                                                                                                                                                                                                                                            }.from(new_projects.first.id)
+                                                                                                                                                                                                                                                                             .and not_change {
+                                                                                                                                                                                                                                                                                    orphaned_runner.reload.sharding_key_id
+                                                                                                                                                                                                                                                                                  }
       .and not_change { tagging_sharding_key_id_for_runner(orphaned_runner) }
 
     expect(execute).to be_success

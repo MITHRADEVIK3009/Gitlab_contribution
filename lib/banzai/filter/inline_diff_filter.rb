@@ -32,7 +32,7 @@ module Banzai
 
       def inline_diff_filter(text)
         html_content = INLINE_DIFF_DELETION_UNTRUSTED_REGEX
-          .replace_gsub(text, limit: Banzai::Filter::FILTER_ITEM_LIMIT) do |match|
+                       .replace_gsub(text, limit: Banzai::Filter::FILTER_ITEM_LIMIT) do |match|
           %(<span class="idiff left right deletion">#{match[1]}#{match[2]}</span>)
         end
 

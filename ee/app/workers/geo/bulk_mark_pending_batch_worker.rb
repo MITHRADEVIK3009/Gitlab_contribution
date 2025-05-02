@@ -45,9 +45,9 @@ module Geo
     # @return [Integer] The number of remaining batches of registry rows that need to be marked pending
     def remaining_work_count(...)
       @remaining_work_count ||= ::Geo::BulkMarkPendingService.new(...)
-        .remaining_batches_to_bulk_mark_update(
-          max_batch_count: max_running_jobs
-        )
+                                                             .remaining_batches_to_bulk_mark_update(
+                                                               max_batch_count: max_running_jobs
+                                                             )
     end
 
     def max_running_jobs

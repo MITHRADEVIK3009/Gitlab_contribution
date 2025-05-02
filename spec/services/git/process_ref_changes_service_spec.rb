@@ -50,7 +50,7 @@ RSpec.describe Git::ProcessRefChangesService, feature_category: :source_code_man
           .with(anything, anything, hash_including(
             process_commit_worker_pool: a_kind_of(Gitlab::Git::ProcessCommitWorkerPool)
           )).exactly(changes.count).times
-            .and_return(service)
+          .and_return(service)
 
         subject.execute
       end

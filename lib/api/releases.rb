@@ -7,7 +7,7 @@ module API
     releases_tags = %w[releases]
 
     RELEASE_ENDPOINT_REQUIREMENTS = API::NAMESPACE_OR_PROJECT_REQUIREMENTS
-      .merge(tag_name: API::NO_SLASH_URL_PART_REGEX)
+                                    .merge(tag_name: API::NO_SLASH_URL_PART_REGEX)
     RELEASE_CLI_USER_AGENT = 'GitLab-release-cli'
 
     feature_category :release_orchestration
@@ -285,8 +285,8 @@ module API
         authorize_create_release!
 
         result = ::Releases::CreateService
-          .new(user_project, current_user, declared_params(include_missing: false))
-          .execute
+                 .new(user_project, current_user, declared_params(include_missing: false))
+                 .execute
 
         if result[:status] == :success
           present result[:release], with: Entities::Release, current_user: current_user
@@ -331,8 +331,8 @@ module API
         authorize_update_release!
 
         result = ::Releases::UpdateService
-          .new(user_project, current_user, declared_params(include_missing: false))
-          .execute
+                 .new(user_project, current_user, declared_params(include_missing: false))
+                 .execute
 
         if result[:status] == :success
           present result[:release], with: Entities::Release, current_user: current_user
@@ -362,8 +362,8 @@ module API
         authorize_destroy_release!
 
         result = ::Releases::DestroyService
-          .new(user_project, current_user, declared_params(include_missing: false))
-          .execute
+                 .new(user_project, current_user, declared_params(include_missing: false))
+                 .execute
 
         if result[:status] == :success
           present result[:release], with: Entities::Release, current_user: current_user

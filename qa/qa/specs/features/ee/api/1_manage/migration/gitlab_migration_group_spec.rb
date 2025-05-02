@@ -65,8 +65,8 @@ module QA
           imported_parent_epic = find_epic(imported_epics, 'Parent epic')
           imported_child_epic = find_epic(imported_epics, 'Child epic')
           imported_iteration = imported_group.reload!
-            .iterations
-            .find { |it| it.description == source_iteration.description }
+                                             .iterations
+                                             .find { |it| it.description == source_iteration.description }
 
           aggregate_failures do
             expect(imported_epics).to eq(source_epics)

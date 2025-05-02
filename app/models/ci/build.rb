@@ -171,7 +171,7 @@ module Ci
 
     scope :with_exposed_artifacts, -> do
       joins(:metadata).merge(Ci::BuildMetadata.with_exposed_artifacts)
-        .includes(:metadata, :job_artifacts_metadata)
+                      .includes(:metadata, :job_artifacts_metadata)
     end
 
     scope :with_artifacts_not_expired, -> { with_downloadable_artifacts.where('artifacts_expire_at IS NULL OR artifacts_expire_at > ?', Time.current) }
@@ -210,8 +210,8 @@ module Ci
     # 3. build's artifacts from other projects, a valid dependency only if the artifact's accessibility is public
     scope :builds_with_accessible_artifacts, ->(project_id) do
       with_job_artifacts.where(job_artifacts: { job_id: nil })
-      .or(with_job_artifacts.where(job_artifacts: { file_type: 'dotenv', accessibility: 'public' }))
-      .or(with_job_artifacts.where(project_id: project_id, job_artifacts: { file_type: 'dotenv' })).distinct
+                        .or(with_job_artifacts.where(job_artifacts: { file_type: 'dotenv', accessibility: 'public' }))
+                        .or(with_job_artifacts.where(project_id: project_id, job_artifacts: { file_type: 'dotenv' })).distinct
     end
 
     scope :with_pipeline_source_type, ->(pipeline_source_type) { joins(:pipeline).where(pipeline: { source: pipeline_source_type }) }
@@ -555,8 +555,8 @@ module Ci
     def variables
       strong_memoize(:variables) do
         Gitlab::Ci::Variables::Collection.new
-          .concat(base_variables)
-          .concat(pages_variables)
+                                         .concat(base_variables)
+                                         .concat(pages_variables)
       end
     end
 
@@ -644,12 +644,12 @@ module Ci
 
     def base_variables
       ::Gitlab::Ci::Variables::Collection.new
-        .concat(persisted_variables)
-        .concat(dependency_proxy_variables)
-        .concat(job_jwt_variables)
-        .concat(scoped_variables)
-        .concat(job_variables)
-        .concat(persisted_environment_variables)
+                                         .concat(persisted_variables)
+                                         .concat(dependency_proxy_variables)
+                                         .concat(job_jwt_variables)
+                                         .concat(scoped_variables)
+                                         .concat(job_variables)
+                                         .concat(persisted_environment_variables)
     end
     strong_memoize_attr :base_variables
 

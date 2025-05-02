@@ -25,7 +25,7 @@ module Ci
         ::Ci::ExternalPullRequest.create_or_update_from_params(params).tap do |pull_request|
           if pull_request.errors.empty?
             Ci::ExternalPullRequests::CreatePipelineService.new(project, current_user)
-              .execute(pull_request)
+                                                           .execute(pull_request)
           end
         end
       end

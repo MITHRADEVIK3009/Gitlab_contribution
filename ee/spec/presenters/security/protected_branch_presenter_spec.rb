@@ -14,8 +14,8 @@ RSpec.describe Security::ProtectedBranchPresenter, feature_category: :security_p
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability)
         .to receive(:allowed?)
-              .with(current_user, ability, protected_branch)
-              .and_return(allowed)
+        .with(current_user, ability, protected_branch)
+        .and_return(allowed)
     end
 
     describe '#can_destroy?' do

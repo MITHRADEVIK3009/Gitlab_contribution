@@ -21,8 +21,8 @@ module API
 
       def related_issues(epic)
         IssuesFinder.new(current_user, { epic_id: epic.id }).execute
-          .with_api_entity_associations
-          .sorted_by_epic_position
+                    .with_api_entity_associations
+                    .sorted_by_epic_position
       end
 
       def authorize_can_assign_to_epic!(issue)

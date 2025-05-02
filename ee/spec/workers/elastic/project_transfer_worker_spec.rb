@@ -80,7 +80,7 @@ RSpec.describe Elastic::ProjectTransferWorker, :elastic, feature_category: :glob
               { namespace_routing_id: project.root_ancestor.id })
             expect(::Gitlab::CurrentSettings)
               .to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
-                .with(project.id).and_call_original
+              .with(project.id).and_call_original
 
             worker.perform(project.id, non_indexed_namespace.id, indexed_namespace.id)
           end

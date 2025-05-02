@@ -72,8 +72,8 @@ module QA
           # This is similar behaviour to UI fabrication where we only check general presence of a license
           begin
             existing_license_id = all
-              .find { |license| !license[:expired] }
-              &.fetch(:id)
+                                  .find { |license| !license[:expired] }
+                                  &.fetch(:id)
 
             if existing_license_id
               QA::Runtime::Logger.warn("Environment already has a valid license, skipping!")

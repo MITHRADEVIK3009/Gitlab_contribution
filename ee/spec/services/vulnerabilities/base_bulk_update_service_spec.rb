@@ -61,7 +61,7 @@ RSpec.describe Vulnerabilities::BaseBulkUpdateService, feature_category: :vulner
 
           expect(Vulnerabilities::Statistics::AdjustmentWorker)
             .to have_received(:perform_async)
-                  .with(project_ids)
+            .with(project_ids)
         end
 
         it 'doesnt call statistics adjustment worker when no project are affected' do

@@ -128,11 +128,11 @@ RSpec.describe API::Markdown, feature_category: :markdown do
             expect(response.headers["Content-Type"]).to eq("application/json")
             expect(json_response).to be_a(Hash)
             expect(json_response["html"]).to include("Hello world!")
-                                        .and include('data-name="tada"')
-                                        .and include('data-name="100"')
-                                        .and include("#1")
-                                        .and exclude("<a href=\"#{issue_url}\"")
-                                        .and exclude("#1</a>")
+              .and include('data-name="tada"')
+              .and include('data-name="100"')
+              .and include("#1")
+              .and exclude("<a href=\"#{issue_url}\"")
+              .and exclude("#1</a>")
           end
         end
 
@@ -145,10 +145,10 @@ RSpec.describe API::Markdown, feature_category: :markdown do
             expect(response.headers["Content-Type"]).to eq("application/json")
             expect(json_response).to be_a(Hash)
             expect(json_response["html"]).to include("Hello world!")
-                                        .and include('data-name="tada"')
-                                        .and include('data-name="100"')
-                                        .and include("<a href=\"#{issue_url}\"")
-                                        .and include("#1</a>")
+              .and include('data-name="tada"')
+              .and include('data-name="100"')
+              .and include("<a href=\"#{issue_url}\"")
+              .and include("#1</a>")
           end
         end
 
@@ -165,9 +165,9 @@ RSpec.describe API::Markdown, feature_category: :markdown do
               expect(json_response["html"]).not_to include('Confidential title')
               expect(json_response["html"]).not_to include('<a href=')
               expect(json_response["html"]).to include('Hello world!')
-                                          .and include('data-name="tada"')
-                                          .and include('data-name="100"')
-                                          .and include('#1</p>')
+                .and include('data-name="tada"')
+                .and include('data-name="100"')
+                .and include('#1</p>')
             end
           end
 
@@ -189,10 +189,10 @@ RSpec.describe API::Markdown, feature_category: :markdown do
               expect(response).to have_gitlab_http_status(:created)
               expect(json_response["html"]).to include('Confidential title')
               expect(json_response["html"]).to include('Hello world!')
-                                          .and include('data-name="tada"')
-                                          .and include('data-name="100"')
-                                          .and include("<a href=\"#{issue_url}\"")
-                                          .and include("#1</a>")
+                .and include('data-name="tada"')
+                .and include('data-name="100"')
+                .and include("<a href=\"#{issue_url}\"")
+                .and include("#1</a>")
             end
           end
         end

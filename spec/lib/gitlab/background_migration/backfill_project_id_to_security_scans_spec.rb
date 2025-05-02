@@ -65,7 +65,9 @@ RSpec.describe Gitlab::BackgroundMigration::BackfillProjectIdToSecurityScans, fe
 
     it 'sets the project_id to build.project_id' do
       expect { perform_migration }.to change { scan.reload.project_id }.from(nil).to(ci_build.project_id)
-        .and change { other_scan.reload.project_id }.from(nil).to(other_build.project_id)
+                                                                       .and change {
+                                                                              other_scan.reload.project_id
+                                                                            }.from(nil).to(other_build.project_id)
     end
 
     it 'touches updated_at' do

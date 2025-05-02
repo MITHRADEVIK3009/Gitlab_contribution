@@ -17,7 +17,7 @@ RSpec.describe Issues::AfterCreateService, feature_category: :team_planning do
         allow(issue).to receive(:sla_available?).and_return(true)
 
         expect_next(::IncidentManagement::Incidents::CreateSlaService, issue, current_user)
-            .to receive(:execute)
+          .to receive(:execute)
 
         after_create_service.execute(issue)
       end
@@ -28,7 +28,7 @@ RSpec.describe Issues::AfterCreateService, feature_category: :team_planning do
         allow(issue).to receive(:sla_available?).and_return(false)
 
         expect(::IncidentManagement::Incidents::CreateSlaService)
-            .not_to receive(:new)
+          .not_to receive(:new)
 
         after_create_service.execute(issue)
       end

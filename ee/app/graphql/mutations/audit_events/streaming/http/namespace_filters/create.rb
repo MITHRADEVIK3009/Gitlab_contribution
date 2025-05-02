@@ -32,8 +32,8 @@ module Mutations
               namespace = namespace(args[:group_path], args[:project_path])
 
               filter = ::AuditEvents::Streaming::HTTP::NamespaceFilter
-                         .new(external_audit_event_destination: destination,
-                           namespace: namespace)
+                       .new(external_audit_event_destination: destination,
+                         namespace: namespace)
 
               audit(filter, action: :create) if filter.save
 

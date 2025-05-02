@@ -83,8 +83,8 @@ module Gitlab
       def estimate_batch_distinct_count(relation, column = nil, batch_size: nil, start: nil, finish: nil)
         with_metadata do
           buckets = Gitlab::Database::PostgresHll::BatchDistinctCounter
-                      .new(relation, column)
-                      .execute(batch_size: batch_size, start: start, finish: finish)
+                    .new(relation, column)
+                    .execute(batch_size: batch_size, start: start, finish: finish)
 
           yield buckets if block_given?
 
@@ -149,15 +149,15 @@ module Gitlab
           bucket_segments = bucket_size - 1
 
           width_bucket = Arel::Nodes::NamedFunction
-            .new('WIDTH_BUCKET', [cte.table[:count_grouped], buckets.first, buckets.last, bucket_segments])
-            .as('buckets')
+                         .new('WIDTH_BUCKET', [cte.table[:count_grouped], buckets.first, buckets.last, bucket_segments])
+                         .as('buckets')
 
           query = cte
-            .table
-            .project(width_bucket, cte.table[:count])
-            .group('buckets')
-            .order('buckets')
-            .with(cte.to_arel)
+                  .table
+                  .project(width_bucket, cte.table[:count])
+                  .group('buckets')
+                  .order('buckets')
+                  .with(cte.to_arel)
 
           # Return the histogram as a Hash because buckets are unique.
           relation

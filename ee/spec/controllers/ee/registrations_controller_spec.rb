@@ -362,7 +362,7 @@ RSpec.describe RegistrationsController, :with_current_organization, feature_cate
             # Stub .audit here so that only relevant audit events are received below
             allow(::Gitlab::Audit::Auditor).to receive(:audit)
             expect(AuditEvents::AuditEventStreamingWorker).to receive(:perform_async)
-                                                                .with('registration_created', anything, anything)
+              .with('registration_created', anything, anything)
             expect(::Gitlab::Audit::Auditor).to receive(:audit).with(hash_including({
               name: "registration_created",
               additional_details: {

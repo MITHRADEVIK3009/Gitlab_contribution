@@ -27,10 +27,10 @@ class JwksController < Doorkeeper::OpenidConnect::DiscoveryController
 
   def pem_to_jwk(key_data)
     OpenSSL::PKey::RSA.new(key_data)
-        .public_key
-        .to_jwk
-        .slice(:kty, :kid, :e, :n)
-        .merge(use: 'sig', alg: 'RS256')
+                      .public_key
+                      .to_jwk
+                      .slice(:kty, :kid, :e, :n)
+                      .merge(use: 'sig', alg: 'RS256')
   end
 end
 

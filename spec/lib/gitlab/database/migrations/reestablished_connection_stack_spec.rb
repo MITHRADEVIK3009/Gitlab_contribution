@@ -7,7 +7,7 @@ RSpec.describe Gitlab::Database::Migrations::ReestablishedConnectionStack do
 
   let(:model) do
     base_class.new
-      .extend(described_class)
+              .extend(described_class)
   end
 
   describe '#with_restored_connection_stack' do

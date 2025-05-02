@@ -26,8 +26,8 @@ module Projects
 
       def reset_alerting_token
         result = ::Projects::Operations::UpdateService
-          .new(project, current_user, alerting_params)
-          .execute
+                 .new(project, current_user, alerting_params)
+                 .execute
 
         if result[:status] == :success
           render json: { token: project.alerting_setting.token }
@@ -38,8 +38,8 @@ module Projects
 
       def reset_pagerduty_token
         result = ::Projects::Operations::UpdateService
-          .new(project, current_user, pagerduty_token_params)
-          .execute
+                 .new(project, current_user, pagerduty_token_params)
+                 .execute
 
         if result[:status] == :success
           pagerduty_token = project.incident_management_setting&.pagerduty_token

@@ -236,7 +236,7 @@ RSpec.shared_examples 'batched background migrations execution worker' do
             expect { worker.perform_work(database_name, migration.id) }.to change {
               Gitlab::ApplicationContext.current["meta.feature_category"]
             }.to('code_review_workflow')
-              .and change { described_class.get_feature_category }.from(:database).to('code_review_workflow')
+             .and change { described_class.get_feature_category }.from(:database).to('code_review_workflow')
           end
         end
       end

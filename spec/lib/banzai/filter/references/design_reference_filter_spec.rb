@@ -226,22 +226,22 @@ RSpec.describe Banzai::Filter::References::DesignReferenceFilter, feature_catego
       design_e = build(:design, :with_versions, issue: build_stubbed(:issue, project: project_2))
 
       one_ref_per_project = <<~MD
-      Design #{url_for_design(design_a)}, #{url_for_design(design_proj_2)}
+        Design #{url_for_design(design_a)}, #{url_for_design(design_proj_2)}
       MD
 
       multiple_references = <<~MD
-      Designs that affect the count:
-       * #{url_for_design(design_a)}
-       * #{url_for_design(design_b)}
-       * #{url_for_design(design_c)}
-       * #{url_for_design(design_d)}
-       * #{url_for_design(design_proj_2)}
-       * #{url_for_design(design_e)}
+         Designs that affect the count:
+          * #{url_for_design(design_a)}
+          * #{url_for_design(design_b)}
+          * #{url_for_design(design_c)}
+          * #{url_for_design(design_d)}
+          * #{url_for_design(design_proj_2)}
+          * #{url_for_design(design_e)}
 
-     Things that do not affect the count:
-       * #{url_for_design(build_stubbed(:design, project: project_with_no_lfs))}
-       * #{url_for_designs(issue)}
-       * #1[not a valid reference.gif]
+        Things that do not affect the count:
+          * #{url_for_design(build_stubbed(:design, project: project_with_no_lfs))}
+          * #{url_for_designs(issue)}
+          * #1[not a valid reference.gif]
       MD
 
       control = ActiveRecord::QueryRecorder.new { process(one_ref_per_project) }

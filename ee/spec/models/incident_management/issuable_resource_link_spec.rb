@@ -21,7 +21,7 @@ RSpec.describe IncidentManagement::IssuableResourceLink, type: :model do
 
     it do
       is_expected.to validate_uniqueness_of(:link).scoped_to(:issue_id).ignoring_case_sensitivity
-        .with_message("already exists for this incident")
+                                                  .with_message("already exists for this incident")
     end
 
     context 'when link is invalid' do

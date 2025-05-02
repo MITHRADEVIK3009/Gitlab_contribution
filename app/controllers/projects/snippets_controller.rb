@@ -18,14 +18,14 @@ class Projects::SnippetsController < Projects::Snippets::ApplicationController
 
   def index
     @snippet_counts = ::Snippets::CountService
-      .new(current_user, project: @project)
-      .execute
+                      .new(current_user, project: @project)
+                      .execute
 
     @snippets = SnippetsFinder.new(current_user, project: @project, scope: params[:scope], sort: sort_param)
-      .execute
-      .page(params[:page])
-      .inc_author
-      .inc_statistics
+                              .execute
+                              .page(params[:page])
+                              .inc_author
+                              .inc_statistics
 
     return if redirect_out_of_range(@snippets)
 

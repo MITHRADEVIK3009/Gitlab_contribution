@@ -60,7 +60,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     it do
       is_expected.to have_many(:bulk_import_entities).class_name('BulkImports::Entity')
-        .with_foreign_key(:namespace_id).inverse_of(:group)
+                                                     .with_foreign_key(:namespace_id).inverse_of(:group)
     end
 
     it { is_expected.to have_many(:contacts).class_name('CustomerRelations::Contact') }

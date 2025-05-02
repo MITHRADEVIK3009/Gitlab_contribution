@@ -66,6 +66,6 @@ RSpec.describe Clusters::AgentTokens::RevokeService, feature_category: :deployme
     }
 
     expect(::Gitlab::Audit::Auditor).to receive(:audit).with(audit_context)
-      .and_call_original
+                                                       .and_call_original
   end
 end

@@ -15,8 +15,8 @@ RSpec.describe RuboCop::Cop::Gitlab::DocumentationLinks::Link, feature_category:
   shared_examples 'offense registered' do |offense_message|
     it 'registers an offense' do
       expect_offense(<<~'RUBY', code: code, offense_message: offense_message)
-             %{code}
-             ^{code} %{offense_message}
+        %{code}
+        ^{code} %{offense_message}
       RUBY
     end
   end

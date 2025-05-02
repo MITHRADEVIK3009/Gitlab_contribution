@@ -367,20 +367,20 @@ RSpec.describe GitlabSchema.types['User'], feature_category: :user_profile do
       let(:current_user) { create(:user) }
       let(:query) do
         <<~GQL
-        query {
-          currentUser {
-            ide {
-              codeSuggestionsEnabled
+          query {
+            currentUser {
+              ide {
+                codeSuggestionsEnabled
+              }
             }
           }
-        }
         GQL
       end
 
       subject(:code_suggestions_enabled) do
         GitlabSchema.execute(query, context: { current_user: current_user })
-          .as_json
-          .dig('data', 'currentUser', 'ide', 'codeSuggestionsEnabled')
+                    .as_json
+                    .dig('data', 'currentUser', 'ide', 'codeSuggestionsEnabled')
       end
 
       it 'returns code suggestions enabled' do
@@ -411,11 +411,11 @@ RSpec.describe GitlabSchema.types['User'], feature_category: :user_profile do
 
     let(:query) do
       <<~GQL
-      query($id: UserID!) {
-        user(id: $id) {
-          type
+        query($id: UserID!) {
+          user(id: $id) {
+            type
+          }
         }
-      }
       GQL
     end
 

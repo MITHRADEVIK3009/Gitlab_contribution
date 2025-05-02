@@ -71,7 +71,7 @@ module BulkImports
 
         def graphql_extractor
           @graphql_extractor ||= BulkImports::Common::Extractors::GraphqlExtractor
-            .new(query: BulkImports::Common::Graphql::GetMembersQuery)
+                                 .new(query: BulkImports::Common::Graphql::GetMembersQuery)
         end
 
         def existing_user_membership(user_id)

@@ -77,19 +77,19 @@ module Keeps
       change.reviewers = pick_reviewers(table_name, change.identifiers).uniq
 
       change.description = <<~MARKDOWN
-      Prepares conversion of `#{table_name}` to bigint for `#{columns.join(', ')}`
+        Prepares conversion of `#{table_name}` to bigint for `#{columns.join(', ')}`
 
-      You can read more about the process for preparing bigint conversion in
-      https://docs.gitlab.com/ee/development/database/avoiding_downtime_in_migrations.html#migrating-integer-primary-keys-to-bigint.
+        You can read more about the process for preparing bigint conversion in
+        https://docs.gitlab.com/ee/development/database/avoiding_downtime_in_migrations.html#migrating-integer-primary-keys-to-bigint.
 
-      As part of our process we want to ensure all ID columns are bigint to avoid the risk of overflowing while we continue our growth.
+        As part of our process we want to ensure all ID columns are bigint to avoid the risk of overflowing while we continue our growth.
 
-      See https://gitlab.com/gitlab-org/gitlab/-/issues/465805+
+        See https://gitlab.com/gitlab-org/gitlab/-/issues/465805+
 
-      Verify this MR as it was automatically created by `gitlab-housekeeper`.
+        Verify this MR as it was automatically created by `gitlab-housekeeper`.
 
-      Ensure that those columns are not being converted yet in the production database by checking Joe Bot through https://console.postgres.ai/gitlab.
-      If the columns were already converted in another merge request, consider closing this merge request
+        Ensure that those columns are not being converted yet in the production database by checking Joe Bot through https://console.postgres.ai/gitlab.
+        If the columns were already converted in another merge request, consider closing this merge request
       MARKDOWN
 
       change

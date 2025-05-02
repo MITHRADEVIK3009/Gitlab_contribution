@@ -2851,9 +2851,9 @@ RSpec.describe Tooling::Glci::FailureCategories::JobTraceToFailureCategory, feat
             end.join("\n")
 
             <<~ERROR
-             The following patterns are not tested:\n#{untested_patterns}
+              The following patterns are not tested:\n#{untested_patterns}
 
-             Please add test cases for these patterns.
+              Please add test cases for these patterns.
             ERROR
           }
       end

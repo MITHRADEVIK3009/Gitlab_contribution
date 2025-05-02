@@ -59,21 +59,21 @@ module Projects
           )
 
           ::Integrations::JiraSerializers::IssueSerializer.new
-            .with_pagination(request, response)
-            .represent(jira_issues, project: project)
+                                                          .with_pagination(request, response)
+                                                          .represent(jira_issues, project: project)
         end
 
         def issue_json
           @issue_json ||= ::Integrations::JiraSerializers::IssueDetailSerializer.new
-            .represent(
-              project.jira_integration.find_issue(
-                params[:id],
-                rendered_fields: true,
-                restrict_project_key: true
-              ),
-              current_user: current_user,
-              project: project
-            )
+                                                                                .represent(
+                                                                                  project.jira_integration.find_issue(
+                                                                                    params[:id],
+                                                                                    rendered_fields: true,
+                                                                                    restrict_project_key: true
+                                                                                  ),
+                                                                                  current_user: current_user,
+                                                                                  project: project
+                                                                                )
         end
 
         def finder

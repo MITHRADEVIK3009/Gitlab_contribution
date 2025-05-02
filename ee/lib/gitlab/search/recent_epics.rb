@@ -8,7 +8,7 @@ module Gitlab
       override :search
       def search(term)
         epics = Epic.full_search(term, matched_columns: 'title')
-          .id_in_ordered(latest_ids).limit(::Gitlab::Search::RecentItems::SEARCH_LIMIT)
+                    .id_in_ordered(latest_ids).limit(::Gitlab::Search::RecentItems::SEARCH_LIMIT)
 
         # Since EpicsFinder does not support searching globally (ie. applying
         # global permissions) the most efficient option is just to load the

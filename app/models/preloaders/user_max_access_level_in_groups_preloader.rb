@@ -21,9 +21,9 @@ module Preloaders
       # Diagrammatic representation of this step:
       # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/111157#note_1271550140
       max_access_levels = GroupMember.from_union(all_memberships)
-                            .joins("INNER JOIN (#{traversal_join_sql}) as hierarchy ON members.source_id = hierarchy.traversal_id")
-                            .group('hierarchy.id')
-                            .maximum(:access_level)
+                                     .joins("INNER JOIN (#{traversal_join_sql}) as hierarchy ON members.source_id = hierarchy.traversal_id")
+                                     .group('hierarchy.id')
+                                     .maximum(:access_level)
 
       @groups.each do |group|
         max_access_level = max_access_levels[group.id] || Gitlab::Access::NO_ACCESS

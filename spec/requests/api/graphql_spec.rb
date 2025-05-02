@@ -82,9 +82,9 @@ RSpec.describe 'GraphQL', feature_category: :shared do
   context 'when executing mutations' do
     let(:mutation_with_variables) do
       <<~GQL
-      mutation($a: String!, $b: String!) {
-        echoCreate(input: { messages: [$a, $b] }) { echoes }
-      }
+        mutation($a: String!, $b: String!) {
+          echoCreate(input: { messages: [$a, $b] }) { echoes }
+        }
       GQL
     end
 
@@ -656,7 +656,7 @@ RSpec.describe 'GraphQL', feature_category: :shared do
 
     let(:query_fields) do
       <<~QUERY
-      id
+        id
       QUERY
     end
 

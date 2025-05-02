@@ -11,13 +11,13 @@ module Tooling
         return unless frontend_changed? && backend_changed?
 
         markdown <<~MARKDOWN
-        ## Multiversion compatibility
+          ## Multiversion compatibility
 
-        This merge request updates GraphQL backend and frontend code.
+          This merge request updates GraphQL backend and frontend code.
 
-        To prevent an incident, ensure the updated frontend code is backwards compatible.
+          To prevent an incident, ensure the updated frontend code is backwards compatible.
 
-        For more information, see the [multiversion compatibility documentation](https://docs.gitlab.com/development/graphql_guide/reviewing/#multiversion-compatibility).
+          For more information, see the [multiversion compatibility documentation](https://docs.gitlab.com/development/graphql_guide/reviewing/#multiversion-compatibility).
         MARKDOWN
       end
 

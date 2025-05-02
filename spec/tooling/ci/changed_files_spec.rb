@@ -11,14 +11,14 @@ RSpec.describe CI::ChangedFiles, feature_category: :tooling do
 
     before do
       allow(instance).to receive(:`)
-      .with('git diff --name-only --diff-filter=d HEAD~..HEAD')
-      .and_return(git_diff_output)
+        .with('git diff --name-only --diff-filter=d HEAD~..HEAD')
+        .and_return(git_diff_output)
     end
 
     context 'when git diff is run in a merged results pipeline' do
       it 'returns an array when there are changed files' do
         expect(instance.get_changed_files_in_merged_results_pipeline)
-        .to match_array(['file1.js', 'file2.rb', 'file3.vue', 'file4.graphql'])
+          .to match_array(['file1.js', 'file2.rb', 'file3.vue', 'file4.graphql'])
       end
 
       context "when there are no changed files" do
@@ -43,12 +43,12 @@ RSpec.describe CI::ChangedFiles, feature_category: :tooling do
       context 'when filter value matches' do
         it 'returns filtered files' do
           expect(instance.filter_and_get_changed_files_in_mr(filter_pattern: /\.(js|vue)$/))
-          .to match_array(['file1.js', 'file3.vue'])
+            .to match_array(['file1.js', 'file3.vue'])
         end
 
         it 'returns all files when filter is empty' do
           expect(instance.filter_and_get_changed_files_in_mr)
-          .to match_array(changed_files_output)
+            .to match_array(changed_files_output)
         end
       end
 

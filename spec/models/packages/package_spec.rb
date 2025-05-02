@@ -552,7 +552,7 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
 
       it 'does not enqueues a sync worker job' do
         expect(::Packages::MarkPackageFilesForDestructionWorker)
-        .not_to receive(:perform_async).with(package.id)
+          .not_to receive(:perform_async).with(package.id)
 
         subject
       end
@@ -622,13 +622,13 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     it 'publishes an event' do
       expect { package.publish_creation_event }
         .to publish_event(::Packages::PackageCreatedEvent)
-              .with({
-                project_id: package.project_id,
-                id: package.id,
-                name: package.name,
-                version: package.version,
-                package_type: package.package_type
-              })
+        .with({
+          project_id: package.project_id,
+          id: package.id,
+          name: package.name,
+          version: package.version,
+          package_type: package.package_type
+        })
     end
   end
 

@@ -70,8 +70,8 @@ RSpec.describe 'Every Sidekiq worker', feature_category: :shared do
     # Please see doc/development/sidekiq_style_guide.md#feature-categorization for more details.
     it 'has a feature_category that maps to a value in feature_categories.yml', :aggregate_failures do
       workers_with_feature_categories = workers_without_defaults
-                  .select(&:get_feature_category)
-                  .reject(&:feature_category_not_owned?)
+                                        .select(&:get_feature_category)
+                                        .reject(&:feature_category_not_owned?)
 
       workers_with_feature_categories.each do |worker|
         expect(feature_categories).to include(worker.get_feature_category),
@@ -86,7 +86,7 @@ RSpec.describe 'Every Sidekiq worker', feature_category: :shared do
     # high urgency jobs are explicitly discouraged and disabled.
     it 'is (exclusively) memory-bound or high urgency, not both', :aggregate_failures do
       high_urgency_workers = workers_without_defaults
-                               .select { |worker| worker.get_urgency == :high }
+                             .select { |worker| worker.get_urgency == :high }
 
       high_urgency_workers.each do |worker|
         expect(worker.get_worker_resource_boundary).not_to eq(:memory),
@@ -104,7 +104,7 @@ RSpec.describe 'Every Sidekiq worker', feature_category: :shared do
     # details.
     it 'has (exclusively) external dependencies or is high urgency, not both', :aggregate_failures do
       high_urgency_workers = workers_without_defaults
-                               .select { |worker| worker.get_urgency == :high }
+                             .select { |worker| worker.get_urgency == :high }
 
       high_urgency_workers.each do |worker|
         expect(worker.worker_has_external_dependencies?).to be_falsey,

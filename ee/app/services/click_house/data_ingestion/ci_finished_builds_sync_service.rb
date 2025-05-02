@@ -118,10 +118,10 @@ module ClickHouse
         build_ids = events_batch.to_a.pluck(:build_id) # rubocop: disable CodeReuse/ActiveRecord
 
         Ci::Build.id_in(build_ids)
-          .left_outer_joins(:runner_manager, runner: :owner_runner_namespace,
-            project_mirror: :namespace_mirror)
-          .select(:finished_at, *finished_build_projections)
-          .each { |build| records_yielder << build }
+                 .left_outer_joins(:runner_manager, runner: :owner_runner_namespace,
+                   project_mirror: :namespace_mirror)
+                 .select(:finished_at, *finished_build_projections)
+                 .each { |build| records_yielder << build }
 
         @processed_record_ids += build_ids
       end
@@ -164,7 +164,7 @@ module ClickHouse
 
         table_name = Ci::FinishedBuildChSyncEvent.quoted_table_name
         array_scope = Ci::FinishedBuildChSyncEvent.select(:build_id_partition)
-          .from("generate_series(#{lower_bound}, #{upper_bound}) as #{table_name}(build_id_partition)") # rubocop: disable CodeReuse/ActiveRecord
+                                                  .from("generate_series(#{lower_bound}, #{upper_bound}) as #{table_name}(build_id_partition)") # rubocop: disable CodeReuse/ActiveRecord
 
         opts = {
           in_operator_optimization_options: {

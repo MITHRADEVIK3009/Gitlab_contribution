@@ -56,10 +56,10 @@ end
 
 Gitlab::Seeder.quiet do
   projects = Project
-      .non_archived
-      .with_merge_requests_enabled
-      .not_mass_generated
-      .reject(&:empty_repo?)
+             .non_archived
+             .with_merge_requests_enabled
+             .not_mass_generated
+             .reject(&:empty_repo?)
 
   projects.each do |project|
     violations = Gitlab::Seeder::ComplianceReportViolations.new(project)

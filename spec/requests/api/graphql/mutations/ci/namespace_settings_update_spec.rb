@@ -67,8 +67,8 @@ RSpec.describe 'NamespaceSettingsUpdate', feature_category: :pipeline_compositio
         before do
           allow(::Ci::NamespaceSettings::UpdateService).to receive(:new) { update_service }
           allow(update_service)
-          .to receive(:execute)
-          .and_return ServiceResponse.error(message: ['Not allowed to update'])
+            .to receive(:execute)
+            .and_return ServiceResponse.error(message: ['Not allowed to update'])
         end
 
         it 'returns an error' do

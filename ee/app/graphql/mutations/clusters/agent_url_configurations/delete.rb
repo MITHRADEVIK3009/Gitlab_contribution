@@ -18,8 +18,8 @@ module Mutations
           url_cfg = authorized_find!(id: id)
 
           result = ::Clusters::Agents::DeleteUrlConfigurationService
-            .new(agent: url_cfg.agent, current_user: current_user, url_configuration: url_cfg)
-            .execute
+                   .new(agent: url_cfg.agent, current_user: current_user, url_configuration: url_cfg)
+                   .execute
 
           {
             errors: Array.wrap(result.message)

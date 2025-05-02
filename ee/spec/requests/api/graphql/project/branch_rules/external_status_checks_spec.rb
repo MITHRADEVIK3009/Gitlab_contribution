@@ -22,19 +22,19 @@ RSpec.describe 'getting external status checks for a branch rule', feature_categ
 
   let(:query) do
     <<~GQL
-    query($path: ID!) {
-      project(fullPath: $path) {
-        branchRules {
-          nodes {
-            externalStatusChecks {
-              nodes {
-                #{fields}
+      query($path: ID!) {
+        project(fullPath: $path) {
+          branchRules {
+            nodes {
+              externalStatusChecks {
+                nodes {
+                  #{fields}
+                }
               }
             }
           }
         }
       }
-    }
     GQL
   end
 

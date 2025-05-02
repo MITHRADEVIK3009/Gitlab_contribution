@@ -7,14 +7,14 @@ RSpec.describe 'Query.single_member_role', feature_category: :system_access do
 
   def member_role_query
     <<~QUERY
-    query {
-      memberRole(id: "#{member_role.to_global_id}") {
-        id
-        name
-        membersCount
-        editPath
+      query {
+        memberRole(id: "#{member_role.to_global_id}") {
+          id
+          name
+          membersCount
+          editPath
+        }
       }
-    }
     QUERY
   end
 

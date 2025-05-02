@@ -279,13 +279,13 @@ RSpec.describe Groups::Settings::DomainVerificationController, type: :request,
       expect do
         put group_settings_domain_verification_path(group, domain_secure), params: params_remove_certificate
       end.to publish_event(::Pages::Domains::PagesDomainUpdatedEvent)
-          .with(
-            project_id: project.id,
-            namespace_id: project.namespace.id,
-            root_namespace_id: project.root_namespace.id,
-            domain_id: domain_secure.id,
-            domain: domain_secure.domain
-          )
+        .with(
+          project_id: project.id,
+          namespace_id: project.namespace.id,
+          root_namespace_id: project.root_namespace.id,
+          domain_id: domain_secure.id,
+          domain: domain_secure.domain
+        )
     end
 
     it 'updates pages domain adding certificate', :aggregate_failures do
@@ -359,7 +359,7 @@ RSpec.describe Groups::Settings::DomainVerificationController, type: :request,
 
     it 'deletes a pages domain' do
       expect { subject }.to change { PagesDomain.count }.by(-1)
-        .and publish_event(::Pages::Domains::PagesDomainDeletedEvent)
+                                                        .and publish_event(::Pages::Domains::PagesDomainDeletedEvent)
         .with(
           project_id: project.id,
           namespace_id: project.namespace.id,

@@ -8,7 +8,7 @@ module Mutations
         MAX_USER_ASSIGNMENT_LIMIT = 100
         MAX_USER_ASSIGNMENT_ERROR = "The number of users to be assigned in a single API call " \
                                     "should be less than #{MAX_USER_ASSIGNMENT_LIMIT}."
-                                      .freeze
+                                    .freeze
         include ::GitlabSubscriptions::CodeSuggestionsHelper
 
         argument :add_on_purchase_id, ::Types::GlobalIDType[::GitlabSubscriptions::AddOnPurchase],

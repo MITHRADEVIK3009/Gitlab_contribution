@@ -13,8 +13,8 @@ RSpec.describe Packages::Cleanup::Policy, type: :model do
     it do
       is_expected
         .to validate_inclusion_of(:keep_n_duplicated_package_files)
-              .in_array(described_class::KEEP_N_DUPLICATED_PACKAGE_FILES_VALUES)
-              .with_message('is invalid')
+        .in_array(described_class::KEEP_N_DUPLICATED_PACKAGE_FILES_VALUES)
+        .with_message('is invalid')
     end
   end
 

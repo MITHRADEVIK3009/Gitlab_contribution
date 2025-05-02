@@ -21,7 +21,7 @@ RSpec.describe Gitlab::GithubImport::Stage::ImportCollaboratorsWorker, feature_c
       Feature.disable(:github_user_mapping)
       settings.write({ optional_stages: { collaborators_import: stage_enabled } })
       allow(client).to receive(:repository).with(project.import_source)
-        .and_return({ permissions: { push: push_rights_granted } })
+                                           .and_return({ permissions: { push: push_rights_granted } })
     end
 
     context 'when user has push access for this repo' do

@@ -67,7 +67,7 @@ module API
         accessible_epics = EpicsFinder.new(current_user, group_id: user_group.id).execute
 
         related_links = ::WorkItems::LegacyEpics::RelatedEpicLinks::ListService
-          .new(accessible_epics, user_group).execute
+                        .new(accessible_epics, user_group).execute
 
         related_links = related_links.updated_before(params[:updated_before]) if params[:updated_before]
         related_links = related_links.updated_after(params[:updated_after]) if params[:updated_after]
@@ -156,8 +156,8 @@ module API
         create_params = { target_issuable: target_epic, link_type: declared_params[:link_type] }
 
         result = ::WorkItems::LegacyEpics::RelatedEpicLinks::CreateService
-                   .new(source_epic, current_user, create_params)
-                   .execute
+                 .new(source_epic, current_user, create_params)
+                 .execute
 
         if result[:status] == :success
           # If status is success, there should be always a created link, so
@@ -185,12 +185,12 @@ module API
       delete ':id/epics/:epic_iid/related_epics/:related_epic_link_id' do
         epic = find_permissioned_epic!(params[:epic_iid])
         epic_link = ::Epic::RelatedEpicLink
-          .for_source_or_target(epic)
-          .find(declared_params[:related_epic_link_id])
+                    .for_source_or_target(epic)
+                    .find(declared_params[:related_epic_link_id])
 
         result = ::WorkItems::LegacyEpics::RelatedEpicLinks::DestroyService
-          .new(epic_link, epic, current_user)
-          .execute
+                 .new(epic_link, epic, current_user)
+                 .execute
 
         if result[:status] == :success
           present epic_link, with: Entities::RelatedEpicLink

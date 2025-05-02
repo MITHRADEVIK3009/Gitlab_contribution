@@ -33,8 +33,8 @@ module Mutations
             project = authorized_find!(project_path)
 
             result = ::Packages::Cleanup::UpdatePolicyService
-              .new(project: project, current_user: current_user, params: args)
-              .execute
+                     .new(project: project, current_user: current_user, params: args)
+                     .execute
 
             {
               packages_cleanup_policy: result.payload[:packages_cleanup_policy],

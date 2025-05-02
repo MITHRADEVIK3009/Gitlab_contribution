@@ -96,8 +96,8 @@ RSpec.describe ComplianceManagement::Pipl::UserPaidStatusCheckWorker,
       it 'resets the pipl timestamp' do
         expect { worker.perform(user.id) }
           .to change { pipl_user.reload.initial_email_sent_at }
-                .from(days_ago)
-                .to(nil)
+          .from(days_ago)
+          .to(nil)
       end
     end
   end
@@ -112,13 +112,13 @@ RSpec.describe ComplianceManagement::Pipl::UserPaidStatusCheckWorker,
     expect(ComplianceManagement::Pipl::SendInitialComplianceEmailService).not_to receive(:new)
     expect { worker.perform(user.id) }
       .to change { Rails.cache.read(cache_key) }
-            .from(nil).to(subject_to_pipl)
+      .from(nil).to(subject_to_pipl)
   end
 
   def assert_subject_to_pipl_with_email(subject_to_pipl)
     expect(ComplianceManagement::Pipl::SendInitialComplianceEmailService).to receive(:new).and_call_original
     expect { worker.perform(user.id) }
       .to change { Rails.cache.read(cache_key) }
-            .from(nil).to(subject_to_pipl)
+      .from(nil).to(subject_to_pipl)
   end
 end

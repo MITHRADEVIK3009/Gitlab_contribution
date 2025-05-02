@@ -38,13 +38,13 @@ module RuboCop
         PATTERN
 
         def_node_matcher :grape_type_def?, <<~PATTERN
-           (sym :type)
+          (sym :type)
         PATTERN
 
         def_node_matcher :grape_array_type?, <<~PATTERN
-           (send
-             (const nil? :Array) :[]
-             (const nil? _))
+          (send
+            (const nil? :Array) :[]
+            (const nil? _))
         PATTERN
 
         def_node_matcher :grape_coerce_with?, <<~PATTERN

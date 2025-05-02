@@ -102,9 +102,9 @@ module Ci
 
     def self.select_with_aggregated_needs(project)
       aggregated_needs_names = Ci::BuildNeed
-        .scoped_build
-        .select("ARRAY_AGG(name)")
-        .to_sql
+                               .scoped_build
+                               .select("ARRAY_AGG(name)")
+                               .to_sql
 
       all.select(
         '*',

@@ -19,8 +19,8 @@ RSpec.describe Resolvers::Ml::ExperimentDetailResolver, feature_category: :mlops
     before do
       allow(Ability).to receive(:allowed?).and_call_original
       allow(Ability).to receive(:allowed?)
-                          .with(current_user, :read_model_experiments, project)
-                          .and_return(read_model_experiments)
+        .with(current_user, :read_model_experiments, project)
+        .and_return(read_model_experiments)
     end
 
     context 'when user is allowed and experiment exists' do

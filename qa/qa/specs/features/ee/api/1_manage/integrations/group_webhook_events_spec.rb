@@ -26,7 +26,7 @@ module QA
           group.immediate_remove_via_api!
 
           expect { smocker.events(session).size }.to eventually_eq(2)
-                                               .within(max_duration: 30, sleep_interval: 2),
+            .within(max_duration: 30, sleep_interval: 2),
             -> { "Should have 2 events, got: #{smocker.stringified_history(session)}" }
 
           events = smocker.events(session)
@@ -73,7 +73,7 @@ module QA
             end
 
             expect { smocker.history(session).size }.to eventually_eq(hook_trigger_times)
-                                                  .within(max_duration: 30, sleep_interval: 2),
+              .within(max_duration: 30, sleep_interval: 2),
               -> { "Should have #{hook_trigger_times} events, got: #{smocker.stringified_history(session)}" }
 
             webhook.reload!

@@ -106,9 +106,9 @@ RSpec.describe 'getting merge request listings nested in a project', feature_cat
           type = field_type(type.fields['nodes']) if is_connection
 
           type.fields
-            .select { |_, field| !nested_fields?(field) && !required_arguments?(field) }
-            .map(&:first)
-            .map { |subfield| [name, subfield, is_connection] }
+              .select { |_, field| !nested_fields?(field) && !required_arguments?(field) }
+              .map(&:first)
+              .map { |subfield| [name, subfield, is_connection] }
         end
       end
 
@@ -440,10 +440,10 @@ RSpec.describe 'getting merge request listings nested in a project', feature_cat
   describe 'performance' do
     let(:mr_fields) do
       <<~SELECT
-      assignees { nodes { username } }
-      reviewers { nodes { username } }
-      headPipeline { status }
-      timelogs { nodes { timeSpent } }
+        assignees { nodes { username } }
+        reviewers { nodes { username } }
+        headPipeline { status }
+        timelogs { nodes { timeSpent } }
       SELECT
     end
 
@@ -629,10 +629,10 @@ RSpec.describe 'getting merge request listings nested in a project', feature_cat
       let(:query) do
         # Note: __typename meta field is always requested by the FE
         graphql_query_for(:project, { full_path: project.full_path }, <<~QUERY)
-        mergeRequests(mergedAfter: "2020-01-01", mergedBefore: "2020-01-05", first: 0, sourceBranches: null, labels: null) {
-          count
-          __typename
-        }
+          mergeRequests(mergedAfter: "2020-01-01", mergedBefore: "2020-01-05", first: 0, sourceBranches: null, labels: null) {
+            count
+            __typename
+          }
         QUERY
       end
 
@@ -654,10 +654,10 @@ RSpec.describe 'getting merge request listings nested in a project', feature_cat
         let(:query) do
           # Adding a no-op `not` filter to mimic the same query as the frontend does
           graphql_query_for(:project, { full_path: project.full_path }, <<~QUERY)
-          mergeRequests(mergedAfter: "2020-01-01", mergedBefore: "2020-01-05", first: 0, not: { labels: null }) {
-            totalTimeToMerge
-            count
-          }
+            mergeRequests(mergedAfter: "2020-01-01", mergedBefore: "2020-01-05", first: 0, not: { labels: null }) {
+              totalTimeToMerge
+              count
+            }
           QUERY
         end
 

@@ -23,7 +23,7 @@ RSpec.describe Gitlab::UsageDataCounters::CiTemplateUniqueCounter, feature_categ
       it 'tracks internal events and increments usage metrics', :clean_gitlab_redis_shared_state do
         expect { subject }
           .to trigger_internal_events('ci_template_included')
-            .with(project: project, user: user, category: 'InternalEventTracking')
+          .with(project: project, user: user, category: 'InternalEventTracking')
           .and increment_usage_metrics(
             'redis_hll_counters.ci_templates.count_distinct_project_id_from_ci_template_included_7d',
             'redis_hll_counters.ci_templates.count_distinct_project_id_from_ci_template_included_28d',

@@ -131,24 +131,24 @@ RSpec.shared_examples 'value stream related stage items query' do |group_or_proj
     def pagination_query(params)
       fields =
         <<~GRAPHQL
-        record {
-          ... on MergeRequest {
-            id
+          record {
+            ... on MergeRequest {
+              id
+            }
           }
-        }
         GRAPHQL
 
       graphql_query_for(resource_path, { full_path: resource.full_path },
         <<~QUERY
-        valueStreams(first: 1) {
-          nodes {
-            stages(id: "#{stage_id_to_paginate}") {
-              metrics(timeframe: { start: "2024-07-01", end: "2024-08-01" }) {
-                #{query_nodes(:items, fields, include_pagination_info: true, args: params)}
+          valueStreams(first: 1) {
+            nodes {
+              stages(id: "#{stage_id_to_paginate}") {
+                metrics(timeframe: { start: "2024-07-01", end: "2024-08-01" }) {
+                  #{query_nodes(:items, fields, include_pagination_info: true, args: params)}
+                }
               }
             }
           }
-        }
         QUERY
       )
     end

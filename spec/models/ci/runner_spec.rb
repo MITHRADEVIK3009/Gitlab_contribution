@@ -735,7 +735,7 @@ RSpec.describe Ci::Runner, type: :model, factory_default: :keep, feature_categor
           Gitlab::Redis::Cache.with do |redis|
             cache_key = runner.send(:cache_attribute_key)
             expect(redis).to receive(:get).with(cache_key)
-              .and_return({ contacted_at: value }.to_json).at_least(:once)
+                                          .and_return({ contacted_at: value }.to_json).at_least(:once)
           end
         end
       end
@@ -786,7 +786,7 @@ RSpec.describe Ci::Runner, type: :model, factory_default: :keep, feature_categor
         Gitlab::Redis::Cache.with do |redis|
           cache_key = runner.send(:cache_attribute_key)
           expect(redis).to receive(:get).with(cache_key)
-            .and_return({ contacted_at: value }.to_json).at_least(:once)
+                                        .and_return({ contacted_at: value }.to_json).at_least(:once)
         end
       end
     end

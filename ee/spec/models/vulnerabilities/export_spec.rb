@@ -280,7 +280,7 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
     it 'sets `expires_at`', :freeze_time do
       expect { schedule_export_deletion }
         .to change { export.reload.expires_at }
-              .from(nil).to(described_class::EXPIRES_AFTER.from_now)
+        .from(nil).to(described_class::EXPIRES_AFTER.from_now)
     end
   end
 

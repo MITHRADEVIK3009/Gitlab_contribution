@@ -19,18 +19,18 @@ RSpec.describe 'Query.project.mergeRequests.pipelines', feature_category: :conti
   describe '.count' do
     let(:query) do
       <<~GQL
-      query($path: ID!, $first: Int) {
-        project(fullPath: $path) {
-          mergeRequests(first: $first) {
-            nodes {
-              iid
-              pipelines {
-                count
+        query($path: ID!, $first: Int) {
+          project(fullPath: $path) {
+            mergeRequests(first: $first) {
+              nodes {
+                iid
+                pipelines {
+                  count
+                }
               }
             }
           }
         }
-      }
       GQL
     end
 
@@ -63,19 +63,19 @@ RSpec.describe 'Query.project.mergeRequests.pipelines', feature_category: :conti
   describe '.nodes' do
     let(:query) do
       <<~GQL
-      query($path: ID!, $first: Int) {
-        project(fullPath: $path) {
-          mergeRequests(first: $first) {
-            nodes {
-              iid
-              pipelines {
-                count
-                nodes { id }
+        query($path: ID!, $first: Int) {
+          project(fullPath: $path) {
+            mergeRequests(first: $first) {
+              nodes {
+                iid
+                pipelines {
+                  count
+                  nodes { id }
+                }
               }
             }
           }
         }
-      }
       GQL
     end
 

@@ -58,8 +58,8 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :continuous_integrat
 
         let(:config) do
           <<~YAML
-          include:
-            - local: $GL_TOKEN/gitlab-ci.txt
+            include:
+              - local: $GL_TOKEN/gitlab-ci.txt
           YAML
         end
 

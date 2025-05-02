@@ -36,10 +36,10 @@ class Profiles::NotificationsController < Profiles::ApplicationController
 
   def project_notifications_with_preloaded_associations
     project_notifications = current_user
-      .notification_settings
-      .for_projects
-      .order_by_id_asc
-      .preload_source_route
+                            .notification_settings
+                            .for_projects
+                            .order_by_id_asc
+                            .preload_source_route
 
     projects = project_notifications.map(&:source)
     ActiveRecord::Associations::Preloader.new(

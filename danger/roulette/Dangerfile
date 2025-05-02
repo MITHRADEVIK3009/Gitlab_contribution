@@ -1,36 +1,36 @@
 # frozen_string_literal: true
 
-REVIEW_ROULETTE_SECTION = <<MARKDOWN
-## Reviewer roulette
+REVIEW_ROULETTE_SECTION = <<~MARKDOWN
+  ## Reviewer roulette
 MARKDOWN
 
-CATEGORY_TABLE = <<MARKDOWN
+CATEGORY_TABLE = <<~MARKDOWN
 
-| Category | Reviewer | Maintainer |
-| -------- | -------- | ---------- |
+  | Category | Reviewer | Maintainer |
+  | -------- | -------- | ---------- |
 MARKDOWN
 
-POST_TABLE_MESSAGE = <<MARKDOWN
+POST_TABLE_MESSAGE = <<~MARKDOWN
 
-Please refer to [documentation page](https://docs.gitlab.com/development/code_review/#reviewer-roulette)
-for guidance on how you can benefit from the Reviewer Roulette, or use the
-[GitLab Review Workload Dashboard](https://gitlab-org.gitlab.io/gitlab-roulette/)
-to find other available reviewers.
+  Please refer to [documentation page](https://docs.gitlab.com/development/code_review/#reviewer-roulette)
+  for guidance on how you can benefit from the Reviewer Roulette, or use the
+  [GitLab Review Workload Dashboard](https://gitlab-org.gitlab.io/gitlab-roulette/)
+  to find other available reviewers.
 
 MARKDOWN
 
-NO_SUGGESTIONS = <<MARKDOWN
+NO_SUGGESTIONS = <<~MARKDOWN
 
-There are no reviewer and maintainer suggestions for the changes in this MR.
+  There are no reviewer and maintainer suggestions for the changes in this MR.
 MARKDOWN
 
-UNKNOWN_FILES_MESSAGE = <<MARKDOWN
-### Uncategorized files
+UNKNOWN_FILES_MESSAGE = <<~MARKDOWN
+  ### Uncategorized files
 
-These files couldn't be categorized, so Danger was unable to suggest a reviewer.
-Please consider creating a merge request to
-[add support](https://gitlab.com/gitlab-org/gitlab/blob/master/tooling/danger/project_helper.rb)
-for them.
+  These files couldn't be categorized, so Danger was unable to suggest a reviewer.
+  Please consider creating a merge request to
+  [add support](https://gitlab.com/gitlab-org/gitlab/blob/master/tooling/danger/project_helper.rb)
+  for them.
 MARKDOWN
 
 def group_not_available_template(slack_channel, gitlab_group)

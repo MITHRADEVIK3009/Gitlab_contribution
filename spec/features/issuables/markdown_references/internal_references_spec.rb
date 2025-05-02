@@ -76,7 +76,7 @@ RSpec.describe "Internal references", :js, feature_category: :team_planning do
             end
 
             expect(page).to have_content("mentioned in merge request #{private_project_merge_request.to_reference(public_project)}")
-                       .and have_content(private_project_user.name)
+              .and have_content(private_project_user.name)
           end
         end
       end
@@ -138,7 +138,7 @@ RSpec.describe "Internal references", :js, feature_category: :team_planning do
 
           it "shows references", :sidekiq_might_not_need_inline do
             expect(page).to have_content("mentioned in merge request #{private_project_merge_request.to_reference(public_project)}")
-                       .and have_content(private_project_user.name)
+              .and have_content(private_project_user.name)
           end
         end
       end

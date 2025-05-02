@@ -59,8 +59,8 @@ module WikiPages
 
     def create_wiki_event(page)
       response = WikiPages::EventCreateService
-        .new(current_user)
-        .execute(slug_for_page(page), page, event_action, fingerprint(page))
+                 .new(current_user)
+                 .execute(slug_for_page(page), page, event_action, fingerprint(page))
 
       log_error(response.message) if response.error?
     end

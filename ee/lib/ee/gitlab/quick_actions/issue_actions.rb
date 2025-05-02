@@ -256,8 +256,8 @@ module EE
           return [nil, :missing_option] unless params.end_with?('--next', '--current')
 
           cadences = ::Iterations::CadencesFinder
-                        .new(current_user, project.group, include_ancestor_groups: true)
-                        .execute
+                     .new(current_user, project.group, include_ancestor_groups: true)
+                     .execute
 
           return [nil, :multiple_cadences] unless cadences.one?
 

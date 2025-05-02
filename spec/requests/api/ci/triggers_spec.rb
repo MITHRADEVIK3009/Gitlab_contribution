@@ -432,7 +432,7 @@ RSpec.describe API::Ci::Triggers, feature_category: :pipeline_composition do
 
           allow_next_instance_of(::Ci::PipelineTriggers::CreateService) do |instance|
             allow(instance).to receive(:execute)
-                      .and_return(failure_response)
+              .and_return(failure_response)
           end
         end
 
@@ -451,7 +451,7 @@ RSpec.describe API::Ci::Triggers, feature_category: :pipeline_composition do
 
           allow_next_instance_of(::Ci::PipelineTriggers::CreateService) do |instance|
             allow(instance).to receive(:execute)
-                      .and_return(failure_response)
+              .and_return(failure_response)
           end
         end
 
@@ -540,7 +540,7 @@ RSpec.describe API::Ci::Triggers, feature_category: :pipeline_composition do
 
         allow_next_instance_of(::Ci::PipelineTriggers::UpdateService) do |instance|
           allow(instance).to receive(:execute)
-                    .and_return(failure_response)
+            .and_return(failure_response)
         end
       end
 
@@ -559,7 +559,7 @@ RSpec.describe API::Ci::Triggers, feature_category: :pipeline_composition do
 
         allow_next_instance_of(::Ci::PipelineTriggers::UpdateService) do |instance|
           allow(instance).to receive(:execute)
-                    .and_return(failure_response)
+            .and_return(failure_response)
         end
       end
 

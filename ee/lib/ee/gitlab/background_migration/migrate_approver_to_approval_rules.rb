@@ -130,7 +130,7 @@ module EE
             ::Gitlab::GitalyClient.allow_n_plus_1_calls do
               gl_merge_request = ::MergeRequest.find(id)
               owners = ::Gitlab::CodeOwners.entries_for_merge_request(gl_merge_request)
-                        .flat_map(&:users).uniq
+                                           .flat_map(&:users).uniq
 
               if owners.present?
                 ApplicationRecord.transaction do

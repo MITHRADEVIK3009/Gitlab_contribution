@@ -78,11 +78,11 @@ RSpec.describe Gitlab::GithubImport::Importer::NoteAttachmentsImporter, feature_
 
     before do
       allow(Gitlab::GithubImport::AttachmentsDownloader).to receive(:new).with(doc_url, options: options)
-        .and_return(downloader_stub)
+                                                                         .and_return(downloader_stub)
       allow(Gitlab::GithubImport::AttachmentsDownloader).to receive(:new).with(image_url, options: options)
-        .and_return(downloader_stub)
+                                                                         .and_return(downloader_stub)
       allow(Gitlab::GithubImport::AttachmentsDownloader).to receive(:new).with(image_tag_url, options: options)
-        .and_return(downloader_stub)
+                                                                         .and_return(downloader_stub)
       allow(downloader_stub).to receive(:perform).and_return(tmp_stub_doc, tmp_stub_image, tmp_stub_image_tag)
       allow(downloader_stub).to receive(:delete).exactly(3).times
       allow(client).to receive_message_chain(:octokit, :access_token).and_return(access_token)

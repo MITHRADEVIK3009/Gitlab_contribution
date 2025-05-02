@@ -40,8 +40,8 @@ module API
       def connector_public_headers(service_name)
         Gitlab::AiGateway.public_headers(user: current_user,
           service_name: service_name)
-          .merge(saas_headers)
-          .merge('X-Gitlab-Authentication-Type' => 'oidc')
+                         .merge(saas_headers)
+                         .merge('X-Gitlab-Authentication-Type' => 'oidc')
       end
 
       def saas_headers
@@ -50,8 +50,8 @@ module API
         {
           'X-Gitlab-Saas-Namespace-Ids' => '', # TODO: remove this header entirely once confirmed safe to do so
           'X-Gitlab-Saas-Duo-Pro-Namespace-Ids' => current_user
-                                                     .duo_pro_add_on_available_namespace_ids
-                                                     .join(',')
+            .duo_pro_add_on_available_namespace_ids
+            .join(',')
         }
       end
 

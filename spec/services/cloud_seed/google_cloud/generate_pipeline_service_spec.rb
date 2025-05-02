@@ -42,7 +42,7 @@ RSpec.describe CloudSeed::GoogleCloud::GeneratePipelineService, feature_category
         it 'fails to create branch' do
           allow_next_instance_of(Branches::CreateService) do |create_service|
             allow(create_service).to receive(:execute)
-                                       .and_return({ status: :error })
+              .and_return({ status: :error })
           end
 
           response = service.execute
@@ -52,7 +52,7 @@ RSpec.describe CloudSeed::GoogleCloud::GeneratePipelineService, feature_category
         it 'fails to commit changes' do
           allow_next_instance_of(Files::CreateService) do |create_service|
             allow(create_service).to receive(:execute)
-                                       .and_return({ status: :error })
+              .and_return({ status: :error })
           end
 
           response = service.execute
@@ -74,19 +74,19 @@ RSpec.describe CloudSeed::GoogleCloud::GeneratePipelineService, feature_category
         project.add_maintainer(maintainer)
 
         file_name = '.gitlab-ci.yml'
-        file_content = <<EOF
-stages:
-  - build
-  - test
+        file_content = <<~EOF
+          stages:
+            - build
+            - test
 
-build-java:
-  stage: build
-  script: mvn clean install
+          build-java:
+            stage: build
+            script: mvn clean install
 
-test-java:
-  stage: test
-  script: mvn clean test
-EOF
+          test-java:
+            stage: test
+            script: mvn clean test
+        EOF
         project.repository.create_file(
           maintainer,
           file_name,
@@ -132,20 +132,20 @@ EOF
         project.add_maintainer(maintainer)
 
         file_name = '.gitlab-ci.yml'
-        file_content = <<EOF
-stages:
-  - build
-  - test
-  - deploy
+        file_content = <<~EOF
+          stages:
+            - build
+            - test
+            - deploy
 
-build-java:
-  stage: build
-  script: mvn clean install
+          build-java:
+            stage: build
+            script: mvn clean install
 
-test-java:
-  stage: test
-  script: mvn clean test
-EOF
+          test-java:
+            stage: test
+            script: mvn clean test
+        EOF
         project.repository.create_file(
           maintainer,
           file_name,
@@ -182,15 +182,15 @@ EOF
         project.add_maintainer(maintainer)
 
         file_name = '.gitlab-ci.yml'
-        file_content = <<EOF
-stages:
-  - build
-  - test
-  - deploy
+        file_content = <<~EOF
+          stages:
+            - build
+            - test
+            - deploy
 
-include:
-  local: 'some-pipeline.yml'
-EOF
+          include:
+            local: 'some-pipeline.yml'
+        EOF
         project.repository.create_file(
           maintainer,
           file_name,
@@ -294,7 +294,7 @@ EOF
         it 'fails to create branch' do
           allow_next_instance_of(Branches::CreateService) do |create_service|
             allow(create_service).to receive(:execute)
-                                       .and_return({ status: :error })
+              .and_return({ status: :error })
           end
 
           response = service.execute
@@ -304,7 +304,7 @@ EOF
         it 'fails to commit changes' do
           allow_next_instance_of(Files::CreateService) do |create_service|
             allow(create_service).to receive(:execute)
-                                       .and_return({ status: :error })
+              .and_return({ status: :error })
           end
 
           response = service.execute
@@ -318,15 +318,15 @@ EOF
         project.add_maintainer(maintainer)
 
         file_name = '.gitlab-ci.yml'
-        file_content = <<EOF
-stages:
-  - validate
-  - detect
-  - render
+        file_content = <<~EOF
+          stages:
+            - validate
+            - detect
+            - render
 
-include:
-  local: 'some-pipeline.yml'
-EOF
+          include:
+            local: 'some-pipeline.yml'
+        EOF
         project.repository.create_file(
           maintainer,
           file_name,

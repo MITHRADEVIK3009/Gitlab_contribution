@@ -25,15 +25,8 @@ postgresql-replica-2/data:
 postgresql-replication-primary-create-slot: postgresql-replication/slot
 
 postgresql-replication/backup:
-	$(Q)$(eval postgresql_primary_dir := $(realpath postgresql-primary))
-	$(Q)$(eval postgresql_primary_host := $(shell cd ${postgresql_primary_dir}/../ && gdk config get postgresql.host $(QQerr)))
-	$(Q)$(eval postgresql_primary_port := $(shell cd ${postgresql_primary_dir}/../ && gdk config get postgresql.port $(QQerr)))
-
-	$(Q)$(psql) -h ${postgresql_primary_host} -p ${postgresql_primary_port} -d postgres -c "select pg_start_backup('base backup for streaming rep')"
-	$(Q)rsync -cva --inplace --exclude="*pg_xlog*" --exclude="*.pid" ${postgresql_primary_dir}/data postgresql
-	$(Q)$(psql) -h ${postgresql_primary_host} -p ${postgresql_primary_port} -d postgres -c "select pg_stop_backup(), current_timestamp"
-	$(Q)./support/postgresql-standby-server ${postgresql_primary_host} ${postgresql_primary_port}
-	$(Q)$(MAKE) postgresql/data/gitlab.conf ${QQ}
+	$(Q)bundle exec rake geo:replication_backup
+	$(Q)$(MAKE) ${postgresql_data_dir}/gitlab.conf ${QQ}
 
 postgresql-replication/slot:
 	$(Q)$(psql) -h ${postgresql_host} -p ${postgresql_port} -d postgres -c "SELECT * FROM pg_create_physical_replication_slot('gitlab_gdk_replication_slot');"
@@ -42,7 +35,7 @@ postgresql-replication/list-slots:
 	$(Q)$(psql) -h ${postgresql_host} -p ${postgresql_port} -d postgres -c "SELECT * FROM pg_replication_slots;"
 
 postgresql-replication/drop-slot:
-	$(Q)$(psql) -h ${postgresql_host} -p ${postgresql_port} -d postgres -c "SELECT * FROM pg_drop_replication_slot('gitlab_gdk_replication_slot');"
+	$(Q)$(psql) -h ${postgresql_host} -p ${postgresql_port} -d postgres -c "SELECT pg_drop_replication_slot('gitlab_gdk_replication_slot');" 2>/dev/null || echo "Replication slot 'gitlab_gdk_replication_slot' does not exist"
 
 postgresql-replication/config:
 	$(Q)./support/postgres-replication

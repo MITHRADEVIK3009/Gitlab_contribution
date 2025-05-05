@@ -1,4 +1,4 @@
-port = <%= config.postgresql.port %>
+port = <%= defined?(port) ? port : config.postgresql.port %>
 random_page_cost = '1'
 work_mem = '16MB'
 maintenance_work_mem = '64MB'

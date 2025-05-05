@@ -6,6 +6,9 @@ title: GitLab Agent Server (KAS)
 
 If you wish to clone and keep an updated [GitLab Agent for Kubernetes](https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent) as part of your GDK, do the following:
 
+1. If using MacOS, install [XCode from App Store](https://apps.apple.com/us/app/xcode/id497799835).
+   Please note, this is not the same as the XCode Command Line Tools.
+
 1. Install build dependencies
 
    The recommended way to install Bazel is to use mise.

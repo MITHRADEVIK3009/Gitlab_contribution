@@ -441,6 +441,10 @@ class ApplicationSetting < ApplicationRecord
 
   validates :allowed_key_types, presence: true
 
+  validates :deletion_adjourned_period,
+    presence: true,
+    numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 90 }
+
   validates_each :restricted_visibility_levels do |record, attr, value|
     value&.each do |level|
       unless Gitlab::VisibilityLevel.options.value?(level)
@@ -524,7 +528,8 @@ class ApplicationSetting < ApplicationRecord
   jsonb_accessor :ci_cd_settings,
     ci_job_live_trace_enabled: [:boolean, { default: false }],
     ci_partitions_size_limit: [::Gitlab::Database::Type::JsonbInteger.new, { default: 100.gigabytes }],
-    ci_delete_pipelines_in_seconds_limit: [:integer, { default: ChronicDuration.parse('1 year') }]
+    ci_delete_pipelines_in_seconds_limit: [:integer, { default: ChronicDuration.parse('1 year') }],
+    git_push_pipeline_limit: [:integer, { default: 4 }]
 
   chronic_duration_attr :ci_delete_pipelines_in_seconds_limit_human_readable, :ci_delete_pipelines_in_seconds_limit
 
@@ -681,7 +686,8 @@ class ApplicationSetting < ApplicationRecord
       :users_api_limit_ssh_keys,
       :users_api_limit_ssh_key,
       :users_api_limit_gpg_keys,
-      :users_api_limit_gpg_key
+      :users_api_limit_gpg_key,
+      :git_push_pipeline_limit
   end
 
   attribute :resource_usage_limits, ::Gitlab::Database::Type::IndifferentJsonb.new, default: -> { {} }
@@ -724,7 +730,8 @@ class ApplicationSetting < ApplicationRecord
     global_search_merge_requests_enabled: [:boolean, { default: true }],
     global_search_snippet_titles_enabled: [:boolean, { default: true }],
     global_search_users_enabled: [:boolean, { default: true }],
-    global_search_block_anonymous_searches_enabled: [:boolean, { default: false }]
+    global_search_block_anonymous_searches_enabled: [:boolean, { default: false }],
+    anonymous_searches_allowed: [:boolean, { default: true }]
 
   validates :search, json_schema: { filename: 'application_setting_search' }
 
@@ -1163,6 +1170,18 @@ class ApplicationSetting < ApplicationRecord
   def ci_delete_pipelines_in_seconds_limit_human_readable_long
     value = ci_delete_pipelines_in_seconds_limit
     ChronicDuration.output(value, format: :long) if value
+  end
+
+  def allow_user_remember_me?
+    return false if session_expire_from_init_enabled?
+
+    remember_me_enabled?
+  end
+
+  # check the model first, as this will be false on most instances
+  # only check Redis / FF if setting is enabled
+  def session_expire_from_init_enabled?
+    session_expire_from_init? && Feature.enabled?(:session_expire_from_init, :instance)
   end
 
   private

@@ -23,6 +23,7 @@ export const initAiSettings = (id, component) => {
     duoAvailability,
     areDuoSettingsLocked,
     experimentFeaturesEnabled,
+    duoCoreFeaturesEnabled,
     redirectPath,
     updateId,
     duoProVisible,
@@ -35,9 +36,11 @@ export const initAiSettings = (id, component) => {
     amazonQAutoReviewEnabled,
     onGeneralSettingsPage,
     areExperimentSettingsAllowed,
+    isDuoBaseAccessAllowed,
     enabledExpandedLogging,
     duoChatExpirationDays,
     duoChatExpirationColumn,
+    duoProOrDuoEnterpriseTier,
   } = el.dataset;
 
   let cascadingSettingsDataParsed;
@@ -59,6 +62,7 @@ export const initAiSettings = (id, component) => {
       areDuoSettingsLocked: parseBoolean(areDuoSettingsLocked),
       duoAvailability,
       experimentFeaturesEnabled: parseBoolean(experimentFeaturesEnabled),
+      duoCoreFeaturesEnabled: parseBoolean(duoCoreFeaturesEnabled),
       disabledDirectConnectionMethod: parseBoolean(disabledDirectConnectionMethod),
       showEarlyAccessBanner: parseBoolean(showEarlyAccessBanner),
       betaSelfHostedModelsEnabled: parseBoolean(betaSelfHostedModelsEnabled),
@@ -69,8 +73,10 @@ export const initAiSettings = (id, component) => {
       amazonQAutoReviewEnabled: parseBoolean(amazonQAutoReviewEnabled),
       onGeneralSettingsPage: parseBoolean(onGeneralSettingsPage),
       areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
+      isDuoBaseAccessAllowed: parseBoolean(isDuoBaseAccessAllowed),
       duoChatExpirationDays: parseInt(duoChatExpirationDays, 10),
       duoChatExpirationColumn,
+      duoProOrDuoEnterpriseTier,
     },
     render: (createElement) =>
       createElement(component, {

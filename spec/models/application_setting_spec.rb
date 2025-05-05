@@ -38,6 +38,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         concurrent_github_import_jobs_limit: 1000,
         concurrent_bitbucket_import_jobs_limit: 100,
         concurrent_bitbucket_server_import_jobs_limit: 100,
+        deletion_adjourned_period: 7,
         nuget_skip_metadata_url_validation: false,
         silent_admin_exports_enabled: false,
         autocomplete_users_limit: 300,
@@ -78,6 +79,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         vscode_extension_marketplace: { 'enabled' => false },
         vscode_extension_marketplace_enabled?: false,
         global_search_block_anonymous_searches_enabled: false,
+        anonymous_searches_allowed: true,
         package_registry_allow_anyone_to_pull_option: true,
         package_registry_cleanup_policies_worker_capacity: 2,
         packages_cleanup_package_file_worker_capacity: 2,
@@ -357,6 +359,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           users_api_limit_ssh_key
           users_api_limit_gpg_keys
           users_api_limit_gpg_key
+          git_push_pipeline_limit
         ]
       end
 
@@ -760,6 +763,11 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         expect(setting.errors.messages)
           .to have_key(:default_artifacts_expire_in)
       end
+    end
+
+    it 'validates deletion_adjourned_period' do
+      is_expected.to validate_numericality_of(:deletion_adjourned_period)
+        .is_greater_than(0).is_less_than_or_equal_to(90)
     end
 
     it 'validates local_markdown_version is an integer between 0 and 65535' do
@@ -2101,6 +2109,32 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
   describe '.personal_access_tokens_disabled?' do
     it 'is false' do
       expect(setting.personal_access_tokens_disabled?).to be(false)
+    end
+  end
+
+  describe '#session_expire_from_init_enabled?' do
+    subject(:session_expire_from_init_enabled) { setting.session_expire_from_init_enabled? }
+
+    before do
+      setting.session_expire_from_init = true
+    end
+
+    it { is_expected.to be true }
+
+    context 'when session_expire_from_init is set to false' do
+      before do
+        setting.session_expire_from_init = false
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when session_expire_from_init FF is disabled' do
+      before do
+        stub_feature_flags(session_expire_from_init: false)
+      end
+
+      it { is_expected.to be false }
     end
   end
 

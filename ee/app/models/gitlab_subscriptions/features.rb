@@ -83,7 +83,6 @@ module GitlabSubscriptions
 
     PREMIUM_FEATURES = %i[
       ai_chat
-      adjourned_deletion_for_projects_and_groups
       admin_audit_log
       agent_managed_resources
       auditor_user
@@ -204,7 +203,6 @@ module GitlabSubscriptions
       ai_agents
       ai_config_chat
       ai_features
-      ai_review_mr
       ai_workflows
       amazon_q
       api_discovery

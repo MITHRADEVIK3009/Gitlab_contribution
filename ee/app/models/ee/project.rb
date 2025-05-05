@@ -467,6 +467,7 @@ module EE
         :allow_pipeline_trigger_approve_deployment=,
         :product_analytics_instrumentation_key,
         :auto_duo_code_review_enabled,
+        :auto_duo_code_review_enabled=,
         to: :project_setting
       with_options prefix: :delegated, to: :project_setting do
         delegate :require_reauthentication_to_approve=
@@ -1136,36 +1137,6 @@ module EE
       return super if operation == GIT_LFS_DOWNLOAD_OPERATION # download always comes from secondary
 
       geo_primary_http_url_to_repo(self)
-    end
-
-    override :adjourned_deletion?
-    def adjourned_deletion?
-      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
-
-      adjourned_deletion_configured?
-    end
-
-    override :adjourned_deletion_configured?
-    def adjourned_deletion_configured?
-      return super unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-
-      ::Gitlab::CurrentSettings.deletion_adjourned_period > 0 && !personal?
-    end
-
-    override :marked_for_deletion?
-    def marked_for_deletion?
-      return super unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-
-      marked_for_deletion_at.present?
-    end
-
-    override :self_or_ancestor_marked_for_deletion
-    def self_or_ancestor_marked_for_deletion
-      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
-      return self if marked_for_deletion?
-
-      ancestors(hierarchy_order: :asc)
-        .joins(:deletion_schedule).first
     end
 
     def disable_overriding_approvers_per_merge_request

@@ -11,6 +11,8 @@ import {
   GlModal,
   GlSprintf,
   GlKeysetPagination,
+  GlBadge,
+  GlIcon,
 } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { createAlert, VARIANT_SUCCESS, VARIANT_WARNING } from '~/alert';
@@ -59,10 +61,12 @@ export default {
     GlModal,
     GlKeysetPagination,
     GlSprintf,
+    GlBadge,
     FileIcon,
     TimeAgoTooltip,
     FileSha,
     CrudComponent,
+    GlIcon,
   },
   mixins: [Tracking.mixin()],
   trackingActions: {
@@ -109,6 +113,10 @@ export default {
         if (packageFiles?.pageInfo) {
           this.pageInfo = packageFiles.pageInfo;
         }
+
+        this.$nextTick(() => {
+          this.expandGroups();
+        });
       },
       error(error) {
         this.fetchPackageFilesError = true;
@@ -124,6 +132,7 @@ export default {
       mutationLoading: false,
       selectedReferences: [],
       pageInfo: {},
+      expandedRows: [],
     };
   },
   computed: {
@@ -133,12 +142,6 @@ export default {
     areAllFilesSelected() {
       return this.packageFiles.length > 0 && this.packageFiles.every(this.isSelected);
     },
-    filesTableRows() {
-      return this.packageFiles.map((pf) => ({
-        ...pf,
-        size: this.formatSize(pf.size),
-      }));
-    },
     hasSelectedSomeFiles() {
       return this.areFilesSelected && !this.areAllFilesSelected;
     },
@@ -147,6 +150,12 @@ export default {
     },
     isLastPage() {
       return !this.pageInfo.hasPreviousPage && !this.pageInfo.hasNextPage;
+    },
+    isConanPackage() {
+      return this.packageType.toUpperCase() === 'CONAN';
+    },
+    filesTableRows() {
+      return this.tableItems || [];
     },
     filesTableHeaderFields() {
       return [
@@ -211,6 +220,13 @@ export default {
         ? this.$options.i18n.deleteFileModalContent
         : this.$options.i18n.deleteFilesModalContent;
     },
+    tableItems() {
+      if (!this.packageFiles?.length) return [];
+
+      const tree = this.isConanPackage ? this.buildConanTree() : this.buildSimpleTree();
+
+      return this.transformTreeToComponent(tree);
+    },
   },
   methods: {
     formatSize(size) {
@@ -226,7 +242,7 @@ export default {
     },
     updateSelectedReferences(selection) {
       this.track(SELECT_PACKAGE_FILE_TRACKING_ACTION);
-      this.selectedReferences = selection;
+      this.selectedReferences = selection.filter((item) => item.isFile);
     },
     isSelected(packageFile) {
       return this.selectedReferences.find((reference) => reference.id === packageFile.id);
@@ -334,6 +350,272 @@ export default {
     refetchPackageFiles() {
       this.$apollo.getClient().refetchQueries({ include: [getPackageFilesQuery] });
     },
+    toggleRow(item) {
+      if (item.isGroup) {
+        const index = this.expandedRows.indexOf(item.groupId);
+        if (index !== -1) {
+          this.expandedRows.splice(index, 1);
+        } else {
+          this.expandedRows.push(item.groupId);
+        }
+      }
+    },
+    isRowExpanded(groupId) {
+      return this.expandedRows.includes(groupId);
+    },
+    getIndentClass(level) {
+      const paddingClasses = {
+        0: 'gl-pl-0',
+        1: 'gl-pl-4',
+        2: 'gl-pl-8',
+        3: 'gl-pl-12',
+        4: 'gl-pl-16',
+      };
+      return paddingClasses[level] || 'gl-pl-0';
+    },
+    expandGroups() {
+      if (!this.packageFiles?.length) return;
+
+      try {
+        if (!this.isConanPackage) return;
+
+        // For Conan packages, only expand the first level (recipe revisions)
+        const recipeRevisions = new Set();
+
+        this.packageFiles.forEach((file) => {
+          const recipeRevision = file.fileMetadata?.recipeRevision || '0';
+          if (recipeRevision !== '0') {
+            recipeRevisions.add(recipeRevision);
+          }
+        });
+
+        // Add recipe revision IDs to expandedRows
+        this.expandedRows = Array.from(recipeRevisions);
+      } catch (error) {
+        createAlert({
+          message: this.$options.i18n.errorExpandingGroups,
+          variant: VARIANT_WARNING,
+          captureError: true,
+          error,
+        });
+      }
+    },
+    getGroupFiles(item) {
+      if (!item.isGroup || !item.groupId) return [];
+
+      const allFiles = [];
+
+      this.tableItems.forEach((tableItem) => {
+        if (tableItem.isFile && tableItem.parentId === item.groupId) {
+          allFiles.push(tableItem);
+        }
+
+        if (tableItem.isGroup && tableItem.parentId === item.groupId) {
+          const subgroupFiles = this.getGroupFiles(tableItem);
+          allFiles.push(...subgroupFiles);
+        }
+      });
+
+      return allFiles;
+    },
+    isGroupSelected(item) {
+      if (!item.isGroup) return false;
+
+      const groupFiles = this.getGroupFiles(item);
+      if (groupFiles.length === 0) return false;
+
+      return groupFiles.every((file) => this.isSelected(file));
+    },
+    isGroupIndeterminate(item) {
+      if (!item.isGroup) return false;
+
+      const groupFiles = this.getGroupFiles(item);
+      if (groupFiles.length === 0) return false;
+
+      const selectedCount = groupFiles.filter((file) => this.isSelected(file)).length;
+
+      return selectedCount > 0 && selectedCount < groupFiles.length;
+    },
+    toggleGroupSelection(item, selected) {
+      if (!item.isGroup) return;
+
+      const groupFiles = this.getGroupFiles(item);
+
+      if (groupFiles.length === 0) return;
+
+      this.$nextTick(() => {
+        const allCheckboxes = document.querySelectorAll('[id^="file-checkbox-"]');
+
+        this.tableItems.forEach((tableItem, index) => {
+          if (tableItem.isFile && groupFiles.some((f) => f.id === tableItem.id)) {
+            const isCurrentlySelected = this.isSelected(tableItem);
+
+            if (isCurrentlySelected !== selected) {
+              const checkbox = allCheckboxes[index];
+              if (checkbox) {
+                checkbox.click();
+              }
+            }
+          }
+        });
+      });
+
+      this.track(SELECT_PACKAGE_FILE_TRACKING_ACTION);
+    },
+    addGroup({ result, id, name, level, parentId, label, fileCount }) {
+      result.push({
+        id,
+        groupId: id,
+        fileName: name,
+        isGroup: true,
+        level,
+        expanded: this.isRowExpanded(id),
+        badge: label,
+        parentId,
+        fileCount,
+      });
+    },
+
+    addFiles({ result, files, level, parentId }) {
+      files.forEach((file) => {
+        result.push({
+          ...file,
+          size: this.formatSize(file.size),
+          showDetails: false,
+          isFile: true,
+          parentId,
+          level,
+        });
+      });
+    },
+
+    processGroup({ result, group, groupId, level, parentId }) {
+      // Calculate total file count
+      const fileCount =
+        group.files.length +
+        Object.values(group.subgroups || {}).reduce(
+          (count, subgroup) =>
+            count +
+            subgroup.files.length +
+            Object.values(subgroup.subgroups || {}).reduce((c, sub) => c + sub.files.length, 0),
+          0,
+        );
+
+      // Add the group
+      this.addGroup({
+        result,
+        id: groupId,
+        name: group.name,
+        level,
+        parentId,
+        label: group.label,
+        fileCount,
+      });
+
+      // If group is expanded, process its contents
+      if (this.isRowExpanded(groupId)) {
+        // Add files directly in this group
+        this.addFiles({ result, files: group.files, level: level + 1, parentId: groupId });
+
+        // Process subgroups
+        if (group.subgroups) {
+          Object.entries(group.subgroups).forEach(([key, subgroup]) => {
+            const subgroupId = `${groupId}-${key}`;
+            this.processGroup({
+              result,
+              group: subgroup,
+              groupId: subgroupId,
+              level: level + 1,
+              parentId: groupId,
+            });
+          });
+        }
+      }
+    },
+
+    // Conan-specific tree building
+    buildConanTree() {
+      const tree = {
+        files: [],
+        subgroups: {},
+      };
+
+      this.packageFiles.forEach((file) => {
+        const metadata = file.fileMetadata || {};
+        const recipeRevision = metadata.recipeRevision || '0';
+        const packageReference = metadata.conanPackageReference;
+        const packageRevision = metadata.packageRevision || '0';
+
+        let node = tree;
+
+        // Handle recipe revision
+        if (recipeRevision !== '0') {
+          if (!node.subgroups[recipeRevision]) {
+            node.subgroups[recipeRevision] = {
+              name: recipeRevision,
+              label: this.$options.i18n.recipeRevision,
+              files: [],
+              subgroups: {},
+            };
+          }
+          node = node.subgroups[recipeRevision];
+        }
+
+        // Handle package reference
+        if (packageReference) {
+          if (!node.subgroups[packageReference]) {
+            node.subgroups[packageReference] = {
+              name: packageReference,
+              label: this.$options.i18n.packageReference,
+              files: [],
+              subgroups: {},
+            };
+          }
+          node = node.subgroups[packageReference];
+
+          // Handle package revision
+          if (packageRevision !== '0') {
+            if (!node.subgroups[packageRevision]) {
+              node.subgroups[packageRevision] = {
+                name: packageRevision,
+                label: this.$options.i18n.packageRevision,
+                files: [],
+                subgroups: {},
+              };
+            }
+            node = node.subgroups[packageRevision];
+          }
+        }
+
+        // Add file to the correct node
+        node.files.push(file);
+      });
+
+      return tree;
+    },
+
+    // Simple tree for other packages
+    buildSimpleTree() {
+      return {
+        files: this.packageFiles,
+        subgroups: {},
+      };
+    },
+
+    // Transform tree to component format
+    transformTreeToComponent(tree) {
+      const result = [];
+
+      // Add top-level files
+      this.addFiles({ result, files: tree.files, level: 0, parentId: null });
+
+      // Process subgroups
+      Object.entries(tree.subgroups).forEach(([key, subgroup]) => {
+        this.processGroup({ result, group: subgroup, groupId: key, level: 0, parentId: null });
+      });
+
+      return result;
+    },
   },
   i18n: {
     deleteFile: s__('PackageRegistry|Delete asset'),
@@ -348,6 +630,13 @@ export default {
     deleteSelected: s__('PackageRegistry|Delete selected'),
     moreActionsText: __('More actions'),
     fetchPackageFilesErrorMessage: FETCH_PACKAGE_FILES_ERROR_MESSAGE,
+    expand: __('Expand'),
+    collapse: __('Collapse'),
+    files: __('files'),
+    recipeRevision: s__('PackageRegistry|Recipe Revision'),
+    packageReference: s__('PackageRegistry|Package Reference'),
+    packageRevision: s__('PackageRegistry|Package Revision'),
+    errorExpandingGroups: s__('PackageRegistry|Error expanding groups'),
   },
   modal: {
     fileDeletePrimaryAction: {
@@ -366,156 +655,198 @@ export default {
 </script>
 
 <template>
-  <crud-component
-    :title="__('Assets')"
-    :count="filesTableRows.length"
-    icon="doc-compressed"
-    class="gl-mt-5"
-  >
-    <template #actions>
-      <gl-button
-        v-if="!fetchPackageFilesError && canDelete"
-        :disabled="isLoading || !areFilesSelected"
-        category="secondary"
-        variant="danger"
-        size="small"
-        data-testid="delete-selected"
-        @click="handleFileDeleteSelected"
-      >
-        {{ $options.i18n.deleteSelected }}
-      </gl-button>
-    </template>
-
-    <gl-alert
-      v-if="fetchPackageFilesError"
-      variant="danger"
-      @dismiss="fetchPackageFilesError = false"
+    <crud-component
+      :title="__('Assets')"
+      :count="packageFiles.length"
+      icon="doc-compressed"
+      class="gl-mt-5"
     >
-      {{ $options.i18n.fetchPackageFilesErrorMessage }}
-    </gl-alert>
-    <template v-else>
-      <gl-table
-        ref="table"
-        :busy="isLoading"
-        :fields="filesTableHeaderFields"
-        :items="filesTableRows"
-        show-empty
-        selectable
-        select-mode="multi"
-        selected-variant="primary"
-        stacked="sm"
-        :tbody-tr-attr="{ 'data-testid': 'file-row' }"
-        @row-selected="updateSelectedReferences"
+      <template #actions>
+        <gl-button
+          v-if="!fetchPackageFilesError && canDelete"
+          :disabled="isLoading || !areFilesSelected"
+          category="secondary"
+          variant="danger"
+          size="small"
+          data-testid="delete-selected"
+          @click="handleFileDeleteSelected"
+        >
+          {{ $options.i18n.deleteSelected }}
+        </gl-button>
+      </template>
+
+      <gl-alert
+        v-if="fetchPackageFilesError"
+        variant="danger"
+        @dismiss="fetchPackageFilesError = false"
       >
+        {{ $options.i18n.fetchPackageFilesErrorMessage }}
+      </gl-alert>
+      <template v-else>
+        <gl-loading-icon v-if="isLoading" size="lg" class="gl-my-5" />
+
+        <gl-table
+          v-else
+          ref="table"
+          :fields="filesTableHeaderFields"
+          :items="tableItems"
+          show-empty
+          selectable
+          select-mode="multi"
+          selected-variant="primary"
+          stacked="sm"
+          :tbody-tr-attr="{ 'data-testid': 'file-row' }"
+          @row-selected="updateSelectedReferences"
+        >
         <template #table-busy>
           <gl-loading-icon size="lg" class="gl-my-5" />
         </template>
-        <template #head(checkbox)="{ selectAllRows, clearSelected }">
-          <gl-form-checkbox
-            v-if="canDelete"
-            class="gl-min-h-0"
-            data-testid="package-files-checkbox-all"
-            :checked="areAllFilesSelected"
-            :indeterminate="hasSelectedSomeFiles"
-            @change="areAllFilesSelected ? clearSelected() : selectAllRows()"
-          />
-        </template>
-
-        <template #cell(checkbox)="{ rowSelected, selectRow, unselectRow }">
-          <gl-form-checkbox
-            v-if="canDelete"
-            :checked="rowSelected"
-            class="gl-min-h-0"
-            data-testid="package-files-checkbox"
-            @change="rowSelected ? unselectRow() : selectRow()"
-          />
-        </template>
-
-        <template #cell(name)="{ item, toggleDetails, detailsShowing }">
-          <gl-button
-            v-if="hasDetails(item)"
-            :icon="detailsShowing ? 'chevron-up' : 'chevron-down'"
-            :aria-label="detailsShowing ? __('Collapse') : __('Expand')"
-            data-testid="toggle-details-button"
-            category="tertiary"
-            class="!-gl-mt-2"
-            size="small"
-            @click="
-              toggleDetails();
-              trackToggleDetails(detailsShowing);
-            "
-          />
-          <gl-link
-            :href="item.downloadPath"
-            class="gl-text-subtle"
-            data-testid="download-link"
-            @click="track($options.trackingActions.DOWNLOAD_PACKAGE_ASSET_TRACKING_ACTION)"
-          >
-            <file-icon
-              :file-name="item.fileName"
-              css-classes="gl-relative file-icon"
-              class="gl-relative gl-mr-1"
+          <template #head(checkbox)="{ selectAllRows, clearSelected }">
+            <gl-form-checkbox
+              v-if="canDelete"
+              class="gl-min-h-0"
+              data-testid="package-files-checkbox-all"
+              :checked="areAllFilesSelected"
+              :indeterminate="hasSelectedSomeFiles"
+              @change="areAllFilesSelected ? clearSelected() : selectAllRows()"
             />
-            <span>{{ item.fileName }}</span>
-          </gl-link>
-        </template>
+          </template>
 
-        <template #cell(created)="{ item }">
-          <time-ago-tooltip :time="item.createdAt" />
-        </template>
+          <template #cell(checkbox)="{ rowSelected, selectRow, unselectRow, item, index }">
+            <gl-form-checkbox
+              v-if="canDelete"
+              :id="`file-checkbox-${index}`"
+              :checked="item.isFile ? rowSelected : isGroupSelected(item)"
+              :indeterminate="item.isGroup && isGroupIndeterminate(item)"
+              class="gl-min-h-0"
+              data-testid="package-files-checkbox"
+              @change="
+                item.isFile
+                  ? rowSelected
+                    ? unselectRow()
+                    : selectRow()
+                  : toggleGroupSelection(item, !isGroupSelected(item))
+              "
+            />
+          </template>
 
-        <template #cell(actions)="{ item }">
-          <gl-disclosure-dropdown
-            category="tertiary"
-            icon="ellipsis_v"
-            placement="bottom-end"
-            class="!-gl-my-3"
-            :toggle-text="$options.i18n.moreActionsText"
-            text-sr-only
-            no-caret
-          >
-            <gl-disclosure-dropdown-item
-              data-testid="delete-file"
-              variant="danger"
-              @action="handleFileDelete([item])"
+          <template #cell(name)="{ item }">
+            <div
+              :class="getIndentClass(item.level || 0)"
+              class="gl-display-flex gl-align-items-center"
             >
-              <template #list-item>
-                {{ $options.i18n.deleteFile }}
+              <template v-if="item.isGroup">
+                <gl-button
+                  :icon="item.expanded ? 'chevron-down' : 'chevron-right'"
+                  size="small"
+                  category="tertiary"
+                  class="gl-mr-2"
+                  :aria-label="item.expanded ? $options.i18n.collapse : $options.i18n.expand"
+                  @click="toggleRow(item)"
+                />
+                <span class="gl-font-bold">{{ item.fileName }}</span>
+                <gl-badge v-if="item.badge" size="sm" class="gl-ml-2" variant="info">{{
+                  item.badge
+                }}</gl-badge>
+                <span v-if="item.fileCount" class="gl-ml-2 gl-font-sm gl-align-items-center gl-display-inline-flex">
+                  <gl-icon name="doc-compressed" class="gl-mr-1" />
+                  {{ item.fileCount }}
+                </span>
               </template>
-            </gl-disclosure-dropdown-item>
-          </gl-disclosure-dropdown>
-        </template>
 
-        <template #row-details="{ item }">
-          <div
-            class="gl-flex gl-grow gl-flex-col gl-rounded-base gl-bg-subtle gl-shadow-inner-1-gray-100"
-          >
-            <file-sha
-              v-if="item.fileSha256"
-              data-testid="sha-256"
-              title="SHA-256"
-              :sha="item.fileSha256"
-            />
-            <file-sha v-if="item.fileMd5" data-testid="md5" title="MD5" :sha="item.fileMd5" />
-            <file-sha v-if="item.fileSha1" data-testid="sha-1" title="SHA-1" :sha="item.fileSha1" />
-          </div>
-        </template>
-      </gl-table>
-    </template>
+              <template v-else>
+                <gl-button
+                  v-if="hasDetails(item)"
+                  :icon="item.showDetails ? 'chevron-up' : 'chevron-down'"
+                  :aria-label="item.showDetails ? __('Collapse') : __('Expand')"
+                  data-testid="toggle-details-button"
+                  category="tertiary"
+                  class="!-gl-mt-2"
+                  size="small"
+                  @click="
+                    item.showDetails = !item.showDetails;
+                    trackToggleDetails(item.showDetails);
+                  "
+                />
+                <gl-link
+                  :href="item.downloadPath"
+                  class="gl-text-subtle"
+                  data-testid="download-link"
+                  @click="track($options.trackingActions.DOWNLOAD_PACKAGE_ASSET_TRACKING_ACTION)"
+                >
+                  <file-icon
+                    :file-name="item.fileName"
+                    css-classes="gl-relative file-icon"
+                    class="gl-relative gl-mr-1"
+                  />
+                  <span>{{ item.fileName }}</span>
+                </gl-link>
+              </template>
+            </div>
+          </template>
 
-    <template #pagination>
-      <gl-keyset-pagination
-        :disabled="isLoading"
-        v-bind="pageInfo"
-        class="gl-mt-3"
-        @prev="fetchPreviousFilesPage"
-        @next="fetchNextFilesPage"
-      />
-    </template>
+          <template #cell(size)="{ item }">
+            <span v-if="item.isFile">{{ item.size }}</span>
+          </template>
 
-    <template #footer>
-      <slot name="upload" :refetch="refetchPackageFiles"></slot>
-    </template>
+          <template #cell(created)="{ item }">
+            <time-ago-tooltip v-if="item.isFile" :time="item.createdAt" />
+          </template>
+
+          <template #cell(actions)="{ item }">
+            <gl-disclosure-dropdown
+              v-if="canDelete && item.isFile"
+              category="tertiary"
+              icon="ellipsis_v"
+              placement="bottom-end"
+              class="!-gl-my-3"
+              :toggle-text="$options.i18n.moreActionsText"
+              text-sr-only
+              no-caret
+            >
+              <gl-disclosure-dropdown-item
+                data-testid="delete-file"
+                variant="danger"
+                @action="handleFileDelete([item])"
+              >
+                <template #list-item>
+                  {{ $options.i18n.deleteFile }}
+                </template>
+              </gl-disclosure-dropdown-item>
+            </gl-disclosure-dropdown>
+          </template>
+
+          <template #row-details="{ item }">
+            <div
+              v-if="item.isFile"
+              class="gl-flex gl-grow gl-flex-col gl-rounded-base gl-bg-subtle gl-shadow-inner-1-gray-100"
+            >
+              <file-sha
+                v-if="item.fileSha256"
+                data-testid="sha-256"
+                title="SHA-256"
+                :sha="item.fileSha256"
+              />
+              <file-sha v-if="item.fileMd5" data-testid="md5" title="MD5" :sha="item.fileMd5" />
+              <file-sha v-if="item.fileSha1" data-testid="sha-1" title="SHA-1" :sha="item.fileSha1" />
+            </div>
+          </template>
+        </gl-table>
+      </template>
+
+      <template #pagination>
+        <gl-keyset-pagination
+          :disabled="isLoading"
+          v-bind="pageInfo"
+          class="gl-mt-3"
+          @prev="fetchPreviousFilesPage"
+          @next="fetchNextFilesPage"
+        />
+      </template>
+
+      <template #footer>
+          <slot name="upload" :refetch="refetchPackageFiles"></slot>
+      </template>
 
     <gl-modal
       ref="deleteFilesModal"

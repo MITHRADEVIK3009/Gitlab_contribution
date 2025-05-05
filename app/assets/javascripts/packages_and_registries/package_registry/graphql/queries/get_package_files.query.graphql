@@ -9,6 +9,7 @@ query getPackageFiles(
 ) {
   package(id: $id) {
     id
+    packageType
     packageFiles(after: $after, before: $before, first: $first, last: $last) {
       pageInfo {
         ...PageInfo
@@ -22,6 +23,14 @@ query getPackageFiles(
         size
         createdAt
         downloadPath
+        fileMetadata {
+          ... on ConanFileMetadata {
+            conanFileType
+            conanPackageReference
+            recipeRevision
+            packageRevision
+          }
+        }
       }
     }
   }

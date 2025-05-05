@@ -64,4 +64,4 @@ gitlab-topology-service/.git/pull: gitlab-topology-service/.git
 	@echo "${DIVIDER}"
 	@echo "Updating ${gitlab_topology_service_dir}"
 	@echo "${DIVIDER}"
-	$(Q)support/component-git-update gitlab_topology_service gitlab-topology-service main main
+	$(Q)support/component-git-update gitlab_topology_service gitlab-topology-service "${gitlab_topology_service_version}" main

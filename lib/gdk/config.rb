@@ -78,6 +78,7 @@ module GDK
       bool(:use_distinct_port) { false }
       string(:gitlab_rules_config) { 'session_prefix' }
       port(:port, 'gitlab_http_router')
+      string(:__version) { ConfigHelper.version_from(config, 'GITLAB_HTTP_ROUTER_VERSION') }
     end
 
     settings :gitlab_observability_backend do
@@ -104,6 +105,7 @@ module GDK
       path(:certificate_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/server-cert.pem") }
       path(:key_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/server-key.pem") }
       path(:client_certificate_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/client-cert.pem") }
+      string(:__version) { ConfigHelper.version_from(config, 'GITLAB_TOPOLOGY_SERVICE_VERSION') }
     end
 
     settings :telemetry do

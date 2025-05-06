@@ -1734,8 +1734,7 @@ class MergeRequest < ApplicationRecord
       return ::Gitlab::MergeRequests::MessageGenerator.new(merge_request: self, current_user: user).merge_commit_message
     end
 
-    current_user = user || author
-    closes_issues_references = visible_closing_issues_for(current_user).map do |issue|
+    closes_issues_references = visible_closing_issues_for.map do |issue|
       issue.to_reference(target_project)
     end
 

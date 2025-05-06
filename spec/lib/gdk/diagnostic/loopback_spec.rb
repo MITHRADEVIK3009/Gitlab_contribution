@@ -62,7 +62,7 @@ RSpec.describe GDK::Diagnostic::Loopback do
           expect(diagnostic.success?).to be(false)
           expect(diagnostic.detail).to eq <<~MESSAGE
             You have configured 172.16.123.1 as listen address, so you
-            need to create a looback interface for GDK to work properly.
+            need to create a loopback interface for GDK to work properly.
 
             You can do this by running the following command:
 

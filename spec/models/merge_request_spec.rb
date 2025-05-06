@@ -2445,7 +2445,7 @@ RSpec.describe MergeRequest, factory_default: :keep, feature_category: :code_rev
         subject.project.add_guest(guest)
         msg = subject.default_merge_commit_message(user: guest)
         expect(msg).to include(issue1.to_reference)
-        expect(msg).not_to include(conf_issue.to_reference) # <- currently fails
+        expect(msg).not_to include(conf_issue.to_reference)
       end
     end
 

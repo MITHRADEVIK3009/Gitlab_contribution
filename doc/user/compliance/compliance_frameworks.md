@@ -199,6 +199,7 @@ behavior of projects that are assigned to a compliance framework.
 | Control name                                             | Control ID                                                 | Description |
 |:---------------------------------------------------------|:-----------------------------------------------------------|:------------|
 | API security running                                     | `scanner_api_security_running`                             | Ensures that [API security scanning](../application_security/api_security/_index.md) is configured and running in the project pipelines. |
+| At least one approval                                   | `minimum_approvals_required_1`                             | Ensures that merge requests [require at least one approvals](../project/merge_requests/approvals/_index.md) before merging. |
 | At least two approvals                                   | `minimum_approvals_required_2`                             | Ensures that merge requests [require at least two approvals](../project/merge_requests/approvals/_index.md) before merging. |
 | Auth SSO enabled                                         | `auth_sso_enabled`                                         | Ensures that [Single Sign-On (SSO) authentication](../group/saml_sso/_index.md) is enabled for the project. |
 | Author approved merge request                            | `merge_request_prevent_author_approval`                    | Ensures that the author of a merge request [cannot approve their own changes](../project/merge_requests/approvals/_index.md). |
@@ -302,10 +303,10 @@ External controls can have one of three statuses.
 | Status    | Description |
 |:----------|:------------|
 | `pending` | Default status. No response received from the external service. |
-| `passed`  | Response received from the external service and the external control was approved by the external service. |
-| `failed`  | Response received from the external service and the external control was denied by the external service. |
+| `pass`  | Response received from the external service and the external control was approved by the external service. |
+| `fail`  | Response received from the external service and the external control was denied by the external service. |
 
-If something changes outside of GitLab, you can set the status of an external control by using the API. You don't need to wait for a payload to be sent first.
+If something changes outside of GitLab, you can set the [status of an external control by using the API](../../api/external_controls.md). You don't need to wait for a payload to be sent first.
 
 ### Add requirements
 

@@ -16,7 +16,6 @@ module EE
       include ::WebHooks::HasWebHooks
       include CanMoveRepositoryStorage
       include ReactiveCaching
-      include IssueParent
       include ::WorkItems::Parent
       include Elastic::MaintainElasticsearchOnGroupUpdate
       include ProductAnalyticsHelpers
@@ -101,6 +100,8 @@ module EE
       has_many :v2_approval_rules, through: :v2_approval_rules_groups, class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
 
       has_many :subscription_seat_assignments, class_name: 'GitlabSubscriptions::SeatAssignment', foreign_key: :namespace_id
+
+      has_many :analyzer_group_statuses, class_name: 'Security::AnalyzerNamespaceStatus', foreign_key: :namespace_id, inverse_of: :namespace
 
       delegate :repository_read_only,
         :default_compliance_framework,
@@ -1067,10 +1068,15 @@ module EE
       namespace_settings.enterprise_users_extensions_marketplace_enabled?
     end
 
+    def disable_personal_access_tokens_available?
+      root? &&
+        ::Gitlab::Saas.feature_available?(:disable_personal_access_tokens) &&
+        licensed_feature_available?(:disable_personal_access_tokens)
+    end
+
     # Disable personal access tokens for enterprise users of this group
     def disable_personal_access_tokens?
-      root? &&
-        licensed_feature_available?(:disable_personal_access_tokens) &&
+      disable_personal_access_tokens_available? &&
         namespace_settings.disable_personal_access_tokens?
     end
 

@@ -25,12 +25,11 @@ module GDK
       private
 
       def uptime_hours
-        uptime = GDK::Shellout.new('uptime').run.match(UPTIME_REGEX)&.captures
-        return nil unless uptime
+        uptime = GDK::Machine.uptime
 
-        hours, minutes = uptime[0].split(':')
+        return nil if uptime.nil?
 
-        ((hours.to_i * 60.0) + minutes.to_i) / 60.0
+        uptime.to_f / 60 / 60
       end
     end
   end

@@ -8,12 +8,11 @@ RSpec.describe GDK::Diagnostic::Uptime do
   subject(:diagnostic) { described_class.new }
 
   before do
-    shellout_double = gdk_shellout_double(run: uptime_output)
-    allow_gdk_shellout_command('uptime').and_return(shellout_double)
+    allow(GDK::Machine).to receive(:uptime) { uptime }
   end
 
   context 'when uptime is less than 24 hours' do
-    let(:uptime_output) { '14:44 up 5:19, 2 users, load averages: 2.33 2.40 2.49' }
+    let(:uptime) { 5.33 * 60 * 60 }
 
     describe '#success?' do
       it { expect(diagnostic.success?).to be(true) }
@@ -25,7 +24,7 @@ RSpec.describe GDK::Diagnostic::Uptime do
   end
 
   context 'when uptime is more than 24 hours' do
-    let(:uptime_output) { '14:44 up 26:05, 2 users, load averages: 2.33 2.40 2.49' }
+    let(:uptime) { 26.05 * 60 * 60 }
 
     describe '#success?' do
       it 'returns false' do
@@ -45,8 +44,8 @@ RSpec.describe GDK::Diagnostic::Uptime do
     end
   end
 
-  context 'when uptime command returns unexpected output' do
-    let(:uptime_output) { '14:44, load averages: 2.33 2.40 2.49' }
+  context 'when uptime helper returns nil' do
+    let(:uptime) { nil }
 
     describe '#success?' do
       it 'returns true' do

@@ -202,6 +202,27 @@ RSpec.describe GDK::Machine do
     end
   end
 
+  describe '.uptime' do
+    describe 'on a macOS system' do
+      it 'returns uptime' do
+        stub_macos
+        expect(Time).to receive(:now).and_return(Time.at(1746548040))
+        sh = gdk_shellout_double(run: '{ sec = 1746520089, usec = 590194 } Tue May  6 10:28:09 2025')
+        expect(GDK::Shellout).to receive(:new).with(%w[sysctl -n kern.boottime]).and_return(sh)
+
+        expect(subject.uptime).to be(27951)
+      end
+    end
+
+    describe 'on a Linux system' do
+      it 'returns uptime' do
+        stub_linux
+        expect(File).to receive(:read).with('/proc/uptime').and_return('319.68 3819.07')
+        expect(subject.uptime).to be(319)
+      end
+    end
+  end
+
   def stub_macos
     allow(Etc).to receive(:uname).and_return({ release: "22.6.0" })
     allow(RbConfig::CONFIG).to receive(:[]).and_call_original

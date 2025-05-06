@@ -11,6 +11,8 @@ import {
   GlModal,
   GlSprintf,
   GlKeysetPagination,
+  GlBadge,
+  GlIcon,
 } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { createAlert, VARIANT_SUCCESS, VARIANT_WARNING } from '~/alert';
@@ -59,10 +61,12 @@ export default {
     GlModal,
     GlKeysetPagination,
     GlSprintf,
+    GlBadge,
     FileIcon,
     TimeAgoTooltip,
     FileSha,
     CrudComponent,
+    GlIcon,
   },
   mixins: [Tracking.mixin()],
   trackingActions: {
@@ -133,11 +137,10 @@ export default {
     areAllFilesSelected() {
       return this.packageFiles.length > 0 && this.packageFiles.every(this.isSelected);
     },
-    filesTableRows() {
-      return this.packageFiles.map((pf) => ({
-        ...pf,
-        size: this.formatSize(pf.size),
-      }));
+    tableRows() {
+      if (!this.packageFiles?.length) return [];
+
+      return this.isConanPackage ? this.buildConanRows() : this.buildSimpleRows();
     },
     hasSelectedSomeFiles() {
       return this.areFilesSelected && !this.areAllFilesSelected;
@@ -147,6 +150,9 @@ export default {
     },
     isLastPage() {
       return !this.pageInfo.hasPreviousPage && !this.pageInfo.hasNextPage;
+    },
+    isConanPackage() {
+      return this.packageType.toUpperCase() === 'CONAN';
     },
     filesTableHeaderFields() {
       return [
@@ -226,7 +232,7 @@ export default {
     },
     updateSelectedReferences(selection) {
       this.track(SELECT_PACKAGE_FILE_TRACKING_ACTION);
-      this.selectedReferences = selection;
+      this.selectedReferences = selection.filter((item) => item.isFile);
     },
     isSelected(packageFile) {
       return this.selectedReferences.find((reference) => reference.id === packageFile.id);
@@ -334,6 +340,211 @@ export default {
     refetchPackageFiles() {
       this.$apollo.getClient().refetchQueries({ include: [getPackageFilesQuery] });
     },
+    getIndentClass(level) {
+      const paddingClasses = {
+        0: 'gl-pl-0',
+        1: 'gl-pl-6',
+        2: 'gl-pl-9',
+        3: 'gl-pl-11-5',
+      };
+      return paddingClasses[level] || 'gl-pl-0';
+    },
+    isGroupSelected(item) {
+      if (!item.isGroup || !item.files) return false;
+      if (item.files.length === 0) return false;
+      return item.files.every((file) => this.isSelected(file));
+    },
+    isGroupIndeterminate(item) {
+      if (!item.isGroup || !item.files) return false;
+      if (item.files.length === 0) return false;
+      const selectedCount = item.files.filter((file) => this.isSelected(file)).length;
+      return selectedCount > 0 && selectedCount < item.files.length;
+    },
+    toggleGroupSelection(item, selected) {
+      if (!item.isGroup || !item.files) return;
+      if (item.files.length === 0) return;
+
+      this.$nextTick(() => {
+        const allCheckboxes = document.querySelectorAll('[id^="file-checkbox-"]');
+        this.tableRows.forEach((tableItem, index) => {
+          if (tableItem.isFile && item.files.some((f) => f.id === tableItem.id)) {
+            const isCurrentlySelected = this.isSelected(tableItem);
+            if (selected && isCurrentlySelected) {
+              allCheckboxes[index]?.click();
+            } else if (!selected && !isCurrentlySelected) {
+              allCheckboxes[index]?.click();
+            }
+          }
+        });
+      });
+
+      this.track(SELECT_PACKAGE_FILE_TRACKING_ACTION);
+    },
+    buildConanRows() {
+      const rows = [];
+      const recipeRevisions = new Map();
+      const packageReferences = new Map();
+      const packageRevisions = new Map();
+
+      const sortedFiles = this.sortConanFiles();
+
+      sortedFiles.forEach((file) => {
+        const { recipeRevisionId, packageReferenceId, packageRevisionId } =
+          this.getFileMetadataIds(file);
+
+        this.ensureGroupsExist({
+          file,
+          rows,
+          recipeRevisions,
+          packageReferences,
+          packageRevisions,
+        });
+
+        const fileRow = this.createFileRow(file);
+
+        if (recipeRevisionId) {
+          const recipeRow = recipeRevisions.get(recipeRevisionId);
+          recipeRow.files.push(fileRow);
+        }
+
+        if (packageReferenceId) {
+          const referenceRow = packageReferences.get(packageReferenceId);
+          referenceRow.files.push(fileRow);
+        }
+
+        if (packageRevisionId) {
+          const revisionRow = packageRevisions.get(packageRevisionId);
+          revisionRow.files.push(fileRow);
+        }
+
+        rows.push(fileRow);
+      });
+
+      return rows;
+    },
+    sortConanFiles() {
+      return [...this.packageFiles].sort((a, b) => {
+        const aMeta = a.fileMetadata || {};
+        const bMeta = b.fileMetadata || {};
+
+        const aRecipeRevision = aMeta.recipeRevision || '';
+        const bRecipeRevision = bMeta.recipeRevision || '';
+        const recipeRevisionComparison = aRecipeRevision.localeCompare(bRecipeRevision);
+        if (recipeRevisionComparison !== 0) return recipeRevisionComparison;
+
+        const aPackageReference = aMeta.conanPackageReference || '';
+        const bPackageReference = bMeta.conanPackageReference || '';
+        const packageReferenceComparison = aPackageReference.localeCompare(bPackageReference);
+        if (packageReferenceComparison !== 0) return packageReferenceComparison;
+
+        const aPackageRevision = aMeta.packageRevision || '';
+        const bPackageRevision = bMeta.packageRevision || '';
+        const packageRevisionComparison = aPackageRevision.localeCompare(bPackageRevision);
+        if (packageRevisionComparison !== 0) return packageRevisionComparison;
+
+        return (a.fileName || '').localeCompare(b.fileName || '');
+      });
+    },
+    getFileMetadataIds(file) {
+      const metadata = file.fileMetadata || {};
+      const recipeRevision =
+        metadata.recipeRevision && metadata.recipeRevision !== '0' ? metadata.recipeRevision : null;
+      const packageReference = metadata.conanPackageReference || null;
+      const packageRevision =
+        metadata.packageRevision && metadata.packageRevision !== '0'
+          ? metadata.packageRevision
+          : null;
+
+      const recipeRevisionId = recipeRevision ? `recipe-${recipeRevision}` : null;
+      const packageReferenceId = packageReference
+        ? `reference-${recipeRevision || 'none'}-${packageReference}`
+        : null;
+      const packageRevisionId =
+        packageRevision && packageReference
+          ? `revision-${recipeRevision || 'none'}-${packageReference}-${packageRevision}`
+          : null;
+
+      return {
+        recipeRevision,
+        packageReference,
+        packageRevision,
+        recipeRevisionId,
+        packageReferenceId,
+        packageRevisionId,
+      };
+    },
+    ensureGroupsExist({ file, rows, recipeRevisions, packageReferences, packageRevisions }) {
+      const {
+        recipeRevision,
+        packageReference,
+        packageRevision,
+        recipeRevisionId,
+        packageReferenceId,
+        packageRevisionId,
+      } = this.getFileMetadataIds(file);
+
+      const addGroupIfNotExists = ({ id, fileName, badge, level, map }) => {
+        if (!map.has(id)) {
+          const row = { id, fileName, badge, level, isGroup: true, files: [] };
+          map.set(id, row);
+          rows.push(row);
+        }
+      };
+
+      if (recipeRevision) {
+        addGroupIfNotExists({
+          id: recipeRevisionId,
+          fileName: recipeRevision,
+          badge: this.$options.i18n.recipeRevision,
+          level: 0,
+          map: recipeRevisions,
+        });
+      }
+
+      if (packageReference) {
+        addGroupIfNotExists({
+          id: packageReferenceId,
+          fileName: packageReference,
+          badge: this.$options.i18n.packageReference,
+          level: recipeRevision ? 1 : 0,
+          map: packageReferences,
+        });
+      }
+
+      if (packageRevision && packageReference) {
+        addGroupIfNotExists({
+          id: packageRevisionId,
+          fileName: packageRevision,
+          badge: this.$options.i18n.packageRevision,
+          level: recipeRevision ? 2 : 1,
+          map: packageRevisions,
+        });
+      }
+    },
+    createFileRow(file) {
+      const { recipeRevision, packageReference, packageRevision } = this.getFileMetadataIds(file);
+
+      return {
+        ...file,
+        size: this.formatSize(file.size),
+        level: [recipeRevision, packageReference, packageRevision].filter((x) => x !== null).length,
+        isFile: true,
+      };
+    },
+    buildSimpleRows() {
+      return this.packageFiles.map((file) => ({
+        ...file,
+        size: this.formatSize(file.size),
+        showDetails: false,
+        isFile: true,
+        level: 0,
+      }));
+    },
+    getRowAttributes(item) {
+      return {
+        'data-testid': item?.isGroup ? 'group-row' : 'file-row',
+      };
+    },
   },
   i18n: {
     deleteFile: s__('PackageRegistry|Delete asset'),
@@ -348,6 +559,11 @@ export default {
     deleteSelected: s__('PackageRegistry|Delete selected'),
     moreActionsText: __('More actions'),
     fetchPackageFilesErrorMessage: FETCH_PACKAGE_FILES_ERROR_MESSAGE,
+    expand: __('Expand'),
+    collapse: __('Collapse'),
+    recipeRevision: s__('PackageRegistry|Recipe Revision'),
+    packageReference: s__('PackageRegistry|Package Reference'),
+    packageRevision: s__('PackageRegistry|Package Revision'),
   },
   modal: {
     fileDeletePrimaryAction: {
@@ -368,7 +584,7 @@ export default {
 <template>
   <crud-component
     :title="__('Assets')"
-    :count="filesTableRows.length"
+    :count="packageFiles.length"
     icon="doc-compressed"
     class="gl-mt-5"
   >
@@ -398,13 +614,13 @@ export default {
         ref="table"
         :busy="isLoading"
         :fields="filesTableHeaderFields"
-        :items="filesTableRows"
+        :items="tableRows"
         show-empty
         selectable
         select-mode="multi"
         selected-variant="primary"
         stacked="sm"
-        :tbody-tr-attr="{ 'data-testid': 'file-row' }"
+        :tbody-tr-attr="getRowAttributes"
         @row-selected="updateSelectedReferences"
       >
         <template #table-busy>
@@ -421,51 +637,85 @@ export default {
           />
         </template>
 
-        <template #cell(checkbox)="{ rowSelected, selectRow, unselectRow }">
+        <template #cell(checkbox)="{ rowSelected, selectRow, unselectRow, item, index }">
           <gl-form-checkbox
             v-if="canDelete"
-            :checked="rowSelected"
+            :id="`file-checkbox-${index}`"
+            :checked="item.isGroup ? isGroupSelected(item) : rowSelected"
+            :indeterminate="item.isGroup && isGroupIndeterminate(item)"
             class="gl-min-h-0"
             data-testid="package-files-checkbox"
-            @change="rowSelected ? unselectRow() : selectRow()"
+            @change="
+              item.isFile
+                ? rowSelected
+                  ? unselectRow()
+                  : selectRow()
+                : toggleGroupSelection(item, isGroupSelected(item))
+            "
           />
         </template>
 
         <template #cell(name)="{ item, toggleDetails, detailsShowing }">
-          <gl-button
-            v-if="hasDetails(item)"
-            :icon="detailsShowing ? 'chevron-up' : 'chevron-down'"
-            :aria-label="detailsShowing ? __('Collapse') : __('Expand')"
-            data-testid="toggle-details-button"
-            category="tertiary"
-            class="!-gl-mt-2"
-            size="small"
-            @click="
-              toggleDetails();
-              trackToggleDetails(detailsShowing);
-            "
-          />
-          <gl-link
-            :href="item.downloadPath"
-            class="gl-text-subtle"
-            data-testid="download-link"
-            @click="track($options.trackingActions.DOWNLOAD_PACKAGE_ASSET_TRACKING_ACTION)"
+          <div
+            :class="getIndentClass(item.level || 0)"
+            class="gl-display-flex gl-align-items-center"
           >
-            <file-icon
-              :file-name="item.fileName"
-              css-classes="gl-relative file-icon"
-              class="gl-relative gl-mr-1"
-            />
-            <span>{{ item.fileName }}</span>
-          </gl-link>
+            <template v-if="item.isGroup">
+              <span class="gl-font-bold">{{ item.fileName }}</span>
+              <gl-badge v-if="item.badge" size="sm" class="gl-ml-2" variant="info">{{
+                item.badge
+              }}</gl-badge>
+              <span
+                v-if="item.files.length"
+                class="gl-font-sm gl-align-items-center gl-display-inline-flex gl-ml-2"
+              >
+                <gl-icon name="doc-compressed" class="gl-mr-1" />
+                {{ item.files.length }}
+              </span>
+            </template>
+
+            <template v-else>
+              <gl-button
+                v-if="hasDetails(item)"
+                :icon="detailsShowing ? 'chevron-up' : 'chevron-down'"
+                :aria-label="detailsShowing ? __('Collapse') : __('Expand')"
+                data-testid="toggle-details-button"
+                category="tertiary"
+                class="!-gl-mt-2"
+                size="small"
+                @click="
+                  toggleDetails();
+                  trackToggleDetails(detailsShowing);
+                "
+              />
+              <gl-link
+                :href="item.downloadPath"
+                class="gl-text-subtle"
+                data-testid="download-link"
+                @click="track($options.trackingActions.DOWNLOAD_PACKAGE_ASSET_TRACKING_ACTION)"
+              >
+                <file-icon
+                  :file-name="item.fileName"
+                  css-classes="gl-relative file-icon"
+                  class="gl-relative gl-mr-1"
+                />
+                <span>{{ item.fileName }}</span>
+              </gl-link>
+            </template>
+          </div>
+        </template>
+
+        <template #cell(size)="{ item }">
+          <span v-if="item.isFile">{{ item.size }}</span>
         </template>
 
         <template #cell(created)="{ item }">
-          <time-ago-tooltip :time="item.createdAt" />
+          <time-ago-tooltip v-if="item.isFile" :time="item.createdAt" />
         </template>
 
         <template #cell(actions)="{ item }">
           <gl-disclosure-dropdown
+            v-if="canDelete && item.isFile"
             category="tertiary"
             icon="ellipsis_v"
             placement="bottom-end"
@@ -488,6 +738,7 @@ export default {
 
         <template #row-details="{ item }">
           <div
+            v-if="item.isFile"
             class="gl-flex gl-grow gl-flex-col gl-rounded-base gl-bg-subtle gl-shadow-inner-1-gray-100"
           >
             <file-sha

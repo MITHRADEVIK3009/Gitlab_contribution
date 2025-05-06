@@ -41,6 +41,7 @@ export const packageFiles = () => [
     createdAt: '2020-05-17T14:23:32Z',
     downloadPath: 'downloadPath',
     __typename: 'PackageFile',
+    fileMetadata: null,
   },
   {
     id: 'gid://gitlab/Packages::PackageFile/119',
@@ -51,6 +52,95 @@ export const packageFiles = () => [
     size: '409600',
     createdAt: '2020-05-17T14:23:32Z',
     downloadPath: 'downloadPath',
+    __typename: 'PackageFile',
+    fileMetadata: null,
+  },
+];
+
+export const conanPackageFiles = () => [
+  {
+    id: 'gid://gitlab/Packages::PackageFile/201',
+    fileMd5: 'md5-1',
+    fileName: 'conanfile.py',
+    fileSha1: 'sha1-1',
+    fileSha256: 'sha256-1',
+    size: '1024',
+    createdAt: '2023-01-01T00:00:00Z',
+    downloadPath: '/download/conanfile.py',
+    fileMetadata: {
+      recipeRevision: 'rrev1',
+      conanPackageReference: null,
+      packageRevision: null,
+      __typename: 'ConanFileMetadata',
+    },
+    __typename: 'PackageFile',
+  },
+  {
+    id: 'gid://gitlab/Packages::PackageFile/202',
+    fileMd5: 'md5-2',
+    fileName: 'conanmanifest.txt',
+    fileSha1: 'sha1-2',
+    fileSha256: 'sha256-2',
+    size: '2048',
+    createdAt: '2023-01-01T00:00:01Z',
+    downloadPath: '/download/conanmanifest.txt',
+    fileMetadata: {
+      recipeRevision: 'rrev1',
+      conanPackageReference: null,
+      packageRevision: null,
+      __typename: 'ConanFileMetadata',
+    },
+    __typename: 'PackageFile',
+  },
+  {
+    id: 'gid://gitlab/Packages::PackageFile/203',
+    fileMd5: 'md5-3',
+    fileName: 'conan_package.tgz',
+    fileSha1: 'sha1-3',
+    fileSha256: 'sha256-3',
+    size: '4096',
+    createdAt: '2023-01-01T00:00:02Z',
+    downloadPath: '/download/conan_package.tgz',
+    fileMetadata: {
+      recipeRevision: 'rrev1',
+      conanPackageReference: 'pref1',
+      packageRevision: 'prev1',
+      __typename: 'ConanFileMetadata',
+    },
+    __typename: 'PackageFile',
+  },
+  {
+    id: 'gid://gitlab/Packages::PackageFile/204',
+    fileMd5: 'md5-4',
+    fileName: 'conaninfo.txt',
+    fileSha1: 'sha1-4',
+    fileSha256: 'sha256-4',
+    size: '8192',
+    createdAt: '2023-01-01T00:00:03Z',
+    downloadPath: '/download/conaninfo.txt',
+    fileMetadata: {
+      recipeRevision: 'rrev1',
+      conanPackageReference: 'pref1',
+      packageRevision: 'prev1',
+      __typename: 'ConanFileMetadata',
+    },
+    __typename: 'PackageFile',
+  },
+  {
+    id: 'gid://gitlab/Packages::PackageFile/205',
+    fileMd5: 'md5-5',
+    fileName: 'conanmanifest.txt',
+    fileSha1: 'sha1-5',
+    fileSha256: 'sha256-5',
+    size: '16384',
+    createdAt: '2023-01-01T00:00:04Z',
+    downloadPath: '/download/conanmanifest.txt',
+    fileMetadata: {
+      recipeRevision: 'rrev1',
+      conanPackageReference: 'pref1',
+      packageRevision: 'prev1',
+      __typename: 'ConanFileMetadata',
+    },
     __typename: 'PackageFile',
   },
 ];
@@ -306,13 +396,18 @@ export const packagePipelinesQuery = (pipelines = packagePipelines()) => ({
   },
 });
 
-export const packageFilesQuery = ({ files = packageFiles(), extendPagination = {} } = {}) => ({
+export const packageFilesQuery = ({
+  files = null,
+  extendPagination = {},
+  packageType = 'NPM',
+} = {}) => ({
   data: {
     package: {
       id: 'gid://gitlab/Packages::Package/111',
+      packageType,
       packageFiles: {
         pageInfo: pagination(extendPagination),
-        nodes: files,
+        nodes: files || (packageType === 'CONAN' ? conanPackageFiles() : packageFiles()),
         __typename: 'PackageFileConnection',
       },
       __typename: 'PackageDetailsType',

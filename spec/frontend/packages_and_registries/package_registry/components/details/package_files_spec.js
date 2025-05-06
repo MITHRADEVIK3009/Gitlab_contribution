@@ -51,11 +51,13 @@ describe('Package Files', () => {
   let wrapper;
   let apolloProvider;
 
-  const findAllRows = () => wrapper.findAllByTestId('file-row');
+  const findAllFileRows = () => wrapper.findAllByTestId('file-row');
+  const findAllGroupRows = () => wrapper.findAllByTestId('group-row');
+  const findAllRows = () => wrapper.findAll('[data-testid="group-row"], [data-testid="file-row"]');
   const findDeleteSelectedButton = () => wrapper.findByTestId('delete-selected');
   const findDeleteFilesModal = () => wrapper.findByTestId('delete-files-modal');
-  const findFirstRow = () => extendedWrapper(findAllRows().at(0));
-  const findSecondRow = () => extendedWrapper(findAllRows().at(1));
+  const findFirstRow = () => extendedWrapper(findAllFileRows().at(0));
+  const findSecondRow = () => extendedWrapper(findAllFileRows().at(1));
   const findPackageFilesAlert = () => wrapper.findComponent(GlAlert);
   const findPagination = () => wrapper.findComponent(GlKeysetPagination);
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
@@ -131,7 +133,7 @@ describe('Package Files', () => {
       createComponent();
       await waitForPromises();
 
-      expect(findAllRows()).toHaveLength(1);
+      expect(findAllFileRows()).toHaveLength(1);
       expect(findLoadingIcon().exists()).toBe(false);
     });
 
@@ -139,7 +141,7 @@ describe('Package Files', () => {
       createComponent({ resolver: jest.fn().mockResolvedValue(packageFilesQuery()) });
       await waitForPromises();
 
-      expect(findAllRows()).toHaveLength(2);
+      expect(findAllFileRows()).toHaveLength(2);
     });
 
     it('does not render gl-alert', async () => {
@@ -904,6 +906,246 @@ describe('Package Files', () => {
     it('should refetch when clicked', async () => {
       await findUploadSlot().trigger('click');
       expect(resolver).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('Conan package files grouping', () => {
+    const resolver = jest.fn().mockResolvedValue(packageFilesQuery({ packageType: 'CONAN' }));
+
+    beforeEach(async () => {
+      createComponent({
+        resolver,
+        packageType: 'CONAN',
+        canDelete: true,
+      });
+      await waitForPromises();
+    });
+
+    it('renders groups and files in correct hierarchical order', () => {
+      const allRows = findAllRows();
+
+      const expectedRowsData = [
+        { type: 'group-row', content: 'rrev1', indentation: 'gl-pl-0' },
+        { type: 'file-row', content: 'conanfile.py', indentation: 'gl-pl-6' },
+        { type: 'file-row', content: 'conanmanifest.txt', indentation: 'gl-pl-6' },
+        { type: 'group-row', content: 'pref1', indentation: 'gl-pl-6' },
+        { type: 'group-row', content: 'prev1', indentation: 'gl-pl-9' },
+        { type: 'file-row', content: 'conan_package.tgz', indentation: 'gl-pl-11-5' },
+        { type: 'file-row', content: 'conaninfo.txt', indentation: 'gl-pl-11-5' },
+        { type: 'file-row', content: 'conanmanifest.txt', indentation: 'gl-pl-11-5' },
+      ];
+
+      expect(allRows).toHaveLength(expectedRowsData.length);
+
+      expectedRowsData.forEach((expected, index) => {
+        expect(allRows.at(index).attributes('data-testid')).toBe(expected.type);
+        expect(allRows.at(index).text()).toContain(expected.content);
+        expect(allRows.at(index).find('.gl-display-flex').classes()).toContain(
+          expected.indentation,
+        );
+      });
+    });
+
+    it('renders groups with correct labels and metadata', () => {
+      const groupRows = findAllGroupRows();
+
+      expect(groupRows).toHaveLength(3);
+
+      expect(groupRows.at(0).text()).toContain('rrev1');
+      expect(groupRows.at(0).find('.gl-badge').text()).toBe('Recipe Revision');
+      expect(groupRows.at(0).text()).toContain('5');
+
+      expect(groupRows.at(1).text()).toContain('pref1');
+      expect(groupRows.at(1).find('.gl-badge').text()).toBe('Package Reference');
+      expect(groupRows.at(1).text()).toContain('3');
+
+      expect(groupRows.at(2).text()).toContain('prev1');
+      expect(groupRows.at(2).find('.gl-badge').text()).toBe('Package Revision');
+      expect(groupRows.at(2).text()).toContain('3');
+    });
+
+    it('renders files with correct names', () => {
+      const fileRows = findAllFileRows();
+
+      expect(fileRows).toHaveLength(5);
+
+      expect(fileRows.at(0).text()).toContain('conanfile.py');
+      expect(fileRows.at(1).text()).toContain('conanmanifest.txt');
+
+      expect(fileRows.at(2).text()).toContain('conan_package.tgz');
+      expect(fileRows.at(3).text()).toContain('conaninfo.txt');
+      expect(fileRows.at(4).text()).toContain('conanmanifest.txt');
+    });
+
+    it('only shows file-specific elements for files, not groups', () => {
+      const groupRows = findAllGroupRows();
+      groupRows.wrappers.forEach((row) => {
+        expect(extendedWrapper(row).findByTestId('download-link').exists()).toBe(false);
+        expect(row.findComponent(GlDisclosureDropdown).exists()).toBe(false);
+        const sizeCell = row.find('[data-label="Size"]');
+        expect(sizeCell.find('span').exists()).toBe(false);
+        expect(row.findComponent(TimeAgoTooltip).exists()).toBe(false);
+      });
+
+      const fileRows = findAllFileRows();
+      fileRows.wrappers.forEach((row) => {
+        expect(extendedWrapper(row).findByTestId('download-link').exists()).toBe(true);
+        expect(row.findComponent(GlDisclosureDropdown).exists()).toBe(true);
+        const sizeCell = row.find('[data-label="Size"]');
+        expect(sizeCell.find('span').exists()).toBe(true);
+        expect(row.findComponent(TimeAgoTooltip).exists()).toBe(true);
+      });
+    });
+
+    it('correctly renders checkboxes for both files and groups when canDelete is true', () => {
+      const groupRows = findAllGroupRows();
+      groupRows.wrappers.forEach((row) => {
+        expect(extendedWrapper(row).findByTestId('package-files-checkbox').exists()).toBe(true);
+      });
+
+      const fileRows = findAllFileRows();
+      fileRows.wrappers.forEach((row) => {
+        expect(extendedWrapper(row).findByTestId('package-files-checkbox').exists()).toBe(true);
+      });
+    });
+
+    describe('selection behavior', () => {
+      describe('file selection', () => {
+        it('updates group state when files are selected individually', async () => {
+          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+          const packageRevisionGroup = groupRows[2];
+
+          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(false);
+          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(false);
+
+          const packageRevisionFiles = fileRows.filter((f) =>
+            packageRevisionGroup.files.some((gf) => gf.id === f.id),
+          );
+
+          wrapper.vm.updateSelectedReferences([packageRevisionFiles[0]]);
+          await nextTick();
+
+          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(false);
+          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(true);
+
+          wrapper.vm.updateSelectedReferences(packageRevisionFiles);
+          await nextTick();
+
+          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(true);
+          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(false);
+        });
+      });
+
+      describe('group selection', () => {
+        it('sets groups to indeterminate when individual files are selected', () => {
+          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+          const packageRevisionGroup = groupRows[2];
+
+          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(false);
+
+          const oneFileFromGroup = fileRows.find((f) =>
+            packageRevisionGroup.files.some((gf) => gf.id === f.id),
+          );
+          wrapper.vm.updateSelectedReferences([oneFileFromGroup]);
+
+          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(true);
+          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(false);
+        });
+
+        it('marks group as checked when all files for that group are selected', () => {
+          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+          const packageRevisionGroup = groupRows[2];
+
+          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(false);
+
+          const allFilesInGroup = fileRows.filter((f) =>
+            packageRevisionGroup.files.some((gf) => gf.id === f.id),
+          );
+          wrapper.vm.updateSelectedReferences(allFilesInGroup);
+
+          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(true);
+          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(false);
+        });
+
+        it('marks group as not checked when no files are selected', () => {
+          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+
+          wrapper.vm.updateSelectedReferences([]);
+
+          groupRows.forEach((group) => {
+            expect(wrapper.vm.isGroupSelected(group)).toBe(false);
+            expect(wrapper.vm.isGroupIndeterminate(group)).toBe(false);
+          });
+        });
+
+        it('selects all files and subgroups when a group is selected', () => {
+          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+          const recipeRevisionGroup = groupRows[0];
+
+          const allFilesInRecipeRevision = fileRows.filter((f) =>
+            recipeRevisionGroup.files.some((gf) => gf.id === f.id),
+          );
+
+          wrapper.vm.updateSelectedReferences(allFilesInRecipeRevision);
+
+          expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(true);
+
+          const packageReferenceGroup = groupRows[1];
+          const packageRevisionGroup = groupRows[2];
+          expect(wrapper.vm.isGroupSelected(packageReferenceGroup)).toBe(true);
+          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(true);
+        });
+
+        it('deselects all files and subgroups when a group is unselected', () => {
+          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+          const recipeRevisionGroup = groupRows[0];
+
+          const allFilesInRecipeRevision = fileRows.filter((f) =>
+            recipeRevisionGroup.files.some((gf) => gf.id === f.id),
+          );
+          wrapper.vm.updateSelectedReferences(allFilesInRecipeRevision);
+
+          expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(true);
+
+          wrapper.vm.updateSelectedReferences([]);
+
+          groupRows.forEach((group) => {
+            expect(wrapper.vm.isGroupSelected(group)).toBe(false);
+            expect(wrapper.vm.isGroupIndeterminate(group)).toBe(false);
+          });
+        });
+
+        it('selects all files and subgroups when an indeterminate group is clicked', () => {
+          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+          const recipeRevisionGroup = groupRows[0];
+          const packageRevisionGroup = groupRows[2];
+
+          const someFilesFromPackageRevision = fileRows
+            .filter((f) => packageRevisionGroup.files.some((gf) => gf.id === f.id))
+            .slice(0, 1);
+
+          wrapper.vm.updateSelectedReferences(someFilesFromPackageRevision);
+
+          expect(wrapper.vm.isGroupIndeterminate(recipeRevisionGroup)).toBe(true);
+          expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(false);
+
+          const allFilesInRecipeRevision = fileRows.filter((f) =>
+            recipeRevisionGroup.files.some((gf) => gf.id === f.id),
+          );
+          wrapper.vm.updateSelectedReferences(allFilesInRecipeRevision);
+
+          expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(true);
+          expect(wrapper.vm.isGroupIndeterminate(recipeRevisionGroup)).toBe(false);
+          expect(wrapper.vm.isGroupSelected(groupRows[1])).toBe(true);
+          expect(wrapper.vm.isGroupSelected(groupRows[2])).toBe(true);
+        });
+      });
     });
   });
 });

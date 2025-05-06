@@ -20,6 +20,10 @@ module Ai
     belongs_to :duo_workflow_oauth_application, class_name: 'Doorkeeper::Application', optional: true
     belongs_to :duo_workflow_service_account_user, class_name: 'User', optional: true
 
+    alias_attribute :duo_core_features_enabled, :duo_nano_features_enabled
+
+    after_commit :trigger_todo_creation, on: :update, if: :saved_change_to_duo_nano_features_enabled?
+
     def self.instance
       # rubocop:disable Performance/ActiveRecordSubtransactionMethods -- only
       # uses a subtransaction if creating a record, which should only happen
@@ -41,12 +45,24 @@ module Ai
       ::Ai::SelfHostedModel.any?
     end
 
+    def self.duo_core_features_enabled?
+      !!instance.duo_core_features_enabled
+    end
+
     # Define duo_core_features_enabled as an alias to duo_nano_features_enabled till we renamed the column
     def duo_core_features_enabled?
       duo_nano_features_enabled?
     end
 
     private
+
+    def trigger_todo_creation
+      return if ::Gitlab::Saas.feature_available?(:gitlab_duo_saas_only)
+      return unless duo_core_features_enabled?
+
+      GitlabSubscriptions::SelfManaged::DuoCoreTodoNotificationWorker
+        .perform_in(GitlabSubscriptions::DuoCore::DELAY_TODO_NOTIFICATION)
+    end
 
     def validates_singleton
       return unless self.class.count > 0 && self != self.class.first

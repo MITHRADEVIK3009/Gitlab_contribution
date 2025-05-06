@@ -41,6 +41,9 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
     it { is_expected.to validate_length_of(:username).is_at_most(510) }
     it { is_expected.to validate_length_of(:password).is_at_most(510) }
     it { is_expected.to validate_numericality_of(:cache_validity_hours).only_integer.is_greater_than_or_equal_to(0) }
+    it { is_expected.to validate_presence_of(:name) }
+    it { is_expected.to validate_length_of(:name).is_at_most(255) }
+    it { is_expected.to validate_length_of(:description).is_at_most(1024) }
 
     context 'for url' do
       where(:url, :valid, :error_messages) do
@@ -166,6 +169,25 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
 
           expect { upstream.save! }.to raise_error(ActiveRecord::RecordInvalid)
         end
+      end
+    end
+  end
+
+  describe 'scopes' do
+    describe '.eager_load_registry_upstream' do
+      let_it_be(:registry) { create(:virtual_registries_packages_maven_registry, :with_upstreams, upstreams_count: 2) }
+      let_it_be(:other_registry) { create(:virtual_registries_packages_maven_registry, :with_upstreams) }
+
+      subject(:upstreams) { described_class.eager_load_registry_upstream(registry:) }
+
+      it { is_expected.to eq(registry.upstreams) }
+
+      it { is_expected.not_to include(other_registry.upstreams) }
+
+      it 'eager loads the registry_upstream association' do
+        recorder = ActiveRecord::QueryRecorder.new { upstreams.each(&:registry_upstream) }
+
+        expect(recorder.count).to eq(1)
       end
     end
   end

@@ -36,6 +36,8 @@ module MergeRequests
     has_many :approval_rules_approver_groups
     has_many :approver_groups, through: :approval_rules_approver_groups, source: :group
 
+    has_many :group_users, -> { distinct }, through: :approver_groups, source: :users, disable_joins: true
+
     validate :ensure_single_sharding_key
 
     with_options validate: true do
@@ -43,8 +45,16 @@ module MergeRequests
       enum :origin, { group: 0, project: 1, merge_request: 2 }, prefix: :originates_from
     end
 
+    def self.declarative_policy_class
+      'ApprovalMergeRequestRulePolicy'
+    end
+
     def approvers
       []
+    end
+
+    def user_defined?
+      regular? || any_approver?
     end
 
     def from_scan_result_policy?

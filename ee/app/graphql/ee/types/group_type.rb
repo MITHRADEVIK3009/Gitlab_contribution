@@ -322,6 +322,13 @@ module EE
           resolver: ::Resolvers::Sbom::DependenciesResolver,
           description: 'Software dependencies used by projects under this group.'
 
+        field :dependency_aggregations, ::Types::Sbom::DependencyAggregationType.connection_type,
+          null: true,
+          experiment: { milestone: '18.0' },
+          authorize: :read_dependency,
+          resolver: ::Resolvers::Sbom::DependencyAggregationResolver,
+          description: 'Software dependencies used by projects under this group.'
+
         field :components,
           [::Types::Sbom::ComponentType],
           null: true,
@@ -353,7 +360,7 @@ module EE
         field :project_compliance_requirements_status,
           ::Types::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusType.connection_type,
           null: true,
-          description: 'Compliance standards adherence for the projects in a group and its subgroups.',
+          description: 'Compliance statuses for the projects in a group and its subgroups.',
           resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::GroupProjectRequirementStatusResolver,
           authorize: :read_compliance_adherence_report,
           experiment: { milestone: '17.10' }

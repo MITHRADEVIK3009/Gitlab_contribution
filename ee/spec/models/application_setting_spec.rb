@@ -59,6 +59,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     it { expect(setting.global_search_limited_indexing_enabled).to be(false) }
     it { expect(setting.virtual_registries_endpoints_api_limit).to eq(1000) }
     it { expect(setting.elastic_migration_worker_enabled).to be(true) }
+    it { expect(setting.anonymous_searches_allowed).to be(true) }
   end
 
   describe 'validations' do
@@ -345,11 +346,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           is_expected.to validate_numericality_of(:max_ssh_key_lifetime)
             .is_greater_than(0).is_less_than_or_equal_to(400).allow_nil
         end
-
-        it 'validates deletion_adjourned_period' do
-          is_expected.to validate_numericality_of(:deletion_adjourned_period)
-            .is_greater_than(0).is_less_than_or_equal_to(90)
-        end
       end
 
       context 'when extended lifetime is not selected' do
@@ -360,11 +356,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         it 'validates max_ssh_key_lifetime' do
           is_expected.to validate_numericality_of(:max_ssh_key_lifetime)
             .is_greater_than(0).is_less_than_or_equal_to(365).allow_nil
-        end
-
-        it 'validates deletion_adjourned_period' do
-          is_expected.to validate_numericality_of(:deletion_adjourned_period)
-            .is_greater_than(0).is_less_than_or_equal_to(90)
         end
       end
     end

@@ -263,6 +263,9 @@ export default {
     onVisibilityTooltipShown() {
       this.$emit('hover-visibility', this.visibility);
     },
+    onTopicClick() {
+      this.$emit('click-topic');
+    },
   },
 };
 </script>
@@ -276,6 +279,7 @@ export default {
     :timestamp-type="timestampType"
     :data-testid="dataTestid"
     content-testid="project-content"
+    @click-avatar="$emit('click-avatar')"
   >
     <template #avatar-meta>
       <template v-if="visibility">
@@ -304,6 +308,7 @@ export default {
         :topics="project.topics"
         class="gl-mt-3"
         data-testid="project-topics"
+        @click="onTopicClick"
       />
     </template>
 

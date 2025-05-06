@@ -69,7 +69,7 @@ module EE
           end
 
           if licensed_ai_features_available?
-            params_ee.push(%i[duo_features_enabled lock_duo_features_enabled
+            params_ee.push(%i[duo_features_enabled duo_core_features_enabled lock_duo_features_enabled
               duo_availability])
           end
 
@@ -88,6 +88,11 @@ module EE
           if ::Feature.enabled?(:manage_pat_by_group_owners_ready, current_group) &&
               can?(current_user, :admin_group, current_group)
             params_ee << :require_dpop_for_manage_api_endpoints
+          end
+
+          if current_group&.root? &&
+              can?(current_user, :owner_access, current_group)
+            params_ee << :disable_invite_members
           end
         end
       end

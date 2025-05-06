@@ -4,8 +4,6 @@ module Sidebars
   module Projects
     module Menus
       class LearnGitlabMenu < ::Sidebars::Menu
-        include Gitlab::Utils::StrongMemoize
-
         override :link
         def link
           project_learn_gitlab_path(context.project)

@@ -87,12 +87,13 @@ describe('VariablesOverrideModal', () => {
 
       expect(findVariablesSelectors()).toHaveLength(2);
       expect(findVariablesSelectors().at(0).props('selected')).toBe(FLAT_LIST_OPTIONS[0]);
-      expect(findVariablesSelectors().at(0).props('alreadySelectedItems')).toEqual([
-        FLAT_LIST_OPTIONS[1],
+      expect(findVariablesSelectors().at(0).props('items')).toEqual([
+        FLAT_LIST_OPTIONS[0],
+        ...FLAT_LIST_OPTIONS.slice(2),
       ]);
       expect(findVariablesSelectors().at(1).props('selected')).toBe(FLAT_LIST_OPTIONS[1]);
-      expect(findVariablesSelectors().at(1).props('alreadySelectedItems')).toEqual([
-        FLAT_LIST_OPTIONS[0],
+      expect(findVariablesSelectors().at(1).props('items')).toEqual([
+        ...FLAT_LIST_OPTIONS.slice(1),
       ]);
     });
 
@@ -126,6 +127,44 @@ describe('VariablesOverrideModal', () => {
       await findModal().vm.$emit('primary');
 
       expect(wrapper.emitted('select-exceptions')).toEqual([[[FLAT_LIST_OPTIONS[0]]]]);
+    });
+  });
+
+  describe('validation', () => {
+    it('identifies duplicate validation error', async () => {
+      createComponent({
+        propsData: { exceptions: FLAT_LIST_OPTIONS.slice(0, 3) },
+      });
+
+      await findVariablesSelectors().at(1).vm.$emit('select', FLAT_LIST_OPTIONS[0]);
+
+      expect(findVariablesSelectors().at(0).props('hasValidationError')).toBe(true);
+      expect(findVariablesSelectors().at(1).props('hasValidationError')).toBe(true);
+      expect(findVariablesSelectors().at(2).props('hasValidationError')).toBe(false);
+    });
+  });
+
+  describe('canceling', () => {
+    it('resets items to initial state if editing is cancelled', async () => {
+      const exceptions = FLAT_LIST_OPTIONS.slice(0, 2);
+
+      createComponent({
+        propsData: { exceptions },
+      });
+
+      await findAddButton().vm.$emit('click');
+      await findVariablesSelectors().at(2).vm.$emit('select', FLAT_LIST_OPTIONS[2]);
+
+      expect(findVariablesSelectors()).toHaveLength(3);
+
+      await findAddButton().vm.$emit('click');
+      expect(findVariablesSelectors()).toHaveLength(4);
+
+      await findModal().vm.$emit('canceled');
+
+      expect(findVariablesSelectors()).toHaveLength(exceptions.length);
+
+      expect(wrapper.emitted('select-exceptions')).toBeUndefined();
     });
   });
 });

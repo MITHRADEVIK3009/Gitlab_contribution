@@ -103,7 +103,11 @@ module Users
       pipeline_inputs_announcement_banner: 100,
       pipeline_new_inputs_adoption_banner: 101,
       pipeline_schedules_inputs_adoption_banner: 102,
-      product_usage_data_collection_changes: 103
+      product_usage_data_collection_changes: 103,
+      dora_dashboard_migration_group: 104,
+      dora_dashboard_migration_project: 105,
+      enable_duo_banner_admin_duo_settings_page: 106, # EE-only
+      enable_duo_banner_admin_dashboard: 107 # EE-only
     }
 
     validates :feature_name,

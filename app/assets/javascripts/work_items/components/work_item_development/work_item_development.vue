@@ -1,6 +1,7 @@
 <script>
 import { GlIcon, GlAlert, GlTooltipDirective } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { ERROR_POLICY_ALL } from '~/lib/graphql';
 import { s__, __ } from '~/locale';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import workItemDevelopmentQuery from '~/work_items/graphql/work_item_development.query.graphql';
@@ -67,7 +68,7 @@ export default {
     workItemState() {
       return this.workItem?.state;
     },
-    workItemTypeName() {
+    workItemType() {
       return this.workItem?.workItemType?.name;
     },
     isLoading() {
@@ -112,17 +113,17 @@ export default {
             s__(
               'WorkItem|This %{workItemType} will be closed when any of the following is merged.',
             ),
-            this.workItemTypeName,
+            this.workItemType,
           )
         : sprintfWorkItem(
             s__('WorkItem|This %{workItemType} will be closed when the following is merged.'),
-            this.workItemTypeName,
+            this.workItemType,
           );
     },
     closedStateText() {
       return sprintfWorkItem(
         s__('WorkItem|The %{workItemType} was closed automatically when a branch was merged.'),
-        this.workItemTypeName,
+        this.workItemType,
       );
     },
     tooltipText() {
@@ -201,6 +202,7 @@ export default {
       skip() {
         return !this.workItemIid;
       },
+      errorPolicy: ERROR_POLICY_ALL,
       error(error) {
         this.error = s__(
           "WorkItem|One or more items cannot be shown. If you're using SAML authentication, this could mean your session has expired.",
@@ -298,7 +300,7 @@ export default {
       :show-merge-request-flow="showMergeRequestFlow"
       :work-item-iid="workItemIid"
       :work-item-id="workItemId"
-      :work-item-type="workItemTypeName"
+      :work-item-type="workItemType"
       :work-item-full-path="workItemFullPath"
       :is-confidential-work-item="isConfidentialWorkItem"
       :project-id="projectId"

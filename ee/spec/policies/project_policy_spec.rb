@@ -2657,14 +2657,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           it { is_expected.to be_disallowed(:read_project) }
         end
 
-        context 'when the limit_unique_project_downloads_per_namespace_user feature flag is disabled' do
-          before do
-            stub_feature_flags(limit_unique_project_downloads_per_namespace_user: false)
-          end
-
-          it { is_expected.to be_allowed(:read_project) }
-        end
-
         context 'when licensed feature unique_project_download_limit is not available' do
           before do
             stub_licensed_features(unique_project_download_limit: false)
@@ -4824,7 +4816,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           allow(project).to receive(:duo_features_enabled).and_return(duo_features_enabled)
 
           allow(current_user).to receive(:allowed_to_use?)
-            .with(:review_merge_request, licensed_feature: :ai_review_mr).and_return(allowed_to_use)
+            .with(:review_merge_request, licensed_feature: :review_merge_request).and_return(allowed_to_use)
         end
 
         it { is_expected.to enabled_for_user }

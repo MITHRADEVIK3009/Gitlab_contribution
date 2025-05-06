@@ -259,10 +259,12 @@ module SaasRegistrationHelpers
   def expect_to_be_in_learn_gitlab
     expect(page).to have_content('Learn GitLab')
 
-    page.within('[data-testid="invite-modal"]') do
-      expect(page).to have_content('GitLab is better with colleagues!')
-      expect(page).to have_content('Congratulations on creating your project')
-    end
+    # Commenting out as we've removed the cookie that toggles that modal
+    # See: https://gitlab.com/gitlab-org/gitlab/-/issues/537444
+    # page.within('[data-testid="invite-modal"]') do
+    #   expect(page).to have_content('GitLab is better with colleagues!')
+    #   expect(page).to have_content('Congratulations on creating your project')
+    # end
   end
 
   def expect_to_see_group_and_project_creation_form
@@ -272,7 +274,7 @@ module SaasRegistrationHelpers
   end
 
   def expect_to_see_company_form
-    expect(page).to have_content 'About your company'
+    expect(page).to have_content 'Tell us about your company'
   end
 
   def expect_to_apply_trial(glm: true)
@@ -418,7 +420,6 @@ module SaasRegistrationHelpers
     select 'United States of America', from: 'country'
     select 'Florida', from: 'state'
     fill_in 'phone_number', with: '+1234567890'
-    fill_in 'website_url', with: 'https://gitlab.com'
   end
 
   def company_params(user)
@@ -430,7 +431,6 @@ module SaasRegistrationHelpers
       phone_number: '+1234567890',
       country: 'US',
       state: 'FL',
-      website_url: 'https://gitlab.com',
       # these are the passed through params
       jobs_to_be_done_other: 'My reason'
     ).permit!

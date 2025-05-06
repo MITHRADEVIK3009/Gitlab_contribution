@@ -3,20 +3,26 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import AiCommonSettingsForm from 'ee/ai/settings/components/ai_common_settings_form.vue';
 import DuoAvailabilityForm from 'ee/ai/settings/components/duo_availability_form.vue';
 import DuoExperimentBetaFeaturesForm from 'ee/ai/settings/components/duo_experiment_beta_features_form.vue';
+import DuoCoreFeaturesForm from 'ee/ai/settings/components/duo_core_features_form.vue';
 import { AVAILABILITY_OPTIONS } from 'ee/ai/settings/constants';
+import { DUO_PRO, DUO_ENTERPRISE } from 'ee/usage_quotas/code_suggestions/constants';
 
 describe('AiCommonSettingsForm', () => {
   let wrapper;
 
-  const createComponent = (props = {}) => {
+  const createComponent = ({ props = {}, provide = {} } = {}) => {
     wrapper = shallowMountExtended(AiCommonSettingsForm, {
       propsData: {
-        availability: AVAILABILITY_OPTIONS.DEFAULT_ON,
-        experimentsEnabled: false,
-        disableExperimentCheckbox: false,
-        showWarning: false,
-        hasFormChanged: false,
+        duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_ON,
+        duoCoreFeaturesEnabled: true,
+        experimentFeaturesEnabled: true,
+        hasParentFormChanged: false,
         ...props,
+      },
+      provide: {
+        duoProOrDuoEnterpriseTier: DUO_ENTERPRISE,
+        isDuoBaseAccessAllowed: false,
+        ...provide,
       },
     });
   };
@@ -24,11 +30,12 @@ describe('AiCommonSettingsForm', () => {
   const findForm = () => wrapper.findComponent(GlForm);
   const findDuoAvailability = () => wrapper.findComponent(DuoAvailabilityForm);
   const findDuoExperimentBetaFeatures = () => wrapper.findComponent(DuoExperimentBetaFeaturesForm);
+  const findDuoCoreFeaturesForm = () => wrapper.findComponent(DuoCoreFeaturesForm);
   const findDuoSettingsWarningAlert = () => wrapper.findByTestId('duo-settings-show-warning-alert');
   const findSaveButton = () => wrapper.findComponent(GlButton);
 
   beforeEach(() => {
-    createComponent();
+    createComponent({ provide: { isDuoBaseAccessAllowed: true } });
   });
 
   describe('component rendering', () => {
@@ -36,8 +43,18 @@ describe('AiCommonSettingsForm', () => {
       expect(findForm().exists()).toBe(true);
     });
 
-    it('renders DuoAvailability component', () => {
-      expect(findDuoAvailability().exists()).toBe(true);
+    describe('when isDuoBaseAccessAllowed is false', () => {
+      it('does not render the duo core features form', () => {
+        createComponent({ provide: { isDuoBaseAccessAllowed: false } });
+        expect(findDuoCoreFeaturesForm().exists()).toBe(false);
+      });
+    });
+
+    describe('when isDuoBaseAccessAllowed is true', () => {
+      it('renders the duo core features form', () => {
+        createComponent({ provide: { isDuoBaseAccessAllowed: true } });
+        expect(findDuoCoreFeaturesForm().exists()).toBe(true);
+      });
     });
 
     it('renders DuoExperimentBetaFeatures component', () => {
@@ -51,11 +68,12 @@ describe('AiCommonSettingsForm', () => {
     it('enables save button when changes are made', async () => {
       await findDuoAvailability().vm.$emit('change', AVAILABILITY_OPTIONS.DEFAULT_OFF);
       await findDuoExperimentBetaFeatures().vm.$emit('change', true);
+      await findDuoCoreFeaturesForm().vm.$emit('change', true);
       expect(findSaveButton().props('disabled')).toBe(false);
     });
 
     it('enables save button when parent form changes are made', () => {
-      createComponent({ hasParentFormChanged: true }, { onGeneralSettingsPage: false });
+      createComponent({ props: { hasParentFormChanged: true } });
       expect(findSaveButton().props('disabled')).toBe(false);
     });
 
@@ -82,6 +100,30 @@ describe('AiCommonSettingsForm', () => {
       expect(findDuoSettingsWarningAlert().text()).toContain(
         'When you save, GitLab Duo will be turned for all groups, subgroups, and projects.',
       );
+    });
+
+    describe('without Duo Pro or Duo Enterprise', () => {
+      it('hides the Duo availability form', () => {
+        createComponent({ provide: { duoProOrDuoEnterpriseTier: '' } });
+
+        expect(findDuoAvailability().exists()).toBe(false);
+      });
+    });
+
+    describe('with Duo Pro', () => {
+      it('display the Duo availability form', () => {
+        createComponent({ provide: { duoProOrDuoEnterpriseTier: DUO_PRO } });
+
+        expect(findDuoAvailability().exists()).toBe(true);
+      });
+    });
+
+    describe('with Duo Enterprise', () => {
+      it('display the Duo availability form', () => {
+        createComponent({ provide: { duoProOrDuoEnterpriseTier: DUO_ENTERPRISE } });
+
+        expect(findDuoAvailability().exists()).toBe(true);
+      });
     });
   });
 });

@@ -48,7 +48,8 @@ module API
                   get do
                     authorize! :read_virtual_registry, registry
 
-                    present registry.upstreams, with: Entities::VirtualRegistries::Packages::Maven::Upstream
+                    present ::VirtualRegistries::Packages::Maven::Upstream.eager_load_registry_upstream(registry:),
+                      with: Entities::VirtualRegistries::Packages::Maven::Upstream, with_registry_upstream: true
                   end
 
                   desc 'Add a maven virtual registry upstream' do
@@ -69,6 +70,9 @@ module API
                   params do
                     requires :url, type: String, desc: 'The URL of the maven virtual registry upstream',
                       allow_blank: false
+                    requires :name, type: String, desc: 'The name of the maven virtual registry upstream',
+                      allow_blank: false
+                    optional :description, type: String, desc: 'The description of the maven virtual registry upstream'
                     optional :username, type: String, desc: 'The username of the maven virtual registry upstream'
                     optional :password, type: String, desc: 'The password of the maven virtual registry upstream'
                     optional :cache_validity_hours, type: Integer, desc: 'The cache validity in hours. Defaults to 24'
@@ -83,7 +87,8 @@ module API
 
                     render_validation_error!(new_upstream) unless new_upstream.save
 
-                    present new_upstream, with: Entities::VirtualRegistries::Packages::Maven::Upstream
+                    present new_upstream, with: Entities::VirtualRegistries::Packages::Maven::Upstream,
+                      with_registry_upstream: true
                   end
                 end
               end
@@ -127,13 +132,15 @@ module API
                 end
                 params do
                   with(allow_blank: false) do
+                    optional :name, type: String, desc: 'The name of the maven virtual registry upstream'
+                    optional :description, type: String, desc: 'The description of the maven virtual registry upstream'
                     optional :url, type: String, desc: 'The URL of the maven virtual registry upstream'
                     optional :username, type: String, desc: 'The username of the maven virtual registry upstream'
                     optional :password, type: String, desc: 'The password of the maven virtual registry upstream'
                     optional :cache_validity_hours, type: Integer, desc: 'The validity of the cache in hours'
                   end
 
-                  at_least_one_of :url, :username, :password, :cache_validity_hours
+                  at_least_one_of :name, :description, :url, :username, :password, :cache_validity_hours
                 end
                 patch do
                   authorize! :update_virtual_registry, upstream

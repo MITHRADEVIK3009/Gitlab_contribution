@@ -92,6 +92,7 @@ import WorkItemCreateBranchMergeRequestSplitButton from './work_item_development
 
 const defaultWorkspacePermissions = {
   createDesign: false,
+  updateDesign: false,
   moveDesign: false,
 };
 
@@ -396,7 +397,7 @@ export default {
       return this.findWidget(WIDGET_TYPE_DESIGNS) && (this.$router || this.isBoard);
     },
     showUploadDesign() {
-      return this.hasDesignWidget && this.workspacePermissions.createDesign;
+      return this.hasDesignWidget && this.canAddDesign;
     },
     canReorderDesign() {
       return this.hasDesignWidget && this.workspacePermissions.moveDesign;
@@ -590,6 +591,12 @@ export default {
       const rootPath = this.workItem?.namespace?.webUrl || '';
       return this.isGroupWorkItem ? `${rootPath}/-/uploads` : `${rootPath}/uploads`;
     },
+    canAddDesign() {
+      return this.workspacePermissions.createDesign;
+    },
+    canUpdateDesign() {
+      return this.workspacePermissions.updateDesign;
+    },
   },
   mounted() {
     addShortcutsExtension(ShortcutsWorkItems);
@@ -733,7 +740,7 @@ export default {
       this.editMode = false;
     },
     isValidDesignUpload(files) {
-      if (!this.workspacePermissions.createDesign) return false;
+      if (!this.canAddDesign) return false;
 
       if (files.length > MAXIMUM_FILE_UPLOAD_LIMIT) {
         this.designUploadError = MAXIMUM_FILE_UPLOAD_LIMIT_REACHED;
@@ -896,7 +903,9 @@ export default {
       v-if="showIntersectionObserver"
       :current-user-todos="currentUserTodos"
       :show-work-item-current-user-todos="showWorkItemCurrentUserTodos"
-      :update-in-progress="updateInProgress"
+      :parent-work-item-confidentiality="parentWorkItemConfidentiality"
+      :full-path="workItemFullPath"
+      :is-modal="isModal"
       :work-item="workItem"
       :is-sticky-header-showing="isStickyHeaderShowing"
       :work-item-notifications-subscribed="workItemNotificationsSubscribed"
@@ -916,6 +925,7 @@ export default {
         <work-item-actions
           v-if="workItemPresent"
           v-bind="workItemActionProps"
+          :update-in-progress="updateInProgress"
           @deleteWorkItem="$emit('deleteWorkItem', { workItemType, workItemId: workItem.id })"
           @toggleWorkItemConfidentiality="toggleConfidentiality"
           @error="updateError = $event"
@@ -1010,6 +1020,7 @@ export default {
               <work-item-actions
                 v-if="workItemPresent"
                 v-bind="workItemActionProps"
+                :update-in-progress="updateInProgress"
                 @deleteWorkItem="$emit('deleteWorkItem', { workItemType, workItemId: workItem.id })"
                 @toggleWorkItemConfidentiality="toggleConfidentiality"
                 @error="updateError = $event"
@@ -1032,7 +1043,7 @@ export default {
               @click="$emit('close')"
             />
           </div>
-          <div :class="{ 'gl-mt-3': !editMode }">
+          <div>
             <work-item-title
               v-if="workItem.title && shouldShowAncestors"
               ref="title"
@@ -1049,7 +1060,6 @@ export default {
                 v-if="!editMode"
                 :full-path="workItemFullPath"
                 :work-item-iid="iid"
-                :update-in-progress="updateInProgress"
                 class="gl-grow"
               />
               <div v-if="!showSidebar" class="work-item-container-xs-hidden gl-hidden md:gl-block">
@@ -1166,6 +1176,8 @@ export default {
               :is-saving="isSaving"
               :can-reorder-design="canReorderDesign"
               :is-board="isBoard"
+              :can-add-design="canAddDesign"
+              :can-update-design="canUpdateDesign"
               @upload="onUploadDesign"
               @dismissError="designUploadError = null"
             >

@@ -297,6 +297,73 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
     end
   end
 
+  describe 'after_commit' do
+    context 'for trigger_todo_creation' do
+      let(:gitlab_duo_saas_only_enabled) { true }
+
+      before do
+        stub_saas_features(gitlab_duo_saas_only: gitlab_duo_saas_only_enabled)
+      end
+
+      context 'on update' do
+        let_it_be(:setting, reload: true) { create(:namespace_settings, namespace: build(:group)) }
+
+        it 'triggers the todo creation' do
+          expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker)
+            .to receive(:perform_in).with(7.days, setting.namespace_id)
+
+          setting.update!(duo_nano_features_enabled: true)
+        end
+
+        context 'when duo core features are disabled' do
+          it 'does not trigger the todo creation for nil update' do
+            expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
+
+            setting.update!(duo_nano_features_enabled: false)
+          end
+
+          context 'when changed from true to false' do
+            before do
+              setting.update!(duo_nano_features_enabled: true)
+            end
+
+            it 'does not trigger the todo creation' do
+              expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
+
+              setting.update!(duo_nano_features_enabled: false)
+            end
+          end
+        end
+
+        context 'when gitlab_duo_saas_only feature is not available' do
+          let(:gitlab_duo_saas_only_enabled) { false }
+
+          it 'does not trigger the todo creation' do
+            expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
+
+            setting.update!(duo_nano_features_enabled: true)
+          end
+        end
+
+        context 'when it is a different column update' do
+          it 'does not trigger the todo creation' do
+            expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
+
+            setting.update!(default_branch_name: 'foo')
+          end
+        end
+      end
+
+      context 'on create' do
+        it 'does not trigger the todo creation' do
+          expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
+
+          create(:namespace_settings, namespace: build(:group), duo_nano_features_enabled: true)
+        end
+      end
+    end
+  end
+
   describe '.duo_features_set' do
     let_it_be(:setting_1) { create(:namespace_settings, duo_features_enabled: true) }
     let_it_be(:setting_2) { create(:namespace_settings, duo_features_enabled: false) }
@@ -415,6 +482,28 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
 
       it 'returns false' do
         expect(setting.require_dpop_for_manage_api_endpoints?).to eq(false)
+      end
+    end
+  end
+
+  describe "#disable_invite_members" do
+    context 'when disable_invite_members = true' do
+      before do
+        setting.disable_invite_members = true
+      end
+
+      it 'returns true' do
+        expect(setting.disable_invite_members?).to eq(true)
+      end
+    end
+
+    context 'when disable_invite_members = false' do
+      before do
+        setting.disable_invite_members = false
+      end
+
+      it 'returns false' do
+        expect(setting.disable_invite_members?).to eq(false)
       end
     end
   end
@@ -732,6 +821,11 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
 
   describe '#duo_features_enabled' do
     it_behaves_like 'a cascading namespace setting boolean attribute', settings_attribute_name: :duo_features_enabled
+  end
+
+  describe '#model_prompt_cache_enabled' do
+    it_behaves_like 'a cascading namespace setting boolean attribute',
+      settings_attribute_name: :model_prompt_cache_enabled
   end
 
   describe '#enterprise_users_extensions_marketplace_enabled=' do

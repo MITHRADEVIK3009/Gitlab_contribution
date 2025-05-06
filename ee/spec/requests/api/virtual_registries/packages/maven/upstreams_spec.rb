@@ -9,6 +9,9 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
   describe 'GET /api/v4/virtual_registries/packages/maven/registries/:id/upstreams' do
     let(:registry_id) { registry.id }
     let(:url) { "/virtual_registries/packages/maven/registries/#{registry_id}/upstreams" }
+    let(:upstream_as_json) do
+      upstream.as_json.merge(registry_upstream: upstream.registry_upstream.slice(:id, :position)).as_json
+    end
 
     subject(:api_request) { get api(url), headers: headers }
 
@@ -17,7 +20,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
         api_request
 
         expect(response).to have_gitlab_http_status(:ok)
-        expect(Gitlab::Json.parse(response.body)).to contain_exactly(upstream.as_json)
+        expect(Gitlab::Json.parse(response.body)).to contain_exactly(upstream_as_json)
       end
     end
 
@@ -80,7 +83,12 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
   describe 'POST /api/v4/virtual_registries/packages/maven/registries/:id/upstreams' do
     let(:registry_id) { registry.id }
     let(:url) { "/virtual_registries/packages/maven/registries/#{registry_id}/upstreams" }
-    let(:params) { { url: 'http://example.com' } }
+    let(:params) { { url: 'http://example.com', name: 'foo' } }
+    let(:upstream_as_json) do
+      upstream_model.last.as_json.merge(
+        registry_upstream: upstream_model.last.registry_upstream.slice(:id, :position)
+      ).as_json
+    end
 
     subject(:api_request) { post api(url), headers: headers, params: params }
 
@@ -92,7 +100,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
           .and change { ::VirtualRegistries::Packages::Maven::RegistryUpstream.count }.by(1)
 
         expect(response).to have_gitlab_http_status(:created)
-        expect(Gitlab::Json.parse(response.body)).to eq(upstream_model.last.as_json)
+        expect(Gitlab::Json.parse(response.body)).to eq(upstream_as_json)
         expect(upstream_model.last.cache_validity_hours).to eq(
           params[:cache_validity_hours] || upstream_model.new.cache_validity_hours
         )
@@ -142,13 +150,15 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
     end
 
     context 'for params' do
+      # rubocop:disable Layout/LineLength -- splitting the table syntax affects readability
       where(:params, :status) do
-        { url: 'http://example.com', username: 'test', password: 'test', cache_validity_hours: 3 } | :created
-        { url: 'http://example.com', username: 'test', password: 'test' }                          | :created
-        { url: '', username: 'test', password: 'test' }                                            | :bad_request
-        { url: 'http://example.com', username: 'test' }                                            | :bad_request
-        {}                                                                                         | :bad_request
+        { name: 'foo', description: 'bar', url: 'http://example.com', username: 'test', password: 'test', cache_validity_hours: 3 } | :created
+        { name: 'foo', url: 'http://example.com', username: 'test', password: 'test' }                                              | :created
+        { url: '', username: 'test', password: 'test' }                                                                             | :bad_request
+        { url: 'http://example.com', username: 'test' }                                                                             | :bad_request
+        {}                                                                                                                          | :bad_request
       end
+      # rubocop:enable Layout/LineLength
 
       before do
         registry.upstreams.each(&:destroy!)
@@ -170,38 +180,17 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
     context 'with a full registry' do
       before_all do
         group.add_maintainer(user)
-
-        # inserting upstreams and registry upstreams
-        # we can't create_list registry upstreams as the position column get set to 0
-        # for all records which violates a unique constraint.
-        # Therefore, we manually insert_all rows.
-        attributes = Array.new(VirtualRegistries::Packages::Maven::RegistryUpstream::MAX_UPSTREAMS_COUNT).map do |i|
-          {
-            group_id: registry.group_id,
-            url: "http://test.org/#{i}"
-          }
-        end
-
-        upstream_ids = VirtualRegistries::Packages::Maven::Upstream.insert_all(
-          attributes,
-          returning: :id
-        ).pluck("id")
-
-        VirtualRegistries::Packages::Maven::RegistryUpstream.insert_all(
-          upstream_ids.each_with_index.map do |upstream_id, i|
-            {
-              group_id: registry.group_id,
-              registry_id: registry.id,
-              upstream_id: upstream_id,
-              position: i + 1
-            }
-          end
-        )
+        registry.upstreams.delete_all
+        build_list(
+          :virtual_registries_packages_maven_registry_upstream,
+          VirtualRegistries::Packages::Maven::RegistryUpstream::MAX_UPSTREAMS_COUNT,
+          registry:
+        ).each(&:save!)
       end
 
       it_behaves_like 'returning response status with message',
         status: :bad_request,
-        message: { "registry_upstream.position" => ["must be less than or equal to 20"] }
+        message: { 'registry_upstream.position' => ['must be less than or equal to 20'] }
     end
 
     context 'for authentication' do
@@ -295,7 +284,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
     subject(:api_request) { patch api(url), params: params, headers: headers }
 
     context 'with valid params' do
-      let(:params) { { url: 'http://example.com', username: 'test', password: 'test' } }
+      let(:params) { { name: 'foo', description: 'description', url: 'http://example.com', username: 'test', password: 'test' } }
 
       it { is_expected.to have_request_urgency(:low) }
 
@@ -345,21 +334,26 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
       end
 
       let(:params) do
-        { url: param_url, username: username, password: password, cache_validity_hours: cache_validity_hours }.compact
+        { name: name, description: description, url: param_url, username: username, password: password,
+          cache_validity_hours: cache_validity_hours }.compact
       end
 
-      where(:param_url, :username, :password, :cache_validity_hours, :status) do
-        nil                  | 'test' | 'test' | 3   | :ok
-        'http://example.com' | nil    | 'test' | 3   | :ok
-        'http://example.com' | 'test' | nil    | 3   | :ok
-        'http://example.com' | 'test' | 'test' | nil | :ok
-        nil                  | nil    | nil    | 3   | :ok
-        'http://example.com' | 'test' | 'test' | 3   | :ok
-        ''                   | 'test' | 'test' | 3   | :bad_request
-        'http://example.com' | ''     | 'test' | 3   | :bad_request
-        'http://example.com' | 'test' | ''     | 3   | :bad_request
-        'http://example.com' | 'test' | 'test' | -1  | :bad_request
-        nil                  | nil    | nil    | nil | :bad_request
+      where(:name, :description, :param_url, :username, :password, :cache_validity_hours, :status) do
+        nil   | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | :ok
+        'foo' | nil   | 'http://example.com' | 'test' | 'test' | 3   | :ok
+        'foo' | 'bar' | nil                  | 'test' | 'test' | 3   | :ok
+        'foo' | 'bar' | 'http://example.com' | nil    | 'test' | 3   | :ok
+        'foo' | 'bar' | 'http://example.com' | 'test' | nil    | 3   | :ok
+        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | nil | :ok
+        nil   | nil   | nil                  | nil    | nil    | 3   | :ok
+        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | :ok
+        ''    | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | :bad_request
+        'foo' | ''    | 'http://example.com' | 'test' | 'test' | 3   | :bad_request
+        'foo' | 'bar' | ''                   | 'test' | 'test' | 3   | :bad_request
+        'foo' | 'bar' | 'http://example.com' | ''     | 'test' | 3   | :bad_request
+        'foo' | 'bar' | 'http://example.com' | 'test' | ''     | 3   | :bad_request
+        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | -1  | :bad_request
+        nil   | nil   | nil                  | nil    | nil    | nil | :bad_request
       end
 
       with_them do

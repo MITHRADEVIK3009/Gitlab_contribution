@@ -958,7 +958,7 @@ class MergeRequest < ApplicationRecord
     if block_given?
       source_project.repository.diffs_by_changed_paths(diff.diff_refs, offset, &)
     else
-      diff.diffs(diff_options)
+      diff.diffs_for_streaming(diff_options)
     end
   end
 
@@ -2003,7 +2003,11 @@ class MergeRequest < ApplicationRecord
   end
 
   def has_terraform_reports?
-    diff_head_pipeline&.has_reports?(Ci::JobArtifact.of_report_type(:terraform))
+    if Feature.enabled?(:show_child_reports_in_mr_page, project)
+      diff_head_pipeline&.latest_report_builds_in_self_and_project_descendants(Ci::JobArtifact.of_report_type(:terraform))&.any?
+    else
+      diff_head_pipeline&.has_reports?(Ci::JobArtifact.of_report_type(:terraform))
+    end
   end
 
   def compare_accessibility_reports
@@ -2532,7 +2536,7 @@ class MergeRequest < ApplicationRecord
 
   def first_diffs_slice(limit, diff_options = {})
     diff = diffable_merge_ref? ? merge_head_diff : merge_request_diff
-    diff.paginated_diffs(1, limit, diff_options).diff_files
+    diff.paginated_diffs(1, limit, diff_options).diff_files(sorted: true)
   end
 
   def squash_option

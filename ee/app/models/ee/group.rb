@@ -119,6 +119,9 @@ module EE
 
       delegate :extended_grat_expiry_webhooks_execute, :extended_grat_expiry_webhooks_execute=, to: :namespace_settings
 
+      delegate :disable_invite_members, :disable_invite_members=, to: :namespace_settings
+      delegate :disable_invite_members?, to: :namespace_settings
+
       # Use +checked_file_template_project+ instead, which implements important
       # visibility checks
       private :file_template_project
@@ -271,9 +274,7 @@ module EE
       end
 
       def unique_project_download_limit_enabled?
-        root? &&
-          ::Feature.enabled?(:limit_unique_project_downloads_per_namespace_user, self) &&
-          licensed_feature_available?(:unique_project_download_limit)
+        root? && licensed_feature_available?(:unique_project_download_limit)
       end
 
       def service_accounts
@@ -657,28 +658,6 @@ module EE
         [actual_plan_name, requested_hosted_plan] &
           [::Plan::GOLD, ::Plan::ULTIMATE, ::Plan::ULTIMATE_TRIAL]
       ).any?
-    end
-
-    override :marked_for_deletion?
-    def marked_for_deletion?
-      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
-
-      marked_for_deletion_on.present?
-    end
-
-    override :self_or_ancestor_marked_for_deletion
-    def self_or_ancestor_marked_for_deletion
-      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
-
-      self_and_ancestors(hierarchy_order: :asc)
-        .joins(:deletion_schedule).first
-    end
-
-    override :adjourned_deletion?
-    def adjourned_deletion?
-      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
-
-      ::Gitlab::CurrentSettings.deletion_adjourned_period > 0
     end
 
     def vulnerabilities

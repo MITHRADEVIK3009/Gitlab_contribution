@@ -4,11 +4,18 @@ FactoryBot.define do
   factory :virtual_registries_packages_maven_registry, class: 'VirtualRegistries::Packages::Maven::Registry' do
     group
 
-    trait :with_upstream do
+    name { 'name' }
+    description { 'description' }
+
+    transient do
+      upstreams_count { 1 }
+    end
+
+    trait :with_upstreams do
       registry_upstreams do
-        [
-          association(:virtual_registries_packages_maven_registry_upstream, group: group)
-        ]
+        Array.new(upstreams_count) do
+          association(:virtual_registries_packages_maven_registry_upstream, registry: instance)
+        end
       end
 
       after(:create) do |entry, _|

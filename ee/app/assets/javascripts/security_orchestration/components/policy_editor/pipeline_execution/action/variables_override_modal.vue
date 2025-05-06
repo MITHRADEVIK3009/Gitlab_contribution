@@ -1,7 +1,9 @@
 <script>
+import { difference } from 'lodash';
 import { GlButton, GlModal } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import VariablesSelector from 'ee/security_orchestration/components/policy_editor/pipeline_execution/action/variables_selector.vue';
+import { FLAT_LIST_OPTIONS } from 'ee/security_orchestration/components/policy_editor/scan_execution/action/scan_filters/ci_variable_constants';
 
 export default {
   ACTION_CANCEL: { text: __('Cancel') },
@@ -35,10 +37,19 @@ export default {
   },
   data() {
     return {
-      items: this.exceptions,
+      /**
+       * Important to use spread
+       * Otherwise this.exceptions would
+       * be updated by reference
+       */
+      items: [...this.exceptions],
+      initialState: [...this.exceptions],
     };
   },
   computed: {
+    unselectedItems() {
+      return difference(FLAT_LIST_OPTIONS, this.items);
+    },
     tableHeader() {
       return this.isVariablesOverrideAllowed
         ? this.$options.i18n.tableHeaderDenyList
@@ -65,6 +76,12 @@ export default {
     selectedExceptions() {
       return this.items.length > 0 ? this.items : [''];
     },
+    duplicatesCounter() {
+      return this.selectedExceptions.reduce((acc, current) => {
+        acc[current] = (acc[current] || 0) + 1;
+        return acc;
+      }, {});
+    },
   },
   watch: {
     exceptions(exceptions) {
@@ -72,17 +89,27 @@ export default {
     },
   },
   methods: {
+    setInitialState() {
+      this.initialState = [...this.exceptions];
+    },
+    isDuplicate(variable) {
+      return this.duplicatesCounter[variable] > 1;
+    },
     addVariableSelector() {
       this.items.push('');
     },
     hideModalWindow() {
+      this.items = [...this.initialState];
       this.$refs.modal.hide();
     },
     selectExceptions() {
       this.$emit('select-exceptions', this.items?.filter(Boolean));
     },
-    getAlreadySelectedItems(variable) {
-      return this.selectedExceptions.filter((item) => item !== variable);
+    getItems(variable) {
+      return [variable, ...this.unselectedItems].filter(Boolean);
+    },
+    isCustomVariable(variable) {
+      return Boolean(variable) && !FLAT_LIST_OPTIONS.includes(variable);
     },
     selectException(variable, index) {
       this.items.splice(index, 1, variable);
@@ -113,6 +140,7 @@ export default {
     modal-id="deny-allow-list-modal"
     @canceled="hideModalWindow"
     @primary="selectExceptions"
+    @show="setInitialState"
   >
     <div class="gl-bg-default gl-px-4 gl-py-5">
       <p class="gl-font-bold" data-testid="table-header">
@@ -126,7 +154,9 @@ export default {
       <variables-selector
         v-for="(variable, index) of selectedExceptions"
         :key="index"
-        :already-selected-items="getAlreadySelectedItems(variable)"
+        :items="getItems(variable)"
+        :is-custom="isCustomVariable(variable)"
+        :has-validation-error="isDuplicate(variable)"
         class="gl-mb-3"
         :selected="variable"
         @remove="removeException(index)"

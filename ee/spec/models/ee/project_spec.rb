@@ -20,6 +20,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:prevent_merge_without_jira_issue=).to(:project_setting).with_arguments(true) }
     it { is_expected.to delegate_method(:only_allow_merge_if_all_status_checks_passed).to(:project_setting) }
     it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
+    it { is_expected.to delegate_method(:auto_duo_code_review_enabled).to(:project_setting) }
+    it { is_expected.to delegate_method(:auto_duo_code_review_enabled=).to(:project_setting).with_arguments(true) }
 
     it { is_expected.to have_one(:import_state).class_name('ProjectImportState') }
     it { is_expected.to have_one(:wiki_repository).class_name('Projects::WikiRepository').inverse_of(:project) }
@@ -595,6 +597,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
 
     describe '.with_feature_available', :saas do
+      let(:premium_feature) { GitlabSubscriptions::Features::PREMIUM_FEATURES.first }
       let_it_be(:user) { create(:user) }
 
       let_it_be(:ultimate_group) { create(:group_with_plan, :private, plan: :ultimate_plan) }
@@ -614,7 +617,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let_it_be(:no_plan_private_project) { create(:project, :private, :archived, creator: user, namespace: no_plan_group) }
       let_it_be(:no_plan_subgroup_private_project) { create(:project, :private, :archived, creator: user, namespace: no_plan_subgroup) }
 
-      subject(:result) { described_class.with_feature_available(:adjourned_deletion_for_projects_and_groups) }
+      subject(:result) { described_class.with_feature_available(premium_feature) }
 
       it 'lists projects with the feature available' do
         is_expected.to contain_exactly(
@@ -3701,163 +3704,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       .and_return(host: host)
   end
 
-  describe '#self_or_ancestor_marked_for_deletion' do
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_feature_flags(downtier_delayed_deletion: false)
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      context 'the parent namespace has been marked for deletion' do
-        let_it_be(:parent_group) do
-          create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago)
-        end
-
-        let_it_be(:project) { create(:project, namespace: parent_group) }
-
-        it 'returns nil' do
-          expect(project.self_or_ancestor_marked_for_deletion).to be_nil
-        end
-      end
-
-      context 'the project has been marked for deletion' do
-        let_it_be(:project) { create(:project, marked_for_deletion_at: Date.parse('2024-01-01')) }
-
-        it 'returns nil' do
-          expect(project.self_or_ancestor_marked_for_deletion).to be_nil
-        end
-      end
-    end
-
-    context 'delayed deletion feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      context 'the parent namespace has been marked for deletion' do
-        let_it_be(:parent_group) do
-          create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago)
-        end
-
-        let_it_be(:project) { create(:project, namespace: parent_group) }
-
-        it 'returns the parent namespace' do
-          expect(project.self_or_ancestor_marked_for_deletion).to eq(parent_group)
-        end
-      end
-
-      context "project or its parent group has not been marked for deletion" do
-        let_it_be(:parent_group) { create(:group) }
-        let_it_be(:project) { create(:project, namespace: parent_group) }
-
-        it 'returns nil' do
-          expect(project.self_or_ancestor_marked_for_deletion).to be_nil
-        end
-      end
-
-      context 'the project has been marked for deletion' do
-        let_it_be(:project) { create(:project, marked_for_deletion_at: Date.parse('2024-01-01')) }
-
-        it 'returns the project' do
-          expect(project.self_or_ancestor_marked_for_deletion).to eq(project)
-        end
-      end
-
-      context 'ordering when project is not marked for deletion' do
-        let_it_be(:group_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago) }
-        let_it_be(:subgroup_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago, parent: group_a) }
-        let_it_be(:project) { create(:project, namespace: subgroup_a) }
-
-        it 'returns the first group that is marked for deletion, up its ancestry chain' do
-          expect(project.self_or_ancestor_marked_for_deletion).to eq(subgroup_a)
-        end
-      end
-
-      context 'ordering when project is marked for deletion' do
-        let_it_be(:group_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago) }
-        let_it_be(:subgroup_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago, parent: group_a) }
-        let_it_be(:project) { create(:project, namespace: subgroup_a, marked_for_deletion_at: Date.parse('2024-01-01')) }
-
-        it 'returns the project itself rather than the ancestory chain' do
-          expect(project.self_or_ancestor_marked_for_deletion).to eq(project)
-        end
-      end
-    end
-  end
-
-  describe '#adjourned_deletion?' do
-    subject { project.adjourned_deletion? }
-
-    where(:licensed?, :adjourned_period, :result) do
-      true    | 0 | false
-      true    | 1 | true
-      false   | 0 | false
-      false   | 1 | false
-    end
-
-    with_them do
-      let_it_be(:group) { create(:group) }
-      let_it_be(:project) { create(:project, group: group) }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: licensed?)
-        stub_application_setting(deletion_adjourned_period: adjourned_period)
-        stub_feature_flags(downtier_delayed_deletion: false)
-      end
-
-      it { is_expected.to be result }
-    end
-
-    context 'when project belongs to user namespace' do
-      let_it_be(:user) { create(:user) }
-      let_it_be(:user_project) { create(:project, namespace: user.namespace) }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-        stub_application_setting(deletion_adjourned_period: 7)
-      end
-
-      it 'deletes immediately' do
-        expect(user_project.adjourned_deletion?).to be_falsey
-      end
-    end
-  end
-
-  describe '#adjourned_deletion_configured?' do
-    subject { project.adjourned_deletion_configured? }
-
-    where(:adjourned_period, :result) do
-      0 | false
-      1 | true
-    end
-
-    with_them do
-      let_it_be(:group) { create(:group) }
-      let_it_be(:project) { create(:project, group: group) }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-        stub_application_setting(deletion_adjourned_period: adjourned_period)
-      end
-
-      it { is_expected.to be result }
-    end
-
-    context 'when project belongs to user namespace' do
-      let_it_be(:user) { create(:user) }
-      let_it_be(:user_project) { create(:project, namespace: user.namespace) }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-        stub_application_setting(deletion_adjourned_period: 7)
-      end
-
-      it 'deletes immediately' do
-        expect(subject).to eq(false)
-      end
-    end
-  end
-
   describe 'calculate template repositories' do
     let(:group1) { create(:group) }
     let(:group2) { create(:group) }
@@ -5291,6 +5137,52 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       node.update_attribute(:selective_sync_type, 'unknown')
 
       expect(described_class.selective_sync_scope(node)).to be_empty
+    end
+  end
+
+  describe '#vulnerability_archival_enabled?' do
+    let_it_be(:root_ancestor) { create(:group) }
+    let_it_be(:group) { create(:group, parent: root_ancestor) }
+    let_it_be_with_refind(:project) { create(:project, group: group) }
+
+    subject { project.vulnerability_archival_enabled? }
+
+    it { is_expected.to be_truthy }
+
+    context 'when the feature is disabled for the direct parent' do
+      before do
+        stub_feature_flags(vulnerability_archival: false)
+      end
+
+      context 'when the feature is disabled for the root ancestor' do
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when the feature is enabled for the root ancestor' do
+        before do
+          stub_feature_flags(vulnerability_archival: root_ancestor)
+        end
+
+        it { is_expected.to be_truthy }
+      end
+    end
+
+    context 'when the feature is disabled for the direct parent' do
+      before do
+        stub_feature_flags(vulnerability_archival: group)
+      end
+
+      context 'when the feature is disabled for the root ancestor' do
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when the feature is enabled for the root ancestor' do
+        before do
+          stub_feature_flags(vulnerability_archival: root_ancestor)
+        end
+
+        it { is_expected.to be_truthy }
+      end
     end
   end
 end

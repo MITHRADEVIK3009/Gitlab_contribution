@@ -52,6 +52,15 @@ const applyEEWorkItemPermissions = (obj, blockedWorkItemsValue = false) => {
   return result;
 };
 
+export const mockWorkItemStatus = {
+  id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/2',
+  name: 'In progress',
+  iconName: 'status-running',
+  color: '#1f75cb',
+  position: 0,
+  __typename: 'WorkItemStatus',
+};
+
 export const workItemObjectiveMetadataWidgetsEE = {
   HEALTH_STATUS: {
     type: 'HEALTH_STATUS',
@@ -100,6 +109,13 @@ export const workItemObjectiveMetadataWidgetsEE = {
     startDate: '2024-01-01',
     __typename: 'WorkItemWidgetStartAndDueDate',
   },
+  STATUS: {
+    type: 'STATUS',
+    status: {
+      ...mockWorkItemStatus,
+    },
+    __typename: 'WorkItemWidgetStatus',
+  },
 };
 
 export const workItemTaskEE = {
@@ -128,6 +144,7 @@ export const workItemTaskEE = {
     workItemObjectiveMetadataWidgetsEE.WEIGHT,
     workItemObjectiveMetadataWidgetsEE.ITERATION,
     workItemObjectiveMetadataWidgetsEE.START_AND_DUE_DATE,
+    workItemObjectiveMetadataWidgetsEE.STATUS,
   ],
   __typename: 'WorkItem',
 };
@@ -537,84 +554,68 @@ export const workItemChangeTypeWidgets = {
 };
 /* eslint-enable import/export */
 
-export const mockWorkItemStatus = {
-  id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/2',
-  name: 'In progress',
-  iconName: 'status-running',
-  color: '#1f75cb',
-  position: 0,
-  __typename: 'WorkItemStatus',
-};
+const relatedVulnerabilitiesNodes = [
+  {
+    id: 'gid://gitlab/Vulnerability/727',
+    state: 'DETECTED',
+    severity: 'MEDIUM',
+    name: "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+    webUrl: '/vulnerabilities/727',
+    __typename: 'Vulnerability',
+  },
+  {
+    id: 'gid://gitlab/Vulnerability/688',
+    state: 'CONFIRMED',
+    severity: 'INFO',
+    name: 'Loop with Unreachable Exit Condition (Infinite Loop)',
+    webUrl: '/vulnerabilities/688',
+    __typename: 'Vulnerability',
+  },
+];
 
-export const vulnerabilitiesWidgetResponse = {
-  data: {
-    workspace: {
-      __typename: 'Namespace',
-      id: 'gid://gitlab/Namespaces::ProjectNamespace/1',
-      workItem: {
-        __typename: 'WorkItem',
-        id: 'gid://gitlab/WorkItem/1',
-        iid: '1',
-        namespace: {
-          __typename: 'Project',
-          id: '1',
-        },
-        widgets: [
-          {
-            type: 'VULNERABILITIES',
-            relatedVulnerabilities: {
-              nodes: [
-                {
-                  id: 'gid://gitlab/Vulnerability/727',
-                  state: 'DETECTED',
-                  severity: 'MEDIUM',
-                  name: "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
-                  webUrl: '/vulnerabilities/727',
-                  __typename: 'Vulnerability',
-                },
-                {
-                  id: 'gid://gitlab/Vulnerability/688',
-                  state: 'CONFIRMED',
-                  severity: 'INFO',
-                  name: 'Loop with Unreachable Exit Condition (Infinite Loop)',
-                  webUrl: '/vulnerabilities/688',
-                  __typename: 'Vulnerability',
-                },
-              ],
-              __typename: 'VulnerabilityConnection',
-            },
-            __typename: 'WorkItemWidgetVulnerabilities',
+export const getVulnerabilitiesWidgetResponse = (
+  nodes = relatedVulnerabilitiesNodes,
+  hasNextPage = false,
+) => {
+  return {
+    data: {
+      workspace: {
+        __typename: 'Namespace',
+        id: 'gid://gitlab/Namespaces::ProjectNamespace/1',
+        workItem: {
+          __typename: 'WorkItem',
+          id: 'gid://gitlab/WorkItem/1',
+          iid: '1',
+          namespace: {
+            __typename: 'Project',
+            id: '1',
           },
-        ],
+          widgets: [
+            {
+              type: 'VULNERABILITIES',
+              relatedVulnerabilities: {
+                nodes,
+                pageInfo: {
+                  hasPreviousPage: false,
+                  hasNextPage,
+                  endCursor: hasNextPage ? 'XYZ' : null,
+                  startCursor: null,
+                  __typename: 'PageInfo',
+                },
+                __typename: 'VulnerabilityConnection',
+              },
+              __typename: 'WorkItemWidgetVulnerabilities',
+            },
+          ],
+        },
       },
     },
-  },
+  };
 };
 
-export const emptyVulnerabilitiesWidgetResponse = {
-  data: {
-    workspace: {
-      __typename: 'Namespace',
-      id: 'gid://gitlab/Namespaces::ProjectNamespace/1',
-      workItem: {
-        __typename: 'WorkItem',
-        id: 'gid://gitlab/WorkItem/1',
-        iid: '1',
-        namespace: {
-          __typename: 'Project',
-          id: '1',
-        },
-        widgets: [
-          {
-            type: 'VULNERABILITIES',
-            relatedVulnerabilities: {
-              nodes: [],
-              __typename: 'VulnerabilityConnection',
-            },
-            __typename: 'WorkItemWidgetVulnerabilities',
-          },
-        ],
-      },
-    },
-  },
-};
+export const vulnerabilitiesWidgetResponse = getVulnerabilitiesWidgetResponse();
+export const emptyVulnerabilitiesWidgetResponse = getVulnerabilitiesWidgetResponse([]);
+export const paginatedVulnerabilitiesWidgetResponse = getVulnerabilitiesWidgetResponse(
+  relatedVulnerabilitiesNodes,
+  true,
+);

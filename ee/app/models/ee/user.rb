@@ -181,7 +181,7 @@ module EE
       end
 
       scope :subscribed_for_admin_email, -> { where(admin_email_unsubscribed_at: nil) }
-      scope :ldap, -> { joins(:identities).where('identities.provider LIKE ?', 'ldap%') }
+
       scope :with_provider, ->(provider) do
         joins(:identities).where(identities: { provider: provider })
       end
@@ -303,6 +303,15 @@ module EE
       # override
       def use_separate_indices?
         true
+      end
+
+      def filter_items(filter_name)
+        case filter_name
+        when 'auditors'
+          auditors
+        else
+          super
+        end
       end
     end
 

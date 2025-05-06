@@ -2,13 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe GroupsController, type: :request, feature_category: :groups_and_projects do
+RSpec.describe GroupsController, :aggregate_failures, type: :request, feature_category: :groups_and_projects do
   let(:user) { create(:user) }
   let(:group) { create(:group) }
-
-  before do
-    stub_feature_flags(downtier_delayed_deletion: false)
-  end
 
   describe 'PUT update' do
     before do
@@ -367,8 +363,50 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
       end
     end
 
-    context 'when settings require_dpop_for_manage_api_endpoints' do
-      let(:params) { { group: { require_dpop_for_manage_api_endpoints: false } } }
+    context 'when setting disable_invite_members' do
+      let(:params) { { group: { disable_invite_members: true } } }
+
+      context 'when group is a top level group' do
+        context 'when user is a group owner' do
+          before do
+            group.add_owner(user)
+          end
+
+          it 'successfully changes the column' do
+            expect { request }.to change { group.reload.disable_invite_members? }
+            expect(response).to have_gitlab_http_status(:found)
+          end
+        end
+
+        context 'when user is not group owner' do
+          before do
+            group.owners.delete(user)
+            group.add_maintainer(user)
+          end
+
+          it 'does not change the column and returns not found' do
+            expect { request }.not_to change { group.reload.disable_invite_members? }
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
+        end
+      end
+
+      context 'when group is not a top level group' do
+        let(:group) { create(:group, :nested) }
+
+        it 'does not change the column and returns not found' do
+          expect(group.disable_invite_members?).to be(false)
+
+          request
+
+          expect(response).to have_gitlab_http_status(:found)
+          expect(group.reload.disable_invite_members?).to be(false)
+        end
+      end
+    end
+
+    context 'when setting the require_dpop_for_manage_api_endpoints param (default disabled)' do
+      let(:params) { { group: { require_dpop_for_manage_api_endpoints: true } } }
 
       context 'when feature flag is enabled' do
         before do
@@ -384,18 +422,23 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
           end
 
           it 'does not change the column and returns not_found' do
-            expect(group.require_dpop_for_manage_api_endpoints?).to be(true)
+            expect(group.require_dpop_for_manage_api_endpoints?).to be(false)
 
             request
 
             expect(response).to have_gitlab_http_status(:not_found)
-            expect(group.reload.require_dpop_for_manage_api_endpoints?).to be(true)
+            expect(group.reload.require_dpop_for_manage_api_endpoints?).to be(false)
           end
         end
 
-        it 'successfully changes the column' do
-          expect { request }.to change { group.reload.require_dpop_for_manage_api_endpoints? }
-          expect(response).to have_gitlab_http_status(:found)
+        context 'when a group owner' do
+          it 'successfully changes the column`s value' do
+            expect { request }
+              .to change { group.reload.require_dpop_for_manage_api_endpoints? }
+              .from(false).to(true)
+
+            expect(response).to have_gitlab_http_status(:found)
+          end
         end
       end
 
@@ -610,48 +653,16 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
     it 'does not delete a group with a gitlab.com subscription', :saas do
       create(:gitlab_subscription, :ultimate, namespace: group)
 
-      Sidekiq::Testing.fake! do
-        expect { delete(group_path(group)) }.not_to change(GroupDestroyWorker.jobs, :size)
-        expect(response).to redirect_to(edit_group_path(group))
-      end
+      expect { delete(group_path(group)) }.not_to change { group.reload.marked_for_deletion? }
+      expect(response).to redirect_to(edit_group_path(group))
     end
 
     it 'deletes a subgroup with a parent group with a gitlab.com subscription', :saas do
       create(:gitlab_subscription, :ultimate, namespace: group)
       subgroup = create(:group, parent: group)
 
-      Sidekiq::Testing.fake! do
-        expect { delete(group_path(subgroup)) }.to change(GroupDestroyWorker.jobs, :size).by(1)
-        expect(response).to redirect_to(root_path)
-      end
-    end
-
-    context 'delayed deletion feature is enabled' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      it 'deletes a group with trial plan', :saas do
-        create(:gitlab_subscription, :ultimate_trial, :active_trial, namespace: group)
-
-        Sidekiq::Testing.fake! do
-          expect { delete(group_path(group)) }.to change { group.reload.marked_for_deletion? }.from(false).to(true)
-        end
-      end
-    end
-
-    context 'delayed deletion feature is disabled' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      it 'immediately schedules a group destroy', :saas do
-        create(:gitlab_subscription, :ultimate_trial, :active_trial, namespace: group)
-
-        Sidekiq::Testing.fake! do
-          expect { delete(group_path(group)) }.to change(GroupDestroyWorker.jobs, :size).by(1)
-        end
-      end
+      expect { delete(group_path(subgroup)) }.to change { subgroup.reload.marked_for_deletion? }.from(false).to(true)
+      expect(response).to redirect_to(group_path(subgroup))
     end
   end
 end

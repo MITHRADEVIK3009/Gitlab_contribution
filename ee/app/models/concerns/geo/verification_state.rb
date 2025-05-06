@@ -277,6 +277,10 @@ module Geo
     #
     # @yieldreturn [String] calculated checksum value
     def track_checksum_attempt!(&block)
+      # Fail early when dealing with invalid records, e.g. the actual file is
+      # missing which would result in a timeout.
+      return verification_failed_with_invalid_record! unless valid?
+
       # "Geo::VerificationBatchWorker" sets the whole batch to "verification_started"
       # so this check is redundant. This check and update minimizes race conditions
       # when "verify" is called without claiming the row first, for example, when
@@ -331,6 +335,23 @@ module Geo
       self.verification_failed!
     rescue StandardError => e
       log_error('Error when saving failed verification', e, { id: id })
+
+      raise e
+    end
+
+    # Convenience method to track invalid records and transition to failed
+    # state.
+    def verification_failed_with_invalid_record!
+      error_messages = errors.full_messages.join(', ')
+
+      self.verification_failure = "Record validation failed: #{error_messages}"
+
+      self.verified_at = nil
+      self.verification_failed!
+
+      log_error(error_messages, nil, { id: id })
+    rescue StandardError => e
+      log_error('Error when saving failed verification of invalid record', e, { id: id })
 
       raise e
     end

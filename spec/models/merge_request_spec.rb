@@ -2413,6 +2413,42 @@ RSpec.describe MergeRequest, factory_default: :keep, feature_category: :code_rev
   end
 
   describe '#default_merge_commit_message' do
+    context 'when passing a user with limited access' do
+      let(:author)     { create(:user) }
+      let(:developer)  { create(:user) }
+      let(:guest)      { create(:user) }
+      let(:issue1)     { create(:issue, project: subject.project) }
+      let(:conf_issue) { create(:issue, :confidential, project: subject.project) }
+
+      before do
+        # author and developer can see all
+        subject.project.add_developer(author)
+        subject.project.add_developer(developer)
+        subject.author = author
+        subject.target_branch = subject.project.default_branch
+
+        commit = double(
+          'commit1',
+          safe_message: "Fixes #{issue1.to_reference} Closes #{conf_issue.to_reference}"
+        )
+        allow(subject).to receive(:commits).and_return([commit])
+        subject.cache_merge_request_closes_issues!
+      end
+
+      it 'includes both issues for a developer' do
+        msg = subject.default_merge_commit_message(user: developer)
+        expect(msg).to include(issue1.to_reference)
+        expect(msg).to include(conf_issue.to_reference)
+      end
+
+      it 'hides confidential issues for a guest' do
+        subject.project.add_guest(guest)
+        msg = subject.default_merge_commit_message(user: guest)
+        expect(msg).to include(issue1.to_reference)
+        expect(msg).not_to include(conf_issue.to_reference) # <- currently fails
+      end
+    end
+
     it 'includes merge information as the title' do
       request = build(:merge_request, source_branch: 'source', target_branch: 'target')
 

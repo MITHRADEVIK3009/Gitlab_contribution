@@ -17,7 +17,7 @@ module GDK
 
         <<~MESSAGE
           You have configured #{config.listen_address} as listen address, so you
-          need to create a looback interface for GDK to work properly.
+          need to create a loopback interface for GDK to work properly.
 
           You can do this by running the following command:
 

@@ -86,5 +86,21 @@ module GDK
 
       DF_AVAILABLE_REGEX.match(output.split("\n").last)[1].to_i * 1000
     end
+
+    # Reports the time in seconds since the machine last booted.
+    #
+    # Returns nil if the uptime is not available.
+    def self.uptime
+      if linux?
+        File.read('/proc/uptime').split.first.to_i
+      elsif macos?
+        boottime = GDK::Shellout.new(%w[sysctl -n kern.boottime]).run.match(/sec = (\d+)/)[1].to_i
+        return nil unless boottime
+
+        (Time.now - boottime).to_i
+      end
+    rescue Errno::ENOENT
+      nil
+    end
   end
 end

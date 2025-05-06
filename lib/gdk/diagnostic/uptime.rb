@@ -4,7 +4,6 @@ module GDK
   module Diagnostic
     class Uptime < Base
       TITLE = 'Uptime'
-      UPTIME_REGEX = /up\s+(\d+:\d+)/
       MAX_UPTIME_HOURS = 24
 
       def success?

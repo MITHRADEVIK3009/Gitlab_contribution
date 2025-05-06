@@ -20,6 +20,8 @@ gitaly_skip_compile = <%= config.gitaly.skip_compile? %>
 gitaly_skip_setup = <%= config.gitaly.skip_setup? %>
 gitaly_version = <%= config.gitaly.__version %>
 gitlab_development_root = <%= gdk_root %>
+gitlab_http_router_version = <%= config.gitlab_http_router.__version %>
+gitlab_topology_service_version = <%= config.gitlab_topology_service.__version %>
 <%-# GitLab Docs -%>
 docs_gitlab_com_enabled = <%= config.docs_gitlab_com.enabled? %>
 docs_gitlab_com_repo = <%= config.repositories.docs_gitlab_com %>

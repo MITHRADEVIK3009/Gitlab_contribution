@@ -72,4 +72,4 @@ gitlab-http-router/.git/pull: gitlab-http-router/.git
 	@echo "${DIVIDER}"
 	@echo "Updating ${gitlab_http_router_dir}"
 	@echo "${DIVIDER}"
-	$(Q)support/component-git-update gitlab_http_router gitlab-http-router main main
+	$(Q)support/component-git-update gitlab_http_router gitlab-http-router "${gitlab_http_router_version}" main

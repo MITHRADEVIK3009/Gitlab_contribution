@@ -343,13 +343,17 @@ module Geo
     # state.
     def verification_failed_with_invalid_record!
       error_messages = errors.full_messages.join(', ')
-
-      self.verification_failure = "Record validation failed: #{error_messages}"
-
-      self.verified_at = nil
-      self.verification_failed!
+      message = "Record validation failed: #{error_messages}"
 
       log_error(error_messages, nil, { id: id })
+
+      # Use update_columns to bypass validations
+      update_columns(
+        verification_state: VERIFICATION_STATE_VALUES[:verification_failed],
+        verification_failure: message.truncate(255),
+        verification_checksum: nil,
+        verified_at: nil
+      )
     rescue StandardError => e
       log_error('Error when saving failed verification of invalid record', e, { id: id })
 

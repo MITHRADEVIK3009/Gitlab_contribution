@@ -965,7 +965,7 @@
             },
             "aws_secrets_manager": {
               "type": "object",
-              "markdownDescription": "Defines the secret version to be fetched from AWS Secrets Manager. secret_id refers to the secret arn in AWS Secrets Manager. Version refers to the desired secret version (defaults to 'AWSCURRENT').",
+              "markdownDescription": "Defines the secret version to be fetched from AWS Secrets Manager. secret_id refers to the ARN or name of the secret to retrieve. To retrieve a secret from another account, you must use an ARN. Version refers to the desired secret version (defaults to AWSCURRENT).",
               "properties": {
                 "secret_id": {
                   "type": "string"

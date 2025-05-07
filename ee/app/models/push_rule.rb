@@ -52,6 +52,7 @@ class PushRule < ApplicationRecord
   SETTINGS_WITH_GLOBAL_DEFAULT = %i[
     reject_unsigned_commits
     commit_committer_check
+    commit_committer_name_check
     reject_non_dco_commits
   ].freeze
 

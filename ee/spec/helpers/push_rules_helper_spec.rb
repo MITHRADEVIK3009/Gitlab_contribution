@@ -13,6 +13,7 @@ RSpec.describe PushRulesHelper, feature_category: :source_code_management do
   let(:possible_help_texts) do
     {
       commit_committer_check_base_help: /Users can only push commits to this repository if the committer email is one of their own verified emails/,
+      commit_committer_name_check_base_help: /Users can only push commits to this repository if the commit author name is consistent with their GitLab account name/,
       reject_unsigned_commits_base_help: /Only signed commits can be pushed to this repository/,
       reject_non_dco_commits_base_help: %r{Only commits that include a <code>Signed-off-by:</code> element can be pushed to this repository},
       default_admin_help: /This setting will be applied to all projects unless overridden by an admin/,

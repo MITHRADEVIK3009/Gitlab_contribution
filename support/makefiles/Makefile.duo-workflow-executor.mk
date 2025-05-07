@@ -35,6 +35,7 @@ duo-workflow-executor/bin/duo-workflow-executor.tar.gz: duo-workflow-executor/bi
 	tar --no-xattrs -C duo-workflow-executor/bin -czvf duo-workflow-executor/bin/duo-workflow-executor.tar.gz duo-workflow-executor
 
 gitlab/public/assets/duo-workflow-executor/bin/duo-workflow-executor.tar.gz: duo-workflow-executor/bin/duo-workflow-executor.tar.gz
+	mkdir -p gitlab/public/assets
 	mv duo-workflow-executor/bin/duo-workflow-executor.tar.gz gitlab/public/assets/
 
 .PHONY: duo-workflow-executor/.git/pull

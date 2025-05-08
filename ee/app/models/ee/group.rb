@@ -109,7 +109,7 @@ module EE
         to: :namespace_settings, allow_nil: true
 
       delegate :duo_availability, :duo_availability=, to: :namespace_settings
-      delegate :experiment_settings_allowed?, to: :namespace_settings
+      delegate :experiment_settings_allowed?, :prompt_cache_settings_allowed?, to: :namespace_settings
       delegate :user_cap_enabled?, to: :namespace_settings
 
       delegate :disable_personal_access_tokens=, to: :namespace_settings
@@ -1025,12 +1025,6 @@ module EE
     override :reached_project_access_token_limit?
     def reached_project_access_token_limit?
       actual_limits.exceeded?(:project_access_token_limit, active_project_tokens_of_root_ancestor)
-    end
-
-    def pending_delete?
-      return false unless deletion_schedule
-
-      deletion_schedule.marked_for_deletion_on.future?
     end
 
     def count_within_namespaces

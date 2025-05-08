@@ -9,7 +9,8 @@ components:
       image: quay.io/mloriedo/universal-developer-image:ubi8-dw-demo
       args:
         - |
-          <%= indent_yaml_literal(MAIN_COMPONENT_UPDATER_CONTAINER_ARGS, 10) %>
+          <%= indent_yaml_literal(MAIN_COMPONENT_UPDATER_START_SSHD_SCRIPT, 10) %>
+          <%= indent_yaml_literal(MAIN_COMPONENT_UPDATER_INIT_TOOLS_SCRIPT, 10) %>
       command:
         - "/bin/sh"
         - "-c"
@@ -22,19 +23,19 @@ components:
         - name: GL_EDITOR_LOG_LEVEL
           value: "info"
         - name: GL_EDITOR_PORT
-          value: "60001"
+          value: "<%= WORKSPACE_EDITOR_PORT %>"
         - name: GL_SSH_PORT
-          value: "60022"
+          value: "<%= WORKSPACE_SSH_PORT %>"
         - name: GL_EDITOR_ENABLE_MARKETPLACE
           value: "false"
       endpoints:
         - name: editor-server
-          targetPort: 60001
+          targetPort: <%= WORKSPACE_EDITOR_PORT %>
           exposure: public
           secure: true
           protocol: https
         - name: ssh-server
-          targetPort: 60022
+          targetPort: <%= WORKSPACE_SSH_PORT %>
           exposure: internal
           secure: true
       dedicatedPod: false
@@ -75,8 +76,8 @@ components:
       command:
         - "/bin/sh"
         - "-c"
-      memoryLimit: 512Mi
-      memoryRequest: 256Mi
+      memoryLimit: 1000Mi
+      memoryRequest: 500Mi
       cpuLimit: 500m
       cpuRequest: 100m
   - name: gl-workspace-data

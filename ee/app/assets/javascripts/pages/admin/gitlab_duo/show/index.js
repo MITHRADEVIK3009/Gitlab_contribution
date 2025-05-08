@@ -11,6 +11,8 @@ export function mountGitlabDuoHomeApp() {
     return null;
   }
 
+  const isAdminSettings = true;
+
   const {
     addDuoProSeatsUrl,
     aiGatewayUrl,
@@ -26,8 +28,10 @@ export function mountGitlabDuoHomeApp() {
     duoAvailability,
     directCodeSuggestionsEnabled,
     experimentFeaturesEnabled,
+    promptCacheEnabled,
     betaSelfHostedModelsEnabled,
     areExperimentSettingsAllowed,
+    arePromptCacheSettingsAllowed,
     duoAddOnStartDate,
     duoAddOnEndDate,
     amazonQReady,
@@ -35,6 +39,12 @@ export function mountGitlabDuoHomeApp() {
     amazonQConfigurationPath,
     canManageSelfHostedModels,
     areDuoCoreFeaturesEnabled,
+    duoWorkflowEnabled,
+    duoWorkflowServiceAccount,
+    isSaas,
+    duoWorkflowSettingsPath,
+    redirectPath,
+    duoWorkflowDisablePath,
   } = el.dataset;
 
   return new Vue({
@@ -43,7 +53,7 @@ export function mountGitlabDuoHomeApp() {
     apolloProvider,
     provide: {
       aiGatewayUrl,
-      isSaaS: false,
+      isSaaS: parseBoolean(isSaas),
       addDuoProHref: addDuoProSeatsUrl,
       duoSeatUtilizationPath,
       isBulkAddOnAssignmentEnabled: parseBoolean(isBulkAddOnAssignmentEnabled),
@@ -57,8 +67,10 @@ export function mountGitlabDuoHomeApp() {
       directCodeSuggestionsEnabled: parseBoolean(directCodeSuggestionsEnabled),
       expandedLoggingEnabled: parseBoolean(enabledExpandedLogging),
       experimentFeaturesEnabled: parseBoolean(experimentFeaturesEnabled),
+      promptCacheEnabled: parseBoolean(promptCacheEnabled),
       betaSelfHostedModelsEnabled: parseBoolean(betaSelfHostedModelsEnabled),
       areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
+      arePromptCacheSettingsAllowed: parseBoolean(arePromptCacheSettingsAllowed),
       duoAddOnStartDate,
       duoAddOnEndDate,
       amazonQReady: parseBoolean(amazonQReady),
@@ -66,6 +78,14 @@ export function mountGitlabDuoHomeApp() {
       amazonQConfigurationPath,
       canManageSelfHostedModels: parseBoolean(canManageSelfHostedModels),
       areDuoCoreFeaturesEnabled: parseBoolean(areDuoCoreFeaturesEnabled),
+      duoWorkflowEnabled: parseBoolean(duoWorkflowEnabled),
+      duoWorkflowServiceAccount: duoWorkflowServiceAccount
+        ? JSON.parse(duoWorkflowServiceAccount)
+        : undefined,
+      duoWorkflowSettingsPath,
+      redirectPath,
+      duoWorkflowDisablePath,
+      showDuoWorkflowSettings: isAdminSettings && parseBoolean(isSaas),
     },
     render: (h) => h(GitlabDuoHome),
   });

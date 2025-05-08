@@ -52,6 +52,7 @@ module EE
         :geo_node_allowed_ips,
         :geo_status_timeout,
         :instance_level_ai_beta_features_enabled,
+        :model_prompt_cache_enabled,
         :lock_memberships_to_ldap,
         :lock_memberships_to_saml,
         :max_personal_access_token_lifetime,
@@ -269,6 +270,8 @@ module EE
 
     override :global_search_settings_checkboxes
     def global_search_settings_checkboxes(form)
+      return super unless License.feature_available?(:elastic_search)
+
       super + [
         form.gitlab_ui_checkbox_component(
           :global_search_code_enabled,

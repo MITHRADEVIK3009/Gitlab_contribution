@@ -25,14 +25,18 @@ module GDK
         GDK::Output.puts
         GDK::Output.puts 'Environment:'
 
-        ENV_VARS.each do |var|
-          GDK::Output.puts "#{var}=#{ENV.fetch(var, nil)}"
+        environment_hash = ENV_VARS.each_with_object({}) do |variable, result|
+          result[variable] = ENV.fetch(variable, nil)
         end
 
-        ENV.each do |var, content|
-          next unless matches_regex?(var)
+        ENV.each_with_object(environment_hash) do |(variable, value), result|
+          next unless matches_regex?(variable)
 
-          GDK::Output.puts "#{var}=#{content}"
+          result[variable] = value
+        end
+
+        ConfigRedactor.redact(environment_hash).each do |var, val|
+          GDK::Output.puts "#{var}=#{val}"
         end
 
         if gdk_yml_exists?
@@ -81,7 +85,7 @@ module GDK
       end
 
       def gdk_yml
-        File.read(GDK::Config::FILE)
+        ConfigRedactor.redact(GDK.config.dump!(user_only: true)).to_yaml
       end
 
       def gdk_yml_exists?

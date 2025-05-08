@@ -47,16 +47,19 @@ RSpec.describe GDK::Command::DebugInfo do
     end
 
     context 'gdk.yml is present' do
-      let(:gdk_yml) { { example: :config }.to_yaml }
+      let(:gdk_config) { { example: :config, username: SecureRandom.uuid } }
+      let(:gdk_yml) { gdk_config.to_yaml }
+      let(:redacted_gdk_yml) { gdk_config.merge!({ username: "[redacted]" }).to_yaml }
 
       before do
         allow(File).to receive(:exist?).with(GDK::Config::FILE).and_return(true)
         allow(File).to receive(:read).with(GDK::Config::FILE).and_return(gdk_yml)
+        allow(GDK.config).to receive(:dump!).with(user_only: true).and_return(gdk_config)
       end
 
       it 'includes gdk.yml contents in the debug output' do
         expect_output('GDK configuration:')
-        expect_output(gdk_yml)
+        expect_output(redacted_gdk_yml)
 
         expect(subject).to be(true)
       end

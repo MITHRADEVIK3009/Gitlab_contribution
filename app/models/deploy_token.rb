@@ -35,6 +35,8 @@ class DeployToken < ApplicationRecord
   scope :active, -> { not_revoked.not_expired }
   scope :not_revoked, -> { where(revoked: [false, nil]) }
   scope :order_expires_at_asc, -> { order(expires_at: :asc) }
+  scope :group_token, -> { where(deploy_token_type: :group_type) }
+  scope :project_token, -> { where(deploy_token_type: :project_type) }
 
   validate :no_groups, unless: :group_type?
   validate :no_projects, unless: :project_type?

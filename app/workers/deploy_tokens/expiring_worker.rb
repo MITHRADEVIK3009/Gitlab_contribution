@@ -43,21 +43,22 @@ module DeployTokens
       min_expires_at = nil
 
       loop do
-        deploy_tokens = DeployToken
+        project_deploy_tokens = DeployToken
                            .scope_for_notification_interval(interval, min_expires_at: min_expires_at)
+                           .project_token
                            .active
                            .order_expires_at_asc
                            .limit(self.class.batch_size)
                            .load
 
-        break if deploy_tokens.empty?
+        break if project_deploy_tokens.empty?
 
-        deploy_tokens.each do |deploy_token|
-          process_project_deploy_token(deploy_token, interval) if deploy_token.project_type?
+        project_deploy_tokens.each do |deploy_token|
+          process_project_deploy_token(deploy_token, interval)
         end
 
         # Manually adjust query interval in case indexes don't update between loops
-        min_expires_at = deploy_tokens.last&.expires_at
+        min_expires_at = project_deploy_tokens.last&.expires_at
         return if over_time?
       end
     end
@@ -67,7 +68,7 @@ module DeployTokens
 
       return if project.nil? || project.emails_disabled?
 
-      users = project.members.active_without_invites_and_requests.owners_and_maintainers
+      users = project.owners_and_maintainers
 
       interval_days = DeployToken.notification_interval(interval)
 

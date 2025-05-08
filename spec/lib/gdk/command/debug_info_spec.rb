@@ -14,7 +14,7 @@ RSpec.describe GDK::Command::DebugInfo do
     allow(GDK::Output).to receive(:puts)
     allow(File).to receive(:exist?).with(GDK::Config::FILE).and_return(false)
 
-    stub_shellout_response('uname -a', 'exampleOS')
+    stub_shellout_response('uname -moprsv', 'exampleOS')
     stub_shellout_response('arch', 'example_arch')
     stub_shellout_response('ruby --version', '1.2.3')
     stub_shellout_response('git rev-parse --short HEAD', 'abcdef')
@@ -64,7 +64,7 @@ RSpec.describe GDK::Command::DebugInfo do
 
     context 'an error is raised during shellout' do
       before do
-        allow_gdk_shellout_command('uname -a', any_args).and_raise('halt and catch fire')
+        allow_gdk_shellout_command('uname -moprsv', any_args).and_raise('halt and catch fire')
       end
 
       it 'displays the error message and continues' do

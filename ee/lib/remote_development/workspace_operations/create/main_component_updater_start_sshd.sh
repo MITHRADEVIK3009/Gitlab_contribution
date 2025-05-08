@@ -8,8 +8,9 @@ if command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
   echo "$(date -Iseconds): 'sudo' is available and doesn't require a password (non-interactive)."
   if ! sudo chmod 600 /etc/ssh/ssh_host_*key; then
     echo "$(date -Iseconds): Failed to update permissions of the private keys with sudo."
+  else
+    echo "$(date -Iseconds): Updated the permissions of the private keys with sudo."
   fi
-  echo "$(date -Iseconds): Updated the permissions of the private keys with sudo."
 else
   use_sudo=""
   echo "$(date -Iseconds): 'sudo' is either not available or requires a password (non-interactive). Not using sudo."

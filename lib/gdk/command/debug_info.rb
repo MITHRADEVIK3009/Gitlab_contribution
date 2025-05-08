@@ -51,7 +51,7 @@ module GDK
       end
 
       def os_name
-        shellout('uname -a')
+        shellout('uname -moprsv')
       end
 
       def arch

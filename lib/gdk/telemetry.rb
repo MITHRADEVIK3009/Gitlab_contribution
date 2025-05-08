@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'etc'
+require 'openssl'
 
 autoload :GitlabSDK, 'gitlab-sdk'
 autoload :Sentry, 'sentry-ruby'
@@ -100,11 +101,16 @@ module GDK
     end
 
     def self.init_sentry
+      return if Sentry.configuration
+
       Sentry.init do |config|
         config.dsn = SENTRY_DSN
         config.breadcrumbs_logger = [:sentry_logger]
         config.traces_sample_rate = 1.0
         config.logger.level = Logger::WARN
+
+        # Pseudonymize server name using checksum for username and hostname
+        config.server_name = OpenSSL::Digest::SHA256.hexdigest([GDK.config.telemetry.username, config.server_name].join(':'))[0, 16]
 
         config.before_send = lambda do |event, hint|
           exception = hint[:exception]

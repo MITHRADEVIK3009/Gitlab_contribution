@@ -204,6 +204,8 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
       expect(config).to receive(:breadcrumbs_logger=).with([:sentry_logger])
       expect(config).to receive(:traces_sample_rate=).with(1.0)
       expect(config).to receive_message_chain(:logger, :level=).with(Logger::WARN)
+      expect(config).to receive(:server_name)
+      expect(config).to receive(:server_name=).with(/\A\h{16}\z/)
       expect(config).to receive(:before_send=).with(kind_of(Proc))
       expect(Sentry).to receive(:set_user).with({ username: 'testuser' })
 

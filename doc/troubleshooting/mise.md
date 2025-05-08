@@ -45,3 +45,28 @@ If you use `zsh` than this should do the trick:
 ```shell
 echo 'eval "$(mise activate zsh)"' >> ~/.zshrc
 ```
+
+## Mise not reading default configuration file
+
+In some cases, you may get into a situation where `mise` doesn't read/parse your existing config. In this state, `mise config` will return an empty list, despite your config being stored in a known config path (e.g. `~/.config/mise/config.toml`)
+
+```shell
+gdk@c2c644400e13:/gitlab-gdk$ mise config
+Path  Tools
+gdk@c2c644400e13:/gitlab-gdk$ ls ~/.config/mise/config.toml
+/home/gdk/.config/mise/config.toml
+```
+
+This could be due to a previous command setting that config file to untrusted. To reverse this, you can execute `mise trust <file>` and it should resolve the issue.
+
+```shell
+gdk@c2c644400e13:/gitlab-gdk$ mise config
+Path  Tools
+gdk@c2c644400e13:/gitlab-gdk$ mise trust ~/.config/mise/config.toml
+mise trusted /home/gdk
+gdk@c2c644400e13:/gitlab-gdk$ mise config
+Path                        Tools
+~/.config/mise/config.toml  (none)
+```
+
+In some limited circumstances, this approach may not work. In that case, perhaps try following the troubleshooting in [this article](https://glenn-roberts.com/posts/2025/03/11/when-mise-ignores-your-global-config-a-tale-of-red-herrings-and-stale-state/).

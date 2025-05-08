@@ -20,7 +20,7 @@ module GDK
         when 'get'
           config_get(*args)
         when 'set'
-          GDK::Output.abort('Usage: gdk config set <name> <value>') if args.length != 2
+          GDK::Output.abort('Usage: gdk config set <name> <value>', report_error: false) if args.length != 2
 
           config_set(*args)
         when 'list'

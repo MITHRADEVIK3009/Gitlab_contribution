@@ -1,7 +1,13 @@
 # frozen_string_literal: true
 
-require 'rails_helper'
+require 'spec_helper'
 
 RSpec.describe Packages::Cargo::Metadatum, type: :model, feature_category: :package_registry do
-  pending "add some examples to (or delete) #{__FILE__}"
+  describe 'relationships' do
+    it { is_expected.to belong_to(:package) }
+  end
+
+  describe 'validations' do
+    it { is_expected.to validate_presence_of(:package) }
+  end
 end

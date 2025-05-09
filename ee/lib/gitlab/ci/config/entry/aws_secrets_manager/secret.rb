@@ -16,8 +16,8 @@ module Gitlab
             validations do
               validates :config, type: Hash, allowed_keys: ALLOWED_KEYS
               validate :validate_secret_id
-              validates :version_id, type: String, allow_nil: true
-              validates :version_stage, type: String, allow_nil: true
+              validate :validate_version_info
+              validate :validate_version_info
               validates :region, type: String, allow_nil: true
             end
 
@@ -29,6 +29,15 @@ module Gitlab
               end
 
               validator.errors.add(:base, "secret_id should be a string") unless secret_id.is_a?(String)
+            end
+
+            def validate_version_info
+              # We have to override the error messages otherwise the '_id' is stripped off
+              validator.errors.add(:base, "version_id should be a string") unless
+                version_id.is_a?(String) || version_id.nil?
+
+              validator.errors.add(:base, "version_stage should be a string") unless
+                version_stage.is_a?(String) || version_stage.nil?
             end
 
             def value

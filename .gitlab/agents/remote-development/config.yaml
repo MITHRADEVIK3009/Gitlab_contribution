@@ -6,3 +6,8 @@ observability:
 remote_development:
   enabled: true
   dns_zone: "workspaces.gitlab.dev"
+
+  default_runtime_class: "sysbox-runc"
+  allow_privilege_escalation: true
+  annotations:
+    "io.kubernetes.cri-o.userns-mode": "auto:size=65536"

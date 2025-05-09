@@ -398,7 +398,7 @@ RSpec.describe Gitlab::Ci::YamlProcessor, feature_category: :pipeline_compositio
       end
     end
 
-    context 'on AWS Secrets Manager' do
+    context 'on aws_secrets_manager' do
       let(:secrets) do
         {
           DATABASE_PASSWORD: {

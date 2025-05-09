@@ -3,7 +3,7 @@
 # See https://docs.gitlab.com/ee/development/migration_style_guide.html
 # for more information on how to write migrations for GitLab.
 
-class AddIndexToCargoMetadataName < Gitlab::Database::Migration[2.3]
+class AddCargoMetadataTable < Gitlab::Database::Migration[2.3]
   # When using the methods "add_concurrent_index" or "remove_concurrent_index"
   # you must disable the use of transactions
   # as these methods can not run in an existing transaction.
@@ -26,13 +26,16 @@ class AddIndexToCargoMetadataName < Gitlab::Database::Migration[2.3]
   milestone '18.0'
   disable_ddl_transaction!
 
-  INDEX_NAME = 'packages_cargo_medata_on_name'
+  def change
+    create_table :packages_cargo_metadata, id: false do |t| # rubocop:disable Migration/EnsureFactoryForTable, Lint/RedundantCopDisableDirective -- False Positive
+      t.references :package, primary_key: true, index: false, default: nil,
+        foreign_key: { to_table: :packages_packages, on_delete: :cascade }, type: :bigint
+      t.text :name
+      t.jsonb :index_content
 
-  def up
-    add_concurrent_index :packages_cargo_metadata, :name, name: INDEX_NAME
-  end
+      t.timestamps_with_timezone null: false
+    end
 
-  def down
-    remove_concurrent_index_by_name :packages_cargo_metadata, name: INDEX_NAME
+    add_text_limit :packages_cargo_metadata, :name, 64
   end
 end

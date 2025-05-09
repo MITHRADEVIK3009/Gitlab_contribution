@@ -56,7 +56,7 @@ module GDK
 
       def gdk_tmp_clean
         notice('Cleaning GDK tmp/ ..')
-        shellout(GIT_CLEAN_TMP_CMD, chdir: config.gdk_root)
+        shellout(GIT_CLEAN_TMP_CMD)
       end
 
       def gdk_bundle
@@ -65,15 +65,15 @@ module GDK
       end
 
       def reset_configs
-        shellout(RESET_CONFIGS_CMD, chdir: config.gdk_root)
+        shellout(RESET_CONFIGS_CMD)
       end
 
       def gdk_bundle_install
-        shellout(bundle_install_cmd, chdir: config.gdk_root)
+        shellout(bundle_install_cmd)
       end
 
       def gdk_bundle_pristine
-        shellout(BUNDLE_PRISTINE_CMD, chdir: config.gdk_root)
+        shellout(BUNDLE_PRISTINE_CMD)
       end
 
       def gitlab_bundle
@@ -99,8 +99,8 @@ module GDK
         shellout(GIT_CLEAN_TMP_CMD, chdir: config.gitlab.dir)
       end
 
-      def shellout(cmd, chdir: config.gdk_root)
-        sh = Shellout.new(cmd, chdir: chdir)
+      def shellout(cmd, **opts)
+        sh = Shellout.new(cmd, **opts)
         sh.stream
         sh.success?
       rescue StandardError => e

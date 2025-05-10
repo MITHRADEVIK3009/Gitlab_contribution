@@ -235,11 +235,51 @@ RSpec.describe MergeRequest, factory_default: :keep, feature_category: :code_rev
     end
 
     describe '.by_blob_path' do
-      let(:path) { 'bar/branch-test.txt' }
+      subject { described_class.by_blob_path(path) }
 
-      it 'returns MRs that modified blob by provided path' do
-        expect(described_class.by_blob_path(path))
-          .to match_array([merge_request4])
+      let_it_be(:project)       { create(:project, :repository) }
+      let_it_be(:target_branch) { project.default_branch }
+      let_it_be(:path)          { 'new_or_changed_file.txt' }
+      let_it_be(:other_path)    { 'other_file.txt' }
+
+      def create_mr_with_file(old_path:, new_path:)
+        mr = create(
+          :merge_request,
+          :unique_branches,
+          source_project: project,
+          target_branch: target_branch
+        )
+
+        diff = create(:merge_request_diff, merge_request: mr)
+        create(
+          :merge_request_diff_file,
+          merge_request_diff: diff,
+          old_path: old_path,
+          new_path: new_path
+        )
+
+        mr
+      end
+
+      let_it_be(:mr_adding_file) { create_mr_with_file(old_path: "", new_path: path) }
+      let_it_be(:mr_modifying_file) { create_mr_with_file(old_path: path, new_path: path) }
+      let_it_be(:mr_deleting_file) { create_mr_with_file(old_path: path, new_path: "") }
+      let_it_be(:mr_renaming_to_path) { create_mr_with_file(old_path: other_path, new_path: path) }
+      let_it_be(:mr_renaming_from_path) { create_mr_with_file(old_path: path, new_path: other_path) }
+      let_it_be(:mr_unrelated_change) { create_mr_with_file(old_path: 'foo.txt', new_path: 'bar.txt') }
+
+      it 'includes the add/modify/delete/rename-to/rename-from MRs' do
+        expect(subject).to contain_exactly(
+          mr_adding_file,
+          mr_modifying_file,
+          mr_deleting_file,
+          mr_renaming_to_path,
+          mr_renaming_from_path
+        )
+      end
+
+      it 'excludes unrelated MRs' do
+        expect(subject).not_to include(mr_unrelated_change)
       end
     end
 

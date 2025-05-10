@@ -582,7 +582,7 @@ class MergeRequest < ApplicationRecord
 
   scope :by_blob_path, ->(path) do
     joins(latest_merge_request_diff: :merge_request_diff_files)
-      .where(merge_request_diff_files: { old_path: path })
+      .merge(MergeRequestDiffFile.by_paths(path))
   end
 
   def self.total_time_to_merge

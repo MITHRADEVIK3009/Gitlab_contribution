@@ -37,6 +37,7 @@ class DeployToken < ApplicationRecord
   scope :order_expires_at_asc, -> { order(expires_at: :asc) }
   scope :group_token, -> { where(deploy_token_type: :group_type) }
   scope :project_token, -> { where(deploy_token_type: :project_type) }
+  scope :with_owners_and_maintainers, -> { includes(projects: :owners_and_maintainers) }
 
   validate :no_groups, unless: :group_type?
   validate :no_projects, unless: :project_type?

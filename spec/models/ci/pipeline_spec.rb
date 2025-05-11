@@ -6201,7 +6201,7 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       expect(pipeline.queued_duration).to eq(expected_duration)
     end
 
-    it 'returns 0 queued duration when created and finished at the same time' do
+    it 'returns nil queued duration when created and finished at the same time' do
       # Simulate a pipeline that was created and finished instantly
       now = Time.current
       pipeline = build(:ci_pipeline, created_at: now, finished_at: now, started_at: nil)

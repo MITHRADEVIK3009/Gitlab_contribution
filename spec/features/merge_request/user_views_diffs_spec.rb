@@ -11,6 +11,9 @@ RSpec.describe 'User views diffs', :js, feature_category: :code_review_workflow 
   let(:view) { 'inline' }
 
   before do
+    # prevent the MR-status subscription from ever firing
+    merge_request.skip_merge_status_trigger = true
+
     visit(diffs_project_merge_request_path(project, merge_request, view: view))
 
     wait_for_requests

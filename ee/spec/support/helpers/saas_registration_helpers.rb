@@ -259,12 +259,24 @@ module SaasRegistrationHelpers
   def expect_to_be_in_learn_gitlab
     expect(page).to have_content('Learn GitLab')
 
-    # Commenting out as we've removed the cookie that toggles that modal
-    # See: https://gitlab.com/gitlab-org/gitlab/-/issues/537444
-    # page.within('[data-testid="invite-modal"]') do
-    #   expect(page).to have_content('GitLab is better with colleagues!')
-    #   expect(page).to have_content('Congratulations on creating your project')
-    # end
+    page.within('[data-testid="invite-modal"]') do
+      expect(page).to have_content('GitLab is better with colleagues!')
+      expect(page).to have_content('Congratulations on creating your project')
+    end
+  end
+
+  def expect_to_be_in_get_started
+    within_testid('super-sidebar') do
+      expect(page).to have_link('Get started')
+    end
+
+    within_testid('top-bar') do
+      expect(page).to have_link('Get started')
+    end
+
+    within_testid('get-started-page') do
+      expect(page).to have_content('Quick start')
+    end
   end
 
   def expect_to_see_group_and_project_creation_form
@@ -416,7 +428,6 @@ module SaasRegistrationHelpers
 
   def fill_company_form_fields
     fill_in 'company_name', with: 'Test Company'
-    select '1 - 99', from: 'company_size'
     select 'United States of America', from: 'country'
     select 'Florida', from: 'state'
     fill_in 'phone_number', with: '+1234567890'
@@ -425,7 +436,6 @@ module SaasRegistrationHelpers
   def company_params(user)
     ActionController::Parameters.new(
       company_name: 'Test Company',
-      company_size: '1-99',
       first_name: user.first_name,
       last_name: 'User',
       phone_number: '+1234567890',

@@ -72,6 +72,12 @@ module EE
           ::Gitlab::CurrentSettings.disable_overriding_approvers_per_merge_request
       end
 
+      with_scope :global
+      condition(:disable_invite_members) do
+        License.feature_available?(:disable_invite_members) &&
+          ::Gitlab::CurrentSettings.current_application_settings.disable_invite_members?
+      end
+
       condition(:group_merge_request_approval_settings_enabled) do
         @subject.feature_available?(:merge_request_approvers)
       end
@@ -239,6 +245,7 @@ module EE
 
       rule { membership_locked_via_parent_group }.policy do
         prevent :import_project_members_from_another_project
+        prevent :invite_member
       end
 
       condition(:custom_roles_allowed) do
@@ -399,6 +406,10 @@ module EE
         prevent(:read_project_merge_request_analytics)
         prevent(:read_code_review_analytics)
         prevent(:read_issue_analytics)
+      end
+
+      rule { ~admin & disable_invite_members }.policy do
+        prevent :invite_project_members
       end
 
       rule { feature_flags_related_issues_disabled | repository_disabled }.policy do
@@ -637,7 +648,11 @@ module EE
       end
 
       rule { issues_disabled & merge_requests_disabled }.policy do
-        prevent(*create_read_update_admin_destroy(:iteration))
+        prevent :read_iteration
+        prevent :create_iteration
+        prevent :update_iteration
+        prevent :admin_iteration
+        prevent :destroy_iteration
       end
 
       rule { repository_disabled }.policy do
@@ -920,7 +935,9 @@ module EE
         prevent(*readonly_abilities)
 
         readonly_features.each do |feature|
-          prevent(*create_update_admin(feature))
+          prevent :"create_#{feature}"
+          prevent :"update_#{feature}"
+          prevent :"admin_#{feature}"
         end
       end
 

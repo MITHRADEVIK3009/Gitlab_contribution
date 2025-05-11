@@ -205,13 +205,14 @@ export const createComplianceFrameworkMutationResponse = (
   },
 });
 
-export const createProject = ({ id, groupPath } = {}) => ({
+export const createProject = ({ id, groupPath, archived = false } = {}) => ({
   id: `gid://gitlab/Project/${id}`,
   name: `Project ${id}`,
   description: `Project description ${id}`,
   webUrl: `${groupPath}/project${id}`,
   visibility: 'public',
   fullPath: `${groupPath}/project${id}`,
+  archived,
   namespace: {
     webUrl: `${groupPath}`,
     fullName: `Project ${id} group`,
@@ -238,6 +239,7 @@ export const createComplianceFrameworksResponse = ({
   count = 1,
   pageInfo = {},
   groupPath = 'foo',
+  archivedProject = null,
 } = {}) => {
   return {
     data: {
@@ -246,7 +248,7 @@ export const createComplianceFrameworksResponse = ({
         projects: {
           nodes: Array(count)
             .fill(null)
-            .map((_, id) => createProject({ id, groupPath })),
+            .map((_, id) => createProject({ id, groupPath, archived: id === archivedProject })),
           pageInfo: {
             hasNextPage: true,
             hasPreviousPage: false,
@@ -295,6 +297,7 @@ export const createFramework = ({
   default: isDefault,
   description: `This is a framework ${id}`,
   color: `#3cb37${id}`,
+  updatedAt: '2025-04-03T02:01:00Z',
   complianceRequirements: {
     nodes: [],
   },
@@ -578,6 +581,17 @@ export const mockGitLabStandardControls = [
   {
     id: 'minimum_approvals_required',
     name: 'Minimum approvals required',
+    expression: {
+      field: 'minimum_approvals_required',
+      operator: '=',
+      value: 1,
+      __typename: 'IntegerExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'minimum_approvals_required_1',
+    name: 'At least one approval',
     expression: {
       field: 'minimum_approvals_required',
       operator: '=',

@@ -8,7 +8,7 @@ module EE
     prepended do
       DORMANT_REVIEW_PERIOD = 18.hours.ago
 
-      cascading_attr :duo_features_enabled
+      cascading_attr :duo_features_enabled, :model_prompt_cache_enabled
 
       scope :requiring_dormant_member_review, ->(limit) do
         # look for settings that have not been reviewed in more than
@@ -57,8 +57,8 @@ module EE
       validates :remove_dormant_members_period,
         numericality: { only_integer: true, greater_than_or_equal_to: 90, less_than_or_equal_to: 1827 } # 90d - ~5 years
 
-      enum enterprise_users_extensions_marketplace_opt_in_status:
-        ::Enums::WebIde::ExtensionsMarketplaceOptInStatus.statuses, _prefix: :enterprise_users_extensions_marketplace
+      enum :enterprise_users_extensions_marketplace_opt_in_status,
+        ::Enums::WebIde::ExtensionsMarketplaceOptInStatus.statuses, prefix: :enterprise_users_extensions_marketplace
 
       attribute :security_policies, default: -> { {} }
       validates :security_policies, json_schema: { filename: "application_setting_security_policies" }
@@ -126,6 +126,10 @@ module EE
       end
 
       def experiment_settings_allowed?
+        namespace.root?
+      end
+
+      def prompt_cache_settings_allowed?
         namespace.root?
       end
 

@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projects do
+  using RSpec::Parameterized::TableSyntax
+
   describe 'nested epic request' do
     it { expect(described_class).to have_graphql_field(:epicsEnabled) }
     it { expect(described_class).to have_graphql_field(:epic) }
@@ -19,6 +21,7 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
   it { expect(described_class).to have_graphql_field(:vulnerability_severities_count) }
   it { expect(described_class).to have_graphql_field(:vulnerabilities_count_by_day) }
   it { expect(described_class).to have_graphql_field(:vulnerability_grades) }
+  it { expect(described_class).to have_graphql_field(:analyzer_statuses) }
   it { expect(described_class).to have_graphql_field(:code_coverage_activities) }
   it { expect(described_class).to have_graphql_field(:stats) }
   it { expect(described_class).to have_graphql_field(:billable_members_count) }
@@ -249,24 +252,6 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
         results = search_results.dig('data', 'group', 'vulnerabilityIdentifierSearch')
         expect(results).to contain_exactly(identifier.name)
       end
-
-      context 'when flags that solve cross-joins are disabled' do
-        before do
-          # This test cannot pass in a post Sec Decomposition Gitlab instance, so we skip it if
-          # that's what we're running in.
-          # It won't be turned off post decomposition, so this will be cleaned up with the FFs.
-          # Consult https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180764 for more info.
-          skip_if_multiple_databases_are_setup(:sec)
-
-          stub_feature_flags(sum_vulnerability_count_for_group_using_vulnerability_statistics: false)
-          stub_feature_flags(search_identifier_name_in_group_using_vulnerability_statistics: false)
-        end
-
-        it 'returns the matching search result' do
-          results = search_results.dig('data', 'group', 'vulnerabilityIdentifierSearch')
-          expect(results).to contain_exactly(identifier.name)
-        end
-      end
     end
 
     context 'when user do not have access' do
@@ -318,6 +303,53 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
 
         results = search_results.dig('data', 'group', 'vulnerabilityNamespaceStatistic')
         expect(results).to be_nil
+      end
+    end
+  end
+
+  describe 'analyzer_statuses' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:group_analyzer_statuses) { create(:analyzer_namespace_status, namespace: group) }
+    let_it_be(:user) { create(:user) }
+
+    where(:user_role, :licensed_feature, :data_expected) do
+      :guest      | false | false
+      :guest      | true  | false
+      :developer  | false | false
+      :developer  | true  | false
+      :reporter   | false | false
+      :reporter   | true  | false
+      :maintainer | false | false
+      :maintainer | true  | true
+      :owner      | false | false
+      :owner      | true  | true
+    end
+
+    with_them do
+      let(:query) do
+        <<~GQL
+        query {
+          group(fullPath: "#{group.full_path}") {
+            analyzerStatuses {
+              analyzerType
+            }
+          }
+        }
+        GQL
+      end
+
+      before do
+        stub_licensed_features(security_inventory: licensed_feature)
+        group.add_member(user, user_role)
+      end
+
+      subject(:search_results) do
+        GitlabSchema.execute(query, context: { current_user: user }).as_json
+      end
+
+      it 'returns data only when expected' do
+        results = search_results.dig('data', 'group', 'analyzerStatuses')
+        expect(results.present?).to be(data_expected)
       end
     end
   end

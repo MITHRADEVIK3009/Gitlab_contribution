@@ -11193,12 +11193,14 @@ paths:
       parameters:
       - in: path
         name: id
-        description: The ID of a secure file
-        type: integer
-        format: int32
+        description: |-
+          The ID or URL-encoded path of the project owned by the
+                  authenticated user
+        type: string
         required: true
       - in: path
         name: secure_file_id
+        description: The ID of a secure file
         type: integer
         format: int32
         required: true
@@ -11252,6 +11254,7 @@ paths:
         required: true
       - in: path
         name: secure_file_id
+        description: The ID of a secure file
         type: integer
         format: int32
         required: true
@@ -44186,6 +44189,9 @@ definitions:
       experiment_features_enabled:
         type: boolean
         description: Enable experiment features for this group
+      model_prompt_cache_enabled:
+        type: boolean
+        description: Enable model prompt cache for this group
     required:
     - name
     - path
@@ -44373,6 +44379,9 @@ definitions:
       experiment_features_enabled:
         type: boolean
         description: Enable experiment features for this group
+      model_prompt_cache_enabled:
+        type: boolean
+        description: Enable model prompt cache for this group
       prevent_sharing_groups_outside_hierarchy:
         type: boolean
         description: Prevent sharing groups within this namespace with any groups
@@ -49208,6 +49217,11 @@ definitions:
       title:
         type: string
         example: deploy
+      wiki_page_meta_id:
+        type: integer
+        format: int32
+        example:
+          wiki_page_meta_id: 123
     description: API_Entities_WikiPageBasic model
   API_Entities_WikiPage:
     type: object
@@ -49221,6 +49235,11 @@ definitions:
       title:
         type: string
         example: deploy
+      wiki_page_meta_id:
+        type: integer
+        format: int32
+        example:
+          wiki_page_meta_id: 123
       content:
         type: string
         example: Here is an instruction how to deploy this project.

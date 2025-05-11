@@ -33,13 +33,11 @@ export default {
     return {
       relatedVulnerabilities: [],
       pageInfo: {},
+      relatedVulnerabilitiesCount: 0,
       fetchNextPageInProgress: false,
     };
   },
   computed: {
-    relatedVulnerabilitiesCount() {
-      return this.relatedVulnerabilities.length;
-    },
     hasRelatedVulnerabilities() {
       return this.relatedVulnerabilitiesCount > 0;
     },
@@ -69,6 +67,7 @@ export default {
       update(data) {
         const relatedVulnerabilities = this.getRelatedVulnerabilities(data);
         this.pageInfo = relatedVulnerabilities?.pageInfo || {};
+        this.relatedVulnerabilitiesCount = relatedVulnerabilities?.count || 0;
 
         return relatedVulnerabilities?.nodes || [];
       },

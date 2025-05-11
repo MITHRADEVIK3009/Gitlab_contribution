@@ -8,7 +8,7 @@ module Types
 
         argument :status, Types::GlobalIDType[::WorkItems::Statuses::Status],
           required: false,
-          description: 'Status of the work item.',
+          description: 'Global ID of the status.',
           prepare: ->(global_id, _) {
             return if global_id.nil?
 

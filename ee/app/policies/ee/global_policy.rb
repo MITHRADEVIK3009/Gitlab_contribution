@@ -78,9 +78,9 @@ module EE
 
       condition(:duo_chat_enabled_for_user) do
         if duo_chat_self_hosted?
-          self_hosted_models_available_for?(@user)
+          @user.allowed_to_use?(:duo_chat, service_name: :self_hosted_models)
         else
-          user.allowed_to_use?(:duo_chat)
+          @user.allowed_to_use?(:duo_chat)
         end
       end
 
@@ -101,6 +101,8 @@ module EE
       condition(:user_allowed_to_manage_self_hosted_models_settings) do
         next false if ::Feature.disabled?(:allow_self_hosted_features_for_com) &&
           ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+        next false if ::Gitlab::CurrentSettings.gitlab_dedicated_instance?
 
         (::License.current&.ultimate? || ::License.current&.premium?) &&
           ::GitlabSubscriptions::AddOnPurchase.for_self_managed.for_duo_enterprise.active.exists?
@@ -129,6 +131,16 @@ module EE
 
       condition(:duo_core_features_available) do
         License.duo_core_features_available?
+      end
+
+      condition(:duo_core_features_enabled) do
+        next false if ::Feature.disabled?(:allow_duo_base_access, :instance)
+
+        ::Ai::Setting.duo_core_features_enabled?
+      end
+
+      rule { duo_core_features_available & duo_core_features_enabled }.policy do
+        enable :access_duo_core_features
       end
 
       rule { ~anonymous & remote_development_feature_licensed }.policy do
@@ -249,10 +261,6 @@ module EE
     # Check whether a user is allowed to use Duo Chat powered by self-hosted models
     def duo_chat_self_hosted?
       ::Ai::FeatureSetting.find_by_feature(:duo_chat)&.self_hosted?
-    end
-
-    def self_hosted_models_available_for?(user)
-      CloudConnector::AvailableServices.find_by_name(:self_hosted_models).allowed_for?(user)
     end
 
     def custom_role_ability(user)

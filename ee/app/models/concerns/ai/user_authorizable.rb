@@ -16,7 +16,7 @@ module Ai
     AMAZON_Q_FEATURES = [:duo_chat, :code_suggestions, :troubleshoot_job, :explain_vulnerability,
       :resolve_vulnerability, :summarize_comments].freeze
 
-    Response = Struct.new(:allowed?, :namespace_ids, :enablement_type, keyword_init: true)
+    Response = Struct.new(:allowed?, :namespace_ids, :enablement_type, :authorized_by_duo_core, keyword_init: true)
 
     included do
       def duo_pro_add_on_available_namespace_ids
@@ -67,9 +67,13 @@ module Ai
           .where(shared_with_group_id: group_ids_from_memberships)
             .pluck(:shared_group_id)
 
-          Group.where(
+          root_group_ids = Group.where(
             id: group_ids_from_project_authorizaton | group_ids_from_memberships | group_ids_from_linked_groups
           ).pluck(Arel.sql('traversal_ids[1]')).uniq
+
+          banned_root_group_ids = ::Namespaces::NamespaceBan.where(user_id: id).pluck(:namespace_id)
+
+          root_group_ids - banned_root_group_ids
         end
       end
       # rubocop: enable Database/AvoidUsingPluckWithoutLimit -- limited to a single user's groups
@@ -127,19 +131,35 @@ module Ai
         purchases = service.add_on_purchases.assigned_to_user(self)
         return unless purchases.any?
 
-        Response.new(allowed?: true, namespace_ids: purchases.uniq_namespace_ids, enablement_type: 'add_on')
+        Response.new(
+          allowed?: true,
+          namespace_ids: purchases.uniq_namespace_ids,
+          enablement_type: purchases.last.normalized_add_on_name,
+          authorized_by_duo_core: false
+        )
       end
 
       def check_duo_core_features(service)
+        return unless active? && !bot?
         return unless service.add_on_names.include?("duo_core") && duo_core_add_on?
 
         if saas? && Feature.enabled?(:duo_core_saas, self)
           groups = groups_with_duo_core_enabled
           return unless groups.any?
 
-          Response.new(allowed?: true, namespace_ids: groups.ids, enablement_type: 'add_on')
+          Response.new(
+            allowed?: true,
+            namespace_ids: groups.ids,
+            enablement_type: duo_core_add_on_purchase.normalized_add_on_name,
+            authorized_by_duo_core: true
+          )
         elsif !saas? && ::Ai::Setting.instance.duo_nano_features_enabled?
-          Response.new(allowed?: true, namespace_ids: [], enablement_type: 'add_on')
+          Response.new(
+            allowed?: true,
+            namespace_ids: [],
+            enablement_type: duo_core_add_on_purchase.normalized_add_on_name,
+            authorized_by_duo_core: true
+          )
         end
       end
 
@@ -155,18 +175,19 @@ module Ai
         seats = namespaces_allowed_in_com(feature_data[:maturity])
 
         if seats.any?
-          Response.new(allowed?: true, namespace_ids: seats, enablement_type: 'tier')
+          Response.new(allowed?: true, namespace_ids: seats, enablement_type: 'tier', authorized_by_duo_core: false)
         else
           denied_response
         end
       end
 
       def check_sm_free_access(licensed_feature)
-        Response.new(allowed?: licensed_to_use_in_sm?(licensed_feature), namespace_ids: [])
+        Response.new(allowed?: licensed_to_use_in_sm?(licensed_feature), namespace_ids: [],
+          authorized_by_duo_core: false)
       end
 
       def denied_response
-        Response.new(allowed?: false, namespace_ids: [])
+        Response.new(allowed?: false, namespace_ids: [], authorized_by_duo_core: false)
       end
 
       def groups_with_duo_core_enabled
@@ -175,9 +196,11 @@ module Ai
       end
 
       def duo_core_add_on?
-        # Duo Core doesn't use seats, so this checks if the user has access to the add-on through the instance
-        # or a root group membership
-        GitlabSubscriptions::AddOnPurchase.for_duo_core.for_user(self).active.any?
+        duo_core_add_on_purchase.present?
+      end
+
+      def duo_core_add_on_purchase
+        @duo_core_add_on_purchase ||= GitlabSubscriptions::AddOnPurchase.for_duo_core.for_user(self).active.first
       end
 
       def amazon_q_connected?(ai_feature)

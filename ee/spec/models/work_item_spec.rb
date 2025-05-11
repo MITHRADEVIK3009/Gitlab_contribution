@@ -507,6 +507,19 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
     it { is_expected.to contain_exactly(work_item_without_progress, work_item_with_stale_reminder) }
   end
 
+  describe '.with_status' do
+    let_it_be(:to_do_work_item) { create(:work_item, :task, project: reusable_project, system_defined_status_id: 1) }
+    let_it_be(:in_progress_work_item) do
+      create(:work_item, :task, project: reusable_project, system_defined_status_id: 2)
+    end
+
+    let(:status) { build(:work_item_system_defined_status) }
+
+    subject { described_class.with_status(status) }
+
+    it { is_expected.to contain_exactly(to_do_work_item) }
+  end
+
   describe 'versioned descriptions' do
     it_behaves_like 'versioned description'
 
@@ -791,6 +804,28 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
       # from spec itself
       # 4 queries to load the notes to verify lazy_user_notes returns the right notes
       expect(recorder.count).to eq(11)
+    end
+  end
+
+  describe '.linked_items_for' do
+    let_it_be(:items) { create_list(:work_item, 3, project: reusable_project) }
+    let_it_be(:linked_items) { create_list(:work_item, 3, project: reusable_project) }
+
+    subject(:linked_by_type) { described_class.linked_items_for(items.pluck(:id), link_type: type_filter) }
+
+    before do
+      create(:work_item_link, source: items[0], target: linked_items[0], link_type: 'relates_to')
+      create(:work_item_link, source: items[1], target: linked_items[1], link_type: 'blocks')
+      create(:work_item_link, source: linked_items[2], target: items[2], link_type: 'blocks')
+    end
+
+    where(type_filter: %w[relates_to blocks is_blocked_by])
+
+    with_them do
+      it 'returns the linked items with the specified link type' do
+        expect(linked_by_type.first.issue_link_type).to eq(type_filter)
+        expect(linked_by_type.first.issue_link_type).to eq(type_filter)
+      end
     end
   end
 end

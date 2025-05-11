@@ -610,7 +610,6 @@ RSpec.describe GlobalPolicy, :aggregate_failures, feature_category: :shared do
           allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:self_hosted_models)
                                                                             .and_return(self_hosted_service_data)
           allow(current_user).to receive(:allowed_to_use?).and_return(allowed_to_use)
-          allow(self_hosted_service_data).to receive(:allowed_for?).with(current_user).and_return(allowed_to_use)
           allow(self_hosted_service_data).to receive(:free_access?).and_return(free)
         end
 
@@ -755,6 +754,16 @@ RSpec.describe GlobalPolicy, :aggregate_failures, feature_category: :shared do
     end
 
     context 'when admin' do
+      context 'when on dedicated installation', :enable_admin_mode do
+        before do
+          allow(Gitlab::CurrentSettings).to receive(:gitlab_dedicated_instance?).and_return(true)
+        end
+
+        include_context 'with license setup', ultimate: true, premium: false
+        include_context 'with active add-on'
+        include_examples 'disallowed to manage self-hosted models'
+      end
+
       context 'Ultimate + Active Add-on', :enable_admin_mode do
         include_context 'with license setup', ultimate: true, premium: false
         include_context 'with active add-on'
@@ -900,6 +909,46 @@ RSpec.describe GlobalPolicy, :aggregate_failures, feature_category: :shared do
 
       context 'with admin mode enabled', :enable_admin_mode do
         it { is_expected.to be_allowed(:manage_duo_core_settings) }
+      end
+    end
+  end
+
+  describe 'access_duo_core_features' do
+    let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+
+    context 'when Duo Core features are not available' do
+      before do
+        stub_licensed_features(code_suggestions: false, ai_chat: false)
+      end
+
+      it { is_expected.to be_disallowed(:access_duo_core_features) }
+    end
+
+    context 'when Duo Core features are available' do
+      context 'when Duo Core features are not enabled' do
+        before do
+          ::Ai::Setting.instance.update!(duo_core_features_enabled: false)
+        end
+
+        it { is_expected.to be_disallowed(:access_duo_core_features) }
+      end
+
+      context 'when Duo Core features are enabled' do
+        before do
+          ::Ai::Setting.instance.update!(duo_core_features_enabled: true)
+        end
+
+        context 'when allow_duo_base_access flag is off' do
+          before do
+            stub_feature_flags(allow_duo_base_access: false)
+          end
+
+          it { is_expected.to be_disallowed(:access_duo_core_features) }
+        end
+
+        context 'when allow_duo_base_access flag is on' do
+          it { is_expected.to be_allowed(:access_duo_core_features) }
+        end
       end
     end
   end

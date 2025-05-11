@@ -16,7 +16,6 @@ module EE
       include ::WebHooks::HasWebHooks
       include CanMoveRepositoryStorage
       include ReactiveCaching
-      include IssueParent
       include ::WorkItems::Parent
       include Elastic::MaintainElasticsearchOnGroupUpdate
       include ProductAnalyticsHelpers
@@ -102,13 +101,15 @@ module EE
 
       has_many :subscription_seat_assignments, class_name: 'GitlabSubscriptions::SeatAssignment', foreign_key: :namespace_id
 
+      has_many :analyzer_group_statuses, class_name: 'Security::AnalyzerNamespaceStatus', foreign_key: :namespace_id, inverse_of: :namespace
+
       delegate :repository_read_only,
         :default_compliance_framework,
         :default_compliance_framework_id,
         to: :namespace_settings, allow_nil: true
 
       delegate :duo_availability, :duo_availability=, to: :namespace_settings
-      delegate :experiment_settings_allowed?, to: :namespace_settings
+      delegate :experiment_settings_allowed?, :prompt_cache_settings_allowed?, to: :namespace_settings
       delegate :user_cap_enabled?, to: :namespace_settings
 
       delegate :disable_personal_access_tokens=, to: :namespace_settings
@@ -118,6 +119,9 @@ module EE
       delegate :enable_auto_assign_gitlab_duo_pro_seats, :enable_auto_assign_gitlab_duo_pro_seats=, :enable_auto_assign_gitlab_duo_pro_seats_human_readable, :enable_auto_assign_gitlab_duo_pro_seats_human_readable=, to: :namespace_settings, allow_nil: true
 
       delegate :extended_grat_expiry_webhooks_execute, :extended_grat_expiry_webhooks_execute=, to: :namespace_settings
+
+      delegate :disable_invite_members, :disable_invite_members=, to: :namespace_settings
+      delegate :disable_invite_members?, to: :namespace_settings
 
       # Use +checked_file_template_project+ instead, which implements important
       # visibility checks
@@ -307,8 +311,7 @@ module EE
     end
 
     def ai_review_merge_request_allowed?(user)
-      ::Feature.enabled?(:ai_review_merge_request, user) &&
-        Ability.allowed?(user, :access_ai_review_mr, self) &&
+      Ability.allowed?(user, :access_ai_review_mr, self) &&
         ::Gitlab::Llm::FeatureAuthorizer.new(
           container: self,
           feature_name: :review_merge_request,
@@ -670,16 +673,7 @@ module EE
     end
 
     def vulnerability_scanners
-      # Disabling this feature flag would break GitLab.com post Secure Decomposition, so we are ensuring it's
-      # always active for GitLab.com. See https://gitlab.com/gitlab-org/gitlab/-/issues/523212 for more info.
-      # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- Intentional Platform disable
-      if ::Feature.enabled?(:group_vulnerability_scanners_using_statistics, self) || ::Gitlab.com?
-        return ::Vulnerabilities::Scanner.where(project: Vulnerabilities::Statistic.by_group(self).unarchived.select(:project_id))
-      end
-      # rubocop:enable Gitlab/AvoidGitlabInstanceChecks
-
-      ::Vulnerabilities::Scanner.where(project: projects_for_group_and_its_subgroups_without_deleted)
-        .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/514673')
+      ::Vulnerabilities::Scanner.where(project: Vulnerabilities::Statistic.by_group(self).unarchived.select(:project_id))
     end
 
     def vulnerability_historical_statistics
@@ -1023,12 +1017,6 @@ module EE
       actual_limits.exceeded?(:project_access_token_limit, active_project_tokens_of_root_ancestor)
     end
 
-    def pending_delete?
-      return false unless deletion_schedule
-
-      deletion_schedule.marked_for_deletion_on.future?
-    end
-
     def count_within_namespaces
       ::Group.where("traversal_ids @> '{?}'", id).count
     end
@@ -1064,10 +1052,15 @@ module EE
       namespace_settings.enterprise_users_extensions_marketplace_enabled?
     end
 
+    def disable_personal_access_tokens_available?
+      root? &&
+        ::Gitlab::Saas.feature_available?(:disable_personal_access_tokens) &&
+        licensed_feature_available?(:disable_personal_access_tokens)
+    end
+
     # Disable personal access tokens for enterprise users of this group
     def disable_personal_access_tokens?
-      root? &&
-        licensed_feature_available?(:disable_personal_access_tokens) &&
+      disable_personal_access_tokens_available? &&
         namespace_settings.disable_personal_access_tokens?
     end
 

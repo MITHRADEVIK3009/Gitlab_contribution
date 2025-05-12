@@ -30,14 +30,14 @@ RSpec.describe GDK::Command::Pristine do
         expect(Runit).to receive(:stop).with(quiet: true).and_return(true)
 
         # gdk_tmp_clean
-        expect_gdk_shellout_command(described_class::GIT_CLEAN_TMP_CMD, chdir: config.gdk_root).and_return(shellout_double)
+        expect_gdk_shellout_command(described_class::GIT_CLEAN_TMP_CMD).and_return(shellout_double)
 
         # gdk_bundle
-        expect_gdk_shellout_command(subject.bundle_install_cmd, chdir: config.gdk_root).and_return(shellout_double)
-        expect_gdk_shellout_command(described_class::BUNDLE_PRISTINE_CMD, chdir: config.gdk_root).and_return(shellout_double)
+        expect_gdk_shellout_command(subject.bundle_install_cmd).and_return(shellout_double)
+        expect_gdk_shellout_command(described_class::BUNDLE_PRISTINE_CMD).and_return(shellout_double)
 
         # reset_configs
-        expect_gdk_shellout_command(described_class::RESET_CONFIGS_CMD, chdir: config.gdk_root).and_return(shellout_double)
+        expect_gdk_shellout_command(described_class::RESET_CONFIGS_CMD).and_return(shellout_double)
 
         # gitlab_bundle
         expect_gdk_shellout_command(subject.bundle_install_cmd, chdir: config.gitlab.dir).and_return(shellout_double)

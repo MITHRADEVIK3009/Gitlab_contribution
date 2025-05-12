@@ -7,7 +7,6 @@ module EE
 
     prepended do
       include ::Gitlab::Utils::StrongMemoize
-      include CrudPolicyHelpers
       include RemoteDevelopment::GroupPolicy
       include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
 
@@ -847,8 +846,12 @@ module EE
       end
 
       rule { wiki_disabled }.policy do
-        prevent(*create_read_update_admin_destroy(:wiki))
-        prevent(:download_wiki_code)
+        prevent :read_wiki
+        prevent :create_wiki
+        prevent :update_wiki
+        prevent :admin_wiki
+        prevent :destroy_wiki
+        prevent :download_wiki_code
       end
 
       rule { can?(:admin_push_rules) }.policy do
@@ -970,6 +973,12 @@ module EE
         @subject.licensed_feature_available?(:group_bulk_edit)
       end
 
+      condition(:disable_invite_members_for_group, scope: :subject) do
+        ::Gitlab::Saas.feature_available?(:group_disable_invite_members) &&
+          @subject.licensed_feature_available?(:disable_invite_members) &&
+          @subject.root_ancestor.disable_invite_members?
+      end
+
       condition(:disable_invite_members, scope: :global) do
         ::License.feature_available?(:disable_invite_members) &&
           ::Gitlab::CurrentSettings.current_application_settings.disable_invite_members?
@@ -979,7 +988,7 @@ module EE
         enable :bulk_admin_epic
       end
 
-      rule { ~admin & disable_invite_members }.policy do
+      rule { ~admin & ((~is_gitlab_com & disable_invite_members) | disable_invite_members_for_group) }.policy do
         prevent :invite_group_members
       end
 

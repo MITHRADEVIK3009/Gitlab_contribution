@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cache, feature_category: :global_search do
+RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, feature_category: :global_search do
   let_it_be(:project_1) { create(:project, :public, :repository) }
   let_it_be(:project_2) { create(:project, :public, :repository) }
   let_it_be(:project_3) { create(:project, :public, :repository) }
@@ -53,57 +53,6 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cach
       requested_url = custom_node.index_base_url + expected_path
       expect(Gitlab::HTTP).to receive(method).with(requested_url, anything).and_return(success)
       make_request
-    end
-  end
-
-  shared_examples 'without node backoffs' do |method|
-    context 'and an exception occurs' do
-      it 'does not backoff current node and exception is still raised' do
-        expect(::Search::Zoekt::NodeBackoff).not_to receive(:new)
-        expect(::Gitlab::HTTP).to receive(method).and_raise 'boom'
-        expect { make_request }.to raise_error 'boom'
-      end
-    end
-
-    context 'when a backoff is active for zoekt node' do
-      it 'does not raise an exception' do
-        node.backoff.backoff!
-
-        expect { make_request }.not_to raise_error
-      end
-    end
-  end
-
-  shared_examples 'with node backoffs' do |method|
-    before do
-      node.backoff.remove_backoff!
-    end
-
-    context 'when an exception occurs' do
-      it 'backs off current node and re-raises the exception' do
-        expect_next_instance_of(::Search::Zoekt::NodeBackoff) do |backoff|
-          expect(backoff).to receive(:backoff!)
-        end
-        expect(::Gitlab::HTTP).to receive(method).and_raise 'boom'
-        expect { make_request }.to raise_error 'boom'
-      end
-    end
-
-    context 'when a backoff is active for zoekt node' do
-      it 'raises an exception' do
-        node.backoff.backoff!
-        expect { make_request }.to raise_error(
-          ::Search::Zoekt::Errors::BackoffError, /Zoekt node cannot be used yet because it is in back off period/
-        )
-      end
-    end
-
-    context 'when feature flag zoekt_node_backoffs is disabled' do
-      before do
-        stub_feature_flags(zoekt_node_backoffs: false)
-      end
-
-      it_behaves_like 'without node backoffs', method
     end
   end
 
@@ -226,10 +175,6 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cach
       let(:expected_path) { '/api/search' }
     end
 
-    it_behaves_like 'with node backoffs', :post do
-      let(:make_request) { search }
-    end
-
     it_behaves_like 'with connection errors', :post
   end
 
@@ -267,117 +212,6 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cach
         expect { search }.to raise_error(/Too many targets/)
       end
     end
-  end
-
-  describe '#index' do
-    let(:node) { ::Search::Zoekt::Node.last }
-    let(:node_id) { node.id }
-    let(:successful_response) { true }
-    let(:response_body) { {} }
-    let(:response) do
-      instance_double(HTTParty::Response,
-        code: 200,
-        success?: successful_response,
-        parsed_response: response_body,
-        response: instance_double(Net::HTTPResponse, body: response_body.to_json),
-        body: response_body.to_json
-      )
-    end
-
-    subject(:index) { client.index(project_1, node_id) }
-
-    it 'indexes the project to make it searchable',
-      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444861' do
-      search_results = client.search('use.*egex', num: 10, project_ids: [project_1.id], node_id: node_id,
-        search_mode: :regex)
-      expect(search_results.result[:Files].to_a.size).to eq(0)
-
-      index
-
-      # Add delay to allow Zoekt wbeserver to finish the indexing
-      10.times do
-        results = client.search('.*', num: 1, project_ids: [project_1.id], node_id: node_id, search_mode: :regex)
-        break if results.result[:FileCount] > 0
-
-        sleep 0.01
-      end
-
-      search_results = client.search('use.*egex', num: 10, project_ids: [project_1.id], node_id: node_id,
-        search_mode: :regex)
-      expect(search_results.result[:Files].to_a.size).to be > 0
-    end
-
-    context 'with an error in the response' do
-      let(:response_body) { { 'Error' => 'command failed: exit status 128' } }
-
-      it 'raises an exception when indexing errors out' do
-        allow(::Gitlab::HTTP).to receive(:post).and_return(response)
-
-        expect { index }.to raise_error(RuntimeError, 'command failed: exit status 128')
-      end
-    end
-
-    context 'when response code is 429' do
-      let(:response) do
-        instance_double(HTTParty::Response,
-          code: 429, success?: false
-        )
-      end
-
-      it 'raises an exception when indexing errors out' do
-        allow(::Gitlab::HTTP).to receive(:post).and_return(response)
-
-        expect { index }.to raise_error(described_class::TooManyRequestsError)
-      end
-    end
-
-    context 'with a failed response' do
-      let(:successful_response) { false }
-
-      it 'raises an exception when response is not successful' do
-        allow(::Gitlab::HTTP).to receive(:post).and_return(response)
-
-        expect { index }.to raise_error(RuntimeError, /Request failed with/)
-      end
-    end
-
-    it 'sets http the correct timeout' do
-      expect(::Gitlab::HTTP).to receive(:post)
-                                .with(anything, hash_including(timeout: described_class::INDEXING_TIMEOUT_S))
-                                .and_return(response)
-
-      index
-    end
-
-    it 'sets force flag' do
-      expect(::Gitlab::HTTP).to receive(:post) do |_url, options|
-        expect(Gitlab::Json.parse(options[:body], symbolize_keys: true)).to include(Force: true)
-      end.and_return(response)
-
-      client.index(project_1, node_id, force: true)
-    end
-
-    it 'sets callback body' do
-      callback_payload = { foo: 'bar', baz: 'bang', project_id: project_1.id }
-
-      expect(::Gitlab::HTTP).to receive(:post) do |_url, options|
-        expect(Gitlab::Json.parse(options[:body],
-          symbolize_keys: true)).to include(Callback: { name: 'index', payload: callback_payload })
-      end.and_return(response)
-
-      client.index(project_1, node_id, force: true, callback_payload: callback_payload)
-    end
-
-    it_behaves_like 'an authenticated zoekt request' do
-      let(:make_request) { index }
-    end
-
-    it_behaves_like 'with relative base_url', :post do
-      let(:make_request) { client.index(project_1, custom_node.id) }
-      let(:expected_path) { '/indexer/index' }
-    end
-
-    it_behaves_like 'with connection errors', :post
   end
 
   describe '#delete' do

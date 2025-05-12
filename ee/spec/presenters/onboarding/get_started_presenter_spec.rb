@@ -14,19 +14,19 @@ RSpec.describe Onboarding::GetStartedPresenter, :aggregate_failures, feature_cat
   describe '#attributes' do
     subject(:attributes) { presenter.attributes }
 
-    it 'returns a JSON string with sections' do
+    it 'returns a JSON string with all attributes' do
       expect(attributes).to be_a(String)
-      expect(parsed_attributes).to include('sections')
+      expect(parsed_attributes).to include('projectName', 'sections')
     end
 
     it 'includes all required sections' do
       expect(sections.size).to eq(4)
 
       titles = [
-        s_('GetStarted|Set up your code'),
-        s_('GetStarted|Configure a project'),
-        s_('GetStarted|Plan and execute work together'),
-        s_('GetStarted|Secure your deployment')
+        s_('LearnGitLab|Set up your code'),
+        s_('LearnGitLab|Configure a project'),
+        s_('LearnGitLab|Plan and execute work together'),
+        s_('LearnGitLab|Secure your deployment')
       ]
       expect(sections.pluck('title')).to eq(titles)
     end
@@ -50,6 +50,12 @@ RSpec.describe Onboarding::GetStartedPresenter, :aggregate_failures, feature_cat
       expect(sections.flat_map { |section| section['actions'] }).to all(satisfy(&actions_structure))
       expect(sections.find { |section| section['trialActions'] }&.fetch('trialActions'))
         .to all(satisfy(&actions_structure))
+    end
+
+    context 'for projectName' do
+      it 'includes project name' do
+        expect(parsed_attributes['projectName']).to eq(project.name)
+      end
     end
 
     context 'for code section' do

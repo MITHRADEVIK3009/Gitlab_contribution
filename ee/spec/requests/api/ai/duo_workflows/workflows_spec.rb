@@ -216,10 +216,8 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, :with_current_organization, fea
 
         post api(path, user), params: params
         expect(json_response['id']).to eq(Ai::DuoWorkflows::Workflow.last.id)
-        pipeline_id = json_response.dig('pipeline', 'id')
-
-        expect(pipeline_id).not_to be_nil
-        expect(json_response.dig('pipeline', 'path')).to eq("/#{project.full_path}/-/pipelines/#{pipeline_id}")
+        expect(json_response['workload']['id']).to eq(Ci::Workloads::Workload.last.id)
+        expect(::Ci::Pipeline.last.project_id).to eq(project.id)
       end
 
       context 'when Feature flag is disabled' do
@@ -230,9 +228,8 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, :with_current_organization, fea
         it 'does not start a pipeline' do
           post api(path, user), params: params
 
-          expect(json_response.dig('pipeline', 'id')).to eq(nil)
-          expect(json_response.dig('pipeline', 'path')).to eq(nil)
-          expect(json_response.dig('pipeline', 'message')).to eq('Can not execute workflow in CI')
+          expect(json_response.dig('workload', 'id')).to eq(nil)
+          expect(json_response.dig('workload', 'message')).to eq('Can not execute workflow in CI')
         end
       end
 
@@ -252,9 +249,8 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, :with_current_organization, fea
         it 'does not start a pipeline to execute workflow' do
           post api(path, user), params: params
           expect(json_response['id']).to eq(Ai::DuoWorkflows::Workflow.last.id)
-          expect(json_response.dig('pipeline', 'id')).to eq(nil)
-          expect(json_response.dig('pipeline', 'path')).to eq(nil)
-          expect(json_response.dig('pipeline', 'message')).to eq('Error in creating pipeline')
+          expect(json_response.dig('workload', 'id')).to eq(nil)
+          expect(json_response.dig('workload', 'message')).to eq('Error in creating workload: full error messages')
         end
       end
     end
@@ -326,14 +322,23 @@ message: "could not generate token" })
     end
 
     context 'when success' do
+      let(:gitlab_rails_token_expires_at) { 2.hours.from_now.to_i }
+      let(:duo_workflow_service_token_expires_at) { 1.hour.from_now.to_i }
+
       before do
         allow(::CloudConnector).to receive(:ai_headers).with(user).and_return({ header_key: 'header_value' })
+        allow_next_instance_of(::Gitlab::Tracking::StandardContext) do |context|
+          allow(context).to receive(:gitlab_team_member?).and_return(false)
+          allow(context).to receive(:gitlab_team_member?).with(user.id).and_return(true)
+        end
         allow_next_instance_of(::Ai::DuoWorkflows::CreateOauthAccessTokenService) do |service|
           allow(service).to receive(:execute).and_return({ status: :success,
-oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 'oauth_token') })
+oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 'oauth_token',
+  expires_at: gitlab_rails_token_expires_at) })
         end
         allow_next_instance_of(::Ai::DuoWorkflow::DuoWorkflowService::Client) do |client|
-          allow(client).to receive(:generate_token).and_return({ status: :success, token: 'duo_workflow_token' })
+          allow(client).to receive(:generate_token).and_return({ status: :success, token: 'duo_workflow_token',
+expires_at: duo_workflow_service_token_expires_at })
         end
       end
 
@@ -343,13 +348,16 @@ oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 
         expect(response).to have_gitlab_http_status(:created)
         expect(json_response['gitlab_rails']['base_url']).to eq(Gitlab.config.gitlab.url)
         expect(json_response['gitlab_rails']['token']).to eq('oauth_token')
+        expect(json_response['gitlab_rails']['token_expires_at']).to eq(gitlab_rails_token_expires_at)
         expect(json_response['duo_workflow_service']['base_url']).to eq("duo-workflow-service.example.com:50052")
         expect(json_response['duo_workflow_service']['token']).to eq('duo_workflow_token')
         expect(json_response['duo_workflow_service']['headers']['header_key']).to eq("header_value")
         expect(json_response['duo_workflow_service']['secure']).to eq(Gitlab::DuoWorkflow::Client.secure?)
+        expect(json_response['duo_workflow_service']['token_expires_at']).to eq(duo_workflow_service_token_expires_at)
         expect(json_response['duo_workflow_executor']['executor_binary_url']).to eq('https://example.com/executor')
         expect(json_response['duo_workflow_executor']['version']).to eq('v1.2.3')
         expect(json_response['workflow_metadata']['extended_logging']).to eq(true)
+        expect(json_response['workflow_metadata']['is_team_member']).to eq(true)
         expect(json_response['duo_workflow_executor']['executor_binary_urls']).to eq({
           'linux/arm' => 'https://example.com/linux-arm-executor.tar.gz',
           'darwin/arm64' => 'https://example.com/darwin-arm64-executor.tar.gz'

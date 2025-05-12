@@ -10,21 +10,26 @@ module Search
         new(...).execute
       end
 
-      def initialize(logger:)
+      def initialize(logger:, options: {})
         @logger = logger
         @entries = []
+        @options = options
       end
 
       def execute
         display_settings_section
+        display_nodes_section
         display_indexing_status_section
         display_feature_flags_sections
-        display_nodes_section
+
+        return unless options[:extended_mode]
+
+        log_node_details
       end
 
       private
 
-      attr_reader :logger, :entries
+      attr_reader :logger, :entries, :options
 
       def display_feature_flags_sections
         log_header("Feature Flags (Non-Default Values)")
@@ -120,7 +125,6 @@ module Search
         log_indexed_data
         log_node_watermark_levels
         display_entries
-        log_node_details
       end
 
       def display_indexing_status_section

@@ -12,7 +12,7 @@ module Gitlab
 
           class << self
             def review_queued_msg
-              s_("DuoCodeReview|I've received your Duo Code Review request, and will review your code shortly.")
+              s_("DuoCodeReview|is reviewing your merge request and will let you know when it's finished")
             end
 
             def resource_not_found_msg
@@ -66,7 +66,7 @@ module Gitlab
           ensure
             update_review_state('reviewed') if merge_request.present?
 
-            @progress_note&.destroy if duo_code_review_system_note_enabled?
+            @progress_note&.destroy
           end
 
           private
@@ -114,10 +114,7 @@ module Gitlab
               files_content[diff_file.new_path] = content if content.present?
             end
 
-            review_prompt = generate_review_prompt(diffs_and_paths, files_content)
-            return unless review_prompt.present?
-
-            response = review_response_for(review_prompt)
+            response = process_review_with_retry(diffs_and_paths, files_content)
             return if note_not_required?(response)
 
             parsed_body = ResponseBodyParser.new(response.response_body)
@@ -154,10 +151,39 @@ module Gitlab
             end
           end
 
+          def process_review_with_retry(diffs_and_paths, files_content)
+            # First try with file content (if any)
+            if files_content.present?
+              prompt = generate_review_prompt(diffs_and_paths, files_content)
+              return unless prompt.present?
+
+              response = review_response_for(prompt)
+              return response unless response.errors.any?
+
+              if duo_code_review_logging_enabled?
+                Gitlab::AppLogger.info(
+                  message: "Review request failed with files content, retrying without file content",
+                  event: "review_merge_request_retry_without_content",
+                  merge_request_id: merge_request&.id,
+                  error: response.errors
+                )
+              end
+            end
+
+            # Retry without file content on failure or if no file content was provided
+            prompt = generate_review_prompt(diffs_and_paths, {})
+            review_response_for(prompt)
+          end
+
           def include_file_content?
             Feature.enabled?(:duo_code_review_full_file, user)
           end
           strong_memoize_attr :include_file_content?
+
+          def duo_code_review_logging_enabled?
+            Feature.enabled?(:duo_code_review_response_logging, user)
+          end
+          strong_memoize_attr :duo_code_review_logging_enabled?
 
           def process_comments(comments, diff_file, diff_refs)
             comments.each do |comment|
@@ -219,7 +245,11 @@ module Gitlab
           end
 
           def log_llm_response_metrics(response)
-            return unless Feature.enabled?(:duo_code_review_response_logging, user)
+            return unless duo_code_review_logging_enabled?
+
+            input_tokens = response&.dig("usage", "input_tokens")
+            output_tokens = response&.dig("usage", "output_tokens")
+            total_tokens = input_tokens.to_i + output_tokens.to_i
 
             Gitlab::AppLogger.info(
               message: "LLM response metrics",
@@ -227,8 +257,10 @@ module Gitlab
               merge_request_id: merge_request&.id,
               response_id: response&.[]("id"),
               stop_reason: response&.[]("stop_reason"),
-              input_tokens: response&.dig("usage", "input_tokens"),
-              output_tokens: response&.dig("usage", "output_tokens")
+              input_tokens: input_tokens,
+              output_tokens: output_tokens,
+              total_tokens: total_tokens,
+              error_message: response&.dig("error", "message")
             )
           end
 
@@ -271,38 +303,24 @@ module Gitlab
           def create_progress_note
             return unless merge_request.present?
 
-            note = if duo_code_review_system_note_enabled?
-                     s_("DuoCodeReview|is reviewing your merge request and will let you know when it's finished")
-                   else
-                     self.class.review_queued_msg
-                   end
-
             ::Notes::CreateService.new(
               merge_request.project,
               review_bot,
               noteable: merge_request,
-              note: note,
-              system: duo_code_review_system_note_enabled?
+              note: self.class.review_queued_msg,
+              system: true
             ).execute
           end
 
           def update_progress_note(note, with_todo: false)
             todo_service.new_review(merge_request, review_bot) if with_todo
 
-            if duo_code_review_system_note_enabled?
-              ::Notes::CreateService.new(
-                merge_request.project,
-                review_bot,
-                noteable: merge_request,
-                note: note
-              ).execute
-            else
-              Notes::UpdateService.new(
-                progress_note.project,
-                review_bot,
-                note: note
-              ).execute(progress_note)
-            end
+            ::Notes::CreateService.new(
+              merge_request.project,
+              review_bot,
+              noteable: merge_request,
+              note: note
+            ).execute
           end
 
           def find_progress_note
@@ -365,10 +383,6 @@ module Gitlab
 
           def update_review_state(state)
             update_review_state_service.execute(merge_request, state)
-          end
-
-          def duo_code_review_system_note_enabled?
-            ::Feature.enabled?(:duo_code_review_system_note, merge_request&.project)
           end
 
           def todo_service

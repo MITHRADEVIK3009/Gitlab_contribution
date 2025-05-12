@@ -95,6 +95,20 @@ If you encounter a PostgreSQL socket creation failure, it might be because Gital
 
 To fix this issue, try moving the GDK directory to a location with a shorter directory path, then continue with your GDK setup.
 
+### Error: Ruby gem extensions fail to compile `unknown type name bool`
+
+You might get an error that states `ruby/internal/special_consts.h:137:15: error: unknown type name ‘bool’`.
+
+This issue occurs when the GCC compiler fails to compile some native Ruby gem extensions
+(for example, gem `io-event`). The failure occurs because GCC recently
+[changed](https://trofi.github.io/posts/326-gcc-15-switched-to-c23.html)
+the default standard from `gnu17` to `c23`. Ruby built from source by using a GCC version
+after this change (for example, Fedora 42) is compiled without the `HAVE_STDBOOLH` config
+option which is required to compile some extensions.
+
+The workaround is to build Ruby with `gnu17` standard before running GDK:
+`CC="gcc -std=gnu17" mise install ruby@3.4.2`
+
 ## Git
 
 The following are possible solutions to problems you might encounter with Git and GDK.

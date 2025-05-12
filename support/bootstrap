@@ -189,12 +189,20 @@ if mise_config_enabled; then
 
   mise_activate
 
+  if ! ensure_gdk_in_default_gems; then
+    error "Failed to ensure gdk is in default gems." >&2
+  fi
+
   if ! mise_install_tools; then
     error "Failed to install some mise tools." >&2
   fi
 else
   if ! asdf_install; then
     error "Failed to install asdf." >&2
+  fi
+
+  if ! ensure_gdk_in_default_gems; then
+    error "Failed to ensure gdk is in default gems." >&2
   fi
 
   if ! asdf_install_update_plugins; then

@@ -10,7 +10,7 @@ RSpec.describe GDK::PackageHelper do
       package_version: '1.0.0',
       project_path: '/path/to/project',
       upload_path: '/path/to/upload',
-      download_path: '/path/to/download',
+      download_paths: ['/path/to/download'],
       platform_specific: platform_specific
     }
   end
@@ -43,7 +43,7 @@ RSpec.describe GDK::PackageHelper do
         expect(package_helper.package_version).to eq('1.0.0')
         expect(package_helper.project_path).to eq(Pathname.new('/path/to/project'))
         expect(package_helper.upload_path).to eq(Pathname.new('/path/to/upload'))
-        expect(package_helper.download_path).to eq(Pathname.new('/path/to/download'))
+        expect(package_helper.download_paths).to eq([Pathname.new('/path/to/download')])
         expect(package_helper.platform_specific).to be(false)
         expect(package_helper.project_id).to eq('12345')
         expect(package_helper.token).to eq('test_token')
@@ -152,7 +152,7 @@ RSpec.describe GDK::PackageHelper do
     let(:tmpdir) { Dir.mktmpdir }
 
     before do
-      package_config[:download_path] = tmpdir
+      package_config[:download_paths] = [tmpdir]
       allow(package_helper).to receive(:sha_file_root).and_return(File.join(tmpdir, 'sha_file_root'))
       allow(package_helper).to receive_messages(current_commit_sha: current_sha, stored_commit_sha: stored_sha)
       allow(File).to receive(:write).and_call_original

@@ -24,7 +24,10 @@ ifndef RAKE
 $(error "ERROR: Cannot find 'rake'. Please run 'make bootstrap'.")
 endif
 ifndef SKIP_GENERATE_GDK_CONFIG_MK
-_ := $(shell rake gdk-config.mk)
+RETCODE := $(shell rake gdk-config.mk > /dev/null; echo $$?)
+ifneq ($(RETCODE), 0)
+  $(error rake failed to generate gdk-config.mk)
+endif
 endif
 include gdk-config.mk
 endif

@@ -19,15 +19,14 @@ module Support
 
         def print!
           tail = @logger.tail.strip.split("\n").map { |l| "  #{l}" }.join("\n")
-          GDK::Output.error("Task \e[32m#{@task.name}\e[0m failed:\n\n#{tail}", @error)
+          GDK::Output.error("Task \e[32m#{@task.name}\e[0m failed:\n\n#{tail}", report_error: false)
           GDK::Output.puts
         end
       end
 
       def execute(...)
-        # gdk-config.mk is included in the Makefile, so it must output
-        # nothing, ever.
-        return super if name == "gdk-config.mk"
+        # The TaskLogger has no proxy mode, so it would swallow all logs
+        # for tasks that don't run in the context of a spinner.
         return super unless TaskWithSpinner.spinner_manager
 
         begin
@@ -42,7 +41,12 @@ module Support
               warn e.backtrace
             end
 
-            raise LoggerError.new(self, e, logger)
+            error = LoggerError.new(self, e, logger)
+
+            attachment = { filename: "log/#{name}.txt", bytes: logger.tail }
+            GDK::Telemetry.capture_exception(error, attachment: attachment)
+
+            raise error
           end
 
           raise

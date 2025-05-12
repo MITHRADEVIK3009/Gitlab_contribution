@@ -126,7 +126,7 @@ module GDK
       Sentry.set_user(username: GDK.config.telemetry.username)
     end
 
-    def self.capture_exception(message)
+    def self.capture_exception(message, attachment: nil)
       return unless telemetry_enabled?
 
       if message.is_a?(Exception)
@@ -145,6 +145,7 @@ module GDK
         scope.set_context('gdk', payload)
       end
 
+      Sentry.add_attachment(**attachment) if attachment
       Sentry.capture_exception(exception)
     end
 

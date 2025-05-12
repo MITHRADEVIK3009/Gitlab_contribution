@@ -24,14 +24,9 @@ ifndef RAKE
 $(error "ERROR: Cannot find 'rake'. Please run 'make bootstrap'.")
 endif
 ifndef SKIP_GENERATE_GDK_CONFIG_MK
-_ := $(shell rake gdk-config.mk)
-ifneq ($(.SHELLSTATUS), 0)
-ifndef .SHELLSTATUS
-  # MacOS uses old make version that doesn't support .SHELLSTATUS
-  $(info Please update your version of make with "brew install make")
-else
+RETCODE := $(shell rake gdk-config.mk > /dev/null; echo $$?)
+ifneq ($(RETCODE), 0)
   $(error rake failed to generate gdk-config.mk)
-endif
 endif
 endif
 include gdk-config.mk

@@ -3,7 +3,28 @@
 require "spec_helper"
 
 RSpec.describe GDK::Diagnostic::Version do
+  let(:version_checker) do
+    current_commit = GDK::VersionChecker::GitCommit.new(sha: 'deadbeef', timestamp: DateTime.now - current_commit_age_days)
+    latest_main_commit = GDK::VersionChecker::GitCommit.new(sha: 'd06f00d', timestamp: DateTime.now)
+    GDK::VersionChecker.new(service_path: GDK.root).tap do |checker|
+      allow(checker).to receive_messages(
+        current_commit: current_commit,
+        latest_main_commit: latest_main_commit
+      )
+      allow(checker).to receive(:count_commits_between).with(latest_main_commit, current_commit).and_return(10)
+      allow(checker).to receive(:count_commits_between).with(current_commit, latest_main_commit).and_return(0)
+    end
+  end
+
+  before do
+    allow(GDK::VersionChecker)
+      .to receive(:new)
+      .and_return(version_checker)
+  end
+
   describe 'when gdk is not outdated' do
+    let(:current_commit_age_days) { 2 }
+
     describe '#success?' do
       it { expect(subject.success?).to be(true) }
     end
@@ -14,28 +35,7 @@ RSpec.describe GDK::Diagnostic::Version do
   end
 
   describe 'when gdk is outdated' do
-    let(:version_checker) do
-      current_commit = GDK::VersionChecker::GitCommit.new(sha: 'abc123', timestamp: DateTime.now - 10)
-      latest_main_commit = GDK::VersionChecker::GitCommit.new(sha: 'abc123', timestamp: DateTime.now)
-      instance_double(
-        GDK::VersionChecker,
-        current_commit: current_commit,
-        latest_main_commit: latest_main_commit,
-        diff_message: format(
-          GDK::VersionChecker::DIFF_FORMAT,
-          current_commit: current_commit.sha,
-          latest_main_commit: latest_main_commit.sha,
-          main_branch: 'main',
-          diff: '10 commits behind'
-        ).strip
-      )
-    end
-
-    before do
-      allow(GDK::VersionChecker)
-        .to receive(:new)
-        .and_return(version_checker)
-    end
+    let(:current_commit_age_days) { 10 }
 
     describe '#success?' do
       it { expect(subject.success?).to be(false) }
@@ -45,7 +45,7 @@ RSpec.describe GDK::Diagnostic::Version do
       it { expect(subject.detail).to eq(<<~MESSAGE) }
         An update for GDK is available.
           - The latest commit of your GDK is 9 days old.
-          - Current commit (abc123) is 10 commits behind origin/main (abc123)
+          - Current commit (deadbeef) is 10 commits behind origin/main (d06f00d)
       MESSAGE
     end
   end

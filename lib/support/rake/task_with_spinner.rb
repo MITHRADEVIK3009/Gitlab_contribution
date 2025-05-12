@@ -59,7 +59,7 @@ module Support
           thread = Thread.new do
             Support::Rake::TaskLogger.set_current!(logger)
             sleep 0.001
-            next if @skipped
+            next if @skipped || TaskWithSpinner.spinner_manager.top_spinner.message == spinner_name
 
             spinner = TaskWithSpinner.spinner_manager.register spinner_name(':recent_line')
             spinner.update(recent_line: '')

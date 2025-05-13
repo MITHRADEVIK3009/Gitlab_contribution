@@ -98,13 +98,13 @@ This documentation is the manual process for creating the GDK-in-a-box virtual m
       - With telemetry turned on, run:
     
         ```shell
-        gdk install gitlab_repo="https://gitlab.com/gitlab-community/gitlab.git" telemetry_enabled="true"
+        gdk install gitlab_repo="https://gitlab.com/gitlab-community/gitlab-org/gitlab.git" telemetry_enabled="true"
         ```
 
       - With telemetry turned off, run:
 
         ```shell
-        gdk install gitlab_repo="https://gitlab.com/gitlab-community/gitlab.git" telemetry_enabled="false"
+        gdk install gitlab_repo="https://gitlab.com/gitlab-community/gitlab-org/gitlab.git" telemetry_enabled="false"
         ```
 
    1. Enable Vite:

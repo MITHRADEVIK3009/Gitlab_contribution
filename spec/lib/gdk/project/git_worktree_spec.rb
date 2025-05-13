@@ -124,8 +124,8 @@ RSpec.describe GDK::Project::GitWorktree do
         let(:remote_url) { 'https://example.gitlab.com/group/project' }
         let(:git_remote_list) do
           <<~OUT
-            com\tgit@gitlab.com:gitlab-community/gitlab-shell.git (fetch)
-            com\tgit@gitlab.com:gitlab-community/gitlab-shell.git (push)
+            com\tgit@gitlab.com:gitlab-community/gitlab-org/gitlab-shell.git (fetch)
+            com\tgit@gitlab.com:gitlab-community/gitlab-org/gitlab-shell.git (push)
             test-origin\t#{remote_url} (fetch)
             test-origin\t#{remote_url} (push)
           OUT

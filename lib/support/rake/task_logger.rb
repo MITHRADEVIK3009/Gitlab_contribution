@@ -7,6 +7,7 @@ module Support
     class TaskLogger
       def self.set_current!(logger)
         Thread.current[:gdk_task_logger] = logger
+        logger&.create_latest_symlink!(@symlink_mutex ||= Mutex.new)
       end
 
       def self.current
@@ -64,6 +65,15 @@ module Support
         lines.push("", "See #{@file_path} for the full log.") if needs_log_link
 
         lines.join("\n")
+      end
+
+      def create_latest_symlink!(mutex)
+        mutex.synchronize do
+          link_name = "#{GDK.root}/log/gdk/rake-latest"
+          next if File.symlink?(link_name) && File.readlink(link_name) == logs_dir
+
+          FileUtils.ln_sf(logs_dir, link_name)
+        end
       end
 
       private

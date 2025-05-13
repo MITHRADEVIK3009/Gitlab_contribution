@@ -18960,7 +18960,7 @@ CREATE TABLE packages_cargo_metadata (
     index_content jsonb,
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
-    project_id bigint NOT NULL,
+    project_id bigint,
     CONSTRAINT check_a673254846 CHECK ((char_length(name) <= 64))
 );
 

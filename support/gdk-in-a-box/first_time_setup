@@ -31,7 +31,7 @@ else
   MISE_PREFIX=""
 fi
 
-git remote set-url --push origin git@gitlab.com:gitlab-community/gitlab.git
+git remote set-url --push origin git@gitlab.com:gitlab-community/gitlab-org/gitlab.git
 ${MISE_PREFIX} gdk config set telemetry.environment 'gdk-in-a-box'
 git config --global core.editor "code --wait"
 

@@ -135,7 +135,6 @@ module GDK
       string(:registry) { 'https://gitlab.com/gitlab-org/container-registry.git' }
       string(:gitlab_observability_backend) { 'git@gitlab.com:gitlab-org/opstrace/opstrace.git' }
       string(:siphon) { 'https://gitlab.com/gitlab-org/analytics-section/siphon.git' }
-      string(:duo_workflow_service) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service.git' }
       string(:duo_workflow_executor) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-executor.git' }
     end
 
@@ -747,11 +746,9 @@ module GDK
     settings :duo_workflow do
       bool(:enabled) { false }
       bool(:auto_update) { true }
-      string(:service_version) { 'main' }
       port(:port, 'duo-workflow-service')
       bool(:llm_cache) { false }
       bool(:debug) { true }
-      bool(:run_service_in_ai_gateway_repo) { false }
 
       string(:__executor_version) { ConfigHelper.version_from(config, 'gitlab/DUO_WORKFLOW_EXECUTOR_VERSION') }
       # We build the executor for linux amd64 by default as we run

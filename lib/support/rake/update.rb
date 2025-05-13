@@ -50,7 +50,6 @@ module Support
           make_task('object-storage-update', enabled: config.object_store.enabled?),
           make_task('pgvector-update', enabled: config.pgvector.enabled?),
           make_task('zoekt-update', enabled: config.zoekt.enabled?),
-          make_task('duo-workflow-service-update', enabled: config.duo_workflow.enabled?),
           make_task('openbao-update', enabled: config.openbao.enabled?),
           make_task('gitlab-runner-update', enabled: config.gitlab_runner.enabled?),
           make_task('siphon-update', enabled: config.siphon.enabled?),

@@ -124,7 +124,6 @@ prom-setup \
 snowplow-micro-setup \
 siphon-setup \
 nats-setup \
-duo-workflow-service-setup \
 duo-workflow-executor-setup \
 postgresql-replica-setup \
 postgresql-replica-2-setup \

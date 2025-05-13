@@ -44,7 +44,6 @@ module Support
           make_task('pgvector-setup', enabled: config.pgvector?),
           make_task('prom-setup', enabled: config.prometheus?),
           make_task('snowplow-micro-setup', enabled: config.snowplow_micro?),
-          make_task('duo-workflow-service-setup', enabled: config.duo_workflow?),
           make_task('duo-workflow-executor-setup', enabled: config.duo_workflow?),
           make_task('postgresql-replica-setup', enabled: config.postgresql.replica?),
           make_task('postgresql-replica-2-setup', enabled: config.postgresql.replica_2?),

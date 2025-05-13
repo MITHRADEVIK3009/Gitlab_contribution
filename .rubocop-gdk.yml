@@ -20,7 +20,6 @@ AllCops:
     - 'charts-gitlab/**/*'
     - 'danger/**/*'
     - 'dev/**/*'
-    - 'duo-workflow-service/**/*'
     - 'duo-workflow-executor/**/*'
     - 'elasticsearch/**/*'
     - 'gitaly/**/*'

@@ -45,8 +45,6 @@ duo_workflow:
   executor_build_os: linux
   llm_cache: false
   port: 50052
-  run_service_in_ai_gateway_repo: false
-  service_version: main
 elasticsearch:
   enabled: false
   version: 8.17.4
@@ -503,7 +501,6 @@ repositories:
   charts_gitlab: https://gitlab.com/gitlab-org/charts/gitlab.git
   docs_gitlab_com: https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com.git
   duo_workflow_executor: https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-executor.git
-  duo_workflow_service: https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service.git
   gitaly: https://gitlab.com/gitlab-org/gitaly.git
   gitlab: https://gitlab.com/gitlab-org/gitlab.git
   gitlab_ai_gateway: https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist.git

@@ -30,13 +30,15 @@ title: Duo Workflow
 
 ## Configure Duo Workflow components
 
-1. In the root of your `<gdk-dir>` enable `duo-workflow-service` and configure your GitLab instance to use this locally running instance:
+1. In the root of your `<gdk-dir>` enable `duo_workflow` and configure your GitLab instance to use this locally running instance:
 
    ```shell
    gdk config set duo_workflow.enabled true
    gdk reconfigure
    gdk restart duo-workflow-service rails
    ```
+
+   The source code of Duo Workflow Service is located at `<gdk-dir>/gitlab-ai-gateway/duo_workflow_service`.
 
 1. Configure VS Code to use Docker by following the instructions in the [Duo Workflow user documentation](https://docs.gitlab.com/ee/user/duo_workflow/index.html#install-docker-and-set-the-socket-file-path).
 1. Add a project to your VS Code workspace.
@@ -45,41 +47,9 @@ title: Duo Workflow
 
 You can now [use Duo Workflow in VS Code](https://docs.gitlab.com/ee/user/duo_workflow/index.html#use-gitlab-duo-workflow-in-vs-code).
 
-## Optional: Run Duo Workflow Service in AI Gateway repository
-
-As described in [this epic](https://gitlab.com/groups/gitlab-org/-/epics/17441),
-[`duo-workflow-service` repository](https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service) is migrated to
-[AI Gateway repository](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist).
-Both services are launched from  `<gdk-dir>/gitlab-ai-gateway` repository in the future.
-
-To configure GDK to run Duo Workflow Service from AI Gateway repository, set the following flag:
-
-```shell
-gdk config set duo_workflow.run_service_in_ai_gateway_repo true
-gdk reconfigure
-```
-
-Currently, this flag is disabled by default. Once the migration is complete, it will be enabled by default.
-
 ## Optional: Run a different branch of Duo Workflow Service
 
-{{< alert type="note" >}}
-
-This option is going to be replaced by [`gitlab_ai_gateway.version` config](gitlab_ai_gateway.md)
-when [repository migration is complete](https://gitlab.com/groups/gitlab-org/-/epics/17441).
-
-{{< /alert >}}
-
-The
-[`duo-workflow-service` repository](https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service)
-is cloned into `<gdk-dir>/duo-workflow-service`.
-
-To configure GDK to run a specific branch, use either the branch name or SHA:
-
-```shell
-gdk config set duo_workflow.service_version <branch-name-or-SHA>
-gdk reconfigure
-```
+See [Run a different branch of AI Gateway and Duo Workflow Service](gitlab_ai_gateway.md#optional-run-a-different-branch-of-ai-gateway-and-duo-workflow-service).
 
 ## Optional: Run a different branch of Duo Workflow Executor
 

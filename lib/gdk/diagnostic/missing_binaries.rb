@@ -41,17 +41,19 @@ module GDK
 
       def binary_exists?(binary)
         binary_config = GDK::PackageConfig.project(binary)
-        binary_path = binary_config[:download_path]
+        binary_paths = binary_config[:download_paths]
 
         return true if binary == :graphql_schema
 
         if binary == :workhorse
-          # Check if any file starting with 'gitlab-' exists and is executable
-          Dir.glob(File.join(binary_path, 'gitlab-*')).any? do |file|
-            File.exist?(file) && File.executable?(file)
+          # Check if any file starting with 'gitlab-' exists and is executable in any of the paths
+          binary_paths.any? do |path|
+            Dir.glob(File.join(path, 'gitlab-*')).any? do |file|
+              File.exist?(file) && File.executable?(file)
+            end
           end
         else
-          File.exist?(binary_path) && File.executable?(binary_path)
+          binary_paths.any? { |path| File.exist?(path) && File.executable?(path) }
         end
       end
     end

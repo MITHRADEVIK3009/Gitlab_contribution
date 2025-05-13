@@ -20,7 +20,7 @@ module GDK
       SUPPORTED_ARCHS.include?(os_arch_name)
     end
 
-    attr_reader :package_basename, :package_name, :package_path, :package_version, :project_path, :upload_path, :download_path, :platform_specific, :project_id, :token
+    attr_reader :package_basename, :package_name, :package_path, :package_version, :project_path, :upload_path, :download_paths, :platform_specific, :project_id, :token
 
     def initialize(package:, project_id: GDK_PROJECT_ID, token: ENV.fetch('CI_JOB_TOKEN', ''))
       config = GDK::PackageConfig.project(package) { raise "Unknown package: #{package}" }
@@ -32,7 +32,7 @@ module GDK
       @package_version = config[:package_version]
       @project_path = config[:project_path]
       @upload_path = config[:upload_path]
-      @download_path = config[:download_path]
+      @download_paths = config[:download_paths]
       @project_id = project_id
       @token = token
     end
@@ -96,13 +96,16 @@ module GDK
 
       File.write(package_path, response.body)
       GDK::Output.success("Package downloaded successfully to #{package_path}")
-      extract_package
+
+      @download_paths.each { |path| extract_package(path) }
+
+      FileUtils.rm_f(package_path)
 
       store_commit_sha(current_commit_sha)
     end
 
-    def extract_package
-      download_path.mkpath
+    def extract_package(destination_path)
+      destination_path.mkpath
 
       Dir.mktmpdir do |tmp_dir|
         tmp_download_path = Pathname.new(tmp_dir)
@@ -117,10 +120,8 @@ module GDK
           end
         end
 
-        copy_entries(tmp_download_path, download_path)
-
-        GDK::Output.success("Package extracted successfully to #{download_path}")
-        FileUtils.rm_f(package_path)
+        copy_entries(tmp_download_path, destination_path)
+        GDK::Output.success("Package extracted successfully to #{destination_path}")
       end
     end
 

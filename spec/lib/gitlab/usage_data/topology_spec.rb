@@ -646,7 +646,7 @@ RSpec.describe Gitlab::UsageData::Topology do
           'metric' => { 'instance' => 'instance1:8090', 'job' => 'gitlab-sidekiq' },
           'value' => [1000, '303']
         },
-                    # instance 2: runs a dedicated Sidekiq + Redis (which uses a different metric name)
+        # instance 2: runs a dedicated Sidekiq + Redis (which uses a different metric name)
         {
           'metric' => { 'instance' => 'instance2:8090', 'job' => 'gitlab-sidekiq' },
           'value' => [1000, '400']
@@ -697,7 +697,7 @@ RSpec.describe Gitlab::UsageData::Topology do
           'metric' => { 'instance' => 'instance1:8090', 'job' => 'gitlab-sidekiq' },
           'value' => [1000, '5']
         },
-                    # instance 2
+        # instance 2
         {
           'metric' => { 'instance' => 'instance2:8090', 'job' => 'gitlab-sidekiq' },
           'value' => [1000, '15']
@@ -722,7 +722,7 @@ RSpec.describe Gitlab::UsageData::Topology do
           'metric' => { 'instance' => 'instance1:8080', 'job' => 'gitlab-rails', 'server' => 'puma' },
           'value' => [1000, '2']
         },
-                    # instance 2
+        # instance 2
         {
           'metric' => { 'instance' => 'instance2:8080', 'job' => 'gitlab-rails', 'server' => 'puma' },
           'value' => [1000, '1']

@@ -260,10 +260,10 @@ RSpec.describe Gitlab::Diff::LinesUnfolder do
           [14, 11, "         \"--filesystem=home\","],
           [15, 12, "         \"--talk-name=org.gtk.vfs\", \"--talk-name=org.gtk.vfs.*\","],
 
-         # New match line
+          # New match line
           [40, 37, "@@ -40,7+37,7 @@"],
 
-         # Injected blob lines
+          # Injected blob lines
           [40, 37, "             \"config-opts\": [ \"--disable-introspection\" ],"],
           [41, 38, "             \"sources\": ["],
           [42, 39, "                 {"],
@@ -271,9 +271,9 @@ RSpec.describe Gitlab::Diff::LinesUnfolder do
           [44, 41, "                     \"url\": \"https://git.gnome.org/browse/gexiv2\""],
           [45, 42, "                 }"],
           [46, 43, "             ]"],
-         # end
+          # end
 
-         # Second match line
+          # Second match line
           [62, 59, "@@ -62,7+59,7 @@"],
 
           [62, 59, "         },"],
@@ -359,16 +359,16 @@ RSpec.describe Gitlab::Diff::LinesUnfolder do
           [13, 10, "         \"--talk-name=org.freedesktop.Tracker1\","],
           [14, 11, "         \"--filesystem=home\","],
           [15, 12, "         \"--talk-name=org.gtk.vfs\", \"--talk-name=org.gtk.vfs.*\","],
-         # No new match needed
+          # No new match needed
 
-         # Injected blob lines
+          # Injected blob lines
           [16, 13, "         \"--filesystem=xdg-run/dconf\", \"--filesystem=~/.config/dconf:ro\","],
           [17, 14, "         \"--talk-name=ca.desrt.dconf\", \"--env=DCONF_USER_CONFIG_DIR=.config/dconf\""],
           [18, 15, "     ],"],
           [19, 16, "     \"cleanup\": [ \"/include\", \"/share/bash-completion\" ],"],
-         # end
+          # end
 
-         # Second match line
+          # Second match line
           [62, 59, "@@ -62,4+59,4 @@"],
 
           [62, 59, "         },"],
@@ -464,17 +464,17 @@ RSpec.describe Gitlab::Diff::LinesUnfolder do
           [67, 64, "                 {"],
           [68, 65, "                     \"type\": \"git\","],
 
-         # New top match line
+          # New top match line
           [79, 76, "@@ -79,4+76,4 @@"],
 
-         # Injected blob lines
+          # Injected blob lines
           [79, 76, "                 }"],
           [80, 77, "             ]"],
           [81, 78, "         },"],
           [82, 79, "         {"],
-         # end
+          # end
 
-         # No new second match line
+          # No new second match line
           [83, 80, "             \"buildsystem\": \"meson\","],
           [84, 81, "             \"builddir\": true,"],
           [85, 82, "             \"name\": \"nautilus\","],
@@ -542,12 +542,12 @@ RSpec.describe Gitlab::Diff::LinesUnfolder do
         # New match line
         [[3, 3, "@@ -3,4+3,4 @@"],
 
-         # Injected blob lines
+          # Injected blob lines
           [3, 3, "     \"runtime\": \"org.gnome.Platform\","],
           [4, 4, "     \"runtime-version\": \"master\","],
           [5, 5, "     \"sdk\": \"org.gnome.Sdk\","],
           [6, 6, "     \"command\": \"nautilus\","],
-         # end
+          # end
           [7, 7, "     \"tags\": [\"devel\", \"development\", \"nightly\"],"],
           [8, 8, "     \"desktop-file-name-prefix\": \"(Development) \","],
           [9, 9, "     \"finish-args\": ["],
@@ -677,10 +677,10 @@ RSpec.describe Gitlab::Diff::LinesUnfolder do
           [91, 83, "             \"sources\": ["],
           [92, 84, "                 {"],
           [93, 85, "                     \"type\": \"git\","],
-         # New match line
+          # New match line
           [104, 96, "@@ -104,7+96,7 @@"],
 
-         # Injected blob lines
+          # Injected blob lines
           [104, 96, "     \"sdk\": \"foo\","],
           [105, 97, "     \"command\": \"foo\","],
           [106, 98, "     \"tags\": [\"foo\", \"bar\", \"kux\"],"],
@@ -773,9 +773,9 @@ RSpec.describe Gitlab::Diff::LinesUnfolder do
             [91, 83, "             \"sources\": ["],
             [92, 84, "                 {"],
             [93, 85, "                     \"type\": \"git\","],
-           # No new match line
+            # No new match line
 
-           # Injected blob lines
+            # Injected blob lines
             [94, 86, "                     \"url\": \"https://gitlab.gnome.org/GNOME/nautilus.git\""],
             [95, 87, "                 }"],
             [96, 88, "             ]"],

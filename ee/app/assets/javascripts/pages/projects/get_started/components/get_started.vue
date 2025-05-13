@@ -1,16 +1,21 @@
 <script>
-import { GlProgressBar, GlCard, GlSprintf, GlAlert } from '@gitlab/ui';
+import { GlButton, GlCard, GlProgressBar, GlSprintf, GlAlert } from '@gitlab/ui';
 import eventHub from '~/invite_members/event_hub';
 import eventHubNav from '~/super_sidebar/event_hub';
 import { INVITE_URL_TYPE } from 'ee/pages/projects/get_started/constants';
+import { InternalEvents } from '~/tracking';
+import { visitUrl } from '~/lib/utils/url_utility';
 import SectionHeader from './section_header.vue';
 import SectionBody from './section_body.vue';
 import DuoExtensions from './duo_extensions.vue';
 import RightSidebar from './right_sidebar.vue';
+import GetFamiliar from './get_familiar.vue';
 
+const trackingMixin = InternalEvents.mixin();
 export default {
   name: 'GetStarted',
   components: {
+    GlButton,
     GlProgressBar,
     GlCard,
     GlSprintf,
@@ -19,7 +24,9 @@ export default {
     SectionHeader,
     DuoExtensions,
     RightSidebar,
+    GetFamiliar,
   },
+  mixins: [trackingMixin],
   props: {
     sections: {
       type: Array,
@@ -29,6 +36,10 @@ export default {
       type: String,
       required: true,
     },
+    tutorialEndPath: {
+      required: true,
+      type: String,
+    },
   },
   data() {
     return {
@@ -37,6 +48,7 @@ export default {
       expandedIndex: 0,
       totalActions: 0,
       completedActions: 0,
+      disableEndTutorialButton: false,
     };
   },
   computed: {
@@ -88,6 +100,17 @@ export default {
     toggleExpand(index) {
       this.expandedIndex = this.expandedIndex === index ? null : index;
     },
+    handleEndTutorialClick() {
+      this.disableEndTutorialButton = true;
+
+      this.trackEvent('click_end_tutorial_button', {
+        label: 'get_started',
+        property: 'progress_percentage_on_end',
+        value: this.completionPercentage,
+      });
+
+      visitUrl(this.tutorialEndPath);
+    },
     calculateActionCounts() {
       this.totalActions = 0;
       this.completedActions = 0;
@@ -136,7 +159,17 @@ export default {
       </gl-alert>
 
       <header>
-        <h2 class="gl-text-size-h2">{{ s__('LearnGitLab|Quick start') }}</h2>
+        <div class="gl-flex gl-items-baseline gl-justify-between">
+          <h2 class="gl-text-size-h2">{{ s__('LearnGitLab|Quick start') }}</h2>
+          <gl-button
+            :disabled="disableEndTutorialButton"
+            category="tertiary"
+            data-testid="end-tutorial-button"
+            @click="handleEndTutorialClick"
+          >
+            {{ s__('LearnGitLab|End tutorial') }}
+          </gl-button>
+        </div>
         <p class="gl-mb-0 gl-text-subtle">
           {{ s__('LearnGitLab|Follow these steps to get familiar with the GitLab workflow.') }}
         </p>
@@ -161,6 +194,7 @@ export default {
         <section-body :section="section" :is-expanded="isExpanded(index)" />
       </gl-card>
       <duo-extensions />
+      <get-familiar />
     </div>
 
     <div class="col-md-3 gl-w-full md:gl-pl-0">

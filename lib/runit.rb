@@ -158,7 +158,7 @@ module Runit
 
     command = ['sv', '-w', GDK.config.gdk.runit_wait_secs.to_s, cmd, *expanded_services.map(&:to_s)]
 
-    GDK::Shellout.new(command, chdir: GDK.root)
+    GDK::Shellout.new(command)
   end
 
   def self.sv(cmd, services, quiet: false)

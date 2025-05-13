@@ -24,18 +24,18 @@ RSpec.describe GroupChildEntity do
     end
 
     %w[id
-       full_name
-       avatar_url
-       name
-       description
-       markdown_description
-       visibility
-       type
-       can_edit
-       visibility
-       permission
-       relative_path
-       web_url].each do |attribute|
+      full_name
+      avatar_url
+      name
+      description
+      markdown_description
+      visibility
+      type
+      can_edit
+      visibility
+      permission
+      relative_path
+      web_url].each do |attribute|
       it "includes #{attribute}" do
         expect(json[attribute.to_sym]).to be_present
       end

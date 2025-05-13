@@ -12,8 +12,8 @@ RSpec.describe Gitlab::Ci::Pipeline::Seed::Stage, feature_category: :pipeline_co
     { name: 'test',
       index: 0,
       builds: [{ name: 'rspec', scheduling_type: :stage },
-               { name: 'spinach', scheduling_type: :stage },
-               { name: 'deploy', only: { refs: ['feature'] } }], scheduling_type: :stage }
+        { name: 'spinach', scheduling_type: :stage },
+        { name: 'deploy', only: { refs: ['feature'] } }], scheduling_type: :stage }
   end
 
   subject do

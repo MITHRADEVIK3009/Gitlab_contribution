@@ -61,45 +61,45 @@ RSpec.describe Ci::Processable, feature_category: :continuous_integration do
 
       let(:clone_accessors) do
         %i[pipeline project ref tag options name allow_failure stage_idx yaml_variables
-           when environment coverage_regex description tag_list protected needs_attributes job_variables_attributes
-           resource_group scheduling_type ci_stage partition_id id_tokens interruptible]
+          when environment coverage_regex description tag_list protected needs_attributes job_variables_attributes
+          resource_group scheduling_type ci_stage partition_id id_tokens interruptible]
       end
 
       let(:reject_accessors) do
         %i[id status user token_encrypted coverage runner artifacts_expire_at
-           created_at updated_at started_at finished_at queued_at erased_by
-           erased_at auto_canceled_by job_artifacts job_artifacts_archive
-           job_artifacts_metadata job_artifacts_trace job_artifacts_junit
-           job_artifacts_sast job_artifacts_secret_detection job_artifacts_dependency_scanning
-           job_artifacts_container_scanning job_artifacts_cluster_image_scanning job_artifacts_dast
-           job_artifacts_license_scanning
-           job_artifacts_performance job_artifacts_browser_performance job_artifacts_load_performance
-           job_artifacts_lsif job_artifacts_terraform job_artifacts_cluster_applications
-           job_artifacts_codequality job_artifacts_metrics scheduled_at
-           job_variables waiting_for_resource_at job_artifacts_metrics_referee
-           job_artifacts_network_referee job_artifacts_dotenv
-           job_artifacts_cobertura needs job_artifacts_accessibility
-           job_artifacts_requirements job_artifacts_coverage_fuzzing
-           job_artifacts_requirements_v2 job_artifacts_repository_xray
-           job_artifacts_api_fuzzing terraform_state_versions job_artifacts_cyclonedx
-           job_annotations job_artifacts_annotations job_artifacts_jacoco].freeze
+          created_at updated_at started_at finished_at queued_at erased_by
+          erased_at auto_canceled_by job_artifacts job_artifacts_archive
+          job_artifacts_metadata job_artifacts_trace job_artifacts_junit
+          job_artifacts_sast job_artifacts_secret_detection job_artifacts_dependency_scanning
+          job_artifacts_container_scanning job_artifacts_cluster_image_scanning job_artifacts_dast
+          job_artifacts_license_scanning
+          job_artifacts_performance job_artifacts_browser_performance job_artifacts_load_performance
+          job_artifacts_lsif job_artifacts_terraform job_artifacts_cluster_applications
+          job_artifacts_codequality job_artifacts_metrics scheduled_at
+          job_variables waiting_for_resource_at job_artifacts_metrics_referee
+          job_artifacts_network_referee job_artifacts_dotenv
+          job_artifacts_cobertura needs job_artifacts_accessibility
+          job_artifacts_requirements job_artifacts_coverage_fuzzing
+          job_artifacts_requirements_v2 job_artifacts_repository_xray
+          job_artifacts_api_fuzzing terraform_state_versions job_artifacts_cyclonedx
+          job_annotations job_artifacts_annotations job_artifacts_jacoco].freeze
       end
 
       let(:ignore_accessors) do
         %i[type namespace lock_version target_url base_tags trace_sections
-           commit_id deployment erased_by_id project_id project_mirror
-           runner_id taggings tags trigger_request_id trigger trigger_id
-           user_id auto_canceled_by_id retried failure_reason
-           sourced_pipelines sourced_pipeline artifacts_file_store artifacts_metadata_store
-           metadata runner_manager_build runner_manager runner_session trace_chunks
-           upstream_pipeline_id upstream_pipeline_partition_id
-           artifacts_file artifacts_metadata artifacts_size commands
-           resource resource_group_id processed security_scans author
-           pipeline_id report_results pending_state pages_deployments
-           queuing_entry runtime_metadata trace_metadata
-           dast_site_profile dast_scanner_profile stage_id dast_site_profiles_build
-           dast_scanner_profiles_build auto_canceled_by_partition_id execution_config_id execution_config
-           build_source id_value].freeze
+          commit_id deployment erased_by_id project_id project_mirror
+          runner_id taggings tags trigger_request_id trigger trigger_id
+          user_id auto_canceled_by_id retried failure_reason
+          sourced_pipelines sourced_pipeline artifacts_file_store artifacts_metadata_store
+          metadata runner_manager_build runner_manager runner_session trace_chunks
+          upstream_pipeline_id upstream_pipeline_partition_id
+          artifacts_file artifacts_metadata artifacts_size commands
+          resource resource_group_id processed security_scans author
+          pipeline_id report_results pending_state pages_deployments
+          queuing_entry runtime_metadata trace_metadata
+          dast_site_profile dast_scanner_profile stage_id dast_site_profiles_build
+          dast_scanner_profiles_build auto_canceled_by_partition_id execution_config_id execution_config
+          build_source id_value].freeze
       end
 
       before_all do

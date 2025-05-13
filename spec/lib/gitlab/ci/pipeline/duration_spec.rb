@@ -15,9 +15,9 @@ RSpec.describe Gitlab::Ci::Pipeline::Duration, feature_category: :continuous_int
     context 'test sample A' do
       let(:data) do
         [[0, 1],
-         [1, 2],
-         [3, 4],
-         [5, 6]]
+          [1, 2],
+          [3, 4],
+          [5, 6]]
       end
 
       let(:duration) { 4 }
@@ -28,10 +28,10 @@ RSpec.describe Gitlab::Ci::Pipeline::Duration, feature_category: :continuous_int
     context 'test sample B' do
       let(:data) do
         [[0, 1],
-         [1, 2],
-         [2, 3],
-         [3, 4],
-         [0, 4]]
+          [1, 2],
+          [2, 3],
+          [3, 4],
+          [0, 4]]
       end
 
       let(:duration) { 4 }
@@ -42,9 +42,9 @@ RSpec.describe Gitlab::Ci::Pipeline::Duration, feature_category: :continuous_int
     context 'test sample C' do
       let(:data) do
         [[0, 4],
-         [2, 6],
-         [5, 7],
-         [8, 9]]
+          [2, 6],
+          [5, 7],
+          [8, 9]]
       end
 
       let(:duration) { 8 }
@@ -55,9 +55,9 @@ RSpec.describe Gitlab::Ci::Pipeline::Duration, feature_category: :continuous_int
     context 'test sample D' do
       let(:data) do
         [[0, 1],
-         [2, 3],
-         [4, 5],
-         [6, 7]]
+          [2, 3],
+          [4, 5],
+          [6, 7]]
       end
 
       let(:duration) { 4 }
@@ -68,13 +68,13 @@ RSpec.describe Gitlab::Ci::Pipeline::Duration, feature_category: :continuous_int
     context 'test sample E' do
       let(:data) do
         [[0, 1],
-         [3, 9],
-         [3, 4],
-         [3, 5],
-         [3, 8],
-         [4, 5],
-         [4, 7],
-         [5, 8]]
+          [3, 9],
+          [3, 4],
+          [3, 5],
+          [3, 8],
+          [4, 5],
+          [4, 7],
+          [5, 8]]
       end
 
       let(:duration) { 7 }
@@ -85,10 +85,10 @@ RSpec.describe Gitlab::Ci::Pipeline::Duration, feature_category: :continuous_int
     context 'test sample F' do
       let(:data) do
         [[1, 3],
-         [2, 4],
-         [2, 4],
-         [2, 4],
-         [5, 8]]
+          [2, 4],
+          [2, 4],
+          [2, 4],
+          [5, 8]]
       end
 
       let(:duration) { 6 }
@@ -99,8 +99,8 @@ RSpec.describe Gitlab::Ci::Pipeline::Duration, feature_category: :continuous_int
     context 'test sample G' do
       let(:data) do
         [[1, 3],
-         [2, 4],
-         [6, 7]]
+          [2, 4],
+          [6, 7]]
       end
 
       let(:duration) { 4 }

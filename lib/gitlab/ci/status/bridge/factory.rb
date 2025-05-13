@@ -7,13 +7,13 @@ module Gitlab
         class Factory < Status::Factory
           def self.extended_statuses
             [[Status::Bridge::Retryable],
-             [Status::Bridge::Failed],
-             [Status::Bridge::Manual],
-             [Status::Bridge::WaitingForApproval],
-             [Status::Bridge::WaitingForResource],
-             [Status::Bridge::Play],
-             [Status::Bridge::Action],
-             [Status::Bridge::Retried]]
+              [Status::Bridge::Failed],
+              [Status::Bridge::Manual],
+              [Status::Bridge::WaitingForApproval],
+              [Status::Bridge::WaitingForResource],
+              [Status::Bridge::Play],
+              [Status::Bridge::Action],
+              [Status::Bridge::Retried]]
           end
 
           def self.common_helpers

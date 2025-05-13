@@ -3506,11 +3506,11 @@ RSpec.describe Repository, feature_category: :source_code_management do
     let(:author_c) { build(:author, email: 'douwe@gitlab.com', name: 'Douwe Maan') }
     let(:stubbed_commits) do
       [build(:commit, author: author_a),
-       build(:commit, author: author_a),
-       build(:commit, author: author_b),
-       build(:commit, author: author_c),
-       build(:commit, author: author_c),
-       build(:commit, author: author_c)]
+        build(:commit, author: author_a),
+        build(:commit, author: author_b),
+        build(:commit, author: author_c),
+        build(:commit, author: author_c),
+        build(:commit, author: author_c)]
     end
 
     let(:order_by) { nil }
@@ -3613,12 +3613,12 @@ RSpec.describe Repository, feature_category: :source_code_management do
       let(:author_d) { build(:author, email: 'johndoe@gitlab.com', name: 'John Doe') }
       let(:stubbed_commits) do
         [build(:commit, author: author_a),
-         build(:commit, author: author_a),
-         build(:commit, author: author_b),
-         build(:commit, author: author_c),
-         build(:commit, author: author_c),
-         build(:commit, author: author_c),
-         build(:commit, author: author_d)]
+          build(:commit, author: author_a),
+          build(:commit, author: author_b),
+          build(:commit, author: author_c),
+          build(:commit, author: author_c),
+          build(:commit, author: author_c),
+          build(:commit, author: author_d)]
       end
 
       it 'returns the contributors for ref' do

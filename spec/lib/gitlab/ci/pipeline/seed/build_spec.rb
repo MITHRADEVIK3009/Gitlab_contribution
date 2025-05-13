@@ -138,14 +138,14 @@ RSpec.describe Gitlab::Ci::Pipeline::Seed::Build, feature_category: :pipeline_co
         { name: 'rspec',
           ref: 'master',
           job_variables: [{ key: 'VAR1', value: 'var 1' },
-                          { key: 'VAR2', value: 'var 2' }],
+            { key: 'VAR2', value: 'var 2' }],
           rules: [{ if: '$VAR == null', variables: { VAR1: 'new var 1', VAR3: 'var 3' } }] }
       end
 
       it do
         is_expected.to include(yaml_variables: [{ key: 'VAR1', value: 'new var 1' },
-                                                { key: 'VAR3', value: 'var 3' },
-                                                { key: 'VAR2', value: 'var 2' }])
+          { key: 'VAR3', value: 'var 3' },
+          { key: 'VAR2', value: 'var 2' }])
       end
     end
 
@@ -445,9 +445,9 @@ RSpec.describe Gitlab::Ci::Pipeline::Seed::Build, feature_category: :pipeline_co
         { name: 'rspec',
           ref: 'master',
           yaml_variables: [{ key: 'VAR2', value: 'var 2' },
-                            { key: 'VAR3', value: 'var 3' }],
+            { key: 'VAR3', value: 'var 3' }],
           job_variables: [{ key: 'VAR2', value: 'var 2' },
-                          { key: 'VAR3', value: 'var 3' }],
+            { key: 'VAR3', value: 'var 3' }],
           root_variables_inheritance: root_variables_inheritance }
       end
 

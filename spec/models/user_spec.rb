@@ -2121,7 +2121,7 @@ RSpec.describe User, feature_category: :user_profile do
 
     it 'user can only see deploy keys accessible to right projects' do
       expect(user.accessible_deploy_keys).to match_array([public_deploy_keys_project.deploy_key,
-                                                          accessible_deploy_keys_project.deploy_key])
+        accessible_deploy_keys_project.deploy_key])
     end
   end
 
@@ -7222,7 +7222,7 @@ RSpec.describe User, feature_category: :user_profile do
 
       let(:projects) do
         [owner_project, maintainer_project, reporter_project,
-         developer_project, planner_project, guest_project, no_access_project].map(&:id)
+          developer_project, planner_project, guest_project, no_access_project].map(&:id)
       end
 
       let(:expected) do
@@ -7307,7 +7307,7 @@ RSpec.describe User, feature_category: :user_profile do
 
       let(:groups) do
         [owner_group, maintainer_group, reporter_group, developer_group,
-         planner_group, guest_group, no_access_group, planner_group].map(&:id)
+          planner_group, guest_group, no_access_group, planner_group].map(&:id)
       end
 
       let(:expected) do

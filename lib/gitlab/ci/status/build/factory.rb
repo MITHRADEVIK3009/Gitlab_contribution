@@ -16,17 +16,17 @@ module Gitlab
               Status::Build::Pending,
               Status::Build::Skipped,
               Status::Build::WaitingForApproval],
-             [Status::Build::WaitingForResource,
-              Status::Build::Cancelable,
-              Status::Build::Retryable],
-             [Status::Build::FailedUnmetPrerequisites,
-              Status::Build::Failed],
-             [Status::Build::FailedAllowed,
-              Status::Build::Unschedule,
-              Status::Build::Play,
-              Status::Build::Stop],
-             [Status::Build::Action],
-             [Status::Build::Retried]]
+              [Status::Build::WaitingForResource,
+                Status::Build::Cancelable,
+                Status::Build::Retryable],
+              [Status::Build::FailedUnmetPrerequisites,
+                Status::Build::Failed],
+              [Status::Build::FailedAllowed,
+                Status::Build::Unschedule,
+                Status::Build::Play,
+                Status::Build::Stop],
+              [Status::Build::Action],
+              [Status::Build::Retried]]
           end
 
           def self.common_helpers

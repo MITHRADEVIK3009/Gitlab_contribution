@@ -36,7 +36,7 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
           image: 'image:1.0',
           rspec: {
             script: ['gem install rspec',
-                     'rspec']
+              'rspec']
           }
         }
 

@@ -236,8 +236,8 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper, feature_category: :pipeline
     context "when duplicate 'include's are defined" do
       let(:values) do
         { include: [
-            { 'local' => local_file },
-            { 'local' => local_file }
+          { 'local' => local_file },
+          { 'local' => local_file }
           ],
           image: 'image:1.0' }
       end
@@ -255,8 +255,8 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper, feature_category: :pipeline
     context 'when passing max number of files' do
       let(:values) do
         { include: [
-            { 'local' => local_file },
-            { 'remote' => remote_url }
+          { 'local' => local_file },
+          { 'remote' => remote_url }
           ],
           image: 'image:1.0' }
       end
@@ -271,8 +271,8 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper, feature_category: :pipeline
     context "when too many 'includes' are defined" do
       let(:values) do
         { include: [
-            { 'local' => local_file },
-            { 'remote' => remote_url }
+          { 'local' => local_file },
+          { 'remote' => remote_url }
           ],
           image: 'image:1.0' }
       end
@@ -434,7 +434,7 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper, feature_category: :pipeline
     context "when 'include' has rules" do
       let(:values) do
         { include: [{ remote: remote_url },
-                    { local: local_file, rules: [{ if: "$CI_PROJECT_ID == '#{project_id}'" }] }],
+          { local: local_file, rules: [{ if: "$CI_PROJECT_ID == '#{project_id}'" }] }],
           image: 'image:1.0' }
       end
 
@@ -469,8 +469,8 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper, feature_category: :pipeline
 
       let(:values) do
         { include: [
-            { 'local' => 'hello/secret-file1.yml' },
-            { 'local' => 'hello/secret-file2.yml' }
+          { 'local' => 'hello/secret-file1.yml' },
+          { 'local' => 'hello/secret-file2.yml' }
           ],
           image: 'ruby:2.7' }
       end

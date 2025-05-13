@@ -43,7 +43,7 @@ RSpec.describe Gitlab::Ci::Status::Bridge::Factory, feature_category: :continuou
     it 'matches correct extended statuses' do
       expect(factory.extended_statuses)
         .to eq [Gitlab::Ci::Status::Bridge::Retryable,
-                Gitlab::Ci::Status::Bridge::Failed]
+          Gitlab::Ci::Status::Bridge::Failed]
     end
 
     it 'fabricates a failed bridge status' do
@@ -84,8 +84,8 @@ RSpec.describe Gitlab::Ci::Status::Bridge::Factory, feature_category: :continuou
     it 'matches correct extended statuses' do
       expect(factory.extended_statuses)
         .to eq [Gitlab::Ci::Status::Bridge::Manual,
-                Gitlab::Ci::Status::Bridge::Play,
-                Gitlab::Ci::Status::Bridge::Action]
+          Gitlab::Ci::Status::Bridge::Play,
+          Gitlab::Ci::Status::Bridge::Action]
     end
 
     it 'fabricates action detailed status' do

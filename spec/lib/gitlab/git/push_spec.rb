@@ -130,8 +130,8 @@ RSpec.describe Gitlab::Git::Push do
 
       it 'returns modified paths' do
         expect(subject.modified_paths).to eq ['bar/branch-test.txt',
-                                              'files/js/commit.coffee',
-                                              'with space/README.md']
+          'files/js/commit.coffee',
+          'with space/README.md']
       end
     end
 

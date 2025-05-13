@@ -31,10 +31,10 @@ module Gitlab
         # the environment in rake tasks
 
         EXEMPT_WORKER_NAMES = %w[BackgroundMigrationWorker
-                                 BackgroundMigration::CiDatabaseWorker
-                                 Database::BatchedBackgroundMigrationWorker
-                                 Database::BatchedBackgroundMigration::CiDatabaseWorker
-                                 RedisMigrationWorker].to_set
+          BackgroundMigration::CiDatabaseWorker
+          Database::BatchedBackgroundMigrationWorker
+          Database::BatchedBackgroundMigration::CiDatabaseWorker
+          RedisMigrationWorker].to_set
 
         JOB_STATUS_KEY = 'size_limiter'
 

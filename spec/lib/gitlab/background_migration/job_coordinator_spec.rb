@@ -219,7 +219,7 @@ RSpec.describe Gitlab::BackgroundMigration::JobCoordinator do
 
         let(:queue) do
           [double(args: ['Foo', [10, 20]], klass: worker_class.name),
-           double(args: ['Foo', [20, 30]], klass: worker_class.name)]
+            double(args: ['Foo', [20, 30]], klass: worker_class.name)]
         end
 
         before do

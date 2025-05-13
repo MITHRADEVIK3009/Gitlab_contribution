@@ -22,14 +22,14 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper::LocationExpander, feature_c
     context 'when there are project files' do
       let(:locations) do
         [{ project: 'gitlab-org/gitlab-1', file: ['builds.yml', 'tests.yml'] },
-         { project: 'gitlab-org/gitlab-2', file: 'deploy.yml' }]
+          { project: 'gitlab-org/gitlab-2', file: 'deploy.yml' }]
       end
 
       it 'returns expanded locations' do
         is_expected.to eq(
           [{ project: 'gitlab-org/gitlab-1', file: 'builds.yml' },
-           { project: 'gitlab-org/gitlab-1', file: 'tests.yml' },
-           { project: 'gitlab-org/gitlab-2', file: 'deploy.yml' }]
+            { project: 'gitlab-org/gitlab-1', file: 'tests.yml' },
+            { project: 'gitlab-org/gitlab-2', file: 'deploy.yml' }]
         )
       end
     end
@@ -37,7 +37,7 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper::LocationExpander, feature_c
     context 'when there are local files' do
       let(:locations) do
         [{ local: 'builds/*.yml' },
-         { local: 'tests.yml' }]
+          { local: 'tests.yml' }]
       end
 
       let(:project_files) do
@@ -53,8 +53,8 @@ RSpec.describe Gitlab::Ci::Config::External::Mapper::LocationExpander, feature_c
       it 'returns expanded locations' do
         is_expected.to eq(
           [{ local: 'builds/1.yml' },
-           { local: 'builds/2.yml' },
-           { local: 'tests.yml' }]
+            { local: 'builds/2.yml' },
+            { local: 'tests.yml' }]
         )
       end
     end

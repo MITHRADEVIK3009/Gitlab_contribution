@@ -390,38 +390,38 @@ module Gitlab
           [{ name: ".pre",
              index: 0,
              builds: [] },
-           { name: "build",
-             index: 1,
-             builds: [] },
-           { name: "test",
-             index: 2,
-             builds:
-               [{ stage_idx: 2,
-                  stage: "test",
-                  name: "rspec",
-                  allow_failure: false,
-                  when: "on_success",
-                  job_variables: [],
-                  root_variables_inheritance: true,
-                  scheduling_type: :stage,
-                  options: { script: ["rspec"] },
-                  only: { refs: ["branches"] } }] },
-           { name: "deploy",
-             index: 3,
-             builds:
-               [{ stage_idx: 3,
-                  stage: "deploy",
-                  name: "prod",
-                  allow_failure: false,
-                  when: "on_success",
-                  job_variables: [],
-                  root_variables_inheritance: true,
-                  scheduling_type: :stage,
-                  options: { script: ["cap prod"] },
-                  only: { refs: ["tags"] } }] },
-           { name: ".post",
-             index: 4,
-             builds: [] }]
+            { name: "build",
+              index: 1,
+              builds: [] },
+            { name: "test",
+              index: 2,
+              builds:
+                [{ stage_idx: 2,
+                   stage: "test",
+                   name: "rspec",
+                   allow_failure: false,
+                   when: "on_success",
+                   job_variables: [],
+                   root_variables_inheritance: true,
+                   scheduling_type: :stage,
+                   options: { script: ["rspec"] },
+                   only: { refs: ["branches"] } }] },
+            { name: "deploy",
+              index: 3,
+              builds:
+                [{ stage_idx: 3,
+                   stage: "deploy",
+                   name: "prod",
+                   allow_failure: false,
+                   when: "on_success",
+                   job_variables: [],
+                   root_variables_inheritance: true,
+                   scheduling_type: :stage,
+                   options: { script: ["cap prod"] },
+                   only: { refs: ["tags"] } }] },
+            { name: ".post",
+              index: 4,
+              builds: [] }]
         end
 
         it 'returns stages seed attributes' do
@@ -1203,8 +1203,8 @@ module Gitlab
                 script: ["rspec"],
                 image: { name: "image:1.0", entrypoint: ["/usr/local/bin/init", "run"] },
                 services: [{ name: "mysql" },
-                           { name: "docker:dind", alias: "docker", entrypoint: ["/usr/local/bin/init", "run"],
-                             command: ["/usr/local/bin/init", "run"] }]
+                  { name: "docker:dind", alias: "docker", entrypoint: ["/usr/local/bin/init", "run"],
+                    command: ["/usr/local/bin/init", "run"] }]
               },
               allow_failure: false,
               when: "on_success",
@@ -1238,7 +1238,7 @@ module Gitlab
                 image: { name: "image:1.0", entrypoint: ["/usr/local/bin/init", "run"] },
                 services: [{ name: "postgresql", alias: "db-pg", entrypoint: ["/usr/local/bin/init", "run"],
                              command: ["/usr/local/bin/init", "run"] },
-                           { name: "docker:dind" }]
+                  { name: "docker:dind" }]
               },
               allow_failure: false,
               when: "on_success",
@@ -1690,14 +1690,14 @@ module Gitlab
               name: 'test1',
               options: { script: ['test'] },
               job_variables: [{ key: 'VAR1', value: 'test1 var 1' },
-                              { key: 'VAR2', value: 'test2 var 2' }]
+                { key: 'VAR2', value: 'test2 var 2' }]
             )
 
             expect(config_processor.builds[1]).to include(
               name: 'test2',
               options: { script: ['test'] },
               job_variables: [{ key: 'VAR1', value: 'base var 1' },
-                              { key: 'VAR2', value: 'test2 var 2' }]
+                { key: 'VAR2', value: 'test2 var 2' }]
             )
 
             expect(config_processor.builds[2]).to include(

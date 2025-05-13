@@ -9,7 +9,9 @@ class AddProjectIdToPackagesCargoMetadata < Gitlab::Database::Migration[2.3]
 
   INDEX_NAME = "index_packages_cargo_metadata_on_project_id"
   def up
-    add_column :packages_cargo_metadata, :project_id, :bigint
+    # rubocop:disable Rails/NotNullColumn -- project_id needs to be not null and can't have a default value
+    add_column :packages_cargo_metadata, :project_id, :bigint, null: false
+    # rubocop:enable Rails/NotNullColumn
     add_concurrent_index :packages_cargo_metadata, :project_id, name: INDEX_NAME
     add_concurrent_foreign_key :packages_cargo_metadata, :projects, on_delete: :cascade, column: :project_id
   end

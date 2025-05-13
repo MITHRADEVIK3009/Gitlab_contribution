@@ -76,6 +76,10 @@ module GDK
       redacted
     end
 
+    def redact_logfile(content)
+      content.gsub(Dir.home, '$HOME')
+    end
+
     private
 
     def redact_kv!(key, value, redacted)

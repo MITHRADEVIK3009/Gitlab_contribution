@@ -76,4 +76,21 @@ RSpec.describe GDK::ConfigRedactor do
       { deep: { nested: { secret_key: '1' }, my_pass: '1' } },
       { deep: { nested: { secret_key: redacted }, my_pass: redacted } }
   end
+
+  describe '.redact_logfile' do
+    it 'redacts the home path' do
+      expect(Dir).to receive(:home).and_return('/home/gdkuser1')
+
+      redacted = subject.redact_logfile <<~LOGFILE
+        Running 'make install' in /Users/test/project1
+        Updating stuff in /home/dog/projects/gdk...
+        error in /home/gdkuser1/gdk
+      LOGFILE
+      expect(redacted).to eq <<~LOGFILE
+        Running 'make install' in /Users/test/project1
+        Updating stuff in /home/dog/projects/gdk...
+        error in $HOME/gdk
+      LOGFILE
+    end
+  end
 end

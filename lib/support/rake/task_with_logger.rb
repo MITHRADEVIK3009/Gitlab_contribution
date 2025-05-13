@@ -43,7 +43,7 @@ module Support
 
             error = LoggerError.new(self, e, logger)
 
-            attachment = { filename: "log/#{name}.txt", bytes: logger.tail }
+            attachment = { filename: "log/#{name}.txt", bytes: GDK::ConfigRedactor.new.redact_logfile(logger.tail) }
             GDK::Telemetry.capture_exception(error, attachment: attachment)
 
             raise error

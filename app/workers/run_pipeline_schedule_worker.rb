@@ -53,11 +53,13 @@ class RunPipelineScheduleWorker
     schedule.schedule_next_run!
   end
 
-   owner = schedule.owner
+  def schedule_owner_still_available?(schedule)
+    owner = schedule.owner
     return true if owner&.can?(:create_pipeline, schedule.project)
 
     notify_project_owner(schedule)
     false
+  end
 
   def notify_project_owner(schedule)
     NotificationService.new.pipeline_schedule_owner_unavailable(schedule)

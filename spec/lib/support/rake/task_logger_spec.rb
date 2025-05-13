@@ -8,8 +8,12 @@ RSpec.describe Support::Rake::TaskLogger do
   subject(:task_logger) { described_class.new(task) }
 
   before do
-    allow(FileUtils).to receive(:mkdir_p).with("#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279")
+    logs_dir = "#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279"
+    allow(FileUtils).to receive(:mkdir_p).with(logs_dir)
     allow(described_class).to receive(:start_time).and_return(now)
+    allow(File).to receive(:symlink?).with("#{GDK.root}/log/gdk/rake-latest").and_return(false)
+    allow(File).to receive(:readlink).with("#{GDK.root}/log/gdk/rake-latest").and_return(nil)
+    allow(FileUtils).to receive(:ln_sf).with(logs_dir, "#{GDK.root}/log/gdk/rake-latest")
   end
 
   after do

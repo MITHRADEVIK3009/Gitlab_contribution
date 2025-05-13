@@ -56,7 +56,9 @@ RSpec.describe GDK::Output do
       let(:task) { instance_double(Rake::Task, name: 'test task') }
 
       before do
-        Support::Rake::TaskLogger.set_current!(Support::Rake::TaskLogger.new(task))
+        logger = Support::Rake::TaskLogger.new(task)
+        allow(logger).to receive(:create_latest_symlink!)
+        Support::Rake::TaskLogger.set_current!(logger)
       end
 
       after do
@@ -98,7 +100,9 @@ RSpec.describe GDK::Output do
       let(:task) { instance_double(Rake::Task, name: 'test task') }
 
       before do
-        Support::Rake::TaskLogger.set_current!(Support::Rake::TaskLogger.new(task))
+        logger = Support::Rake::TaskLogger.new(task)
+        allow(logger).to receive(:create_latest_symlink!)
+        Support::Rake::TaskLogger.set_current!(logger)
       end
 
       after do

@@ -30,7 +30,7 @@ RSpec.describe 'notify/pipeline_schedule_owner_unavailable_email.text.erb', feat
 
   it 'includes a link to the documentation' do
     render
-    documentation_url = help_page_url('ci/pipelines/schedules', anchor: 'take-ownership')
+    documentation_url = help_page_url('ci/pipelines/schedules.md', anchor: 'take-ownership')
     expect(rendered).to include("Learn how to take ownership: #{documentation_url}")
   end
 

@@ -29,7 +29,10 @@ RSpec.describe 'notify/pipeline_schedule_owner_unavailable_email.html.haml', fea
 
   it 'includes a link to the documentation' do
     render
-    expect(rendered).to have_link("Learn how to take ownership.", href: help_page_url('ci/pipelines/schedules', anchor: 'take-ownership'))
+    expect(rendered).to have_link(
+      "Learn how to take ownership.",
+      href: help_page_url('ci/pipelines/schedules.md', anchor: 'take-ownership')
+    )
   end
 
   context 'when url helpers are functioning properly' do

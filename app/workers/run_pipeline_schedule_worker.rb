@@ -15,11 +15,12 @@ class RunPipelineScheduleWorker
 
   def perform(schedule_id, user_id, options = {})
     schedule = Ci::PipelineSchedule.find_by_id(schedule_id)
+
+    return unless schedule&.project
+
     user = User.find_by_id(user_id)
 
-    return unless schedule && schedule.project && user
-
-    return unless schedule_owner_still_available?(schedule)
+    return unless user && schedule_owner_still_available?(schedule)
 
     options.symbolize_keys!
 
@@ -52,17 +53,11 @@ class RunPipelineScheduleWorker
     schedule.schedule_next_run!
   end
 
-  def schedule_owner_still_available?(schedule)
-    owner = schedule.owner
-    project = schedule.project
+   owner = schedule.owner
+    return true if owner&.can?(:create_pipeline, schedule.project)
 
-    if owner.nil? || !owner.can?(:create_pipeline, project)
-      notify_project_owner(schedule)
-      false
-    else
-      true
-    end
-  end
+    notify_project_owner(schedule)
+    false
 
   def notify_project_owner(schedule)
     NotificationService.new.pipeline_schedule_owner_unavailable(schedule)

@@ -2,15 +2,18 @@
 title: Debugging with Pry
 ---
 
-[Pry](https://pryrepl.org/) allows you to set breakpoints in Ruby code
-for interactive debugging. Just drop in the magic word `binding.pry` into your
-code.
+[Pry](https://pry.github.io/) allows you to set breakpoints in Ruby code
+for interactive debugging. Just drop the magic line into your code:
+
+```ruby
+require 'pry'; binding.pry
+```
 
 When running tests, Pry's interactive debugging prompt appears in the
 terminal window where you start your test command (`rake`, `rspec` etc.).
 
 If you want to get a debugging prompt while browsing on your local
-development server (localhost:3000), you should use `binding.pry_shell` instead.
+development server (<http://localhost:3000>), you should use `binding.pry_shell` instead.
 
 You can then connect to this session by running `pry-shell` in your terminal. See
 [Pry debugging docs](https://docs.gitlab.com/ee/development/pry_debugging.html)

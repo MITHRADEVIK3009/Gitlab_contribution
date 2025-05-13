@@ -54,3 +54,19 @@ For complex setup procedures:
 When you create new GDK commands or Rake tasks, follow the existing patterns in the GDK codebase.
 
 For more information about this ongoing work, see <https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/166>.
+
+### Running and debugging tests
+
+This runs different tests for things that are about to be pushed.
+
+```shell
+make test
+```
+
+This runs all Ruby tests regardless of changes.
+
+```shell
+bundle exec rspec
+```
+
+For debugging tests [use Pry](../howto/pry.md).

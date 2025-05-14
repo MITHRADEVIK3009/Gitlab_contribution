@@ -8,11 +8,7 @@ module GDK
       end
 
       def command
-        if config.duo_workflow.run_service_in_ai_gateway_repo
-          'support/exec-cd gitlab-ai-gateway poetry run duo-workflow-service'
-        else
-          'support/exec-cd duo-workflow-service poetry run duo-workflow-service'
-        end
+        'support/exec-cd gitlab-ai-gateway poetry run duo-workflow-service'
       end
 
       def env

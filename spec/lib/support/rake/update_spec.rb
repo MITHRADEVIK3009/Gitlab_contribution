@@ -39,7 +39,6 @@ RSpec.describe Support::Rake::Update do
         object-storage-update
         pgvector-update
         zoekt-update
-        duo-workflow-service-update
         openbao-update
         siphon-update
         nats-update
@@ -61,7 +60,6 @@ RSpec.describe Support::Rake::Update do
         object-storage-update
         pgvector-update
         zoekt-update
-        duo-workflow-service-update
         openbao-update
         siphon-update
         nats-update

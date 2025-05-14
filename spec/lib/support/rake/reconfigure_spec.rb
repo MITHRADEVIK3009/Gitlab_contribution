@@ -32,7 +32,6 @@ RSpec.describe Support::Rake::Reconfigure do
         pgvector-setup
         prom-setup
         snowplow-micro-setup
-        duo-workflow-service-setup
         duo-workflow-executor-setup
         postgresql-replica-setup
         postgresql-replica-2-setup

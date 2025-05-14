@@ -4,10 +4,10 @@ require_relative '../../../lib/gdk/package_config'
 
 RSpec.describe GDK::PackageHelper do
   let(:package) { :test_package }
+  let(:package_version) { '1.0.0' }
   let(:package_config) do
     {
       package_name: 'test_package',
-      package_version: '1.0.0',
       project_path: '/path/to/project',
       upload_path: '/path/to/upload',
       download_paths: ['/path/to/download'],
@@ -21,6 +21,8 @@ RSpec.describe GDK::PackageHelper do
   let(:architecture) { 'amd64' }
 
   before do
+    allow(GDK::VersionManager).to receive(:fetch).with(:test_package).and_return(package_version)
+
     stub_const('GDK::PackageConfig::PROJECTS', { test_package: package_config })
     allow(GDK::Machine).to receive_messages(platform: platform, architecture: architecture)
   end

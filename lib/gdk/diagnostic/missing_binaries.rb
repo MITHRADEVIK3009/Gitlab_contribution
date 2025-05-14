@@ -53,7 +53,7 @@ module GDK
             end
           end
         else
-          binary_paths.any? { |path| File.exist?(path) && File.executable?(path) }
+          binary_paths.all? { |path| File.exist?(path) && File.executable?(path) }
         end
       end
     end

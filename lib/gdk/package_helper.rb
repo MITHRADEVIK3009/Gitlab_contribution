@@ -29,7 +29,7 @@ module GDK
       @package_basename = config[:package_name]
       @package_name = @platform_specific ? "#{@package_basename}-#{GDK::Machine.package_platform}" : @package_basename
       @package_path = config[:package_path]
-      @package_version = config[:package_version]
+      @package_version = ENV['PACKAGE_VERSION'] || config[:package_version]
       @project_path = config[:project_path]
       @upload_path = config[:upload_path]
       @download_paths = config[:download_paths]

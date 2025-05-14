@@ -6,14 +6,18 @@ title: Debugging with Pry
 for interactive debugging. Just drop the magic line into your code:
 
 ```ruby
-require 'pry'; binding.pry
+require 'pry-byebug'; binding.pry
 ```
+
+`pry-byebug` is a [plugin](https://github.com/pry/pry/wiki/Available-plugins#pry-byebug)
+that adds `next`, `step`, `finish` and `continue` commands to step through
+the code.
 
 When running tests, Pry's interactive debugging prompt appears in the
 terminal window where you start your test command (`rake`, `rspec` etc.).
 
-If you want to get a debugging prompt while browsing on your local
-development server (<http://localhost:3000>), you should use `binding.pry_shell` instead.
+To get a debugging prompt while browsing local
+development server (<http://localhost:3000>), use `binding.pry_shell` instead.
 
 You can then connect to this session by running `pry-shell` in your terminal. See
 [Pry debugging docs](https://docs.gitlab.com/ee/development/pry_debugging.html)

@@ -85,6 +85,25 @@ module GitlabSubscriptions
       ]
     end
 
+    override :hand_raise_lead_data
+    def hand_raise_lead_data
+      {
+        namespace_id: namespace.id,
+        product_interaction: 'SMB Promo',
+        glm_content: glm_content,
+        cta_tracking: {
+          action: 'click_contact_sales',
+          label: trial_status_cta_label
+        }.to_json,
+        button_attributes: {
+          category: buy_now_link ? 'secondary' : 'primary',
+          variant: 'confirm',
+          class: 'gl-w-full sm:gl-w-auto',
+          'data-testid': 'trial-discover-hand-raise-lead-button'
+        }.to_json
+      }
+    end
+
     override :glm_content
     def glm_content
       'trial_discover_page'
@@ -120,16 +139,18 @@ module GitlabSubscriptions
     override :hero_tagline_text
     def hero_tagline_text
       safe_join([
-        s_('DuoCoreTrialDiscover|New customers can get access to GitLab Premium with Duo '),
+        s_(
+          'DuoCoreTrialDiscover|New customers can now get access to GitLab Premium with Duo at a discount. ' \
+            'Contact Sales to get started.'
+        ),
         content_tag(:div, class: 'gl-display-inline-flex gl-items-center gl-gap-2 gl-mb-2') do
           safe_join([
             content_tag(:span, '$29', class: 'gl-text-lg gl-line-through gl-mr-2'),
             content_tag(:span, '$19',
               class: 'gl-text-size-h2-xl gl-font-bold gl-decoration-2 gl-mr-2'),
-            content_tag(:span, s_('per user/month.'))
+            content_tag(:span, s_('per user/month'))
           ])
-        end,
-        s_('Contact Sales to get started.')
+        end
       ])
     end
 

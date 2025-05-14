@@ -13,6 +13,7 @@ SimpleCov.formatters = SimpleCov::Formatter::MultiFormatter.new([
 ])
 SimpleCov.start
 
+require_relative '../lib/gdk_src'
 require_relative '../lib/gdk'
 require_relative '../lib/gdk/task_helpers'
 
@@ -106,16 +107,12 @@ def travel_to(now = utc_now)
   allow(DateTime).to receive(:now).and_call_original
 end
 
-def spec_path
-  Pathname.new(__dir__).expand_path
-end
-
 def fixture_path
-  spec_path.join('fixtures')
+  GDK::SRC.join('spec').join('fixtures')
 end
 
 def temp_path
-  spec_path.parent.join('tmp')
+  GDK::SRC.join('tmp')
 end
 
 def stub_env(var, return_value)

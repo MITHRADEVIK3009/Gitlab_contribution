@@ -292,18 +292,26 @@ update_rubygems_gem() {
   command="gem update --system --no-document"
 
   while read -r version; do
-    echo "INFO: Updating RubyGems for Ruby ${version}.."
-    if asdf_enabled; then
-      # shellcheck disable=SC2086
-      ASDF_RUBY_VERSION=${version} ${command}
-    elif mise_enabled; then
-      # shellcheck disable=SC2086
-      mise exec "ruby@${version}" -- ${command}
-    else
-      ${command}
-      break
-    fi
+    update_rubygems_gem_for "$version" "${command}" &
   done <<< "$ruby_versions"
+
+  wait
+}
+
+update_rubygems_gem_for() {
+  local version=$1
+  local command=$2
+
+  echo "INFO: Updating RubyGems for Ruby ${version}.."
+  if asdf_enabled; then
+    # shellcheck disable=SC2086
+    ASDF_RUBY_VERSION=${version} ${command}
+  elif mise_enabled; then
+    # shellcheck disable=SC2086
+    mise exec "ruby@${version}" -- ${command}
+  else
+    ${command}
+  fi
 }
 
 configure_ruby() {

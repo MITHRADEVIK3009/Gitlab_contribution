@@ -25,18 +25,14 @@ module GDK
         GDK::Output.puts
         GDK::Output.puts 'Environment:'
 
-        environment_hash = ENV_VARS.each_with_object({}) do |variable, result|
-          result[variable] = ENV.fetch(variable, nil)
-        end
-
-        ENV.each_with_object(environment_hash) do |(variable, value), result|
+        environment_hash = ENV.each_with_object({}) do |(variable, value), result|
           next unless matches_regex?(variable)
 
           result[variable] = value
         end
 
-        ConfigRedactor.redact(environment_hash).each do |var, val|
-          GDK::Output.puts "#{var}=#{val}"
+        ConfigRedactor.redact(environment_hash.merge(env_vars)).each do |var, content|
+          GDK::Output.puts "#{var}=#{content}"
         end
 
         if gdk_yml_exists?
@@ -74,6 +70,12 @@ module GDK
         Shellout.new(cmd, **args).run
       rescue StandardError => e
         "Unknown (#{e.message})"
+      end
+
+      def env_vars
+        ENV_VARS.each_with_object({}) do |variable, result|
+          result[variable] = ENV.fetch(variable, nil)&.gsub(Dir.home, '$HOME')
+        end
       end
 
       def matches_regex?(var)

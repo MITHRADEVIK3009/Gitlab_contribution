@@ -2362,6 +2362,9 @@ msgstr ""
 msgid "AISummary|View summary"
 msgstr ""
 
+msgid "AI|Accept & Insert"
+msgstr ""
+
 msgid "AI|Apply AI-generated description"
 msgstr ""
 
@@ -2380,6 +2383,9 @@ msgstr ""
 msgid "AI|Description is required"
 msgstr ""
 
+msgid "AI|Discard suggestion"
+msgstr ""
+
 msgid "AI|Enable Auto Review"
 msgstr ""
 
@@ -2390,6 +2396,9 @@ msgid "AI|Explain with AI"
 msgstr ""
 
 msgid "AI|For example: Organizations should be able to forecast into the future by using value stream analytics charts. This feature would help them understand how their metrics are trending."
+msgstr ""
+
+msgid "AI|Generate"
 msgstr ""
 
 msgid "AI|Generate issue description"
@@ -2432,6 +2441,9 @@ msgid "AI|I'm sorry, I couldn't respond in time. Please try a more specific requ
 msgstr ""
 
 msgid "AI|Populate issue description"
+msgstr ""
+
+msgid "AI|Regenerate"
 msgstr ""
 
 msgid "AI|Replace the existing description with an AI-generated description? Any changes you have made will be lost."
@@ -2477,6 +2489,9 @@ msgid "AI|Write a brief description and have AI fill in the details."
 msgstr ""
 
 msgid "AI|Write a summary to fill out the selected issue template"
+msgstr ""
+
+msgid "AI|Write with GitLab Duo"
 msgstr ""
 
 msgid "AI|Your request does not seem to contain code to %{action}. To %{human_name} select the lines of code in your %{platform} and then type the command %{command_name} in the chat. You may add additional instructions after this command. If you have no code to select, you can also simply add the code after the command."
@@ -8724,6 +8739,9 @@ msgid "AsanaService|User personal access token. User must have access to the tas
 msgstr ""
 
 msgid "Ask GitLab Duo"
+msgstr ""
+
+msgid "Ask GitLab Duo to help you write descriptions, rewrite existing text and more..."
 msgstr ""
 
 msgid "Ask a maintainer to check the import status for more details."
@@ -21543,6 +21561,9 @@ msgstr ""
 msgid "DeployTokens|Allows read, write, and delete access to container images through the dependency proxy."
 msgstr ""
 
+msgid "DeployTokens|Allows read-only access to container images through the dependency proxy and read-only access to virtual registries."
+msgstr ""
+
 msgid "DeployTokens|Allows read-only access to container images through the dependency proxy."
 msgstr ""
 
@@ -21977,6 +21998,9 @@ msgid "Deprioritize label"
 msgstr ""
 
 msgid "Describe the goal of the changes and what reviewers should be aware of."
+msgstr ""
+
+msgid "Describe what you want to write"
 msgstr ""
 
 msgid "Description"
@@ -24232,9 +24256,6 @@ msgid "Enter a number"
 msgstr ""
 
 msgid "Enter a number from 0 to 100."
-msgstr ""
-
-msgid "Enter a prompt"
 msgstr ""
 
 msgid "Enter a search query to find more branches, or use * to create a wildcard."
@@ -27184,9 +27205,6 @@ msgstr ""
 msgid "General settings"
 msgstr ""
 
-msgid "Generate"
-msgstr ""
-
 msgid "Generate API key at %{site}"
 msgstr ""
 
@@ -28412,7 +28430,7 @@ msgstr ""
 msgid "GitLabPages|When using Pages under the general domain of a GitLab instance (%{pages_host}), you cannot use HTTPS with subdomains of subdomains. If your namespace or groupname contains a dot, it does not work. This is a limitation of the HTTP Over TLS protocol. HTTP pages work if you don't redirect HTTP to HTTPS. %{docs_link_start}Learn more.%{link_end}"
 msgstr ""
 
-msgid "GitLabPages|With GitLab Pages you can host your static website directly from your GitLab repository. %{docs_link_start}Learn more.%{link_end}"
+msgid "GitLabPages|With GitLab Pages you can host your static website directly from your GitLab repository. %{docs_link_start}How do I publish my site with Pages?%{link_end}"
 msgstr ""
 
 msgid "GitLabPages|Your Pages site is not configured yet. See the %{docs_link_start}GitLab Pages documentation%{link_end} to learn how to upload your static site and have GitLab serve it. You can also take some inspiration from the %{samples_link_start}sample Pages projects%{link_end}."
@@ -32639,9 +32657,6 @@ msgid "Insert a quote"
 msgstr ""
 
 msgid "Insert code"
-msgstr ""
-
-msgid "Insert code change summary"
 msgstr ""
 
 msgid "Insert column left"
@@ -40207,6 +40222,9 @@ msgid "New Protected Branch"
 msgstr ""
 
 msgid "New Security findings"
+msgstr ""
+
+msgid "New application"
 msgstr ""
 
 msgid "New branch"
@@ -50209,9 +50227,6 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "Refreshing…"
-msgstr ""
-
-msgid "Regenerate"
 msgstr ""
 
 msgid "Regenerate export"
@@ -65202,7 +65217,7 @@ msgstr ""
 msgid "UsageQuota|Buy storage"
 msgstr ""
 
-msgid "UsageQuota|Cache for frequently-accessed Docker images and packages."
+msgid "UsageQuota|Cache for frequently-accessed Docker images and virtual registries."
 msgstr ""
 
 msgid "UsageQuota|Code packages and container images."
@@ -67099,6 +67114,9 @@ msgstr ""
 msgid "VirtualRegistry|Maven virtual registry"
 msgstr ""
 
+msgid "VirtualRegistry|Maven virtual registry was created"
+msgstr ""
+
 msgid "VirtualRegistry|Move upstream down"
 msgstr ""
 
@@ -67145,9 +67163,6 @@ msgid "VirtualRegistry|Use the arrow buttons to reorder upstreams. Artifacts are
 msgstr ""
 
 msgid "VirtualRegistry|Username (optional)"
-msgstr ""
-
-msgid "VirtualRegistry|Virtual registries"
 msgstr ""
 
 msgid "VirtualRegistry|Virtual registry"
@@ -70081,9 +70096,6 @@ msgid "Write milestone description..."
 msgstr ""
 
 msgid "Write milestone description…"
-msgstr ""
-
-msgid "Write with GitLab Duo"
 msgstr ""
 
 msgid "Write your release notes or drag your files here…"

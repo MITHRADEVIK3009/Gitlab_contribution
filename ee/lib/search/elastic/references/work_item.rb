@@ -6,7 +6,7 @@ module Search
       class WorkItem < Reference
         include Search::Elastic::Concerns::DatabaseReference
 
-        SCHEMA_VERSION = 25_15
+        SCHEMA_VERSION = 25_20
         NOTES_MAXIMUM_BYTES = 512.kilobytes
         DEFAULT_INDEX_ATTRIBUTES = %i[
           id
@@ -122,6 +122,7 @@ module Search
             work_item_type_id: target.work_item_type_id,
             assignee_id: safely_read_attribute_for_elasticsearch(target, :issue_assignee_user_ids),
             upvotes: target.upvotes_count,
+            participant_ids: get_participant_ids(target),
             # Schema version. The format is Date.today.strftime('%y_%w')
             # Please update if you're changing the schema of the document
             schema_version: SCHEMA_VERSION,
@@ -156,6 +157,25 @@ module Search
             milestone_title: target.milestone&.title,
             milestone_id: target.milestone_id
           }
+        end
+
+        def get_participant_ids(target)
+          participants = Set.new
+          participants.add(target.author_id) if target.author_id
+
+          if target.respond_to?(:issue_assignee_user_ids) && target.issue_assignee_user_ids.present?
+            participants.merge(target.issue_assignee_user_ids)
+          end
+
+          target.notes.user.each do |note|
+            participants.add(note.author_id)
+          end
+
+          target.award_emoji.each do |emoji|
+            participants.add(emoji.user_id)
+          end
+
+          participants.to_a
         end
       end
     end

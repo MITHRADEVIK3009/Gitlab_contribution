@@ -116,7 +116,8 @@ module Search
               notes: { type: :text, index_options: 'positions', analyzer: :code_analyzer },
               notes_internal: { type: :text, index_options: 'positions', analyzer: :code_analyzer },
               milestone_title: { type: 'keyword' },
-              milestone_id: { type: 'long' }
+              milestone_id: { type: 'long' },
+              participant_ids: { type: :integer }
             }
           end
 

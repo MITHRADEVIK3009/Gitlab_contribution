@@ -15,6 +15,17 @@ spinner_task update: %w[
   update:make:unlock-dependency-installers
 ].freeze
 
+desc 'Switch to branch and update dependencies'
+spinner_task update_branch: %w[
+  update:gdk_bundle_install
+  update:platform
+  preflight-update-checks
+  update:gitlab
+  preflight-checks
+  update:subprojects
+  update:make:unlock-dependency-installers
+]
+
 namespace :update do
   Support::Rake::Update.make_tasks.each do |make_task|
     desc "Run `make #{make_task.target}`"
@@ -47,7 +58,7 @@ namespace :update do
   end
 
   desc 'Update GitLab repository'
-  task 'gitlab-git-pull' do
+  task 'gitlab-git-pull', [:branch] do
     success = GDK::Project::Base.new(
       'gitlab',
       GDK.config.gdk_root.join('gitlab'),

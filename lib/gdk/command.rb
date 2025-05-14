@@ -33,6 +33,7 @@ module GDK
       'rails' => -> { GDK::Command::Rails },
       'reconfigure' => -> { GDK::Command::Reconfigure },
       'redis-cli' => -> { GDK::Command::RedisCli },
+      'report' => -> { GDK::Command::Report },
       'reset-data' => -> { GDK::Command::ResetData },
       'reset-praefect-data' => -> { GDK::Command::ResetPraefectData },
       'reset-registry-data' => -> { GDK::Command::ResetRegistryData },

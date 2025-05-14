@@ -21,9 +21,7 @@ RSpec.describe GDK::Command::DebugInfo do
 
     env = {
       'LANGUAGE' => 'example-lang',
-      'GDK_EXAMPLE_ENV' => 'gdk-example',
-      'GEM_EXAMPLE_ENV' => 'gem-example',
-      'BUNDLE_EXAMPLE_ENV' => 'bundle-example'
+      'RUBY_CONFIGURE_OPTS' => 'example-ruby-config-opt'
     }
 
     stub_const('ENV', env)
@@ -37,11 +35,17 @@ RSpec.describe GDK::Command::DebugInfo do
       expect_output('Architecture: example_arch')
       expect_output('Ruby version: 1.2.3')
       expect_output('GDK version: abcdef')
+      expect_output('Environment:')
 
-      expect_output('LANGUAGE=example-lang')
-      expect_output('GDK_EXAMPLE_ENV=gdk-example')
-      expect_output('GEM_EXAMPLE_ENV=gem-example')
-      expect_output('BUNDLE_EXAMPLE_ENV=bundle-example')
+      expect_output("PATH=")
+      expect_output("LANG=")
+      expect_output("LANGUAGE=example-lang")
+      expect_output("LC_ALL=")
+      expect_output("LDFLAGS=")
+      expect_output("CPPFLAGS=")
+      expect_output("PKG_CONFIG_PATH=")
+      expect_output("LIBPCREDIR=")
+      expect_output("RUBY_CONFIGURE_OPTS=example-ruby-config-opt")
 
       expect(subject).to be(true)
     end

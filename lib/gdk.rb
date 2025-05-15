@@ -11,6 +11,8 @@ require 'pathname'
 require 'securerandom'
 require 'zeitwerk'
 
+require_relative 'gdk_src'
+
 loader = Zeitwerk::Loader.new
 loader.tag = File.basename(__FILE__, '.rb')
 loader.inflector.inflect(
@@ -69,7 +71,7 @@ module GDK
   #
   # @return [Pathname] path to GDK base directory
   def self.root
-    Pathname.new(__dir__).parent
+    GDK::SRC
   end
 
   def self.make(*targets, env: {})

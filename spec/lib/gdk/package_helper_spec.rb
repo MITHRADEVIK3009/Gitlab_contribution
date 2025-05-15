@@ -4,10 +4,10 @@ require_relative '../../../lib/gdk/package_config'
 
 RSpec.describe GDK::PackageHelper do
   let(:package) { :test_package }
+  let(:package_version) { '1.0.0' }
   let(:package_config) do
     {
       package_name: 'test_package',
-      package_version: '1.0.0',
       project_path: '/path/to/project',
       upload_path: '/path/to/upload',
       download_paths: ['/path/to/download'],
@@ -21,6 +21,8 @@ RSpec.describe GDK::PackageHelper do
   let(:architecture) { 'amd64' }
 
   before do
+    allow(GDK::VersionManager).to receive(:fetch).with(:test_package).and_return(package_version)
+
     stub_const('GDK::PackageConfig::PROJECTS', { test_package: package_config })
     allow(GDK::Machine).to receive_messages(platform: platform, architecture: architecture)
   end
@@ -80,16 +82,23 @@ RSpec.describe GDK::PackageHelper do
 
   describe '#upload_package' do
     let(:platform_specific) { false }
-    let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/74823/packages/generic/test_package/1.0.0/test_package.tar.gz') }
     let(:request) { instance_double(Net::HTTP::Put) }
     let(:http) { instance_double(Net::HTTP) }
     let(:response) { instance_double(Net::HTTPSuccess, is_a?: true) }
     let(:stubbed_env) { nil }
+    let(:package_versions) { %w[1.0.0 latest] }
+    let(:package_name) { "test_package" }
+    let(:base_uri) { "https://gitlab.com/api/v4/projects/74823/packages/generic/#{package_name}" }
+    let(:versioned_uri) { URI.parse("#{base_uri}/1.0.0/test_package.tar.gz") }
+    let(:latest_uri) { URI.parse("#{base_uri}/latest/test_package.tar.gz") }
 
     before do
       stub_const('ENV', stubbed_env) if stubbed_env
 
-      allow(Net::HTTP::Put).to receive(:new).with(uri).and_return(request)
+      [versioned_uri, latest_uri].each do |uri|
+        allow(Net::HTTP::Put).to receive(:new).with(uri).and_return(request)
+      end
+
       allow(request).to receive(:[]=).with('JOB-TOKEN', 'test_token')
       allow(request).to receive(:body=).with('package content')
       allow(File).to receive(:read).and_call_original
@@ -99,16 +108,20 @@ RSpec.describe GDK::PackageHelper do
       allow(package_helper).to receive(:create_package)
     end
 
-    shared_examples 'uploads the package successfully' do
-      it 'uploads the package' do
+    shared_examples 'uploads packages successfully' do
+      it 'uploads both the versioned and latest packages' do
         expect(package_helper).to receive(:create_package)
-        expect(request).to receive(:[]=).with('JOB-TOKEN', 'test_token')
-        expect(request).to receive(:body=).with('package content')
-        expect(response).to receive(:is_a?).with(Net::HTTPSuccess).and_return(true)
-        expect(GDK::Output).to receive(:success).with(include('Package uploaded successfully'))
+        expect(request).to receive(:[]=).with('JOB-TOKEN', 'test_token').twice
+        expect(request).to receive(:body=).with('package content').twice
+        expect(response).to receive(:is_a?).with(Net::HTTPSuccess).and_return(true).twice
+        expect(GDK::Output).to receive(:success).with(include('Package uploaded successfully')).twice
 
         package_helper.upload_package
       end
+    end
+
+    context 'when uploading both versioned and latest packages' do
+      include_examples 'uploads packages successfully'
     end
 
     it 'raises an error when create_package fails' do
@@ -122,28 +135,48 @@ RSpec.describe GDK::PackageHelper do
       allow(response).to receive(:body).and_return('Error message')
 
       expect(package_helper).to receive(:create_package)
-      expect { package_helper.upload_package }.to raise_error(RuntimeError, /Upload failed: Error message/)
+      expect { package_helper.upload_package }.to raise_error(RuntimeError, /Upload failed for version '1.0.0': Error message/)
     end
 
     context 'when platform_specific is true' do
       let(:platform_specific) { true }
-      let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/74823/packages/generic/test_package-linux-amd64/1.0.0/test_package.tar.gz') }
+      let(:package_name) { "test_package-linux-amd64" }
+      let(:base_uri) { "https://gitlab.com/api/v4/projects/74823/packages/generic/#{package_name}" }
+      let(:versioned_uri) { URI.parse("#{base_uri}/1.0.0/test_package.tar.gz") }
+      let(:latest_uri) { URI.parse("#{base_uri}/latest/test_package.tar.gz") }
+
+      before do
+        [versioned_uri, latest_uri].each do |uri|
+          allow(Net::HTTP::Put).to receive(:new).with(uri).and_return(request)
+        end
+      end
 
       context 'and OS and architecture are supported' do
-        include_examples 'uploads the package successfully'
+        include_examples 'uploads packages successfully'
       end
 
       context 'when BUILD_ARCH is set to arm64' do
         let(:stubbed_env) { { 'BUILD_ARCH' => 'arm64' } }
-        let(:uri) { URI.parse('https://gitlab.com/api/v4/projects/74823/packages/generic/test_package-linux-arm64/1.0.0/test_package.tar.gz') }
+        let(:package_name) { "test_package-linux-arm64" }
+        let(:base_uri) { "https://gitlab.com/api/v4/projects/74823/packages/generic/#{package_name}" }
+        let(:versioned_uri) { URI.parse("#{base_uri}/1.0.0/test_package.tar.gz") }
+        let(:latest_uri) { URI.parse("#{base_uri}/latest/test_package.tar.gz") }
 
-        include_examples 'uploads the package successfully'
+        before do
+          [versioned_uri, latest_uri].each do |uri|
+            allow(Net::HTTP::Put).to receive(:new).with(uri).and_return(request)
+          end
+        end
+
+        include_examples 'uploads packages successfully'
       end
     end
   end
 
   describe '#download_package' do
-    let(:uri) { URI.parse("https://gitlab.com/api/v4/projects/74823/packages/generic/#{expected_package_name}/1.0.0/test_package.tar.gz") }
+    let(:base_uri) { "https://gitlab.com/api/v4/projects/74823/packages/generic/#{expected_package_name}" }
+    let(:versioned_uri) { URI.parse("#{base_uri}/1.0.0/test_package.tar.gz") }
+    let(:latest_uri) { URI.parse("#{base_uri}/latest/test_package.tar.gz") }
     let(:response) { instance_double(Net::HTTPSuccess) }
     let(:current_sha) { 'abc123' }
     let(:stored_sha) { 'def456' }
@@ -163,7 +196,7 @@ RSpec.describe GDK::PackageHelper do
 
     shared_examples 'downloads the package successfully' do
       before do
-        stub_request(:get, uri.to_s).to_return(body: content)
+        stub_request(:get, versioned_uri.to_s).to_return(body: content)
       end
 
       it 'downloads the package' do
@@ -193,7 +226,7 @@ RSpec.describe GDK::PackageHelper do
 
         it 'does not download the package' do
           expect(GDK::Output).to receive(:info).with(include('Unsupported OS or architecture detected'))
-          expect(Net::HTTP).not_to receive(:get_response).with(uri)
+          expect(Net::HTTP).not_to receive(:get_response).with(versioned_uri)
 
           package_helper.download_package
         end
@@ -232,7 +265,7 @@ RSpec.describe GDK::PackageHelper do
       let(:platform_specific) { false }
 
       before do
-        stub_request(:get, uri.to_s).to_return(status: 502, body: 'Error message')
+        stub_request(:get, versioned_uri.to_s).to_return(status: 502, body: 'Error message')
       end
 
       it 'raises an error' do
@@ -245,13 +278,41 @@ RSpec.describe GDK::PackageHelper do
       let(:platform_specific) { false }
 
       before do
-        stub_request(:get, uri.to_s).to_return(body: content)
+        stub_request(:get, versioned_uri.to_s).to_return(body: content)
       end
 
       it 'raises an error' do
         allow(package_helper).to receive(:extract_package).and_raise(StandardError, 'Error message')
 
         expect { package_helper.download_package }.to raise_error(StandardError, /Error message/)
+      end
+    end
+
+    context 'when requested version is not found but the latest version is available', :hide_output do
+      let(:platform_specific) { false }
+
+      before do
+        stub_request(:get, versioned_uri.to_s).to_return(status: 404, body: 'not found')
+        stub_request(:get, latest_uri.to_s).to_return(body: content)
+      end
+
+      it 'downloads the latest package successfully' do
+        package_helper.download_package
+
+        expect(Dir.children(tmpdir)).to match_array(%w[hello-world.sh sha_file_root])
+      end
+    end
+
+    context 'when both version and latest downloads fail', :hide_output do
+      let(:platform_specific) { false }
+
+      before do
+        stub_request(:get, versioned_uri.to_s).to_return(status: 404, body: 'not here')
+        stub_request(:get, latest_uri.to_s).to_return(status: 500, body: 'server error')
+      end
+
+      it 'raises an error' do
+        expect { package_helper.download_package }.to raise_error(RuntimeError, /server/)
       end
     end
   end

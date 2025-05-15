@@ -79,6 +79,23 @@ setup_build_environment() {
   fi
 }
 
+fetch_version() {
+  local project=$1
+  local url=$2
+
+  echo "Fetching version for $project..."
+
+  local version
+  version=$(curl --silent --fail --url "$url")
+
+  if [[ -z "$version" ]]; then
+    echo "Error: Could not fetch version for $project from $url"
+    exit 1
+  fi
+
+  export PACKAGE_VERSION="$version"
+}
+
 generate_checksums() {
   echo "Generating checksums..."
   find build -type f -print0 | xargs -0 sha256sum > "$1/checksums.txt"
@@ -102,14 +119,12 @@ generate_metadata() {
 }
 
 compile_gitaly() {
-  local version
-  version=$(curl --url "$GITALY_SERVER_VERSION_FILE_URL")
-
+  fetch_version "gitaly" "$GITALY_SERVER_VERSION_FILE_URL"
   clone_repository "https://gitlab.com/gitlab-org/gitaly.git" "master" "gitaly" full
   setup_build_environment
 
   echo "Building Gitaly..."
-  git checkout "$version"
+  git checkout "$PACKAGE_VERSION"
   GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment USE_MESON=YesPlease
 
   echo "Cleaning up unnecessary binaries..."
@@ -123,16 +138,12 @@ compile_gitaly() {
   generate_checksums build
 
   cd "$CI_PROJECT_DIR" || exit 1
-
-  echo "Uploading Gitaly package..."
   support/package-helper gitaly upload
 }
 
 compile_gitlab_shell() {
-  local version
-  version=$(curl --url "$GITLAB_SHELL_VERSION_FILE_URL")
-
-  clone_repository "https://gitlab.com/gitlab-org/gitlab-shell.git" "v$version" "gitlab-shell"
+  fetch_version "gitlab-shell" "$GITLAB_SHELL_VERSION_FILE_URL"
+  clone_repository "https://gitlab.com/gitlab-org/gitlab-shell.git" "v$PACKAGE_VERSION" "gitlab-shell"
   setup_build_environment
 
   echo "Building GitLab Shell..."
@@ -145,16 +156,16 @@ compile_gitlab_shell() {
   generate_checksums build
 
   cd "$CI_PROJECT_DIR" || exit 1
-
-  echo "Uploading GitLab Shell package..."
   support/package-helper gitlab_shell upload
 }
 
 compile_workhorse() {
+  fetch_version "workhorse" "$GITLAB_WORKHORSE_VERSION_FILE_URL"
   clone_repository "https://gitlab.com/gitlab-org/gitlab.git" "master" "gitlab/workhorse"
   setup_build_environment
 
   echo "Building GitLab Workhorse..."
+  git checkout "$PACKAGE_VERSION"
   GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make
 
   echo "Moving binaries to build directory..."
@@ -164,8 +175,6 @@ compile_workhorse() {
   generate_checksums build
 
   cd "$CI_PROJECT_DIR" || exit 1
-
-  echo "Uploading GitLab Workhorse package..."
   support/package-helper workhorse upload
 }
 

@@ -298,9 +298,8 @@ update_rubygems_gem() {
     bg_pids+=($!)
   done <<< "$ruby_versions"
 
-  
   for pid in "${bg_pids[@]}"; do
-    wait $pid
+    wait "$pid"
     exit_code=$?
     if [[ $exit_code -ne 0 ]]; then
       errors=$((errors + 1))

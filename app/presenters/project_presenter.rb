@@ -369,7 +369,7 @@ class ProjectPresenter < Gitlab::View::Presenter::Delegated
   end
 
   def citation_anchor_data
-    if can_current_user_push_to_default_branch? && repository.citation_guide.blank?
+    if can_current_user_push_to_default_branch? && repository.citation.blank?
       icon = statistic_icon('plus', 'info')
       label = icon + _('Add CITATION.cff')
       AnchorData.new(

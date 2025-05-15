@@ -290,12 +290,24 @@ update_rubygems_gem() {
   # Extract Ruby versions
   ruby_versions=$(awk '/^ruby/ {for (i=2; i<=NF; i++) print $i}' .tool-versions)
   command="gem update --system --no-document"
+  bg_pids=()
+  errors=0
 
   while read -r version; do
     update_rubygems_gem_for "$version" "${command}" &
+    bg_pids+=($!)
   done <<< "$ruby_versions"
 
-  wait
+  
+  for pid in "${bg_pids[@]}"; do
+    wait $pid
+    exit_code=$?
+    if [[ $exit_code -ne 0 ]]; then
+      errors=$((errors + 1))
+    fi
+  done
+
+  return $errors
 }
 
 update_rubygems_gem_for() {

@@ -3,6 +3,7 @@
 RSpec.describe GDK::ConfigRedactor do
   describe '.redact' do
     redacted = '[redacted]'
+    home_path_redact = '$HOME'
 
     shared_examples 'redacts' do |input, output|
       it 'redacts input' do
@@ -61,6 +62,8 @@ RSpec.describe GDK::ConfigRedactor do
     include_examples 'redacts', { a: '012345689ABCEDEF' }, { a: redacted }
     include_examples 'does not redact', { a: '0123456' }
     include_examples 'redacts', { a: 'a3530de6-495d-495a-a6d0-50d8d18d17cf' }, { a: redacted }
+
+    include_examples 'redacts', { example_dir: "#{Dir.home}/git/gdk" }, { example_dir: "#{home_path_redact}/git/gdk" }
 
     # Nested
     include_examples 'does not redact', { secret_key: %w[1 2] }

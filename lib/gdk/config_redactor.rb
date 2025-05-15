@@ -63,6 +63,7 @@ module GDK
     ].freeze
 
     REDACT_WITH = '[redacted]'
+    HOME_REDACT_WITH = '$HOME'
 
     def self.redact(yaml)
       new.redact(yaml)
@@ -93,8 +94,10 @@ module GDK
     end
 
     def redact_single!(key, value)
-      if value.is_a?(String) && redact?(key, value)
-        REDACT_WITH
+      if value.is_a?(String)
+        return REDACT_WITH if redact?(key, value)
+
+        value.gsub(Dir.home, HOME_REDACT_WITH)
       else
         value
       end

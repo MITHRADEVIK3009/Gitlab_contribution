@@ -27,7 +27,8 @@ module MergeRequestDiffHelpers
   def click_diff_line(line_holder, diff_side = nil)
     components = get_line_components(line_holder, diff_side)
     scroll_to_element(line_holder)
-    line_holder.hover
+
+    components[:num].hover
     components[:num].find(ADD_NOTE_BUTTON).click
   end
 
@@ -41,12 +42,12 @@ module MergeRequestDiffHelpers
 
       # If element exists, scroll directly to it
       scroll_to_element(element)
-      return element if element
+      return element
     rescue Capybara::ElementNotFound
       # Element not in DOM or needs more wait time, continue to scrolling approach
     end
 
-    # Reset position for scrolling search
+    # Reset to top and prepare for scroll search
     page.execute_script('window.scrollTo(0,0)')
 
     # Get document dimensions for scrolling
@@ -78,7 +79,7 @@ module MergeRequestDiffHelpers
         failed_attempts += 1
 
         # Small wait for any dynamic content to load
-        sleep 0.02 if failed_attempts % 5 == 0
+        sleep 0.02 if (failed_attempts % 5).zero?
       end
     end
 
@@ -92,18 +93,26 @@ module MergeRequestDiffHelpers
     end
   end
 
+  # Scrolls an element into the center of the viewport using native browser function
+  def scroll_to_element(element)
+    execute_script(
+      'arguments[0].scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });',
+      element.native
+    )
+  end
+  alias_method :scroll_to_elements_bottom, :scroll_to_element
+
   private
 
-  # Retrieves cached viewport width/height, memoized
+  # Memoized viewport dimensions
   def viewport_dimensions
-    @viewport_dimensions ||= begin
-      w = evaluate_script('window.innerWidth || document.documentElement.clientWidth')
-      h = evaluate_script('window.innerHeight || document.documentElement.clientHeight')
-      { width: w, height: h }
-    end
+    w = evaluate_script('window.innerWidth || document.documentElement.clientWidth')
+    h = evaluate_script('window.innerHeight || document.documentElement.clientHeight')
+
+    { width: w, height: h }
   end
 
-  # Checks if an element is visible within the current viewport
+  # Checks visibility within viewport
   def within_viewport?(element)
     width = viewport_dimensions[:width]
     height = viewport_dimensions[:height]
@@ -116,12 +125,6 @@ module MergeRequestDiffHelpers
     JS
   end
 
-  # Scrolls an element into the center of the viewport using native browser function
-  def scroll_to_element(element)
-    execute_script('arguments[0].scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });', element.native)
-  end
-  alias_method :scroll_to_elements_bottom, :scroll_to_element
-
   # Checks whether we've reached the bottom of the page (with tolerance)
   def page_end?
     evaluate_script("(window.innerHeight + window.scrollY) >= document.body.offsetHeight - #{BOTTOM_TOLERANCE}")
@@ -132,7 +135,7 @@ module MergeRequestDiffHelpers
     diff_side ? get_parallel_line_components(line_holder, diff_side) : get_inline_line_components(line_holder)
   end
 
-  # Finds the first content & line-num for inline diffs
+  # Finds the first content & line number for inline diffs
   def get_inline_line_components(line_holder)
     {
       content: line_holder.find(LINE_CONTENT_SELECTOR, match: :first),
@@ -140,12 +143,15 @@ module MergeRequestDiffHelpers
     }
   end
 
-  # Picks the left/right indexed elements for parallel diffs
+  # Finds the content & number for parallel diffs by side
   def get_parallel_line_components(line_holder, diff_side)
-    idx = diff_side.to_s == 'left' ? 0 : 1
+    # Use data-testid attributes to scope left/right cells directly
+    side_key = diff_side.to_s == 'left' ? 'left' : 'right'
+    cell = line_holder.find("[data-testid='#{side_key}-side']", match: :first)
+
     {
-      content: line_holder.all(LINE_CONTENT_SELECTOR)[idx],
-      num: line_holder.all(LINE_NUM_SELECTOR)[idx]
+      content: cell.find(LINE_CONTENT_SELECTOR, match: :first),
+      num: cell.find(LINE_NUM_SELECTOR, match: :first)
     }
   end
 

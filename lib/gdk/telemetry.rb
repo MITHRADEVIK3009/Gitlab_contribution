@@ -18,7 +18,7 @@ module GDK
     PROMPT_TEXT = <<~TEXT.chomp
       To improve GDK, GitLab would like to collect basic error and usage information, including your platform and architecture.
 
-      Would you like to send telemetry anonymously to GitLab? [y/n]:
+      Would you like to send telemetry anonymously to GitLab? [y/n]
     TEXT
     FLUSH_TIMEOUT_SECONDS = 3
 

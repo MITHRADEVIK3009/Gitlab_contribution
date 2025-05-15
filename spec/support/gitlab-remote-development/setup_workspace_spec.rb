@@ -13,21 +13,26 @@ RSpec.describe SetupWorkspace do
   let(:duration) { 10 }
   let(:username) { SecureRandom.hex }
   let(:prompt_message) { GDK::Telemetry::PROMPT_TEXT }
+  let(:telemetry_enabled) { true }
 
   let(:workspace) { described_class.new }
 
   before do
+    stub_const('GDK::Config::FILE', temp_path.join('gdk.yml'))
+    stub_persisted_gdk_yaml({ 'telemetry' => { 'enabled' => telemetry_enabled } })
+    stub_backup
+
     stub_env('SERVICE_PORT_GDK', port)
     stub_env('GL_WORKSPACE_DOMAIN_TEMPLATE', '${PORT}.test.dev')
     allow(Socket).to receive_messages(gethostname: hostname, ip_address_list: [Addrinfo.ip(ip_address)])
     allow(Process).to receive(:clock_gettime).and_return(0, duration)
 
     allow(SecureRandom).to receive(:hex).and_return(username)
-    allow(workspace).to receive_messages(execute_bootstrap: [success, duration], allow_sending_telemetry?: true)
+    allow(workspace).to receive_messages(execute_bootstrap: [success, duration])
 
     stub_prompt('y', prompt_message)
 
-    allow(GDK::Telemetry).to receive(:update_settings)
+    allow(GDK::Telemetry).to receive(:update_settings).and_call_original
     allow(GDK::Telemetry).to receive(:send_telemetry)
   end
 
@@ -71,7 +76,7 @@ RSpec.describe SetupWorkspace do
           end
         end
 
-        context 'when telemetry is allowed' do
+        context 'when telemetry is enabled' do
           it 'sends telemetry' do
             expect(GDK::Telemetry).to receive(:update_settings).with('y')
             expect(workspace).to receive(:send_telemetry).with(success, duration)
@@ -80,18 +85,35 @@ RSpec.describe SetupWorkspace do
           end
         end
 
-        context 'when telemetry is not allowed' do
+        context 'when telemetry is not enabled' do
+          let(:telemetry_enabled) { false }
+
           before do
-            allow(workspace).to receive(:allow_sending_telemetry?).and_return(false)
             stub_prompt('n', prompt_message)
+            allow(GDK::Telemetry).to receive(:team_member?).and_return(team_member)
             allow(GDK::Telemetry).to receive(:update_settings).with('n')
           end
 
-          it 'does not send telemetry' do
-            expect(GDK::Telemetry).to receive(:update_settings).with('n')
-            expect(workspace).not_to receive(:send_telemetry)
+          context 'as team member' do
+            let(:team_member) { true }
 
-            workspace.run
+            it 'allows telemetry and sends event' do
+              expect(GDK::Telemetry).to receive(:update_settings).with('y')
+              expect(workspace).to receive(:send_telemetry).with(success, duration)
+
+              workspace.run
+            end
+          end
+
+          context 'as non-team member' do
+            let(:team_member) { false }
+
+            it 'does not allow telemetry and does not send event' do
+              expect(GDK::Telemetry).to receive(:update_settings).with('n')
+              expect(workspace).not_to receive(:send_telemetry)
+
+              workspace.run
+            end
           end
         end
       end

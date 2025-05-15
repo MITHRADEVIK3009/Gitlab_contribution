@@ -77,7 +77,8 @@ class SetupWorkspace
   end
 
   def configure_telemetry
-    answer = GDK::Output.prompt(GDK::Telemetry::PROMPT_TEXT)
+    answer = 'y' if GDK::Telemetry.team_member?
+    answer ||= GDK::Output.prompt(GDK::Telemetry::PROMPT_TEXT)
     GDK::Telemetry.update_settings(answer)
   end
 

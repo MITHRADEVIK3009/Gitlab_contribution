@@ -22,9 +22,6 @@ module GDK
       version_path = GDK.config.gdk_root.join('gitlab', filename)
 
       File.exist?(version_path) ? File.read(version_path).strip : DEFAULT_VERSIONS[name]
-    rescue StandardError => e
-      GDK::Output.warn("Failed to read version for #{name}: #{e.message}. Using default version.")
-      DEFAULT_VERSIONS[name]
     end
   end
 end

@@ -15,6 +15,7 @@ module GDK
     GDK_PROJECT_ID = '74823'
     SUPPORTED_ARCHS = %w[darwin-arm64 linux-amd64 linux-arm64].freeze
     EXCLUDED_FILES = %w[build/metadata.txt build/checksums.txt].freeze
+    FALLBACK_BRANCHES = %w[main master].freeze
 
     def self.supported_os_arch?(os_arch_name = GDK::Machine.package_platform)
       SUPPORTED_ARCHS.include?(os_arch_name)
@@ -62,18 +63,24 @@ module GDK
     def upload_package
       create_package
 
-      uri = URI.parse("#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}/#{package_version}/#{package_path}")
-      request = Net::HTTP::Put.new(uri)
-      request['JOB-TOKEN'] = token
-      request.body = File.read(package_path)
+      base_uri = "#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}"
 
-      response = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) do |http|
-        http.request(request)
+      versions = [package_version, 'latest']
+
+      versions.each do |version|
+        uri = URI.parse("#{base_uri}/#{version}/#{File.basename(package_path)}")
+        request = Net::HTTP::Put.new(uri)
+        request['JOB-TOKEN'] = token
+        request.body = File.read(package_path)
+
+        response = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) do |http|
+          http.request(request)
+        end
+
+        raise "Upload failed for version '#{version}': #{response.body}" unless response.is_a?(Net::HTTPSuccess)
+
+        GDK::Output.success("Package uploaded successfully to #{uri}")
       end
-
-      raise "Upload failed: #{response.body}" unless response.is_a?(Net::HTTPSuccess)
-
-      GDK::Output.success("Package uploaded successfully to #{uri}")
     end
 
     def download_package
@@ -87,10 +94,18 @@ module GDK
       return GDK::Output.success("No changes detected in #{project_path}, skipping package download and extraction.") if current_commit_sha == stored_commit_sha
 
       uri = URI.parse("#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}/#{package_version}/#{File.basename(package_path)}")
-
       GDK::Output.info("Downloading package from #{uri}")
 
       response = Net::HTTP.get_response(uri)
+
+      if response.is_a?(Net::HTTPNotFound)
+        GDK::Output.warn("Package not found for version '#{package_version}', trying 'latest' instead.")
+
+        uri = URI.parse("#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}/latest/#{File.basename(package_path)}")
+        GDK::Output.info("Retrying download from #{uri}")
+
+        response = Net::HTTP.get_response(uri)
+      end
 
       raise "Download failed: #{response.body}" unless response.is_a?(Net::HTTPSuccess)
 
@@ -100,7 +115,6 @@ module GDK
       @download_paths.each { |path| extract_package(path) }
 
       FileUtils.rm_f(package_path)
-
       store_commit_sha(current_commit_sha)
     end
 

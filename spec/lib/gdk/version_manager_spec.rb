@@ -63,18 +63,6 @@ RSpec.describe GDK::VersionManager do
       end
     end
 
-    context 'when version file is unreadable' do
-      it 'warns and falls back to the default version' do
-        allow(File).to receive(:exist?).with(gitaly_version_file).and_return(true)
-        allow(File).to receive(:read).with(gitaly_version_file).and_raise(StandardError, 'Error message')
-
-        expect(GDK::Output).to receive(:warn).with(/Failed to read version for gitaly: Error message. Using default version./)
-
-        version = described_class.fetch(:gitaly)
-        expect(version).to eq('main')
-      end
-    end
-
     context 'when graphql_schema is fetched' do
       it 'always returns "master"' do
         expect(File).not_to receive(:exist?)

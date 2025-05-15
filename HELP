@@ -33,6 +33,7 @@ Manage GDK:
   gdk update                                        # Pull application changes from Git
   gdk reconfigure                                   # Delete and regenerate all config files created by GDK
   gdk diff-config                                   # Preview `gdk reconfigure` config changes
+  gdk switch <branch>                               # Switch to a branch and set up services (similar to `gdk update`)
 
   gdk config list                                   # List all config keys and values
   gdk config get postgresql.port                    # Get configuration value

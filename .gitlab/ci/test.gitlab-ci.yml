@@ -41,7 +41,7 @@ rspec:
   artifacts:
     paths:
       - rspec.xml
-      - coverage/coverage.xml
+      - coverage/
     reports:
       junit: rspec.xml
       coverage_report:

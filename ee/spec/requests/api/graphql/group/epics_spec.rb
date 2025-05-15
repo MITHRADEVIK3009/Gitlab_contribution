@@ -436,6 +436,11 @@ RSpec.describe 'Epics through GroupQuery', feature_category: :portfolio_manageme
 
     before do
       stub_licensed_features(epics: true)
+
+      # IMPORTANT: Force creation of user_preference to avoid flaky INSERT transactions during tests
+      # This prevents a user_preference record from being created in the middle of N+1 query tests
+      # which causes inconsistent query counts and test failures
+      user.user_preference.save! if user.user_preference.new_record?
     end
 
     context 'when requesting `user_notes_count`' do

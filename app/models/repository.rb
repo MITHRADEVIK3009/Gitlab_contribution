@@ -51,7 +51,7 @@ class Repository
   # For example, for entry `:commit_count` there's a method called `commit_count` which
   # stores its data in the `commit_count` cache key.
   CACHED_METHODS = %i[size recent_objects_size commit_count readme_path contribution_guide
-    changelog license_blob license_gitaly gitignore
+    changelog license_blob license_gitaly gitignore citation_blob
     branch_names tag_names branch_count
     tag_count avatar exists? root_ref merged_branch_names
     has_visible_content? issue_template_names_hash merge_request_template_names_hash
@@ -65,6 +65,7 @@ class Repository
     changelog: :changelog,
     license: %i[license_blob license_gitaly],
     contributing: :contribution_guide,
+    citation: :citation_blob,
     gitignore: :gitignore,
     avatar: :avatar,
     issue_template: :issue_template_names_hash,
@@ -654,6 +655,11 @@ class Repository
     file_on_head(:contributing)
   end
   cache_method :contribution_guide
+
+  def citation_blob
+    file_on_head(:citation)
+  end
+  cache_method :citation_blob
 
   def changelog
     file_on_head(:changelog)

@@ -18,10 +18,18 @@ module Support
         @start_time ||= Time.now
       end
 
+      def self.from_task(task)
+        new("#{TaskLogger.logs_dir}/#{task.name.gsub(%r{[:\s/.]+}, '-')}.log")
+      end
+
+      def self.logs_dir
+        "#{GDK.root}/log/gdk/rake-#{TaskLogger.start_time.strftime('%Y-%m-%d_%H-%M-%S_%L')}"
+      end
+
       attr_reader :file_path, :recent_line
 
-      def initialize(task)
-        @file_path = "#{logs_dir}/#{task.name.gsub(%r{[:\s/.]+}, '-')}.log"
+      def initialize(file_path)
+        @file_path = Pathname(file_path)
 
         create_logs_dir!
       end
@@ -70,20 +78,16 @@ module Support
       def create_latest_symlink!(mutex)
         mutex.synchronize do
           link_name = "#{GDK.root}/log/gdk/rake-latest"
-          next if File.symlink?(link_name) && File.readlink(link_name) == logs_dir
+          next if File.symlink?(link_name) && File.readlink(link_name) == TaskLogger.logs_dir
 
-          FileUtils.ln_sf(logs_dir, link_name)
+          FileUtils.ln_sf(TaskLogger.logs_dir, link_name)
         end
       end
 
       private
 
       def create_logs_dir!
-        FileUtils.mkdir_p(logs_dir)
-      end
-
-      def logs_dir
-        "#{GDK.root}/log/gdk/rake-#{TaskLogger.start_time.strftime('%Y-%m-%d_%H-%M-%S_%L')}"
+        file_path.parent.mkpath
       end
     end
   end

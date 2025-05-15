@@ -137,7 +137,7 @@ module GDK
           log_file_path = "log/gdk/#{log_file_name(service_name)}"
           next if Dir.glob(log_file_path).empty?
 
-          logs[service_name] = shellout("tail -15 #{log_file_path}").gsub(Dir.home, '$HOME')
+          logs[service_name] = Support::Rake::TaskLogger.new(log_file_path).tail.gsub(Dir.home, '$HOME')
         end
       end
 

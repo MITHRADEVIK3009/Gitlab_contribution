@@ -2,18 +2,15 @@
 
 RSpec.describe Support::Rake::TaskLogger do
   let(:task) { instance_double(Rake::Task, name: 'test task') }
-  let!(:now) { DateTime.parse('2021-05-06 18:50:31.279931 +0000').to_time }
-  let!(:expected_path) { "#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279/test-task.log" }
+  let(:now) { DateTime.parse('2021-05-06 18:50:31.279931 +0000').to_time }
+  let(:expected_path) { Pathname("#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279/test-task.log") }
 
-  subject(:task_logger) { described_class.new(task) }
+  subject(:task_logger) { described_class.from_task(task) }
 
   before do
-    logs_dir = "#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279"
-    allow(FileUtils).to receive(:mkdir_p).with(logs_dir)
     allow(described_class).to receive(:start_time).and_return(now)
     allow(File).to receive(:symlink?).with("#{GDK.root}/log/gdk/rake-latest").and_return(false)
     allow(File).to receive(:readlink).with("#{GDK.root}/log/gdk/rake-latest").and_return(nil)
-    allow(FileUtils).to receive(:ln_sf).with(logs_dir, "#{GDK.root}/log/gdk/rake-latest")
   end
 
   after do
@@ -37,8 +34,10 @@ RSpec.describe Support::Rake::TaskLogger do
   end
 
   describe '#initialize' do
+    let(:expected_log_dir) { "#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279" }
+
     it 'creates the log dir' do
-      expect(FileUtils).to receive(:mkdir_p).with("#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279")
+      expect(Dir.glob(subject.file_path.parent).first).to eq(expected_log_dir)
 
       subject
     end
@@ -51,8 +50,8 @@ RSpec.describe Support::Rake::TaskLogger do
 
     context 'when the task name contains filesystem-relevant chracters' do
       let(:task) { instance_double(Rake::Task, name: 'gitlab/doc/api/graphql/reference/gitlab_schema.json') }
-      let!(:now) { DateTime.parse('2021-05-06 18:50:31.279931 +0000').to_time }
-      let!(:expected_path) { "#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279/gitlab-doc-api-graphql-reference-gitlab_schema-json.log" }
+      let(:now) { DateTime.parse('2021-05-06 18:50:31.279931 +0000').to_time }
+      let(:expected_path) { Pathname("#{GDK.root}/log/gdk/rake-2021-05-06_18-50-31_279/gitlab-doc-api-graphql-reference-gitlab_schema-json.log") }
 
       it 'escapes the task name' do
         expect(subject.file_path).to eq(expected_path)

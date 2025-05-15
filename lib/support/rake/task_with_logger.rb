@@ -30,7 +30,7 @@ module Support
         return super unless TaskWithSpinner.spinner_manager
 
         begin
-          logger = TaskLogger.new(self)
+          logger = TaskLogger.from_task(self)
           TaskLogger.set_current!(logger)
           super
           logger.cleanup!

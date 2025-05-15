@@ -587,6 +587,22 @@ RSpec.describe 'File blob', :js, feature_category: :source_code_management do
       end
     end
 
+    context 'CITATION.cff' do
+      before do
+        visit_blob('CITATION.cff')
+      end
+
+      it 'displays an auxiliary viewer' do
+        aggregate_failures do
+          # shows citation information
+          expect(page).to have_content('This project has a CITATION.cff file. If you want to cite it, please use the metadata from this file.')
+
+          # shows a learn more link
+          expect(page).to have_link('Learn more', href: 'https://citation-file-format.github.io')
+        end
+      end
+    end
+
     context '*.gemspec' do
       before do
         project.add_maintainer(project.creator)

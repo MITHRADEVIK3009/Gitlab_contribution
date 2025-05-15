@@ -290,20 +290,39 @@ update_rubygems_gem() {
   # Extract Ruby versions
   ruby_versions=$(awk '/^ruby/ {for (i=2; i<=NF; i++) print $i}' .tool-versions)
   command="gem update --system --no-document"
+  bg_pids=()
+  errors=0
 
   while read -r version; do
-    echo "INFO: Updating RubyGems for Ruby ${version}.."
-    if asdf_enabled; then
-      # shellcheck disable=SC2086
-      ASDF_RUBY_VERSION=${version} ${command}
-    elif mise_enabled; then
-      # shellcheck disable=SC2086
-      mise exec "ruby@${version}" -- ${command}
-    else
-      ${command}
-      break
-    fi
+    update_rubygems_gem_for "$version" "${command}" &
+    bg_pids+=($!)
   done <<< "$ruby_versions"
+
+  for pid in "${bg_pids[@]}"; do
+    wait "$pid"
+    exit_code=$?
+    if [[ $exit_code -ne 0 ]]; then
+      errors=$((errors + 1))
+    fi
+  done
+
+  return $errors
+}
+
+update_rubygems_gem_for() {
+  local version=$1
+  local command=$2
+
+  echo "INFO: Updating RubyGems for Ruby ${version}.."
+  if asdf_enabled; then
+    # shellcheck disable=SC2086
+    ASDF_RUBY_VERSION=${version} ${command}
+  elif mise_enabled; then
+    # shellcheck disable=SC2086
+    mise exec "ruby@${version}" -- ${command}
+  else
+    ${command}
+  fi
 }
 
 configure_ruby() {

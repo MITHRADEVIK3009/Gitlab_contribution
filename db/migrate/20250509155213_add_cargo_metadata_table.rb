@@ -13,7 +13,7 @@ class AddCargoMetadataTable < Gitlab::Database::Migration[2.3]
         foreign_key: { to_table: :packages_packages, on_delete: :cascade }, type: :bigint
       t.text :name
       t.jsonb :index_content
-      t.references :project, foreign_key: { on_delete: :cascade }, index: true
+      t.references :project, foreign_key: { on_delete: :cascade }, index: true, null: false
 
       t.timestamps_with_timezone null: false
     end

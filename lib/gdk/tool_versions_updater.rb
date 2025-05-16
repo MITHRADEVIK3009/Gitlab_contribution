@@ -10,7 +10,10 @@ module GDK
     }.freeze
 
     def self.enabled_services
+      # Cache the results of enabled services,
       @enabled_services ||= (GDK::Services.enabled + GDK::Services.legacy.select(&:enabled?)).map(&:name)
+      # but return a copy each time to avoid side-effects.
+      @enabled_services.dup
     end
 
     def run

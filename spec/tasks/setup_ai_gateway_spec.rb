@@ -15,9 +15,10 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
     stub_raw_gdk_yaml(raw_yaml)
     allow(GDK::Output).to receive(:prompt).and_return('test_input')
     allow(File).to receive_messages(write: nil, exist?: false, read: '', open: nil)
+    allow(File).to receive(:file?).with(env_file.to_s).and_return(true)
     allow(GDK.config).to receive(:bury!).with('gitlab_ai_gateway.enabled', true)
     allow(GDK.config).to receive(:save_yaml!)
-    allow_any_instance_of(GDK::Command::Update).to receive(:run)
+    allow_any_instance_of(GDK::Command::Update).to receive(:run).and_return(true)
     allow_any_instance_of(GDK::Command::Restart).to receive(:run)
     allow(GDK).to receive(:make).with('gitlab-ai-gateway-gcloud-setup')
   end

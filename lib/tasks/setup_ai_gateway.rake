@@ -38,10 +38,21 @@ task :setup_ai_gateway do
   GDK.config.save_yaml!
 
   GDK::Output.puts 'Updating GDK...'
-  GDK::Command::Update.new.run
+  success = GDK::Command::Update.new.run
+
+  unless success
+    GDK::Output.error("Updating GDK failed. Make sure `gdk update` command succeeds in your terminal.")
+    next
+  end
+
+  unless File.file?(AI_GATEWAY_ENV_FILE)
+    GDK::Output.error("AI Gateway env file was not found at #{AI_GATEWAY_ENV_FILE}. Retrying `rake setup_ai_gateway` command might resolve the issue.")
+    next
+  end
 
   GDK::Output.puts 'Setting up Anthropic API key...'
   update_env_file(AI_GATEWAY_ENV_FILE, 'ANTHROPIC_API_KEY', anthropic_key)
+  update_env_file(AI_GATEWAY_ENV_FILE, 'AIGW_AUTH__BYPASS_EXTERNAL', 'true')
 
   GDK::Output.puts 'Setting up Google Cloud...'
   GDK.make('gitlab-ai-gateway-gcloud-setup')

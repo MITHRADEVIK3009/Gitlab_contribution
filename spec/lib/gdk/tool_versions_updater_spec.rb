@@ -5,6 +5,16 @@ require 'spec_helper'
 RSpec.describe GDK::ToolVersionsUpdater do
   subject(:updater) { described_class.new }
 
+  describe '.enabled_services' do
+    subject(:enabled_services) { described_class.enabled_services }
+
+    it { is_expected.to include('rails-web') }
+
+    it 'returns a dup each time' do
+      expect(enabled_services.object_id).not_to eq(described_class.enabled_services.object_id)
+    end
+  end
+
   describe '#run' do
     let(:gitlab_branch) { 'master' }
     let(:gitlab_shell_version) { 'v1.0.0' }

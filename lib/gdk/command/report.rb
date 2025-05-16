@@ -117,15 +117,15 @@ module GDK
       def gdk_doctor
         output = GDK::OutputBuffered.new
         GDK::Command::Doctor.new(out: output).run
-        output.dump.chomp.gsub(Dir.home, '$HOME')
+        redact_home(output.dump.chomp)
       end
 
       def gem_env
-        shellout('gem env').gsub(Dir.home, '$HOME')
+        redact_home(shellout('gem env'))
       end
 
       def bundle_env
-        shellout('bundle env').gsub(Dir.home, '$HOME')
+        redact_home(shellout('bundle env'))
       end
 
       def network_information
@@ -137,7 +137,7 @@ module GDK
           log_file_path = "log/gdk/#{log_file_name(service_name)}"
           next if Dir.glob(log_file_path).empty?
 
-          logs[service_name] = Support::Rake::TaskLogger.new(log_file_path).tail.gsub(Dir.home, '$HOME')
+          logs[service_name] = redact_home(Support::Rake::TaskLogger.new(log_file_path).tail)
         end
       end
 
@@ -170,6 +170,10 @@ module GDK
 
       def shellout(cmd, **args)
         debug_info.shellout(cmd, **args)
+      end
+
+      def redact_home(message)
+        message.gsub(Dir.home, ConfigRedactor::HOME_REDACT_WITH)
       end
 
       def copy_clipboard(content)

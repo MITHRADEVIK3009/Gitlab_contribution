@@ -100,6 +100,7 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to have_many(:instance_scim_identities).class_name('ScimIdentity') }
     it { is_expected.to have_many(:user_group_member_roles).class_name('Authz::UserGroupMemberRole') }
     it { is_expected.to have_many(:subscription_seat_assignments).class_name('GitlabSubscriptions::SeatAssignment') }
+    it { is_expected.to have_many(:compromised_password_detections).class_name('Users::CompromisedPasswordDetection').inverse_of(:user) }
   end
 
   describe 'nested attributes' do
@@ -525,7 +526,7 @@ RSpec.describe User, feature_category: :system_access do
           expect(with_provisioning_group).to match_array([user])
         end
 
-        it 'does not find users with a different SAML provider' do
+        it 'does not find users with a different provisioning group' do
           group = create(:group)
 
           expect(described_class.with_provisioning_group(group)).to be_empty

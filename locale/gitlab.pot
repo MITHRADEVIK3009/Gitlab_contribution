@@ -3509,6 +3509,9 @@ msgstr ""
 msgid "Add CHANGELOG"
 msgstr ""
 
+msgid "Add CITATION.cff"
+msgstr ""
+
 msgid "Add CONTRIBUTING"
 msgstr ""
 
@@ -13224,6 +13227,9 @@ msgid "CiVariable|Variable %{key} has been successfully added."
 msgstr ""
 
 msgid "CiVariable|Variable %{key} has been updated."
+msgstr ""
+
+msgid "Cite this repository"
 msgstr ""
 
 msgid "Classification Label (optional)"

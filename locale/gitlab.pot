@@ -31712,6 +31712,9 @@ msgstr ""
 msgid "If you use firewalls or proxy servers, they must allow traffic to this host."
 msgstr ""
 
+msgid "If you use this software, please cite it using the metadata from this file."
+msgstr ""
+
 msgid "If you want to re-enable two-factor authentication, visit %{two_factor_link}"
 msgstr ""
 

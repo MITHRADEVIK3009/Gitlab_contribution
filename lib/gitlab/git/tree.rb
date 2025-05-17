@@ -106,6 +106,10 @@ module Gitlab
       def contributing?
         name =~ /^contributing/i
       end
+
+      def citation?
+        name =~ /^CITATION.cff/
+      end
     end
   end
 end

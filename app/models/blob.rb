@@ -55,6 +55,7 @@ class Blob < SimpleDelegator
     BlobViewer::Readme,
     BlobViewer::License,
     BlobViewer::Contributing,
+    BlobViewer::Citation,
     BlobViewer::Changelog,
 
     BlobViewer::CargoToml,

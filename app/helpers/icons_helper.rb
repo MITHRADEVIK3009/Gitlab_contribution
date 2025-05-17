@@ -183,6 +183,8 @@ module IconsHelper
       when '.ppt', '.pot', '.pps', '.pptx', '.pptm', '.potx', '.potm',
            '.ppam', '.ppsx', '.ppsm', '.sldx', '.sldm', '.odp', '.otp', '.uop'
         'doc-chart'
+      when '.cff'
+        'bookmark'
       else
         'doc-text'
       end

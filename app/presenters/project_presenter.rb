@@ -384,7 +384,7 @@ class ProjectPresenter < Gitlab::View::Presenter::Delegated
       AnchorData.new(
         false,
         statistic_icon('bookmark', 'subtle') + _('Cite this repository'),
-        contribution_guide_path,
+        citation_file_path,
         'btn-default'
       )
     end

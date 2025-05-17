@@ -44,6 +44,7 @@ class ProjectPresenter < Gitlab::View::Presenter::Delegated
       license_anchor_data,
       changelog_anchor_data,
       contribution_guide_anchor_data,
+      citation_file_anchor_data,
       autodevops_anchor_data(show_auto_devops_callout: show_auto_devops_callout),
       kubernetes_cluster_anchor_data,
       gitlab_ci_anchor_data,
@@ -65,6 +66,7 @@ class ProjectPresenter < Gitlab::View::Presenter::Delegated
       license_anchor_data,
       changelog_anchor_data,
       contribution_guide_anchor_data,
+      citation_file_anchor_data,
       gitlab_ci_anchor_data,
       wiki_anchor_data,
       integrations_anchor_data
@@ -107,6 +109,12 @@ class ProjectPresenter < Gitlab::View::Presenter::Delegated
     end
   end
 
+  def citation_file_path
+    if project && citation_file = repository.citation_file
+      project_blob_path(project, tree_join(project.default_branch, citation_file.name))
+    end
+  end
+
   def add_license_path
     add_special_file_path(file_name: 'LICENSE')
   end
@@ -129,6 +137,14 @@ class ProjectPresenter < Gitlab::View::Presenter::Delegated
 
   def add_contribution_guide_ide_path
     ide_edit_path(project, default_branch_or_main, 'CONTRIBUTING.md')
+  end
+
+  def add_citation_file_path
+    add_special_file_path(file_name: 'CITATION.cff', commit_message: 'Add CITATION file')
+  end
+
+  def add_citation_file_ide_path
+    ide_edit_path(project, default_branch_or_main, 'CITATION.cff')
   end
 
   def add_readme_path
@@ -349,6 +365,25 @@ class ProjectPresenter < Gitlab::View::Presenter::Delegated
       AnchorData.new(
         false,
         statistic_icon('doc-text', 'subtle') + _('CONTRIBUTING'),
+        contribution_guide_path,
+        'btn-default'
+      )
+    end
+  end
+
+  def citation_file_anchor_data
+    if can_current_user_push_to_default_branch? && repository.citation_file.blank?
+      icon = statistic_icon('plus', 'info')
+      label = icon + _('Add CITATION.cff')
+      AnchorData.new(
+        false,
+        label,
+        empty_repo? ? add_citation_file_ide_path : add_citation_file_path
+      )
+    elsif repository.citation_file.present?
+      AnchorData.new(
+        false,
+        statistic_icon('bookmark', 'subtle') + _('Cite this repository'),
         contribution_guide_path,
         'btn-default'
       )

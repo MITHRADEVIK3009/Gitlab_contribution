@@ -167,6 +167,10 @@ ci_runner_projects:
   - table: projects
     column: project_id
     on_delete: async_delete
+ci_runner_taggings:
+  - table: tags
+    column: tag_id
+    on_delete: async_delete
 ci_runner_taggings_group_type:
   - table: namespaces
     column: sharding_key_id
@@ -532,6 +536,10 @@ pool_repositories:
     column: source_project_id
     on_delete: async_nullify
 project_authorizations:
+  - table: users
+    column: user_id
+    on_delete: async_delete
+project_authorizations_for_migration:
   - table: users
     column: user_id
     on_delete: async_delete

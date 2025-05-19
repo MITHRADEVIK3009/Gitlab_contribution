@@ -30,6 +30,13 @@ module GDK
         upload_path: 'tmp/tests/graphql', # Uploaded in gitlab-org/gitlab
         download_paths: ['gitlab/tmp/tests/graphql'],
         platform_specific: false
+      },
+      openbao: {
+        package_name: 'openbao-internal',
+        project_path: 'openbao-internal',
+        upload_path: 'bin',
+        download_paths: ['openbao/bin'],
+        platform_specific: true
       }
     }.freeze
 

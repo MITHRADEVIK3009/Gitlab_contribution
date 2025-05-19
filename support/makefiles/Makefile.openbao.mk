@@ -21,6 +21,13 @@ openbao-internal/.git:
 
 .PHONY: openbao-compile
 openbao-compile:
+ifeq ($(openbao_skip_compile),true)
+	@echo
+	@echo "${DIVIDER}"
+	@echo "Downloading openbao binaries (openbao.skip_compile set to true)"
+	@echo "${DIVIDER}"
+	$(Q)support/package-helper openbao download
+else
 	@echo
 	@echo "${DIVIDER}"
 	@echo "Compiling openbao using internal build system"
@@ -28,6 +35,7 @@ openbao-compile:
 	$(Q)support/asdf-exec ${openbao_internal_dir} make clean build
 	$(Q)mkdir -p ${openbao_dir}/bin
 	$(Q)cp ${openbao_internal_dir}/bin/bao ${openbao_dir}/bin/bao
+endif
 
 .PHONY: openbao-update
 ifeq ($(openbao_enabled),true)

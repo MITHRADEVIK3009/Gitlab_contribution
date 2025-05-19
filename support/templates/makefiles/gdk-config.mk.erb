@@ -65,6 +65,7 @@ gitlab_topology_service_enabled = <%= config.gitlab_topology_service.enabled %>
 <%-# -%>
 openbao_internal_repo = <%= config.repositories.openbao_internal %>
 openbao_enabled = <%= config.openbao.enabled %>
+openbao_skip_compile = <%= config.openbao.skip_compile? %>
 <%-# -%>
 zoekt_enabled = <%= config.zoekt.enabled? %>
 gitlab_k8s_agent_enabled = <%= config.gitlab_k8s_agent? %>

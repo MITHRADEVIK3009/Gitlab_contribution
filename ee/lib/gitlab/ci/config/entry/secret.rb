@@ -19,7 +19,7 @@ module Gitlab
           attributes ALLOWED_KEYS
 
           entry :vault, Entry::Vault::Secret, description: 'Vault secrets engine configuration'
-          entry :aws_secrets_manager, Entry::AWSSecretsManager::Secret, description: 'AWS engine configuration'
+          entry :aws_secrets_manager, Entry::AwsSecretsManager::Secret, description: 'AWS engine configuration'
           entry :file, ::Gitlab::Config::Entry::Boolean, description: 'Should the created variable be of file type'
           entry :azure_key_vault, Entry::AzureKeyVault::Secret, description: 'Azure Key Vault configuration'
           entry :gcp_secret_manager, Entry::GcpSecretManager::Secret, description: 'GCP Secrets Manager configuration'

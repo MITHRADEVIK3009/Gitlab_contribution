@@ -112,38 +112,44 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
         context 'with optional fields' do
           let(:config) do
             {
-              secret_id: 'db-password',
-              region: 'us-east-1',
-              version_id: 'abcdef1234567890',
-              version_stage: 'AWSCURRENT'
+              aws_secrets_manager: {
+                secret_id: 'db-password',
+                region: 'us-east-1',
+                version_id: 'abcdef1234567890',
+                version_stage: 'AWSCURRENT'
+              }
             }
           end
 
           it 'is valid' do
-            expect(secret).to be_valid
+            expect(entry).to be_valid
           end
         end
 
         context 'with invalid configuration' do
           context 'when secret_id is missing' do
             let(:config) do
-              { region: 'us-east-1' }
+              {
+                aws_secrets_manager: { region: 'us-east-1' }
+              }
             end
 
             it 'is not valid' do
-              expect(secret).not_to be_valid
-              expect(secret.errors[:aws_secret_manager]).to include(/secret_id is missing/)
+              expect(entry).not_to be_valid
+              expect(entry.errors).to include(/aws_secrets_manager secret can't be blank/)
             end
           end
 
           context 'when region is missing' do
             let(:config) do
-              { secret_id: 'db-password' }
+              {
+                aws_secrets_manager: { secret_id: 'db_password' }
+              }
             end
 
             it 'is not valid' do
-              expect(secret).not_to be_valid
-              expect(secret.errors[:aws_secret_manager]).to include(/region is missing/)
+              expect(entry).not_to be_valid
+              expect(entry.errors).to include(/aws_secrets_manager region can't be blank/)
             end
           end
         end
@@ -164,7 +170,9 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
                 {
                   aws_secrets_manager: {
                     secret_id: 'name',
-                    region: 'eu-central-1'
+                    region: 'eu-central-1',
+                    version_id: nil,
+                    version_stage: nil
                   }
                 }
               )
@@ -438,7 +446,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
         it 'reports error' do
           expect(entry.errors)
             .to include 'secret config must use exactly one of these keys: ' \
-            'vault, azure_key_vault, gcp_secret_manager, akeyless, gitlab_secrets_manager'
+              'vault, azure_key_vault, gcp_secret_manager, akeyless, gitlab_secrets_manager, aws_secrets_manager'
         end
       end
 
@@ -449,7 +457,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           it 'reports error' do
             expect(entry.errors)
               .to include "secret config must use exactly one of these keys: " \
-                          "#{Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS.join(', ')}"
+                "#{Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS.join(', ')}"
           end
         end
       end

@@ -138,7 +138,10 @@ module GDK
           log_file = Dir.glob(log_file_path).first
           next unless log_file
 
-          logs[service_name] = redact_home(Support::Rake::TaskLogger.new(log_file).tail)
+          log_report = Support::Rake::TaskLogger.new(log_file).tail(only_with_errors: true)
+          next unless log_report
+
+          logs[service_name] = redact_home(log_report)
         end
       end
 

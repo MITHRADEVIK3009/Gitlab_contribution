@@ -65,7 +65,6 @@ RSpec.describe Support::Rake::TaskLogger do
       expect(File).to receive(:open).with(expected_path, 'w').once.and_return(f)
 
       expect(subject.file).to be(f)
-      expect(subject.file).to be(f)
     end
   end
 
@@ -231,6 +230,14 @@ RSpec.describe Support::Rake::TaskLogger do
         it 'returns the original backtrace' do
           expect(subject.tail(exclude_gems: false)).to eq(content.strip)
         end
+      end
+    end
+
+    context 'with no error reported' do
+      let(:content) { (0..30).map { |i| "Update of dependency #{i} successful" }.join("\n") }
+
+      it 'returns nil' do
+        expect(subject.tail(only_with_errors: true)).to be_nil
       end
     end
   end

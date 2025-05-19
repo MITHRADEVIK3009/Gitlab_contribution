@@ -1057,6 +1057,22 @@
             "token": {
               "type": "string",
               "description": "Specifies the JWT variable that should be used to authenticate with the secret provider."
+            },
+            "aws_ssm_parameter_store": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "region"
+              ],
+              "additionalProperties": false
             }
           },
           "anyOf": [
@@ -1078,6 +1094,11 @@
             {
               "required": [
                 "akeyless"
+              ]
+            },
+            {
+              "required": [
+                "aws_ssm_parameter_store"
               ]
             }
           ],

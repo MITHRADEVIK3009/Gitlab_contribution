@@ -7,7 +7,7 @@ class AddParticipantIdsToWorkItems < Elastic::Migration
 
   def new_mappings
     {
-      participant_ids: { type: 'integer' }
+      participant_ids: { type: 'long' }
     }
   end
 end

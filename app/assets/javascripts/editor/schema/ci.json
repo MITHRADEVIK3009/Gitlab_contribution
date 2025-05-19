@@ -1099,6 +1099,11 @@
             },
             {
               "required": [
+                "aws_secrets_manager"
+              ]
+            },
+            {
+              "required": [
                 "akeyless"
               ]
             }

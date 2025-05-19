@@ -17,7 +17,24 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
       query GetProjectWithPagesDomains {
         project(fullPath: "#{project.full_path}") {
           pagesDomains {
-            #{all_graphql_fields_for(Types::Pages::PagesDomainType, max_depth: 1)}
+            id
+            domain
+            autoSsl {
+              enabled
+              failed
+            }
+            certificate {
+              certificate
+              source
+              validity {
+                after
+                before
+              }
+            }
+            enabledUntil
+            verifiedAt
+            removeAt
+            wildcard
           }
         }
       }
@@ -38,14 +55,20 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
         {
           'id' => "gid://gitlab/PagesDomain/#{pages_domain.id}",
           'domain' => pages_domain.domain,
-          'certificate' => pages_domain.certificate,
-          'certificateSource' => pages_domain.certificate_source&.upcase,
-          'certificateValidNotAfter' => pages_domain.certificate_valid_not_after&.iso8601,
-          'certificateValidNotBefore' => pages_domain.certificate_valid_not_before&.iso8601,
+          'autoSsl' => {
+            'enabled' => pages_domain.auto_ssl_enabled,
+            'failed' => pages_domain.auto_ssl_failed
+          },
+          'certificate' => {
+            'certificate' => pages_domain.certificate,
+            'source' => pages_domain.certificate_source&.upcase,
+            'validity' => {
+              'after' => pages_domain.certificate_valid_not_after&.iso8601,
+              'before' => pages_domain.certificate_valid_not_before&.iso8601
+            }
+          },
           'enabledUntil' => pages_domain.enabled_until&.iso8601,
           'verifiedAt' => pages_domain.verified_at&.iso8601,
-          'autoSslEnabled' => pages_domain.auto_ssl_enabled,
-          'autoSslFailed' => pages_domain.auto_ssl_failed,
           'removeAt' => pages_domain.remove_at&.iso8601,
           'wildcard' => pages_domain.wildcard
         }

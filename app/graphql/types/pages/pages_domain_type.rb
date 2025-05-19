@@ -2,24 +2,16 @@
 
 module Types
   module Pages
-    class PagesDomainType < BaseObject
-      graphql_name 'PagesDomainType'
+    class PagesDomainType < Types::BaseObject
+      graphql_name 'PagesDomain'
       description 'Represents a Pages domain.'
 
       authorize :read_pages_domain
 
-      field :auto_ssl_enabled, GraphQL::Types::Boolean, null: true,
-        description: 'Whether SSL is enabled for the domain.'
-      field :auto_ssl_failed, GraphQL::Types::Boolean, null: true, # rubocop:disable GraphQL/ExtractType -- This is a boolean field
-        description: 'Whether AutoSSL failed.'
-      field :certificate, GraphQL::Types::String, null: true,
-        description: 'Certificate for the domain.'
-      field :certificate_source, Types::Pages::CertificateSourceEnum, null: true,
-        description: 'Source of the certificate.'
-      field :certificate_valid_not_after, GraphQL::Types::ISO8601DateTime, null: true,
-        description: 'Expiration time of the certificate for the domain.'
-      field :certificate_valid_not_before, GraphQL::Types::ISO8601DateTime, null: true, # rubocop:disable GraphQL/ExtractType -- This is a boolean field
-        description: 'Date and time when the certificate validity begins.'
+      field :auto_ssl, Types::Pages::AutoSslType, null: true,
+        description: 'Auto SSL configuration for the domain.'
+      field :certificate, Types::Pages::CertificateType, null: true,
+        description: 'Certificate information for the domain.'
       field :domain, GraphQL::Types::String, null: true,
         description: 'Domain name.'
       field :enabled_until, GraphQL::Types::ISO8601DateTime, null: true,
@@ -32,6 +24,24 @@ module Types
         description: 'Time the domain was verified.'
       field :wildcard, GraphQL::Types::Boolean, null: true,
         description: 'Whether the domain is a wildcard.'
+
+      def auto_ssl
+        {
+          enabled: object.auto_ssl_enabled,
+          failed: object.auto_ssl_failed
+        }
+      end
+
+      def certificate
+        return unless object.certificate.present?
+
+        {
+          certificate: object.certificate,
+          source: object.certificate_source,
+          valid_not_after: object.certificate_valid_not_after,
+          valid_not_before: object.certificate_valid_not_before
+        }
+      end
     end
   end
 end

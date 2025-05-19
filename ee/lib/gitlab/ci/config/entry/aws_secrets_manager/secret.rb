@@ -16,9 +16,9 @@ module Gitlab
             validations do
               # Required fields
               validates :secret_id, type: String, presence: true
-              validates :region, type: String, presence: true
 
               # Optional fields
+              validates :region, type: String, allow_nil: true
               validates :version_id, type: String, allow_nil: true
               validates :version_stage, type: String, allow_nil: true
             end

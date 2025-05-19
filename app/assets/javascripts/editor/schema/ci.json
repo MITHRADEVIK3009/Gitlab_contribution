@@ -1034,9 +1034,6 @@
                 "secret_id": {
                   "type": "string"
                 },
-                "region": {
-                  "type": "string"
-                },
                 "version_id": {
                   "type": "string"
                 },
@@ -1045,8 +1042,7 @@
                 }
               },
               "required": [
-                "secret_id",
-                "region"
+                "secret_id"
               ],
               "additionalProperties": false
             },

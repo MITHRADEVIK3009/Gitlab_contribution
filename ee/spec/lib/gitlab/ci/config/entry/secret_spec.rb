@@ -95,8 +95,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           let(:config) do
             {
               aws_secrets_manager: {
-                secret_id: 'name',
-                region: 'eu-central-1'
+                secret_id: 'name'
               },
               token: '$TEST_ID_TOKEN'
             }
@@ -130,26 +129,13 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           context 'when secret_id is missing' do
             let(:config) do
               {
-                aws_secrets_manager: { region: 'us-east-1' }
+                aws_secrets_manager: {}
               }
             end
 
             it 'is not valid' do
               expect(entry).not_to be_valid
               expect(entry.errors).to include(/aws_secrets_manager secret can't be blank/)
-            end
-          end
-
-          context 'when region is missing' do
-            let(:config) do
-              {
-                aws_secrets_manager: { secret_id: 'db_password' }
-              }
-            end
-
-            it 'is not valid' do
-              expect(entry).not_to be_valid
-              expect(entry.errors).to include(/aws_secrets_manager region can't be blank/)
             end
           end
         end

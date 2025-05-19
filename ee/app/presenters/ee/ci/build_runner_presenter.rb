@@ -15,6 +15,13 @@ module EE
             secret['akeyless']['server'] = akeyless_server(secret)
           end
 
+          if ::Feature.enabled?(:aws_secret_manager, project) && (secret['aws_secrets_manager'])
+            secret['aws_secrets_manager']['server'] = {
+              'region' => variables['AWS_REGION']&.value,
+              'jwt' => aws_jwt(secret)
+            }
+          end
+
           # For compatibility with the existing Vault integration in Runner,
           # template gitlab_secrets_manager data into the vault field.
           if secret.has_key?('gitlab_secrets_manager')
@@ -80,6 +87,16 @@ module EE
 
       def id_token_var(secret)
         secret['token'] || "$#{id_tokens.each_key.first}"
+      end
+
+      def aws_jwt(secret)
+        return unless id_tokens?
+
+        id_token_var(secret)
+      end
+
+      def aws_id_token_var(secret)
+        secret['token'] || id_tokens['AWS_ID_TOKEN']
       end
 
       def gcp_secret_manager_server(secret)

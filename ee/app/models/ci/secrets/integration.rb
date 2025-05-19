@@ -4,6 +4,7 @@ module Ci
   module Secrets
     class Integration
       PROVIDER_TYPE_MAP = {
+        "aws_secrets_manager" => :aws_secrets_manager,
         "azure_key_vault" => :azure_key_vault,
         "akeyless" => :akeyless,
         "gcp_secret_manager" => :gcp_secret_manager,
@@ -58,6 +59,10 @@ module Ci
 
       def akeyless?
         variables['AKEYLESS_ACCESS_ID']&.value.present?
+      end
+
+      def aws_secrets_manager?
+        variables['AWS_REGION']&.value.present?
       end
 
       def gitlab_secrets_manager?

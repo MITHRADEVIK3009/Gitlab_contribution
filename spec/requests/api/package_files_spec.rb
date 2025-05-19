@@ -307,6 +307,8 @@ RSpec.describe API::PackageFiles, feature_category: :package_registry do
     context 'with package protection rule for different roles and package_name_patterns', :enable_admin_mode do
       using RSpec::Parameterized::TableSyntax
 
+      let_it_be_with_reload(:package_protection_rule) { create(:package_protection_rule, project: project) }
+
       let_it_be(:pat_project_maintainer) do
         create(:personal_access_token, user: create(:user, maintainer_of: [project]))
       end
@@ -330,6 +332,7 @@ RSpec.describe API::PackageFiles, feature_category: :package_registry do
       end
 
       let_it_be(:job_from_project_owner) { create(:ci_build, :running, user: pat_project_owner.user, project: project) }
+
       let(:headers_job_token_from_maintainer) do
         { Gitlab::Auth::AuthFinders::JOB_TOKEN_HEADER => job_from_project_maintainer.token }
       end
@@ -337,8 +340,6 @@ RSpec.describe API::PackageFiles, feature_category: :package_registry do
       let(:headers_job_token_from_owner) do
         { Gitlab::Auth::AuthFinders::JOB_TOKEN_HEADER => job_from_project_owner.token }
       end
-
-      let(:package_protection_rule) { create(:package_protection_rule, project: project) }
 
       let(:package_name) { package.name }
       let(:package_name_no_match) { "#{package_name}_no_match" }

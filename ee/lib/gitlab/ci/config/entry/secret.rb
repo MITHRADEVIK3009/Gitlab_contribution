@@ -11,8 +11,10 @@ module Gitlab
           include ::Gitlab::Config::Entry::Configurable
           include ::Gitlab::Config::Entry::Attributable
 
-          ALLOWED_KEYS = %i[vault file azure_key_vault gcp_secret_manager akeyless gitlab_secrets_manager token].freeze
-          SUPPORTED_PROVIDERS = %i[vault azure_key_vault gcp_secret_manager akeyless gitlab_secrets_manager].freeze
+          ALLOWED_KEYS = %i[vault file azure_key_vault gcp_secret_manager akeyless gitlab_secrets_manager token
+            aws_ssm_parameter_store].freeze
+          SUPPORTED_PROVIDERS = %i[vault azure_key_vault gcp_secret_manager akeyless gitlab_secrets_manager
+            aws_ssm_parameter_store].freeze
 
           attributes ALLOWED_KEYS
 
@@ -23,6 +25,8 @@ module Gitlab
           entry :akeyless, Entry::Akeyless::Secret, description: 'Akeyless Key Vault configuration'
           entry :gitlab_secrets_manager, Entry::GitlabSecretsManager::Secret,
             description: 'Gitlab Secrets Manager configuration'
+          entry :aws_ssm_parameter_store, Entry::AwsSsmParameterStore::Secret,
+            description: 'AWS SSM Parameter Store configuration'
 
           validations do
             validates :config, allowed_keys: ALLOWED_KEYS, only_one_of_keys: SUPPORTED_PROVIDERS
@@ -40,6 +44,7 @@ module Gitlab
               gcp_secret_manager: gcp_secret_manager_value,
               azure_key_vault: azure_key_vault_value,
               akeyless: akeyless_value,
+              aws_ssm_parameter_store: aws_ssm_parameter_store_value,
               file: file_value,
               token: token
             }.compact

@@ -329,6 +329,70 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           end
         end
       end
+
+      context 'for AWS SSM ParameterStore' do
+        context 'when `token` is defined' do
+          let(:config) do
+            {
+              aws_ssm_parameter_store: {
+                name: 'name',
+                region: 'us-east-1'
+              },
+              token: '$TEST_ID_TOKEN'
+            }
+          end
+
+          describe '#value' do
+            it 'returns secret configuration' do
+              expect(entry.value).to eq(
+                {
+                  aws_ssm_parameter_store: {
+                    name: 'name',
+                    region: 'us-east-1'
+                  },
+                  token: '$TEST_ID_TOKEN'
+                }
+              )
+            end
+          end
+
+          describe '#valid?' do
+            it 'is valid' do
+              expect(entry).to be_valid
+            end
+          end
+        end
+
+        context 'when `token` is not defined' do
+          let(:config) do
+            {
+              aws_ssm_parameter_store: {
+                name: 'name',
+                region: 'us-east-1'
+              }
+            }
+          end
+
+          describe '#value' do
+            it 'returns secret configuration' do
+              expect(entry.value).to eq(
+                {
+                  aws_ssm_parameter_store: {
+                    name: 'name',
+                    region: 'us-east-1'
+                  }
+                }
+              )
+            end
+          end
+
+          describe '#valid?' do
+            it 'is valid' do
+              expect(entry).to be_valid
+            end
+          end
+        end
+      end
     end
   end
 
@@ -349,7 +413,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
         it 'reports error' do
           expect(entry.errors)
             .to include 'secret config must use exactly one of these keys: ' \
-            'vault, azure_key_vault, gcp_secret_manager, akeyless, gitlab_secrets_manager'
+              'vault, azure_key_vault, gcp_secret_manager, akeyless, gitlab_secrets_manager, aws_ssm_parameter_store'
         end
       end
 
@@ -360,7 +424,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           it 'reports error' do
             expect(entry.errors)
               .to include "secret config must use exactly one of these keys: " \
-                          "#{Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS.join(', ')}"
+                "#{Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS.join(', ')}"
           end
         end
       end

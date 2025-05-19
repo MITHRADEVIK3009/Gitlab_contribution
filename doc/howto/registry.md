@@ -378,7 +378,7 @@ To verify that the build stage has successfully pushed an image to your local Gi
 
 **Some notes about the above `.gitlab-yml.ci` configuration file:**
 
-- The variable `DOCKER_TLS_CERTDIR: ""` is required in the `build` stage because of a breaking change introduced by Docker 19.03, described [here](https://about.gitlab.com/2019/07/31/docker-in-docker-with-docker-19-dot-03/).
+- The variable `DOCKER_TLS_CERTDIR: ""` is required in the `build` stage because of a breaking change introduced by Docker 19.03, described in [this](https://about.gitlab.com/2019/07/31/docker-in-docker-with-docker-19-dot-03/) blog post.
 - It's only necessary to set `--insecure-registry=gdk.test:5100` for the `docker:stable-dind` if you have not set up a [trusted self-signed registry](#set-up-pushing-and-pulling-of-images-over-https).
 
 ### Pushing multi-arch images to local GitLab container registry
@@ -477,7 +477,7 @@ container_scanning:
    It's necessary to set `CS_REGISTRY_INSECURE: "true"` in the `container_scanning` job for the
    GitLab Container Scanning tool ([`gcs`](https://gitlab.com/gitlab-org/security-products/analyzers/container-scanning/))
    to fetch the image from our registry using `HTTPS`, meanwhile our registry is running insecurely over `HTTP`.
-   Setting the `CS_REGISTRY_INSECURE` as documented [here](https://docs.gitlab.com/ee/user/application_security/container_scanning/#available-cicd-variables),
+   Setting the `CS_REGISTRY_INSECURE` as documented in the [Available CI/CD variables](https://docs.gitlab.com/ee/user/application_security/container_scanning/#available-cicd-variables) doc,
    forces `gcs` to use `HTTP` when fetching the container image from our insecure registry.
 
 1. When the registry is secure because `registry.self_signed: true` has been configured, but we

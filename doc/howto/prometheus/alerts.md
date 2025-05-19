@@ -32,5 +32,5 @@ Steps to configure Prometheus Alert with the GitLab managed Prometheus.
       - Unit label: `-`
       - Legend label: `job`
 1. Create an alert on **Operations > Metrics** page. Something to trigger the alert for sure. For example, that environment uses not enough memory.
-   More info [here](https://docs.gitlab.com/ee/user/project/integrations/prometheus.html#setting-up-alerts-for-prometheus-metrics)
+   More info in [this](https://docs.gitlab.com/operations/incident_management/integrations/) doc article.
 1. Wait for alert to be triggered. *That usually takes about 5 minutes.*

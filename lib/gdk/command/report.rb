@@ -135,9 +135,10 @@ module GDK
       def logs
         LOG_NAMES.each_with_object({}) do |service_name, logs|
           log_file_path = "log/gdk/#{log_file_name(service_name)}"
-          next if Dir.glob(log_file_path).empty?
+          log_file = Dir.glob(log_file_path).first
+          next unless log_file
 
-          logs[service_name] = redact_home(Support::Rake::TaskLogger.new(log_file_path).tail)
+          logs[service_name] = redact_home(Support::Rake::TaskLogger.new(log_file).tail)
         end
       end
 

@@ -3747,7 +3747,7 @@ The top-level `publish` keyword is deprecated as of GitLab 17.9 and must now be 
 **Supported values**: A path to a directory containing the Pages content.
 In [GitLab 17.10 and later](https://gitlab.com/gitlab-org/gitlab/-/issues/428018),
 if not specified, the default `public` directory is used and if specified,
-this path is automatically appended to [`artifacts:paths`](#artifactspaths).
+this path is automatically appended to [`artifacts:paths`](#artifactspaths). This path cannot contain leading or trailing slashes.
 
 **Example of `pages.publish`**:
 
@@ -6625,3 +6625,13 @@ deploy:
 
 In this example, the `deploy` job runs only when the Kubernetes service is active
 in the project.
+
+### Top-level `publish` job keyword and `pages` job
+
+{{< alert type="note" >}}
+
+Top-level `publish` and `pages` named job are deprecated and not being actively developed. These keywords
+are still usable to ensure backwards compatibility, but could be scheduled for removal
+in a future milestone. To control the pages deployment, use [`pages`](#pages) instead.
+
+{{< /alert >}}

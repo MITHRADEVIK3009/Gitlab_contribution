@@ -3,7 +3,7 @@
 	"tasks": [
 		{
 			"label": "Bootstrap GDK",
-			"type": "process",
+			"type": "shell",
 			"command": "support/gitlab-remote-development/setup_workspace.rb",
 			"presentation": {
 				"echo": true,

@@ -5,6 +5,21 @@ require 'spec_helper'
 RSpec.describe 'getting merge request listings nested in a project', feature_category: :code_review_workflow do
   include GraphqlHelpers
 
+  before_all do
+    freeze_time
+  end
+
+  after(:all) do
+    unfreeze_time
+  end
+
+  before do
+    # Disable GraphQL limits that can cause "Timeout on validation of query"
+    allow_unlimited_graphql_complexity
+    allow_unlimited_graphql_depth
+    allow_unlimited_validation_timeout
+  end
+
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, :repository, :public, group: group) }
   let_it_be(:current_user) { create(:user) }

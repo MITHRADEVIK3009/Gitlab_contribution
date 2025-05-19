@@ -8,6 +8,7 @@ module Types
 
       authorize :read_pages_domain
 
+<<<<<<< HEAD
       # rubocop:disable GraphQL/ExtractType -- Keeping these fields in PagesDomain to match REST API as requested in MR feedback
       field :auto_ssl_enabled, GraphQL::Types::Boolean, null: true,
         description: 'Whether AutoSSL is enabled for the domain.'
@@ -15,6 +16,10 @@ module Types
         description: 'Whether AutoSSL failed.'
       # rubocop:enable GraphQL/ExtractType
 
+=======
+      field :auto_ssl, Types::Pages::AutoSslType, null: true,
+        description: 'Auto SSL configuration for the domain.'
+>>>>>>> 4a3bc65ac4d6 (Implement PagesDomain GraphQL types with nested structure)
       field :certificate, Types::Pages::CertificateType, null: true,
         description: 'Certificate information for the domain.'
       field :domain, GraphQL::Types::String, null: true,
@@ -30,6 +35,16 @@ module Types
       field :wildcard, GraphQL::Types::Boolean, null: true,
         description: 'Whether the domain is a wildcard.'
 
+<<<<<<< HEAD
+=======
+      def auto_ssl
+        {
+          enabled: object.auto_ssl_enabled,
+          failed: object.auto_ssl_failed
+        }
+      end
+
+>>>>>>> 4a3bc65ac4d6 (Implement PagesDomain GraphQL types with nested structure)
       def certificate
         return unless object.certificate.present?
 

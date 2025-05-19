@@ -19,8 +19,15 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
           pagesDomains {
             id
             domain
+<<<<<<< HEAD
             autoSslEnabled
             autoSslFailed
+=======
+            autoSsl {
+              enabled
+              failed
+            }
+>>>>>>> 4a3bc65ac4d6 (Implement PagesDomain GraphQL types with nested structure)
             certificate {
               certificate
               source
@@ -53,8 +60,15 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
         {
           'id' => "gid://gitlab/PagesDomain/#{pages_domain.id}",
           'domain' => pages_domain.domain,
+<<<<<<< HEAD
           'autoSslEnabled' => pages_domain.auto_ssl_enabled,
           'autoSslFailed' => pages_domain.auto_ssl_failed,
+=======
+          'autoSsl' => {
+            'enabled' => pages_domain.auto_ssl_enabled,
+            'failed' => pages_domain.auto_ssl_failed
+          },
+>>>>>>> 4a3bc65ac4d6 (Implement PagesDomain GraphQL types with nested structure)
           'certificate' => {
             'certificate' => pages_domain.certificate,
             'source' => pages_domain.certificate_source&.upcase,

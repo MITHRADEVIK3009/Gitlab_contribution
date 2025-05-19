@@ -38579,6 +38579,8 @@ CREATE UNIQUE INDEX p_knowledge_graph_replicas_namespace_id_and_zoekt_node_id ON
 
 CREATE INDEX package_name_index ON packages_packages USING btree (name);
 
+CREATE INDEX packages_cargo_medata_on_name ON packages_cargo_metadata USING btree (name);
+
 CREATE INDEX packages_packages_failed_verification ON packages_package_files USING btree (verification_retry_at NULLS FIRST) WHERE (verification_state = 3);
 
 CREATE INDEX packages_packages_needs_verification ON packages_package_files USING btree (verification_state) WHERE ((verification_state = 0) OR (verification_state = 3));

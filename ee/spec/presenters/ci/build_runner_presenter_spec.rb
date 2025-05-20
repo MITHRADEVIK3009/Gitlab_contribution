@@ -223,7 +223,6 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
 
           it 'adds the first ID token to the Vault server payload' do
             jwt = presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'azure_key_vault', 'server', 'jwt')
-
             expect(jwt).to eq('$VAULT_ID_TOKEN_1')
           end
 
@@ -253,6 +252,99 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
             jwt = presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'azure_key_vault', 'server', 'jwt')
 
             expect(jwt).to eq('${CI_JOB_JWT_V2}')
+          end
+        end
+      end
+
+      context 'with AWS Secrets Manager' do
+        let(:secrets) do
+          {
+            DATABASE_PASSWORD: {
+              aws_secrets_manager: {
+                secret_id: 'key',
+                version_id: 'version'
+              }
+            }
+          }
+        end
+
+        let(:aws_secrets_manager_server) { presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server') }
+
+        context 'Secrets Manager Region' do
+          context 'AWS_REGION CI variable is present' do
+            it 'returns the Region' do
+              create(:ci_variable, project: ci_build.project, key: 'AWS_REGION', value: 'test')
+
+              expect(aws_secrets_manager_server.fetch('region')).to eq('test')
+            end
+          end
+
+          context 'AWS_REGION CI variable is not present' do
+            it 'returns the nil' do
+              expect(aws_secrets_manager_server.fetch('region')).to eq(nil)
+            end
+          end
+        end
+
+        context 'Vault tenant id' do
+          context 'AWS_ROLE_ARN CI variable is present' do
+            it 'returns the URL' do
+              create(:ci_variable, project: ci_build.project, key: 'AWS_ROLE_ARN', value: 'test')
+
+              expect(aws_secrets_manager_server.fetch('role_arn')).to eq('test')
+            end
+          end
+
+          context 'AWS_ROLE_ARN CI variable is not present' do
+            it 'returns the nil' do
+              expect(aws_secrets_manager_server.fetch('role_arn')).to eq(nil)
+            end
+          end
+        end
+
+        context 'when there are ID tokens available' do
+          before do
+            rsa_key = OpenSSL::PKey::RSA.generate(3072).to_s
+            stub_application_setting(ci_jwt_signing_key: rsa_key)
+            ci_build.id_tokens = {
+              'VAULT_ID_TOKEN_2' => { id_token: { aud: 'https://gitlab.link' } },
+              'AWS_ID_TOKEN' => { id_token: { aud: 'https://gitlab.test' } }
+            }
+            ci_build.runner = build_stubbed(:ci_runner)
+          end
+
+          it 'adds the AWS_ID_TOKEN to the Vault server payload' do
+            jwt = presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server', 'jwt')
+
+            expect(jwt).to eq('$AWS_ID_TOKEN')
+          end
+
+          context 'when the token variable is specified for the vault secret' do
+            let(:secrets) do
+              {
+                DATABASE_PASSWORD: {
+                  token: '$VAULT_ID_TOKEN_2',
+                  aws_secrets_manager: {
+                    secret_id: 'key',
+                    version_id: 'version'
+                  }
+                }
+              }
+            end
+
+            it 'uses the specified token variable' do
+              jwt = presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server', 'jwt')
+
+              expect(jwt).to eq('$VAULT_ID_TOKEN_2')
+            end
+          end
+        end
+
+        context 'when there are no ID tokens available' do
+          it 'returns nil so instance profile could be used' do
+            jwt = presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server', 'jwt')
+
+            expect(jwt).to be_nil
           end
         end
       end

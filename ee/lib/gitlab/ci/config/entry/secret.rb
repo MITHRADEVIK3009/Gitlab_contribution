@@ -12,13 +12,14 @@ module Gitlab
           include ::Gitlab::Config::Entry::Attributable
 
           ALLOWED_KEYS = %i[vault file azure_key_vault gcp_secret_manager akeyless gitlab_secrets_manager token
-            aws_ssm_parameter_store].freeze
+            aws_secrets_manager aws_ssm_parameter_store].freeze
           SUPPORTED_PROVIDERS = %i[vault azure_key_vault gcp_secret_manager akeyless gitlab_secrets_manager
-            aws_ssm_parameter_store].freeze
+            aws_secrets_manager aws_ssm_parameter_store].freeze
 
           attributes ALLOWED_KEYS
 
           entry :vault, Entry::Vault::Secret, description: 'Vault secrets engine configuration'
+          entry :aws_secrets_manager, Entry::AwsSecretsManager::Secret, description: 'AWS engine configuration'
           entry :file, ::Gitlab::Config::Entry::Boolean, description: 'Should the created variable be of file type'
           entry :azure_key_vault, Entry::AzureKeyVault::Secret, description: 'Azure Key Vault configuration'
           entry :gcp_secret_manager, Entry::GcpSecretManager::Secret, description: 'GCP Secrets Manager configuration'
@@ -41,6 +42,7 @@ module Gitlab
             {
               vault: vault_value,
               gitlab_secrets_manager: gitlab_secrets_manager_value,
+              aws_secrets_manager: aws_secrets_manager_value,
               gcp_secret_manager: gcp_secret_manager_value,
               azure_key_vault: azure_key_vault_value,
               akeyless: akeyless_value,

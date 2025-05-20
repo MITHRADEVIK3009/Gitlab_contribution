@@ -9,7 +9,7 @@ module Gitlab
             include ::Gitlab::Config::Entry::Validatable
             include ::Gitlab::Config::Entry::Attributable
 
-            ALLOWED_KEYS = %i[secret_id region version_id version_stage].freeze
+            ALLOWED_KEYS = %i[secret_id region version_id version_stage role_arn role_session_name field].freeze
 
             attributes ALLOWED_KEYS
 
@@ -21,6 +21,9 @@ module Gitlab
               validates :region, type: String, allow_nil: true
               validates :version_id, type: String, allow_nil: true
               validates :version_stage, type: String, allow_nil: true
+              validates :role_arn, type: String, allow_nil: true
+              validates :role_session_name, type: String, allow_nil: true
+              validates :field, type: String, allow_nil: true
             end
 
             def value
@@ -28,7 +31,10 @@ module Gitlab
                 secret_id: secret_id,
                 version_id: version_id,
                 version_stage: version_stage,
-                region: region
+                region: region,
+                role_arn: role_arn,
+                field: field,
+                role_session_name: role_session_name
               }
             end
           end

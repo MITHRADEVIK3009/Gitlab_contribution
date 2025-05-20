@@ -115,7 +115,10 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
                 secret_id: 'db-password',
                 region: 'us-east-1',
                 version_id: 'abcdef1234567890',
-                version_stage: 'AWSCURRENT'
+                version_stage: 'AWSCURRENT',
+                role_arn: 'arn:aws:iam::123456789012:role/role-name',
+                field: 'password',
+                role_session_name: 'session-name'
               }
             }
           end
@@ -158,7 +161,10 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
                     secret_id: 'name',
                     region: 'eu-central-1',
                     version_id: nil,
-                    version_stage: nil
+                    version_stage: nil,
+                    role_arn: nil,
+                    field: nil,
+                    role_session_name: nil
                   }
                 }
               )

@@ -16,10 +16,7 @@ module EE
           end
 
           if ::Feature.enabled?(:aws_secret_manager, project) && (secret['aws_secrets_manager'])
-            secret['aws_secrets_manager']['server'] = {
-              'region' => variables['AWS_REGION']&.value,
-              'jwt' => aws_jwt(secret)
-            }
+            secret['aws_secrets_manager']['server'] = aws_secrets_manager_server(secret)
           end
 
           # For compatibility with the existing Vault integration in Runner,
@@ -63,6 +60,19 @@ module EE
         }
       end
 
+      def aws_secrets_manager_server(secret)
+        @aws_secrets_manager_server ||= {
+          'region' => secret['aws_secrets_manager']['region'] || variables['AWS_REGION']&.value,
+          'jwt' => aws_token(secret),
+          'role_arn' => secret['aws_secrets_manager']['role_arn'] || variables['AWS_ROLE_ARN']&.value,
+          'role_session_name' => aws_role_session_name(secret)
+        }
+      end
+
+      def aws_role_session_name(secret)
+        secret['aws_secrets_manager']['role_session_name'] || variables['AWS_ROLE_SESSION_NAME']&.value
+      end
+
       def gitlab_secrets_manager_server(psm)
         @gitlab_secrets_manager_server ||= {
           'url' => SecretsManagement::ProjectSecretsManager.server_url,
@@ -89,14 +99,14 @@ module EE
         secret['token'] || "$#{id_tokens.each_key.first}"
       end
 
-      def aws_jwt(secret)
+      def aws_token(secret)
         return unless id_tokens?
 
-        id_token_var(secret)
+        aws_id_token_var(secret)
       end
 
       def aws_id_token_var(secret)
-        secret['token'] || id_tokens['AWS_ID_TOKEN']
+        secret['token'] || '$AWS_ID_TOKEN'
       end
 
       def gcp_secret_manager_server(secret)

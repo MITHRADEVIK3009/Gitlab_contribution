@@ -84,6 +84,7 @@ export const apolloProvider = (endpoint) => {
         retryUrl: null,
         autoStopPath: null,
         lastDeployment: null,
+        hasStopAction: null,
       },
     },
   });

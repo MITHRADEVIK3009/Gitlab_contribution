@@ -21,6 +21,7 @@ input LocalEnvironmentInput {
   deletePath: String
   retryUrl: String
   autoStopPath: String
+  hasStopAction: Boolean!
 }
 
 type NestedLocalEnvironment {

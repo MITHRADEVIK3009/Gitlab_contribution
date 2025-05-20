@@ -19,10 +19,8 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
           pagesDomains {
             id
             domain
-            autoSsl {
-              enabled
-              failed
-            }
+            autoSslEnabled
+            autoSslFailed
             certificate {
               certificate
               source
@@ -55,10 +53,8 @@ RSpec.describe 'Project Pages Domains query', feature_category: :pages do
         {
           'id' => "gid://gitlab/PagesDomain/#{pages_domain.id}",
           'domain' => pages_domain.domain,
-          'autoSsl' => {
-            'enabled' => pages_domain.auto_ssl_enabled,
-            'failed' => pages_domain.auto_ssl_failed
-          },
+          'autoSslEnabled' => pages_domain.auto_ssl_enabled,
+          'autoSslFailed' => pages_domain.auto_ssl_failed,
           'certificate' => {
             'certificate' => pages_domain.certificate,
             'source' => pages_domain.certificate_source&.upcase,

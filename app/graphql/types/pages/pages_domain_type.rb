@@ -8,8 +8,13 @@ module Types
 
       authorize :read_pages_domain
 
-      field :auto_ssl, Types::Pages::AutoSslType, null: true,
-        description: 'Auto SSL configuration for the domain.'
+      # rubocop:disable GraphQL/ExtractType -- Keeping these fields in PagesDomain to match REST API as requested in MR feedback
+      field :auto_ssl_enabled, GraphQL::Types::Boolean, null: true,
+        description: 'Whether AutoSSL is enabled for the domain.'
+      field :auto_ssl_failed, GraphQL::Types::Boolean, null: true,
+        description: 'Whether AutoSSL failed.'
+      # rubocop:enable GraphQL/ExtractType
+
       field :certificate, Types::Pages::CertificateType, null: true,
         description: 'Certificate information for the domain.'
       field :domain, GraphQL::Types::String, null: true,
@@ -24,13 +29,6 @@ module Types
         description: 'Time the domain was verified.'
       field :wildcard, GraphQL::Types::Boolean, null: true,
         description: 'Whether the domain is a wildcard.'
-
-      def auto_ssl
-        {
-          enabled: object.auto_ssl_enabled,
-          failed: object.auto_ssl_failed
-        }
-      end
 
       def certificate
         return unless object.certificate.present?

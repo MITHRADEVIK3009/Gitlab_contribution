@@ -1039,6 +1039,9 @@
                 },
                 "version_stage": {
                   "type": "string"
+                },
+                "region": {
+                  "type": "string"
                 }
               },
               "required": [

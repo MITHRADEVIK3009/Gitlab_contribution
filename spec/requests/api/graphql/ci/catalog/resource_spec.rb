@@ -50,7 +50,8 @@ RSpec.describe 'Query.ciCatalogResource', feature_category: :pipeline_compositio
           webPath: "/#{project.full_path}",
           verificationLevel: "UNVERIFIED",
           starCount: project.star_count,
-          last30DayUsageCount: resource.last_30_day_usage_count
+          last30DayUsageCount: resource.last_30_day_usage_count,
+          archived: project.archived
         )
       )
     end
@@ -116,6 +117,7 @@ RSpec.describe 'Query.ciCatalogResource', feature_category: :pipeline_compositio
         query {
           ciCatalogResource(id: "#{resource.to_global_id}") {
             id
+            archived
             versions {
               nodes {
                 id

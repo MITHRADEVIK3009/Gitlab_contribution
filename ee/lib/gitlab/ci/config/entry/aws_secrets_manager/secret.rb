@@ -14,6 +14,7 @@ module Gitlab
             attributes ALLOWED_KEYS
 
             validations do
+              validates :config, type: Hash, allowed_keys: ALLOWED_KEYS
               # Required fields
               validates :secret_id, type: String, presence: true
 

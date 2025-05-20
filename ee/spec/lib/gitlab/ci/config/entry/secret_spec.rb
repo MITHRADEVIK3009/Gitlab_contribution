@@ -335,8 +335,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           let(:config) do
             {
               aws_ssm_parameter_store: {
-                name: 'name',
-                region: 'us-east-1'
+                name: 'name'
               },
               token: '$TEST_ID_TOKEN'
             }
@@ -347,8 +346,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
               expect(entry.value).to eq(
                 {
                   aws_ssm_parameter_store: {
-                    name: 'name',
-                    region: 'us-east-1'
+                    name: 'name'
                   },
                   token: '$TEST_ID_TOKEN'
                 }
@@ -367,8 +365,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
           let(:config) do
             {
               aws_ssm_parameter_store: {
-                name: 'name',
-                region: 'us-east-1'
+                name: 'name'
               }
             }
           end
@@ -378,8 +375,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Secret, feature_category: :secrets_man
               expect(entry.value).to eq(
                 {
                   aws_ssm_parameter_store: {
-                    name: 'name',
-                    region: 'us-east-1'
+                    name: 'name'
                   }
                 }
               )

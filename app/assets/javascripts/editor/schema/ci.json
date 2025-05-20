@@ -1059,20 +1059,33 @@
               "description": "Specifies the JWT variable that should be used to authenticate with the secret provider."
             },
             "aws_ssm_parameter_store": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
+              "oneOf": [
+                {
+                  "type": "string",
+                  "markdownDescription": "The secret to be fetched from AWS SSM Parameter Store (e.g. 'production/db/password'). [Learn More](https://docs.gitlab.com/ci/yaml/#secretsawsssmparameterstore)"
                 },
-                "region": {
-                  "type": "string"
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "region": {
+                      "type": "string"
+                    },
+                    "role_arn": {
+                      "type": "string"
+                    },
+                    "role_session_name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false
                 }
-              },
-              "required": [
-                "name",
-                "region"
-              ],
-              "additionalProperties": false
+              ]
             }
           },
           "anyOf": [

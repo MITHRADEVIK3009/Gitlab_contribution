@@ -1028,24 +1028,6 @@
               ],
               "additionalProperties": false
             },
-            "aws_secrets_manager": {
-              "type": "object",
-              "properties": {
-                "secret_id": {
-                  "type": "string"
-                },
-                "version_id": {
-                  "type": "string"
-                },
-                "version_stage": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "secret_id"
-              ],
-              "additionalProperties": false
-            },
             "akeyless": {
               "type": "object",
               "properties": {
@@ -1091,11 +1073,6 @@
             {
               "required": [
                 "gcp_secret_manager"
-              ]
-            },
-            {
-              "required": [
-                "aws_secrets_manager"
               ]
             },
             {

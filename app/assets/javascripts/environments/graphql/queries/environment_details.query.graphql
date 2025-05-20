@@ -20,6 +20,7 @@ query getEnvironmentDetails(
       ...ProtectedEnvironment
       name
       tier
+      hasStopAction
       lastDeployment(status: SUCCESS) {
         id
         job {

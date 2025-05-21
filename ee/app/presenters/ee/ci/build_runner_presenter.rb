@@ -62,15 +62,11 @@ module EE
 
       def aws_secrets_manager_server(secret)
         @aws_secrets_manager_server ||= {
-          'region' => secret['aws_secrets_manager']['region'] || variables['AWS_REGION']&.value,
+          'region' => variables['AWS_REGION']&.value,
           'jwt' => aws_token(secret),
-          'role_arn' => secret['aws_secrets_manager']['role_arn'] || variables['AWS_ROLE_ARN']&.value,
-          'role_session_name' => aws_role_session_name(secret)
+          'role_arn' => variables['AWS_ROLE_ARN']&.value,
+          'role_session_name' => variables['AWS_ROLE_SESSION_NAME']&.value
         }
-      end
-
-      def aws_role_session_name(secret)
-        secret['aws_secrets_manager']['role_session_name'] || variables['AWS_ROLE_SESSION_NAME']&.value
       end
 
       def gitlab_secrets_manager_server(psm)
@@ -100,12 +96,6 @@ module EE
       end
 
       def aws_token(secret)
-        return unless id_tokens?
-
-        aws_id_token_var(secret)
-      end
-
-      def aws_id_token_var(secret)
         secret['token'] || '$AWS_ID_TOKEN'
       end
 

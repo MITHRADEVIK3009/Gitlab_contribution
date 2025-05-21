@@ -8,6 +8,13 @@ module Types
 
       authorize :read_pages_domain
 
+      # rubocop:disable GraphQL/ExtractType -- Keeping these fields in PagesDomain to match REST API as requested in MR feedback
+      field :auto_ssl_enabled, GraphQL::Types::Boolean, null: true,
+        description: 'Whether AutoSSL is enabled for the domain.'
+      field :auto_ssl_failed, GraphQL::Types::Boolean, null: true,
+        description: 'Whether AutoSSL failed.'
+      # rubocop:enable GraphQL/ExtractType
+
       field :auto_ssl, Types::Pages::AutoSslType, null: true,
         description: 'Auto SSL configuration for the domain.'
       field :certificate, Types::Pages::CertificateType, null: true,

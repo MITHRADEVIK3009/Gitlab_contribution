@@ -1042,6 +1042,12 @@
                 },
                 "region": {
                   "type": "string"
+                },
+                "role_arn": {
+                  "type": "string"
+                },
+                "role_session_name": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -1065,6 +1071,9 @@
                   "type": "string"
                 },
                 "csr_data": {
+                  "type": "string"
+                },
+                "field": {
                   "type": "string"
                 }
               },

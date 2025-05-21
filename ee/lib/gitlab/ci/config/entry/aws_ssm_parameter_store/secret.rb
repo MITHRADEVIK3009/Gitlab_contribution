@@ -44,9 +44,9 @@ module Gitlab
               validations do
                 validates :config, type: Hash, allowed_keys: ALLOWED_KEYS
                 validates :name, type: String, presence: true
-                validates :region, type: String, presence: true, allow_nil: true
-                validates :role_arn, type: String, presence: true, allow_nil: true
-                validates :role_session_name, type: String, presence: true, allow_nil: true
+                validates :region, type: String, allow_nil: true
+                validates :role_arn, type: String, allow_nil: true
+                validates :role_session_name, type: String, allow_nil: true
               end
 
               def value

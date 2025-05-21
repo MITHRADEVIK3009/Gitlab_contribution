@@ -188,6 +188,9 @@ module EE
         mount_mutation ::Mutations::Ai::DuoUserFeedback, experiment: {
           milestone: '16.10'
         }, scopes: [:api, :ai_features]
+        mount_mutation ::Mutations::Ai::AmazonQCodeReviewFeedback, experiment: {
+          milestone: '17.11'
+        }, scopes: [:api, :ai_features]
         mount_mutation ::Mutations::AuditEvents::InstanceExternalAuditEventDestinations::Create
         mount_mutation ::Mutations::AuditEvents::InstanceExternalAuditEventDestinations::Destroy
         mount_mutation ::Mutations::AuditEvents::InstanceExternalAuditEventDestinations::Update

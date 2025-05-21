@@ -16,6 +16,7 @@ import { __, sprintf } from '~/locale';
 import UserAccessRoleBadge from '~/vue_shared/components/user_access_role_badge.vue';
 import { splitCamelCase } from '~/lib/utils/text_utility';
 import AbuseCategorySelector from '~/abuse_reports/components/abuse_category_selector.vue';
+import AmazonQCodeReviewFeedback from 'ee/notes/components/amazon_q_code_review_feedback.vue';
 import ReplyButton from './note_actions/reply_button.vue';
 import TimelineEventButton from './note_actions/timeline_event_button.vue';
 
@@ -29,6 +30,7 @@ export default {
   name: 'NoteActions',
   components: {
     AbuseCategorySelector,
+    AmazonQCodeReviewFeedback,
     EmojiPicker: () => import('~/emoji/components/picker.vue'),
     GlButton,
     GlDisclosureDropdown,
@@ -138,6 +140,11 @@ export default {
       type: String,
       required: false,
       default: '',
+    },
+    isAmazonQCodeReview: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -380,6 +387,11 @@ export default {
               {{ $options.i18n.reportAbuse }}
             </template>
           </gl-disclosure-dropdown-item>
+          <amazon-q-code-review-feedback
+            v-if="isAmazonQCodeReview"
+            :note-id="noteId"
+            :note-author-id="authorId"
+          />
           <gl-disclosure-dropdown-item
             v-if="canEdit"
             class="js-note-delete"

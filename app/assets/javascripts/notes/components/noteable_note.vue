@@ -171,6 +171,11 @@ export default {
     canReportAsAbuse() {
       return Boolean(this.reportAbusePath) && this.authorId !== this.getUserData.id;
     },
+    isAmazonQCodeReview() {
+      // Check if this is an Amazon Q code review note
+      const reviewMessage = s__("AmazonQ|I'm reviewing this merge request for security vulnerabilities");
+      return this.note.note?.includes(reviewMessage) && this.note.author?.username === 'amazon-q';
+    },
     noteAnchorId() {
       return `note_${this.note.id}`;
     },
@@ -521,6 +526,7 @@ export default {
           :resolve-discussion="note.isDraft && note.resolve_discussion"
           :discussion-id="discussionId"
           :award-path="note.toggle_award_path"
+          :is-amazon-q-code-review="isAmazonQCodeReview"
           @handleEdit="editHandler"
           @handleDelete="deleteHandler"
           @handleResolve="resolveHandler"

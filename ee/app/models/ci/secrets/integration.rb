@@ -4,13 +4,13 @@ module Ci
   module Secrets
     class Integration
       PROVIDER_TYPE_MAP = {
-        "aws_secrets_manager" => :aws_secrets_manager,
         "azure_key_vault" => :azure_key_vault,
         "akeyless" => :akeyless,
         "gcp_secret_manager" => :gcp_secret_manager,
         "vault" => :hashicorp_vault,
         "gitlab_secrets_manager" => :gitlab_secrets_manager,
-        "aws_ssm_parameter_store" => :aws_ssm_parameter_store
+        "aws_secrets_manager" => :aws,
+        "aws_ssm_parameter_store" => :aws
       }.freeze
 
       def initialize(variables:, project:)
@@ -62,14 +62,8 @@ module Ci
         variables['AKEYLESS_ACCESS_ID']&.value.present?
       end
 
-      def aws_secrets_manager?
+      def aws?
         variables['AWS_REGION']&.value.present?
-      end
-
-      def aws_ssm_parameter_store?
-        variables['AWS_REGION']&.value.present? &&
-          variables['AWS_ROLE_ARN']&.value.present? &&
-          variables['AWS_ROLE_SESSION_NAME']&.value.present?
       end
 
       def gitlab_secrets_manager?

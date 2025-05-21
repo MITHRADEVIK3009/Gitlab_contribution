@@ -62,13 +62,10 @@ module EE
 
       def aws_secrets_manager_server(secret)
         @aws_secrets_manager_server ||= {
-          'secret_id' => secret['aws_secrets_manager']['secret_id'],
-          'version_id' => secret['aws_secrets_manager']['version_id'] || variables['AWS_VERSION_ID']&.value,
           'region' => secret['aws_secrets_manager']['region'] || variables['AWS_REGION']&.value,
           'jwt' => aws_token(secret),
           'role_arn' => secret['aws_secrets_manager']['role_arn'] || variables['AWS_ROLE_ARN']&.value,
-          'role_session_name' => aws_role_session_name(secret),
-          'field' => secret['aws_secrets_manager']['field']
+          'role_session_name' => aws_role_session_name(secret)
         }
       end
 

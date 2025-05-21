@@ -1048,6 +1048,9 @@
                 },
                 "role_session_name": {
                   "type": "string"
+                },
+                "field": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -1071,9 +1074,6 @@
                   "type": "string"
                 },
                 "csr_data": {
-                  "type": "string"
-                },
-                "field": {
                   "type": "string"
                 }
               },

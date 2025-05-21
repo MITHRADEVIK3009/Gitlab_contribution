@@ -55,7 +55,8 @@ task :setup_ai_gateway do
   update_env_file(AI_GATEWAY_ENV_FILE, 'AIGW_AUTH__BYPASS_EXTERNAL', 'true')
 
   GDK::Output.puts 'Setting up Google Cloud...'
-  GDK.make('gitlab-ai-gateway-gcloud-setup')
+  sh = GDK.make('gitlab-ai-gateway-gcloud-setup')
+  GDK::Output.abort("Google Cloud setup failed: #{sh.message}") unless sh.success?
 
   if enable_debug.match?(/\Ay(?:es)*\z/i)
     DEBUG_VARS.each do |key, value|

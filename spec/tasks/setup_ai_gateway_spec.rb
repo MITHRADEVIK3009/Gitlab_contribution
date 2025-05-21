@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe 'rake setup_ai_gateway', :hide_output do
+  include ShelloutHelper
+
   let(:env_file) { AI_GATEWAY_ENV_FILE }
   let(:env_runit_file) { ENV_RUNIT_FILE }
   let(:log_file) { LOG_FILE }
@@ -20,7 +22,7 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
     allow(GDK.config).to receive(:save_yaml!)
     allow_any_instance_of(GDK::Command::Update).to receive(:run).and_return(true)
     allow_any_instance_of(GDK::Command::Restart).to receive(:run)
-    allow(GDK).to receive(:make).with('gitlab-ai-gateway-gcloud-setup')
+    allow(GDK).to receive(:make).with('gitlab-ai-gateway-gcloud-setup').and_return(gdk_shellout_double(success?: true))
   end
 
   context 'when running the task' do
@@ -42,7 +44,7 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
       expect(GDK.config).to receive(:bury!).with('gitlab_ai_gateway.enabled', true)
       expect(GDK.config).to receive(:save_yaml!)
       expect(File).to receive(:write).with(env_file.to_s, "ANTHROPIC_API_KEY=test_api_key\n").ordered
-      expect(GDK).to receive(:make).with('gitlab-ai-gateway-gcloud-setup')
+      expect(GDK).to receive(:make).with('gitlab-ai-gateway-gcloud-setup').and_return(gdk_shellout_double(success?: true))
       expect(File).to receive(:write).with(env_file.to_s, "AIGW_LOGGING__LEVEL=debug\n")
       expect(File).to receive(:write).with(env_file.to_s, "AIGW_LOGGING__FORMAT_JSON=false\n")
       expect(File).to receive(:write).with(

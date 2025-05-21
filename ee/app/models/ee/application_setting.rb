@@ -30,7 +30,6 @@ module EE
         elastic_migration_worker_enabled: [:boolean, { default: true }]
 
       jsonb_accessor :zoekt_settings,
-        zoekt_auto_delete_lost_nodes: [:boolean, { default: true }],
         zoekt_cache_response: [:boolean, { default: true }],
         zoekt_indexing_enabled: [:boolean, { default: false }],
         zoekt_indexing_paused: [:boolean, { default: false }],
@@ -39,7 +38,8 @@ module EE
         zoekt_cpu_to_tasks_ratio: [:float, { default: 1.0 }],
         zoekt_indexing_parallelism: [:integer, { default: 1 }],
         zoekt_rollout_batch_size: [:integer, { default: 32 }],
-        zoekt_rollout_retry_interval: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL }]
+        zoekt_rollout_retry_interval: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL }],
+        zoekt_lost_node_threshold: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD }]
 
       jsonb_accessor :code_creation, disabled_direct_code_suggestions: [:boolean, { default: false }]
 
@@ -308,7 +308,11 @@ module EE
       validates :zoekt_indexing_parallelism, numericality: { greater_than: 0 }
       validates :zoekt_rollout_batch_size, numericality: { greater_than: 0 }
       validates :zoekt_rollout_retry_interval, format: {
-        with: ::Search::Zoekt::Settings::ROLLOUT_RETRY_INTERVAL_REGEX,
+        with: ::Search::Zoekt::Settings::DURATION_INTERVAL_REGEX,
+        message: N_('Must be in the following format: `30m`, `2h`, or `1d`')
+      }
+      validates :zoekt_lost_node_threshold, format: {
+        with: ::Search::Zoekt::Settings::DURATION_INTERVAL_REGEX,
         message: N_('Must be in the following format: `30m`, `2h`, or `1d`')
       }
 
@@ -335,21 +339,7 @@ module EE
           dashboard_limit: 0,
           default_project_deletion_protection: false,
           disable_personal_access_tokens: false,
-          elasticsearch_aws_region: ENV['ELASTIC_REGION'] || 'us-east-1',
-          elasticsearch_aws: false,
-          elasticsearch_indexed_field_length_limit: 0,
-          elasticsearch_indexed_file_size_limit_kb: 1024, # 1 MiB (units in KiB)
-          elasticsearch_max_bulk_concurrency: 10,
-          elasticsearch_max_bulk_size_bytes: 10.megabytes,
-          elasticsearch_max_code_indexing_concurrency: 30,
           elasticsearch_url: ENV['ELASTIC_URL'] || 'http://localhost:9200',
-          elasticsearch_username: nil,
-          elasticsearch_password: nil,
-          elasticsearch_client_request_timeout: 0,
-          elasticsearch_analyzers_smartcn_enabled: false,
-          elasticsearch_analyzers_smartcn_search: false,
-          elasticsearch_analyzers_kuromoji_enabled: false,
-          elasticsearch_analyzers_kuromoji_search: false,
           email_additional_text: nil,
           enforce_namespace_storage_limit: false,
           future_subscriptions: [],

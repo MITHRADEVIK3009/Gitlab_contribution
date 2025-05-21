@@ -1,5 +1,6 @@
 variables:
   REPOSITORY_FILES_API_URL: "${CI_API_V4_URL}/projects/278964/repository/files"
+  GITLAB_OPENBAO_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITLAB_OPENBAO_VERSION/raw?ref=master"
   GITLAB_SHELL_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITLAB_SHELL_VERSION/raw?ref=master"
   GITLAB_WORKHORSE_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITLAB_WORKHORSE_VERSION/raw?ref=master"
   GITALY_SERVER_VERSION_FILE_URL: "${REPOSITORY_FILES_API_URL}/GITALY_SERVER_VERSION/raw?ref=master"
@@ -103,6 +104,19 @@ compile:macos:gitaly:
     - .compile-on-macos
   script:
     - support/ci/setup-compile gitaly
+
+compile:linux:openbao:
+  extends:
+    - .compile-on-linux
+  script:
+    - support/ci/setup-compile openbao
+
+compile:macos:openbao:
+  extends:
+    - .compile-on-macos
+  image: macos-14-xcode-15
+  script:
+    - support/ci/setup-compile openbao
 
 packages-cleanup:
   extends:

@@ -1077,6 +1077,7 @@ module GDK
 
     settings :openbao do
       bool(:enabled) { false }
+      bool(:skip_compile) { config.__supports_precompiled_binaries }
       bool(:auto_update) { true }
       path(:bin) { config.gdk_root.join('openbao', 'bin', 'bao') }
       string(:__server_command) { "#{bin} server --config #{config.gdk_root.join('openbao', 'config.hcl')}" }

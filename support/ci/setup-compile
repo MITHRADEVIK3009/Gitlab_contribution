@@ -63,19 +63,19 @@ clone_repository() {
 }
 
 setup_build_environment() {
-  echo "Setting up build environment..."
-  mkdir -p build
+  echo "Creating directories:" "$@"
+  mkdir -p -- "$@"
 
   if [[ "$BUILD_OS" == "darwin" ]]; then
     if [[ -f .tool-versions ]]; then
       echo "Installing nodejs first if necessary (required by markdownlint-cli2)"
       grep -E '^nodejs ' .tool-versions | awk '{ print $1 " " $2 }' | xargs -r -L 1 asdf install || true
-    fi
 
-    echo "Running 'asdf plugin update ruby' for macOS..."
-    asdf plugin update ruby
-    echo "Running 'asdf install' for macOS..."
-    asdf install
+      echo "Running 'asdf plugin update ruby' for macOS..."
+      asdf plugin update ruby
+      echo "Running 'asdf install' for macOS..."
+      asdf install
+    fi
   fi
 }
 
@@ -98,7 +98,7 @@ fetch_version() {
 
 generate_checksums() {
   echo "Generating checksums..."
-  find build -type f -print0 | xargs -0 sha256sum > "$1/checksums.txt"
+  find "$1" -type f -print0 | xargs -0 sha256sum > "$1/checksums.txt"
 }
 
 generate_metadata() {
@@ -121,7 +121,7 @@ generate_metadata() {
 compile_gitaly() {
   fetch_version "gitaly" "$GITALY_SERVER_VERSION_FILE_URL"
   clone_repository "https://gitlab.com/gitlab-org/gitaly.git" "master" "gitaly" full
-  setup_build_environment
+  setup_build_environment "build"
 
   echo "Building Gitaly..."
   git checkout "$PACKAGE_VERSION"
@@ -144,7 +144,7 @@ compile_gitaly() {
 compile_gitlab_shell() {
   fetch_version "gitlab-shell" "$GITLAB_SHELL_VERSION_FILE_URL"
   clone_repository "https://gitlab.com/gitlab-org/gitlab-shell.git" "v$PACKAGE_VERSION" "gitlab-shell"
-  setup_build_environment
+  setup_build_environment "build"
 
   echo "Building GitLab Shell..."
   CGO_ENABLED=0 GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make build
@@ -162,7 +162,7 @@ compile_gitlab_shell() {
 compile_workhorse() {
   fetch_version "workhorse" "$GITLAB_WORKHORSE_VERSION_FILE_URL"
   clone_repository "https://gitlab.com/gitlab-org/gitlab.git" "master" "gitlab/workhorse"
-  setup_build_environment
+  setup_build_environment "build"
 
   echo "Building GitLab Workhorse..."
   git checkout "$PACKAGE_VERSION"
@@ -176,6 +176,25 @@ compile_workhorse() {
 
   cd "$CI_PROJECT_DIR" || exit 1
   support/package-helper workhorse upload
+}
+
+compile_openbao() {
+  fetch_version "openbao" "$GITLAB_OPENBAO_VERSION_FILE_URL"
+  clone_repository "https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal.git" "main" "openbao-internal" full
+  echo "golang 1.24.0" > .tool-versions
+  setup_build_environment "bin"
+
+  echo "Building Openbao..."
+  git checkout "$PACKAGE_VERSION"
+  git submodule init
+  git submodule update
+  make clean build
+
+  generate_metadata bin
+  generate_checksums bin
+
+  cd "$CI_PROJECT_DIR" || exit 1
+  support/package-helper openbao upload
 }
 
 main() {
@@ -198,11 +217,14 @@ main() {
     gitlab-shell)
       compile_gitlab_shell
       ;;
+    openbao)
+      compile_openbao
+      ;;
     workhorse)
       compile_workhorse
       ;;
     *)
-      echo "Usage: $0 [gitaly|gitlab-shell|workhorse]"
+      echo "Usage: $0 [gitaly|gitlab-shell|openbao|workhorse]"
       exit 1
       ;;
   esac

@@ -24,6 +24,30 @@ To get the debug output from `make` commands, append `gdk_debug=true`:
   make gdk_debug=true
   ```
 
+## Get help when troubleshooting
+
+In case you run into an issue which turns difficult to resolve by yourself, you can
+use `gdk report`. This will gather data from your system including installed dependencies
+and their versions, your OS, your architecture, and telemetry data. After gathering
+this data your browser should automatically open a new tab where you can paste the
+report and create a new issue. Please provide a meaningful title, a meaningful description
+of the issue you are facing, and review the information you are about to report by creating
+the issue.  
+Each report will have its unique identifier like `5e3ba684-af38-410c-8c07-f4978cc8bed7`.
+
+1. ```shell
+   gdk report
+   ```
+
+1. Wait for the command to complete, which will open your browser for you
+1. Describe the problem you are facing in the issue description
+1. Paste the report inside the issue description (it should already be in your clipboard)
+1. Replace `ENTER A TITLE FOR YOUR REPORT` in the issue title
+1. Review the contents of your report
+1. Make sure the issue is marked as confidential
+1. Submit the issue
+1. Reach out for help using the unique identifier or the link to the issue 
+
 ## Specific problems
 
 GDK troubleshooting information is available for the following:

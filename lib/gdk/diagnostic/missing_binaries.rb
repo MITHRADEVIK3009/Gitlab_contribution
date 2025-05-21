@@ -32,7 +32,9 @@ module GDK
       private
 
       def required_binaries
-        GDK::PackageConfig::PROJECTS.keys
+        projects = GDK::PackageConfig::PROJECTS.keys
+        projects -= %i[openbao] unless config.openbao.enabled?
+        projects
       end
 
       def missing_binaries

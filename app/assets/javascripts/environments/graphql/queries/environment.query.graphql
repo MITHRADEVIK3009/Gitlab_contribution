@@ -8,6 +8,7 @@ query getEnvironment($projectFullPath: ID!, $environmentName: String) {
       externalUrl
       kubernetesNamespace
       fluxResourcePath
+      hasStopAction
       clusterAgent {
         id
         name

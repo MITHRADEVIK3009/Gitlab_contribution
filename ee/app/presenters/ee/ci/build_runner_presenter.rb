@@ -95,7 +95,7 @@ module EE
 
       def aws_secrets_manager_server(secret)
         @aws_secrets_manager_server ||= {
-          'role_arn' => variable_value('AWS_ROLE_ARN'),
+          'role_arn' => variables['AWS_ROLE_ARN']&.value,
           'jwt' => secret['token']
         }
       end

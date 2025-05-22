@@ -28,7 +28,8 @@ end
 desc 'Set up GitLab AI Gateway'
 task :setup_ai_gateway do
   GDK::Output.puts 'Setting up GitLab AI Gateway...'
-  anthropic_key = GDK::Output.prompt('Enter your Anthropic API key')
+  anthropic_api_key = GDK::Output.prompt('Enter your Anthropic API key')
+  fireworks_api_key = GDK::Output.prompt('Enter your Fireworks API key (currently shared for the team via 1Password)')
   enable_debug = GDK::Output.prompt('Do you want to set additional environment variables for debugging? [y/N]')
   saas_mode_enabled = GDK::Output.prompt('Do you want to enable Duo Features in SaaS (GitLab.com) Mode? [y/N]')
   enable_hot_reload = GDK::Output.prompt('Do you want to enable hot reload?[y/N]')
@@ -51,7 +52,9 @@ task :setup_ai_gateway do
   end
 
   GDK::Output.puts 'Setting up Anthropic API key...'
-  update_env_file(AI_GATEWAY_ENV_FILE, 'ANTHROPIC_API_KEY', anthropic_key)
+  update_env_file(AI_GATEWAY_ENV_FILE, 'ANTHROPIC_API_KEY', anthropic_api_key)
+  GDK::Output.puts 'Setting up Fireworks API key...'
+  update_env_file(AI_GATEWAY_ENV_FILE, 'AIGW_MODEL_KEYS__FIREWORKS_API_KEY', fireworks_api_key)
   update_env_file(AI_GATEWAY_ENV_FILE, 'AIGW_AUTH__BYPASS_EXTERNAL', 'true')
 
   GDK::Output.puts 'Setting up Google Cloud...'

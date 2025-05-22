@@ -25,6 +25,7 @@ This installation method is a simpler alternative to
    The prompts are:
 
    1. **Enter your Anthropic API key**: The key you enter will be used to authenticate requests to Anthropic's AI services. It's essential for accessing their API and using their AI models.
+   1. **Enter your Fireworks API key**: The key you enter will be used to authenticate requests to Fireworks's API services. This key is currently available on 1Password, in the (Engineering) Folder, under the name (Fireworks development key)
    1. **Set additional environment variables for debugging**: It will set additional environment variables that provide more detailed logs and information, useful for troubleshooting and development.
    1. **Enable AI Gateway in SaaS**: Option to enable the AI Gateway in a SaaS configuration. If you answer no (`N`), the GDK runs in self-managed mode.
    1. **Enable hot reload**: It will enable hot reloading, which allows the application to update in real-time as you make code changes, without requiring a full restart.

@@ -130,6 +130,7 @@ class Projects::ArtifactsController < Projects::ApplicationController
 
   def build
     @build ||= begin
+
       build = build_from_id || build_from_sha || build_from_ref
       build&.present(current_user: current_user)
     end
@@ -157,9 +158,45 @@ class Projects::ArtifactsController < Projects::ApplicationController
   def build_from_ref
     return if params[:job].blank?
     return unless @ref_name
+    
+    latest_pipeline = params[:latest_pipeline].nil? ? true : params[:latest_pipeline] == 'true'
+    successful_pipeline = params[:successful_pipeline].nil? ? true : params[:successful_pipeline] == 'true'
+    
+    if latest_pipeline && successful_pipeline
+      project.latest_successful_build_for_ref(params[:job], @ref_name)
 
-    project.latest_successful_build_for_ref(params[:job], @ref_name)
+    elsif latest_pipeline && !successful_pipeline
+      find_job_in_latest_pipeline
+
+    elsif !latest_pipeline && successful_pipeline
+      find_latest_successful_job_in_successful_pipeline
+
+    else
+      find_latest_successful_job_regardless_of_pipeline
+    end
   end
+  
+  def find_job_in_latest_pipeline
+    pipeline = project.ci_pipelines.latest_for_ref(@ref_name)
+    return nil unless pipeline
+    pipeline.builds.success.find_by(name: params[:job])
+  end
+  
+  def find_latest_successful_job_in_successful_pipeline
+    successful_pipelines = project.ci_pipelines.success.for_ref(@ref_name).recent
+    
+    successful_pipelines.each do |pipeline|
+      job = pipeline.builds.success.find_by(name: params[:job])
+      return job if job
+    end
+    
+    nil
+  end
+  
+  def find_latest_successful_job_regardless_of_pipeline
+    project.builds.success.for_ref(@ref_name).with_name(params[:job]).order(id: :desc).first
+  end
+  
 
   def job_artifact
     @job_artifact ||= build&.artifact_for_type(params[:file_type] || :archive)

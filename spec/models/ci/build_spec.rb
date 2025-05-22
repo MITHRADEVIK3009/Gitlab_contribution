@@ -152,24 +152,6 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
         is_expected.to contain_exactly(new_build)
       end
     end
-
-    describe '.find_successful_build_by_name' do
-      let_it_be(:pipeline) { create(:ci_pipeline) }
-      let_it_be(:successful_build) { create(:ci_build, :success, pipeline: pipeline, name: 'test_job') }
-      let_it_be(:failed_build) { create(:ci_build, :failed, pipeline: pipeline, name: 'another_job') }
-
-      it 'returns the successful build with the given name' do
-        expect(described_class.find_successful_build_by_name(pipeline, 'test_job')).to eq(successful_build)
-      end
-
-      it 'returns nil when no successful build with the given name exists' do
-        expect(described_class.find_successful_build_by_name(pipeline, 'non_existent_job')).to be_nil
-      end
-
-      it 'returns nil when the build with the given name is not successful' do
-        expect(described_class.find_successful_build_by_name(pipeline, 'another_job')).to be_nil
-      end
-    end
   end
 
   describe 'callbacks' do

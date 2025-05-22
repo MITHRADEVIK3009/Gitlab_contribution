@@ -36,7 +36,8 @@ describe('PipelineDurationChart', () => {
       includeLegendAvgMax: false,
       option: {
         yAxis: {
-          name: 'Seconds',
+          name: 'Minutes',
+          type: 'value',
         },
         xAxis: {
           name: 'Time',
@@ -48,6 +49,13 @@ describe('PipelineDurationChart', () => {
         { data: [], name: '95th percentile' },
       ],
     });
+  });
+
+  it('formats seconds in y axis labels as minutes', () => {
+    const { formatter } = findLineChart().props('option').yAxis.axisLabel;
+
+    expect(formatter(1)).toBe('0.02');
+    expect(formatter(60)).toBe('1');
   });
 
   it('displays chart with data', () => {

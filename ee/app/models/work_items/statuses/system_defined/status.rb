@@ -8,6 +8,7 @@ module WorkItems
         include ActiveModel::Attributes
         include ActiveRecord::FixedItemsModel::Model
         include GlobalID::Identification
+        include WorkItems::Statuses::SharedConstants
         include WorkItems::Statuses::Status
 
         ITEMS = [
@@ -59,6 +60,10 @@ module WorkItems
             # Status is only valid if it belongs to the lifecycle of the work item type.
             Lifecycle.of_work_item_base_type(base_type)&.find_available_status_by_name(status_name)
           end
+
+          def find_by_name(status_name)
+            all.find { |status| status.matches_name?(status_name) }
+          end
         end
 
         def allowed_for_work_item?(work_item)
@@ -67,6 +72,8 @@ module WorkItems
           lifecycle = Lifecycle.of_work_item_base_type(work_item.work_item_type.base_type.to_sym)
           return false unless lifecycle.present?
 
+          # Doesn't rely on widget availability but on the list of supported types.
+          # Widget availability controls which data is exposed and whether system notes are created.
           lifecycle.has_status_id?(id)
         end
 

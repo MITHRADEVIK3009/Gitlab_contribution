@@ -3,6 +3,7 @@
 module MergeRequests
   class DuoCodeReviewChatWorker # rubocop:disable Scalability/IdempotentWorker -- Running worker twice will create duplicate notes
     include ApplicationWorker
+    include ::Gitlab::Utils::StrongMemoize
 
     feature_category :code_review_workflow
     urgency :low
@@ -17,6 +18,8 @@ module MergeRequests
       return unless note
       return unless note.duo_bot_mentioned?
 
+      progress_note = create_progress_note(note)
+
       prompt_message = prepare_prompt_message(note)
       response = execute_chat_request(prompt_message, note)
       create_note_on(note, parse_response(note, response.response_body))
@@ -24,6 +27,8 @@ module MergeRequests
       Gitlab::ErrorTracking.track_exception(error)
 
       create_note_on(note, error_note)
+    ensure
+      progress_note.destroy if progress_note
     end
 
     private
@@ -125,7 +130,7 @@ module MergeRequests
 
       ::Notes::CreateService.new(
         merge_request.project,
-        ::Users::Internal.duo_code_review_bot,
+        review_bot,
         noteable: merge_request,
         note: content,
         in_reply_to_discussion_id: note.discussion_id,
@@ -136,5 +141,18 @@ module MergeRequests
     def error_note
       s_("DuoCodeReview|I encountered some problems while responding to your query. Please try again later.")
     end
+
+    def create_progress_note(note)
+      ::SystemNotes::MergeRequestsService.new(
+        noteable: note.noteable,
+        container: note.project,
+        author: review_bot
+      ).duo_code_review_chat_started(note.discussion)
+    end
+
+    def review_bot
+      ::Users::Internal.duo_code_review_bot
+    end
+    strong_memoize_attr :review_bot
   end
 end

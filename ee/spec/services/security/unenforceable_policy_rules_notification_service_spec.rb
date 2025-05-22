@@ -8,7 +8,7 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
   let(:service) { described_class.new(merge_request) }
 
   let_it_be_with_reload(:merge_request) { create(:merge_request, source_project: project) }
-  let_it_be(:pipeline) do
+  let_it_be_with_reload(:pipeline) do
     create(:ee_ci_pipeline,
       :success,
       project: project,
@@ -196,6 +196,26 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
         expect { execute }.to change { violation.reload.status }.from('running').to('failed')
       end
 
+      it 'updates violation data' do
+        expect { execute }.to change { violation.reload.violation_data }
+          .to match(a_hash_including({ 'errors' => ['error' => 'ARTIFACTS_MISSING'] }))
+      end
+
+      context 'when pipeline failed' do
+        before do
+          pipeline.update!(status: :failed)
+        end
+
+        it 'updates violation error' do
+          expect { execute }.to change { violation.reload.status }.from('running').to('failed')
+        end
+
+        it 'updates violation data' do
+          expect { execute }.to change { violation.reload.violation_data }
+            .to match(a_hash_including({ 'errors' => ['error' => 'PIPELINE_FAILED'] }))
+        end
+      end
+
       context 'without required approvals' do
         let(:approvals_required) { 0 }
 
@@ -210,9 +230,9 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
             security_policy_management_project: policy_project)
         end
 
-        let(:scan_result_policy) { build(:scan_result_policy, :any_merge_request, branches: ['protected']) }
+        let(:approval_policy) { build(:approval_policy, :any_merge_request, branches: ['protected']) }
         let(:policy_yaml) do
-          build(:orchestration_policy_yaml, scan_result_policy: [scan_result_policy])
+          build(:orchestration_policy_yaml, approval_policy: [approval_policy])
         end
 
         before do

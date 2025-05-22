@@ -1,14 +1,15 @@
 import { GlCollapsibleListbox, GlSprintf } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import ScheduleForm from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/schedule_form.vue';
 import BranchSelection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/branch_selection.vue';
+import ScheduleForm from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/schedule_form.vue';
+import SnoozeForm from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/snooze_form.vue';
 import TimezoneDropdown from '~/vue_shared/components/timezone_dropdown/timezone_dropdown.vue';
 import {
-  TIME_UNITS,
-  MINIMUM_SECONDS,
-  MAXIMUM_SECONDS,
   DEFAULT_TIME_PER_UNIT,
-} from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/utils';
+  MAXIMUM_SECONDS,
+  MINIMUM_SECONDS,
+  TIME_UNITS,
+} from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/constants';
 
 jest.mock('ee/security_orchestration/components/policy_editor/utils', () => ({
   ...jest.requireActual('ee/security_orchestration/components/policy_editor/utils'),
@@ -21,7 +22,6 @@ describe('ScheduleForm', () => {
     type: 'daily',
     time_window: { value: 3600 },
     branch_type: 'protected',
-    timezone: 'America/New_York',
   };
   const mockTimezones = [
     { identifier: 'America/New_York', name: 'Eastern Time' },
@@ -43,6 +43,7 @@ describe('ScheduleForm', () => {
   const findWeekdayDropdown = () => wrapper.findByTestId('weekday-dropdown');
   const findMonthlyDaysDropdown = () => wrapper.findByTestId('monthly-days-dropdown');
   const findDurationInput = () => wrapper.findByTestId('duration-input');
+  const findSnoozeForm = () => wrapper.findComponent(SnoozeForm);
   const findTimeUnitDropdown = () => wrapper.findByTestId('time-unit-dropdown');
 
   describe('rendering', () => {
@@ -65,6 +66,14 @@ describe('ScheduleForm', () => {
         { value: 'weekly', text: 'Weekly' },
         { value: 'monthly', text: 'Monthly' },
       ]);
+      expect(listbox.props('toggleText')).toBe('daily');
+    });
+
+    it('renders the cadence selector with when the cadence is invalid', () => {
+      createComponent({ schedule: { type: 'invalid' } });
+      const listbox = findListbox();
+      expect(listbox.exists()).toBe(true);
+      expect(listbox.props('toggleText')).toBe('Select a cadence');
     });
 
     it('sets the selected value based on schedule prop', () => {
@@ -72,7 +81,15 @@ describe('ScheduleForm', () => {
       expect(findListbox().props('selected')).toBe('weekly');
     });
 
-    it('renders the branch selection component', () => {
+    // TODO remove this test case after enable dropdown with https://gitlab.com/gitlab-org/gitlab/-/issues/535547
+    it('does not render the branch selection component', () => {
+      createComponent();
+      expect(findBranchSelection().exists()).toBe(false);
+    });
+
+    // TODO unskip these test case after enable dropdown with https://gitlab.com/gitlab-org/gitlab/-/issues/535547
+    // eslint-disable-next-line jest/no-disabled-tests
+    it.skip('renders the branch selection component', () => {
       createComponent();
       expect(findBranchSelection().exists()).toBe(true);
       expect(findBranchSelection().props('initRule')).toEqual({
@@ -82,16 +99,21 @@ describe('ScheduleForm', () => {
     });
 
     describe('timezone dropdown', () => {
-      it('renders the timezone dropdown', () => {
+      it('renders the timezone dropdown with the default timezone', () => {
         createComponent();
         const timezoneDropdown = findTimezoneDropdown();
         expect(timezoneDropdown.exists()).toBe(true);
         expect(timezoneDropdown.props()).toMatchObject({
           timezoneData: mockTimezones,
-          value: 'America/New_York',
+          value: 'Etc/UTC',
           headerText: 'Select timezone',
         });
         expect(timezoneDropdown.attributes('title')).toBe('on gitlab.example.com');
+      });
+
+      it('renders the timezone if specified in the schedule', () => {
+        createComponent({ schedule: { type: 'daily', timezone: 'America/New_York' } });
+        expect(findTimezoneDropdown().props('value')).toBe('America/New_York');
       });
     });
 
@@ -104,10 +126,10 @@ describe('ScheduleForm', () => {
 
     describe('weekday dropdown', () => {
       it('renders weekday dropdown for weekly schedule', () => {
-        createComponent({ schedule: { type: 'weekly', days: ['monday'] } });
+        createComponent({ schedule: { type: 'weekly', days: ['Monday'] } });
         const weekdayDropdown = findWeekdayDropdown();
         expect(weekdayDropdown.exists()).toBe(true);
-        expect(weekdayDropdown.props('selected')).toEqual(['monday']);
+        expect(weekdayDropdown.props('selected')).toEqual(['Monday']);
         expect(weekdayDropdown.props('multiple')).toBe(true);
       });
 
@@ -123,18 +145,18 @@ describe('ScheduleForm', () => {
         });
 
         it('returns single day when one day is selected', () => {
-          createComponent({ schedule: { type: 'weekly', days: ['monday'] } });
+          createComponent({ schedule: { type: 'weekly', days: ['Monday'] } });
           expect(findWeekdayDropdown().props('toggleText')).toBe('Monday');
         });
 
         it('returns two days when two days are selected', () => {
-          createComponent({ schedule: { type: 'weekly', days: ['monday', 'friday'] } });
+          createComponent({ schedule: { type: 'weekly', days: ['Monday', 'Friday'] } });
           expect(findWeekdayDropdown().props('toggleText')).toBe('Monday, Friday');
         });
 
         it('returns truncated text when more than two days are selected', () => {
           createComponent({
-            schedule: { type: 'weekly', days: ['monday', 'wednesday', 'friday'] },
+            schedule: { type: 'weekly', days: ['Monday', 'Wednesday', 'Friday'] },
           });
           expect(findWeekdayDropdown().props('toggleText')).toBe('Monday, Wednesday +1 more');
         });
@@ -186,6 +208,17 @@ describe('ScheduleForm', () => {
         expect(findDurationInput().props('value')).toBe(10);
       });
     });
+
+    describe('SnoozeForm', () => {
+      it('passes snooze data to SnoozeForm component', () => {
+        const snoozeData = {
+          until: '2025-06-01T00:00:00Z',
+          reason: 'Maintenance period',
+        };
+        createComponent({ schedule: { snooze: snoozeData } });
+        expect(findSnoozeForm().props('data')).toEqual(snoozeData);
+      });
+    });
   });
 
   describe('event handling', () => {
@@ -193,7 +226,9 @@ describe('ScheduleForm', () => {
       createComponent();
     });
 
-    describe('branch selection', () => {
+    // TODO unskip these test case after enable dropdown with https://gitlab.com/gitlab-org/gitlab/-/issues/535547
+    // eslint-disable-next-line jest/no-disabled-tests
+    describe.skip('branch selection', () => {
       it('handles branch type selection changes', async () => {
         const branchTypeData = { branch_type: 'all' };
         await findBranchSelection().vm.$emit('set-branch-type', branchTypeData);
@@ -224,7 +259,7 @@ describe('ScheduleForm', () => {
 
         expect(wrapper.emitted('changed')).toHaveLength(1);
         expect(wrapper.emitted('changed')).toMatchObject([
-          [{ type: 'weekly', days: 'monday', time_window: { value: 86400 } }],
+          [{ type: 'weekly', days: ['Monday'], time_window: { value: 86400 } }],
         ]);
       });
 
@@ -243,7 +278,7 @@ describe('ScheduleForm', () => {
           schedule: {
             type: 'daily',
             start_time: '12:00',
-            days: 'friday',
+            days: ['Friday'],
             days_of_month: '15',
             time_window: { value: 3600 },
           },
@@ -280,11 +315,36 @@ describe('ScheduleForm', () => {
 
     describe('weekday dropdown', () => {
       it('emits changed event when days are selected', async () => {
-        createComponent({ schedule: { type: 'weekly', days: ['monday'] } });
+        createComponent({ schedule: { type: 'weekly', days: ['Monday'] } });
         const weekdayDropdown = findWeekdayDropdown();
-        await weekdayDropdown.vm.$emit('select', ['monday', 'wednesday']);
+        await weekdayDropdown.vm.$emit('select', ['Monday', 'Wednesday']);
         expect(wrapper.emitted('changed')).toEqual([
-          [expect.objectContaining({ days: ['monday', 'wednesday'] })],
+          [expect.objectContaining({ days: ['Monday', 'Wednesday'] })],
+        ]);
+      });
+
+      it('emits changed event when days are reset', async () => {
+        createComponent({ schedule: { type: 'weekly', days: ['Monday'] } });
+        const weekdayDropdown = findWeekdayDropdown();
+        await weekdayDropdown.vm.$emit('reset');
+        expect(wrapper.emitted('changed')).toEqual([[expect.objectContaining({ days: [] })]]);
+      });
+    });
+
+    describe('monthly dropdown', () => {
+      it('emits changed event when days are selected', async () => {
+        createComponent({ schedule: { type: 'monthly', days_of_month: [1] } });
+        await findMonthlyDaysDropdown().vm.$emit('select', [1, 15, 2]);
+        expect(wrapper.emitted('changed')).toEqual([
+          [expect.objectContaining({ days_of_month: [1, 2, 15] })],
+        ]);
+      });
+
+      it('emits changed event when days are reset', async () => {
+        createComponent({ schedule: { type: 'monthly', days_of_month: [1] } });
+        await findMonthlyDaysDropdown().vm.$emit('reset');
+        expect(wrapper.emitted('changed')).toEqual([
+          [expect.objectContaining({ days_of_month: [] })],
         ]);
       });
     });
@@ -329,12 +389,31 @@ describe('ScheduleForm', () => {
         );
       });
 
-      it('ignores empty or invalid inputs', async () => {
+      it.each(['', undefined, null, 'hello'])('ignores the input $input', async (input) => {
         createComponent({ schedule: { time_window: { value: 3600 } } });
-        await findDurationInput().vm.$emit('update', '');
+        await findDurationInput().vm.$emit('update', input);
 
         // Should not emit a change event for empty input
         expect(wrapper.emitted('changed')).toBe(undefined);
+      });
+    });
+
+    describe('snooze form', () => {
+      it('handles update events', () => {
+        createComponent();
+
+        const snoozeData = {
+          until: '2025-06-01T00:00:00Z',
+          reason: 'Maintenance period',
+        };
+
+        findSnoozeForm().vm.$emit('update', snoozeData);
+
+        expect(wrapper.emitted('changed')).toHaveLength(1);
+        expect(wrapper.emitted('changed')[0][0]).toEqual({
+          ...defaultSchedule,
+          snooze: snoozeData,
+        });
       });
     });
   });

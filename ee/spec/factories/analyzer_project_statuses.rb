@@ -3,12 +3,19 @@
 FactoryBot.define do
   factory :analyzer_project_status, class: 'Security::AnalyzerProjectStatus' do
     project
-    status { :not_configured }
+    build factory: [:ci_build, :success]
+    status { :success }
     analyzer_type { :sast }
     last_call { Time.current }
 
     after(:build) do |status, _|
       status.traversal_ids = status.project&.namespace&.traversal_ids
+    end
+
+    Enums::Security.analyzer_types.each_key do |type|
+      trait type do
+        analyzer_type { type }
+      end
     end
   end
 end

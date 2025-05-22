@@ -2,13 +2,8 @@
 
 RSpec.shared_examples 'skips the push check' do
   include_context 'secrets check context'
-
   it "does not call format_response on the next instance" do
-    # Instead of expecting `validate!` to return nil to be sure the check was skipped,
-    # we check the next instance of the class will not receive `format_response` method.
-    expect_next_instance_of(described_class) do |instance|
-      expect(instance).not_to receive(:format_response)
-    end
+    expect(Gitlab::Checks::SecretPushProtection::ResponseHandler).not_to receive(:new)
 
     secrets_check.validate!
   end
@@ -20,7 +15,7 @@ RSpec.shared_examples 'skips sending requests to the SDS' do
   it 'does not create the SDS client' do
     expect(::Gitlab::SecretDetection::GRPC::Client).not_to receive(:new)
 
-    msg = format(log_messages[:sds_disabled],
+    msg = format(::Gitlab::Checks::SecretPushProtection::SecretDetectionServiceClient::LOG_MESSAGES[:sds_disabled],
       {
         sds_ff_enabled: sds_ff_enabled,
         saas_feature_enabled: saas_feature_enabled,
@@ -32,11 +27,11 @@ RSpec.shared_examples 'skips sending requests to the SDS' do
     expect(logged_messages[:info]).to include(
       hash_including(
         "message" => msg,
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::SecretDetectionServiceClient"
       ),
       hash_including(
         "message" => log_messages[:secrets_not_found],
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
       )
     )
   end
@@ -56,7 +51,7 @@ RSpec.shared_examples 'sends requests to the SDS' do
       expect(logged_messages[:info]).to include(
         hash_including(
           "message" => log_messages[:secrets_not_found],
-          "class" => "Gitlab::Checks::SecretsCheck"
+          "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
         )
       )
     end
@@ -99,7 +94,7 @@ RSpec.shared_examples 'sends requests to the SDS' do
         expect(logged_messages[:info]).to include(
           hash_including(
             "message" => log_messages[:secrets_not_found],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
@@ -120,7 +115,7 @@ RSpec.shared_examples 'sends requests to the SDS' do
         expect(logged_messages[:info]).to include(
           hash_including(
             "message" => log_messages[:secrets_not_found],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
@@ -141,122 +136,11 @@ RSpec.shared_examples 'sends requests to the SDS' do
         expect(logged_messages[:info]).to include(
           hash_including(
             "message" => log_messages[:secrets_not_found],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
     end
-  end
-end
-
-RSpec.shared_examples 'entire file scan passed' do
-  include_context 'secrets check context'
-
-  let(:passed_scan_response) do
-    ::Gitlab::SecretDetection::Core::Response.new(
-      status: ::Gitlab::SecretDetection::Core::Status::NOT_FOUND
-    )
-  end
-
-  context 'with quarantine directory' do
-    include_context 'quarantine directory exists'
-
-    it 'lists all blobs of a repository' do
-      expect(repository).to receive(:list_all_blobs)
-        .with(
-          bytes_limit: ::Gitlab::Checks::SecretsCheck::PAYLOAD_BYTES_LIMIT + 1,
-          dynamic_timeout: kind_of(Float),
-          ignore_alternate_object_directories: true
-        )
-        .once
-        .and_return([existing_blob, new_blob])
-        .and_call_original
-
-      expect { subject.validate! }.not_to raise_error
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:secrets_not_found],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-
-    it 'filters existing blobs out' do
-      expect_next_instance_of(::Gitlab::Checks::ChangedBlobs) do |instance|
-        # old blob is expected to be filtered out
-        expect(instance).to receive(:filter_existing!)
-          .with(
-            array_including(existing_blob, new_blob)
-          )
-          .once
-          .and_return(new_blob)
-          .and_call_original
-      end
-
-      expect { subject.validate! }.not_to raise_error
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:secrets_not_found],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-  end
-
-  context 'with no quarantine directory' do
-    it 'list new blobs' do
-      expect(repository).to receive(:list_blobs)
-        .with(
-          ['--not', '--all', '--not'] + changes.pluck(:newrev),
-          bytes_limit: ::Gitlab::Checks::SecretsCheck::PAYLOAD_BYTES_LIMIT + 1,
-          with_paths: false,
-          dynamic_timeout: kind_of(Float)
-        )
-        .once
-        .and_return([new_blob])
-        .and_call_original
-
-      expect { subject.validate! }.not_to raise_error
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:secrets_not_found],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-  end
-
-  it 'scans diffs' do
-    expect_next_instance_of(::Gitlab::SecretDetection::Core::Scanner) do |instance|
-      expect(instance).to receive(:secrets_scan)
-        .with(
-          [new_payload],
-          timeout: kind_of(Float),
-          exclusions: kind_of(Hash)
-        )
-        .once
-        .and_return(passed_scan_response)
-        .and_call_original
-    end
-
-    expect_next_instance_of(described_class) do |instance|
-      expect(instance).to receive(:format_response)
-        .with(passed_scan_response)
-        .once
-        .and_call_original
-    end
-
-    expect { subject.validate! }.not_to raise_error
-
-    expect(logged_messages[:info]).to include(
-      hash_including(
-        "message" => log_messages[:secrets_not_found],
-        "class" => "Gitlab::Checks::SecretsCheck"
-      )
-    )
   end
 end
 
@@ -300,7 +184,7 @@ RSpec.shared_examples 'diff scan passed' do
   end
 
   it 'gets and parses diffs' do
-    expect_next_instance_of(described_class) do |instance|
+    expect_next_instance_of(Gitlab::Checks::SecretPushProtection::PayloadProcessor) do |instance|
       expect(instance).to receive(:get_diffs)
         .once
         .and_return([diff_blob])
@@ -318,7 +202,7 @@ RSpec.shared_examples 'diff scan passed' do
     expect(logged_messages[:info]).to include(
       hash_including(
         "message" => log_messages[:secrets_not_found],
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
       )
     )
   end
@@ -336,7 +220,7 @@ RSpec.shared_examples 'diff scan passed' do
         .and_call_original
     end
 
-    expect_next_instance_of(described_class) do |instance|
+    expect_next_instance_of(Gitlab::Checks::SecretPushProtection::ResponseHandler) do |instance|
       expect(instance).to receive(:format_response)
         .with(passed_scan_response)
         .once
@@ -348,660 +232,16 @@ RSpec.shared_examples 'diff scan passed' do
     expect(logged_messages[:info]).to include(
       hash_including(
         "message" => log_messages[:secrets_not_found],
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
       )
     )
-  end
-end
-
-RSpec.shared_examples 'scan detected secrets' do
-  include_context 'secrets check context'
-
-  let(:successful_scan_response) do
-    ::Gitlab::SecretDetection::Core::Response.new(
-      status: ::Gitlab::SecretDetection::Core::Status::FOUND,
-      results: [
-        ::Gitlab::SecretDetection::Core::Finding.new(
-          new_blob_reference,
-          ::Gitlab::SecretDetection::Core::Status::FOUND,
-          1,
-          "gitlab_personal_access_token",
-          "GitLab personal access token"
-        )
-      ]
-    )
-  end
-
-  let(:new_blob_reference) { 'fe29d93da4843da433e62711ace82db601eb4f8f' }
-  let(:new_payload) do
-    ::Gitlab::SecretDetection::GRPC::ScanRequest::Payload.new(
-      data: "SECRET=glpat-JUST20LETTERSANDNUMB", # gitleaks:allow
-      id: new_blob_reference,
-      offset: 1
-    )
-  end
-
-  let(:new_blob) { have_attributes(class: ::Gitlab::Git::Blob, id: new_blob_reference, size: 33) }
-
-  # The new commit must have a secret, so create a commit with one.
-  let_it_be(:new_commit) { create_commit('.env' => 'SECRET=glpat-JUST20LETTERSANDNUMB') } # gitleaks:allow
-
-  let(:expected_tree_args) do
-    {
-      repository: repository, sha: new_commit,
-      recursive: true, rescue_not_found: false
-    }
-  end
-
-  context 'with no quarantine directory' do
-    it 'list new blobs' do
-      expect(repository).to receive(:list_blobs)
-        .with(
-          ['--not', '--all', '--not'] + changes.pluck(:newrev),
-          bytes_limit: ::Gitlab::Checks::SecretsCheck::PAYLOAD_BYTES_LIMIT + 1,
-          with_paths: false,
-          dynamic_timeout: kind_of(Float)
-        )
-        .once
-        .and_return([new_blob])
-        .and_call_original
-
-      expect { subject.validate! }.to raise_error(::Gitlab::GitAccess::ForbiddenError)
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-  end
-
-  it 'scans diffs' do
-    expect_next_instance_of(::Gitlab::SecretDetection::Core::Scanner) do |instance|
-      expect(instance).to receive(:secrets_scan)
-        .with(
-          [new_payload],
-          timeout: kind_of(Float),
-          exclusions: kind_of(Hash)
-        )
-        .once
-        .and_return(successful_scan_response)
-        .and_call_original
-    end
-
-    expect { subject.validate! }.to raise_error do |error|
-      expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
-      expect(error.message).to include(
-        log_messages[:found_secrets],
-        finding_message_header,
-        finding_message_path,
-        finding_message_occurrence_line,
-        log_messages[:found_secrets_post_message],
-        found_secrets_docs_link
-      )
-    end
-
-    expect(logged_messages[:info]).to include(
-      hash_including(
-        "message" => log_messages[:found_secrets],
-        "class" => "Gitlab::Checks::SecretsCheck"
-      )
-    )
-  end
-
-  context 'when a blob is present in multiple commits' do
-    let_it_be(:new_commit) do
-      create_commit('.env' => "SECRET=glpat-JUST20LETTERSANDNUMB") # gitleaks:allow
-    end
-
-    let_it_be(:commit_with_same_blob) do
-      create_commit(
-        { '.env' => "SECRET=glpat-JUST20LETTERSANDNUMB" }, # gitleaks:allow
-        'Same commit different message'
-      )
-    end
-
-    let(:new_blob_reference) { 'fe29d93da4843da433e62711ace82db601eb4f8f' }
-    let(:new_payload) do
-      ::Gitlab::SecretDetection::GRPC::ScanRequest::Payload.new(
-        data: "SECRET=glpat-JUST20LETTERSANDNUMB", # gitleaks:allow
-        id: new_blob_reference,
-        offset: 1
-      )
-    end
-
-    let(:tree_entries) do
-      [
-        ::Gitlab::Git::Tree.new(
-          id: new_blob_reference,
-          type: :blob,
-          mode: '100644',
-          name: '.env',
-          path: '.env',
-          flat_path: '.env',
-          commit_id: new_commit
-        ),
-        ::Gitlab::Git::Tree.new(
-          id: new_blob_reference,
-          type: :blob,
-          mode: '100644',
-          name: '.env',
-          path: '.env',
-          flat_path: '.env',
-          commit_id: commit_with_same_blob
-        )
-      ]
-    end
-
-    let(:changes) do
-      [
-        { oldrev: initial_commit, newrev: commit_with_same_blob, ref: 'refs/heads/master' }
-      ]
-    end
-
-    let(:commits) do
-      Commit.decorate(
-        [
-          ::Gitlab::Git::Commit.find(repository, new_commit),
-          ::Gitlab::Git::Commit.find(repository, commit_with_same_blob)
-        ],
-        project
-      )
-    end
-
-    let(:successful_with_same_blob_in_multiple_commits_scan_response) do
-      ::Gitlab::SecretDetection::Core::Response.new(
-        status: ::Gitlab::SecretDetection::Core::Status::FOUND,
-        results:
-        [
-          ::Gitlab::SecretDetection::Core::Finding.new(
-            new_blob_reference,
-            ::Gitlab::SecretDetection::Core::Status::FOUND,
-            1,
-            "gitlab_personal_access_token",
-            "GitLab personal access token"
-          ),
-          ::Gitlab::SecretDetection::Core::Finding.new(
-            new_blob_reference,
-            ::Gitlab::SecretDetection::Core::Status::FOUND,
-            1,
-            "gitlab_personal_access_token",
-            "GitLab personal access token"
-          )
-        ]
-      )
-    end
-
-    before do
-      allow(repository).to receive(:new_commits)
-        .with([commit_with_same_blob])
-        .and_return(commits)
-    end
-
-    it 'displays the findings with their corresponding commit sha/file path' do
-      expect_next_instance_of(::Gitlab::SecretDetection::Core::Scanner) do |instance|
-        expect(instance).to receive(:secrets_scan)
-          .with(
-            [new_payload],
-            timeout: kind_of(Float),
-            exclusions: kind_of(Hash)
-          )
-          .once
-          .and_return(successful_with_same_blob_in_multiple_commits_scan_response)
-          .and_call_original
-      end
-
-      expect(::Gitlab::Git::Tree).to receive(:tree_entries)
-        .with(**expected_tree_args.merge(sha: new_commit))
-        .once
-        .and_return([tree_entries, gitaly_pagination_cursor])
-        .and_call_original
-
-      expect(::Gitlab::Git::Tree).to receive(:tree_entries)
-        .with(**expected_tree_args.merge(sha: commit_with_same_blob))
-        .once
-        .and_return([tree_entries, gitaly_pagination_cursor])
-        .and_call_original
-
-      expect { subject.validate! }.to raise_error do |error|
-        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
-        expect(error.message).to include(
-          log_messages[:found_secrets],
-          finding_message_same_blob_in_multiple_commits_header_path_and_lines,
-          log_messages[:found_secrets_post_message],
-          found_secrets_docs_link
-        )
-      end
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-
-    it 'scans diffs' do
-      expect_next_instance_of(::Gitlab::SecretDetection::Core::Scanner) do |instance|
-        expect(instance).to receive(:secrets_scan)
-          .with(
-            [new_payload],
-            timeout: kind_of(Float),
-            exclusions: kind_of(Hash)
-          )
-          .once
-          .and_return(successful_scan_response)
-          .and_call_original
-      end
-
-      expect { subject.validate! }.to raise_error do |error|
-        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
-        expect(error.message).to include(
-          log_messages[:found_secrets],
-          finding_message_header,
-          finding_message_path,
-          finding_message_occurrence_line,
-          log_messages[:found_secrets_post_message],
-          found_secrets_docs_link
-        )
-      end
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-  end
-
-  it 'scans diffs' do
-    expect_next_instance_of(::Gitlab::SecretDetection::Core::Scanner) do |instance|
-      expect(instance).to receive(:secrets_scan)
-        .with(
-          [new_payload],
-          timeout: kind_of(Float),
-          exclusions: kind_of(Hash)
-        )
-        .once
-        .and_return(successful_scan_response)
-        .and_call_original
-    end
-
-    expect { subject.validate! }.to raise_error do |error|
-      expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
-      expect(error.message).to include(
-        log_messages[:found_secrets],
-        finding_message_header,
-        finding_message_path,
-        finding_message_occurrence_line,
-        log_messages[:found_secrets_post_message],
-        found_secrets_docs_link
-      )
-    end
-
-    expect(logged_messages[:info]).to include(
-      hash_including(
-        "message" => log_messages[:found_secrets],
-        "class" => "Gitlab::Checks::SecretsCheck"
-      )
-    )
-  end
-
-  it 'loads tree entries of the new commit' do
-    expect(::Gitlab::Git::Tree).to receive(:tree_entries)
-      .once
-      .with(**expected_tree_args)
-      .and_return([tree_entries, gitaly_pagination_cursor])
-      .and_call_original
-
-    expect { subject.validate! }.to raise_error do |error|
-      expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
-      expect(error.message).to include(
-        log_messages[:found_secrets],
-        finding_message_header,
-        finding_message_path,
-        finding_message_occurrence_line,
-        log_messages[:found_secrets_post_message],
-        found_secrets_docs_link
-      )
-    end
-
-    expect(logged_messages[:info]).to include(
-      hash_including(
-        "message" => log_messages[:found_secrets],
-        "class" => "Gitlab::Checks::SecretsCheck"
-      )
-    )
-  end
-
-  context 'when no tree entries exist or cannot be loaded' do
-    it 'gracefully raises an error with existing information' do
-      expect(::Gitlab::Git::Tree).to receive(:tree_entries)
-        .once
-        .with(**expected_tree_args)
-        .and_return([{}, gitaly_pagination_cursor])
-
-      expect { subject.validate! }.to raise_error do |error|
-        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
-        expect(error.message).to include(
-          log_messages[:found_secrets],
-          finding_message_with_blob,
-          log_messages[:found_secrets_post_message],
-          found_secrets_docs_link
-        )
-      end
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-  end
-
-  context 'when tree has too many entries' do
-    let(:gitaly_pagination_cursor) { Gitaly::PaginationCursor.new(next_cursor: "abcdef") }
-
-    it 'logs an error and continue to raise and present findings' do
-      expect(::Gitlab::Git::Tree).to receive(:tree_entries)
-        .once
-        .with(**expected_tree_args)
-        .and_return([tree_entries, gitaly_pagination_cursor])
-
-      expect { subject.validate! }.to raise_error(::Gitlab::GitAccess::ForbiddenError)
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-
-      expect(logged_messages[:error]).to include(
-        hash_including(
-          "message" => too_many_tree_entries_error,
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-  end
-
-  context 'when new commit has file in subdirectory' do
-    let_it_be(:new_commit) { create_commit('config/.env' => 'SECRET=glpat-JUST20LETTERSANDNUMB') } # gitleaks:allow
-
-    let(:finding_path) { 'config/.env' }
-    let(:tree_entries) do
-      [
-        ::Gitlab::Git::Tree.new(
-          id: new_blob_reference,
-          type: :blob,
-          mode: '100644',
-          name: '.env',
-          path: 'config/.env',
-          flat_path: 'config/.env',
-          commit_id: new_commit
-        )
-      ]
-    end
-
-    it 'loads tree entries of the new commit in subdirectories' do
-      expect(::Gitlab::Git::Tree).to receive(:tree_entries)
-        .once
-        .with(**expected_tree_args)
-        .and_return([tree_entries, gitaly_pagination_cursor])
-        .and_call_original
-
-      expect { subject.validate! }.to raise_error do |error|
-        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
-        expect(error.message).to include(
-          log_messages[:found_secrets],
-          finding_message_header,
-          finding_message_path,
-          finding_message_occurrence_line,
-          log_messages[:found_secrets_post_message],
-          found_secrets_docs_link
-        )
-      end
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-  end
-
-  context 'when a blob has multiple secrets' do
-    let_it_be(:new_commit) do
-      create_commit('.env' => "SECRET=glpat-JUST20LETTERSANDNUMB\nTOKEN=glpat-JUST20LETTERSANDNUMB") # gitleaks:allow
-    end
-
-    let(:new_blob_reference) { '59ef300b246861163ee1e2ab4146e16144e4770f' }
-    let(:new_payload) do
-      ::Gitlab::SecretDetection::GRPC::ScanRequest::Payload.new(
-        data: "SECRET=glpat-JUST20LETTERSANDNUMB\nTOKEN=glpat-JUST20LETTERSANDNUMB", # gitleaks:allow
-        id: new_blob_reference,
-        offset: 1
-      )
-    end
-
-    let(:successful_with_multiple_findings_scan_response) do
-      ::Gitlab::SecretDetection::Core::Response.new(
-        status: ::Gitlab::SecretDetection::Core::Status::FOUND,
-        results:
-        [
-          ::Gitlab::SecretDetection::Core::Finding.new(
-            new_blob_reference,
-            ::Gitlab::SecretDetection::Core::Status::FOUND,
-            1,
-            "gitlab_personal_access_token",
-            "GitLab personal access token"
-          ),
-          ::Gitlab::SecretDetection::Core::Finding.new(
-            new_blob_reference,
-            ::Gitlab::SecretDetection::Core::Status::FOUND,
-            2,
-            "gitlab_personal_access_token",
-            "GitLab personal access token"
-          )
-        ]
-      )
-    end
-
-    it 'displays all findings with their corresponding commit sha/filepath' do
-      expect_next_instance_of(::Gitlab::SecretDetection::Core::Scanner) do |instance|
-        expect(instance).to receive(:secrets_scan)
-          .with(
-            [new_payload],
-            timeout: kind_of(Float),
-            exclusions: kind_of(Hash)
-          )
-          .once
-          .and_return(successful_with_multiple_findings_scan_response)
-          .and_call_original
-      end
-
-      expect { subject.validate! }.to raise_error do |error|
-        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
-        expect(error.message).to include(
-          log_messages[:found_secrets],
-          finding_message_header,
-          finding_message_multiple_occurrence_lines,
-          log_messages[:found_secrets_post_message],
-          found_secrets_docs_link
-        )
-      end
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-  end
-
-  context 'when a blob has multiple secrets on the same line' do
-    let_it_be(:new_commit) do
-      create_commit('.env' => "SECRET=glpat-JUST20LETTERSANDNUMB;TOKEN=GR1348941JUST20LETTERSANDNUMB") # gitleaks:allow
-    end
-
-    let(:new_blob_reference) { '13a31e7c93bbe8781f341e24e8ef26ef717d0da2' }
-    let(:new_payload) do
-      ::Gitlab::SecretDetection::GRPC::ScanRequest::Payload.new(
-        data: "SECRET=glpat-JUST20LETTERSANDNUMB;TOKEN=GR1348941JUST20LETTERSANDNUMB", # gitleaks:allow
-        id: new_blob_reference,
-        offset: 1
-      )
-    end
-
-    let(:second_finding_description) { 'GitLab runner registration token' }
-
-    let(:successful_with_multiple_findings_on_same_line_scan_response) do
-      ::Gitlab::SecretDetection::Core::Response.new(
-        status: ::Gitlab::SecretDetection::Core::Status::FOUND,
-        results:
-        [
-          ::Gitlab::SecretDetection::Core::Finding.new(
-            new_blob_reference,
-            ::Gitlab::SecretDetection::Core::Status::FOUND,
-            1,
-            "gitlab_personal_access_token",
-            "GitLab personal access token"
-          ),
-          ::Gitlab::SecretDetection::Core::Finding.new(
-            new_blob_reference,
-            ::Gitlab::SecretDetection::Core::Status::FOUND,
-            1,
-            "gitlab_runner_registration_token",
-            "GitLab runner registration token"
-          )
-        ]
-      )
-    end
-
-    it 'displays the findings with their corresponding commit sha/filepath' do
-      expect_next_instance_of(::Gitlab::SecretDetection::Core::Scanner) do |instance|
-        expect(instance).to receive(:secrets_scan)
-          .with(
-            [new_payload],
-            timeout: kind_of(Float),
-            exclusions: kind_of(Hash)
-          )
-          .once
-          .and_return(successful_with_multiple_findings_on_same_line_scan_response)
-          .and_call_original
-      end
-
-      expect { subject.validate! }.to raise_error do |error|
-        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
-        expect(error.message).to include(
-          log_messages[:found_secrets],
-          finding_message_header,
-          finding_message_multiple_findings_on_same_line,
-          log_messages[:found_secrets_post_message],
-          found_secrets_docs_link
-        )
-      end
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-  end
-
-  context 'when multiple blobs contain secrets in a commit' do
-    let_it_be(:new_commit) do
-      create_commit('.env' => "SECRET=glpat-JUST20LETTERSANDNUMB", # gitleaks:allow
-        'test.txt' => "SECRET=glrt-JUST20LETTERSANDNUMB") # gitleaks:allow
-    end
-
-    let(:new_blob_reference2) { '5f571267577ed6e0b4b24fb87f7a8218d5912eb9' }
-    let(:new_payload) do
-      ::Gitlab::SecretDetection::GRPC::ScanRequest::Payload.new(
-        data: "SECRET=glpat-JUST20LETTERSANDNUMB", # gitleaks:allow
-        id: new_blob_reference,
-        offset: 1
-      )
-    end
-
-    let(:new_payload2) do
-      ::Gitlab::SecretDetection::GRPC::ScanRequest::Payload.new(
-        data: "SECRET=glrt-JUST20LETTERSANDNUMB", # gitleaks:allow
-        id: new_blob_reference2,
-        offset: 1
-      )
-    end
-
-    let(:successful_with_multiple_files_findings_scan_response) do
-      ::Gitlab::SecretDetection::Core::Response.new(
-        status: ::Gitlab::SecretDetection::Core::Status::FOUND,
-        results:
-        [
-          ::Gitlab::SecretDetection::Core::Finding.new(
-            new_blob_reference,
-            ::Gitlab::SecretDetection::Core::Status::FOUND,
-            1,
-            "gitlab_personal_access_token",
-            "GitLab personal access token"
-          ),
-          ::Gitlab::SecretDetection::Core::Finding.new(
-            new_blob_reference2,
-            ::Gitlab::SecretDetection::Core::Status::FOUND,
-            1,
-            "gitlab_runner_authentication_token",
-            "GitLab runner authentication token"
-          )
-        ]
-      )
-    end
-
-    it 'displays all findings with their corresponding commit sha/filepath' do
-      expect_next_instance_of(::Gitlab::SecretDetection::Core::Scanner) do |instance|
-        expect(instance).to receive(:secrets_scan)
-          .with(
-            array_including(new_payload, new_payload2),
-            timeout: kind_of(Float),
-            exclusions: kind_of(Hash)
-          )
-          .once
-          .and_return(successful_with_multiple_files_findings_scan_response)
-          .and_call_original
-      end
-
-      expect { subject.validate! }.to raise_error do |error|
-        expect(error).to be_a(::Gitlab::GitAccess::ForbiddenError)
-        expect(error.message).to include(
-          log_messages[:found_secrets],
-          finding_message_header,
-          finding_message_path,
-          finding_message_multiple_files_occurrence_lines,
-          log_messages[:found_secrets_post_message],
-          found_secrets_docs_link
-        )
-      end
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
   end
 end
 
 RSpec.shared_examples 'processes hunk headers' do
   using RSpec::Parameterized::TableSyntax
 
-  let(:hunk_header_regex) { described_class::HUNK_HEADER_REGEX }
+  let(:hunk_header_regex) { Gitlab::Checks::SecretPushProtection::PayloadProcessor::HUNK_HEADER_REGEX }
 
   context 'with valid hunk headers' do
     where(:hunk_header, :expected_offset) do
@@ -1035,7 +275,7 @@ RSpec.shared_examples 'processes hunk headers' do
 
         expected_payload = { id: new_blob_reference, data: 'BASE_URL=https://foo.bar', offset: expected_offset }
 
-        expect_next_instance_of(described_class) do |instance|
+        expect_next_instance_of(Gitlab::Checks::SecretPushProtection::PayloadProcessor) do |instance|
           expect(instance).to receive(:get_diffs)
             .once
             .and_return([diff_blob])
@@ -1052,7 +292,7 @@ RSpec.shared_examples 'processes hunk headers' do
         expect(logged_messages[:info]).to include(
           hash_including(
             "message" => log_messages[:secrets_not_found],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
@@ -1086,7 +326,7 @@ RSpec.shared_examples 'processes hunk headers' do
 
         expect(hunk_header).not_to match(hunk_header_regex)
 
-        expect_next_instance_of(described_class) do |instance|
+        expect_next_instance_of(Gitlab::Checks::SecretPushProtection::PayloadProcessor) do |instance|
           expect(instance).to receive(:get_diffs)
             .once
             .and_return([diff_blob])
@@ -1097,11 +337,11 @@ RSpec.shared_examples 'processes hunk headers' do
         expect(logged_messages[:error]).to include(
           hash_including(
             "message" => error_msg,
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::PayloadProcessor"
           ),
           hash_including(
             "message" => error_messages[:invalid_input_error],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
@@ -1127,7 +367,7 @@ RSpec.shared_examples 'processes hunk headers' do
         over_patch_bytes_limit: false
       )
 
-      expect_next_instance_of(described_class) do |instance|
+      expect_next_instance_of(Gitlab::Checks::SecretPushProtection::PayloadProcessor) do |instance|
         expect(instance).to receive(:get_diffs)
           .once
           .and_return([diff_blob])
@@ -1138,11 +378,11 @@ RSpec.shared_examples 'processes hunk headers' do
       expect(logged_messages[:error]).to include(
         hash_including(
           "message" => error_msg,
-          "class" => "Gitlab::Checks::SecretsCheck"
+          "class" => "Gitlab::Checks::SecretPushProtection::PayloadProcessor"
         ),
         hash_including(
           "message" => error_messages[:invalid_input_error],
-          "class" => "Gitlab::Checks::SecretsCheck"
+          "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
         )
       )
     end
@@ -1192,7 +432,7 @@ RSpec.shared_examples 'scan detected secrets in diffs' do
   end
 
   it 'gets and parses diffs' do
-    expect_next_instance_of(described_class) do |instance|
+    expect_next_instance_of(Gitlab::Checks::SecretPushProtection::PayloadProcessor) do |instance|
       expect(instance).to receive(:get_diffs)
         .once
         .and_return([diff_blob])
@@ -1203,7 +443,7 @@ RSpec.shared_examples 'scan detected secrets in diffs' do
     expect(logged_messages[:info]).to include(
       hash_including(
         "message" => log_messages[:found_secrets],
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
       )
     )
   end
@@ -1235,7 +475,7 @@ RSpec.shared_examples 'scan detected secrets in diffs' do
     expect(logged_messages[:info]).to include(
       hash_including(
         "message" => log_messages[:found_secrets],
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
       )
     )
   end
@@ -1307,7 +547,7 @@ RSpec.shared_examples 'scan detected secrets in diffs' do
       end
 
       it 'gets and parses diffs' do
-        expect_next_instance_of(described_class) do |instance|
+        expect_next_instance_of(Gitlab::Checks::SecretPushProtection::PayloadProcessor) do |instance|
           expect(instance).to receive(:get_diffs)
             .once
             .and_return([diff_blob])
@@ -1318,13 +558,13 @@ RSpec.shared_examples 'scan detected secrets in diffs' do
         expect(logged_messages[:info]).to include(
           hash_including(
             "message" => log_messages[:found_secrets],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
 
       it 'scans diffs' do
-        expect_next_instance_of(described_class) do |instance|
+        expect_next_instance_of(Gitlab::Checks::SecretPushProtection::PayloadProcessor) do |instance|
           expect(instance).to receive(:get_diffs)
             .once
             .and_return([diff_blob])
@@ -1355,7 +595,7 @@ RSpec.shared_examples 'scan detected secrets in diffs' do
         expect(logged_messages[:info]).to include(
           hash_including(
             "message" => log_messages[:found_secrets],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
@@ -1374,7 +614,7 @@ RSpec.shared_examples 'scan detected secrets in diffs' do
       end
 
       it 'gets and parses diffs' do
-        expect_next_instance_of(described_class) do |instance|
+        expect_next_instance_of(Gitlab::Checks::SecretPushProtection::PayloadProcessor) do |instance|
           expect(instance).to receive(:get_diffs)
             .once
             .and_return([diff_blob])
@@ -1385,13 +625,13 @@ RSpec.shared_examples 'scan detected secrets in diffs' do
         expect(logged_messages[:info]).to include(
           hash_including(
             "message" => log_messages[:found_secrets],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
 
       it 'scans diffs' do
-        expect_next_instance_of(described_class) do |instance|
+        expect_next_instance_of(Gitlab::Checks::SecretPushProtection::PayloadProcessor) do |instance|
           expect(instance).to receive(:get_diffs)
             .once
             .and_return([diff_blob])
@@ -1422,7 +662,7 @@ RSpec.shared_examples 'scan detected secrets in diffs' do
         expect(logged_messages[:info]).to include(
           hash_including(
             "message" => log_messages[:found_secrets],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
@@ -1532,7 +772,7 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
       expect(logged_messages[:info]).to include(
         hash_including(
           "message" => log_messages[:found_secrets_with_errors],
-          "class" => "Gitlab::Checks::SecretsCheck"
+          "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
         )
       )
     end
@@ -1550,7 +790,7 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
         .and_return(successful_scan_with_errors_response)
     end
 
-    expect_next_instance_of(described_class) do |instance|
+    expect_next_instance_of(Gitlab::Checks::SecretPushProtection::ResponseHandler) do |instance|
       expect(instance).to receive(:format_response)
         .with(successful_scan_with_errors_response)
         .once
@@ -1574,7 +814,7 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
     expect(logged_messages[:info]).to include(
       hash_including(
         "message" => log_messages[:found_secrets_with_errors],
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
       )
     )
   end
@@ -1626,7 +866,7 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
     expect(logged_messages[:info]).to include(
       hash_including(
         "message" => log_messages[:found_secrets_with_errors],
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
       )
     )
   end
@@ -1688,7 +928,7 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
           .and_return(successful_scan_with_multiple_findings_and_errors_response)
       end
 
-      expect_next_instance_of(described_class) do |instance|
+      expect_next_instance_of(Gitlab::Checks::SecretPushProtection::ResponseHandler) do |instance|
         expect(instance).to receive(:format_response)
           .with(successful_scan_with_multiple_findings_and_errors_response)
           .once
@@ -1711,7 +951,7 @@ RSpec.shared_examples 'scan detected secrets but some errors occured' do
       expect(logged_messages[:info]).to include(
         hash_including(
           "message" => log_messages[:found_secrets_with_errors],
-          "class" => "Gitlab::Checks::SecretsCheck"
+          "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
         )
       )
     end
@@ -1738,7 +978,7 @@ RSpec.shared_examples 'scan timed out' do
     expect(logged_messages[:error]).to include(
       hash_including(
         "message" => error_messages[:scan_timeout_error],
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
       )
     )
   end
@@ -1762,7 +1002,7 @@ RSpec.shared_examples 'scan failed to initialize' do
 
     error_msg = "No such file or directory @ rb_sysopen - gitleaks.toml"
     error_string = "Failed to parse local secret detection ruleset: #{error_msg}"
-    msg = format(error_messages[:scan_initialization_error], { error_msg: error_msg })
+    msg = format(described_class::ERROR_MESSAGES[:scan_initialization_error], { error_msg: error_msg })
 
     # File parsing error is written to the logger.
     # Then, error bubbles up from scan class and is handled in secrets check.
@@ -1798,7 +1038,7 @@ RSpec.shared_examples 'scan failed with invalid input' do
     expect(logged_messages[:error]).to include(
       hash_including(
         "message" => error_messages[:invalid_input_error],
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
       )
     )
   end
@@ -1827,7 +1067,7 @@ RSpec.shared_examples 'scan skipped due to invalid status' do
     expect(logged_messages[:error]).to include(
       hash_including(
         "message" => error_messages[:invalid_scan_status_code_error],
-        "class" => "Gitlab::Checks::SecretsCheck"
+        "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
       )
     )
   end
@@ -2023,7 +1263,7 @@ RSpec.shared_examples 'scan discarded secrets because they match exclusions' do
         expect(logged_messages[:info]).to include(
           hash_including(
             "message" => log_messages[:found_secrets],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
@@ -2090,7 +1330,7 @@ RSpec.shared_examples 'scan discarded secrets because they match exclusions' do
         expect(logged_messages[:info]).to include(
           hash_including(
             "message" => log_messages[:found_secrets],
-            "class" => "Gitlab::Checks::SecretsCheck"
+            "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
           )
         )
       end
@@ -2136,7 +1376,7 @@ RSpec.shared_examples 'scan discarded secrets because they match exclusions' do
       expect(logged_messages[:info]).to include(
         hash_including(
           "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
+          "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
         )
       )
     end
@@ -2187,7 +1427,7 @@ RSpec.shared_examples 'scan discarded secrets because they match exclusions' do
       expect(logged_messages[:info]).to include(
         hash_including(
           "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
+          "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
         )
       )
     end
@@ -2221,7 +1461,7 @@ RSpec.shared_examples 'detects secrets with special characters in diffs' do
     end
 
     it "detects secret in diff containing #{params[:description]}" do
-      expect_next_instance_of(described_class) do |instance|
+      expect_next_instance_of(Gitlab::Checks::SecretPushProtection::PayloadProcessor) do |instance|
         expect(instance).to receive(:get_diffs)
           .once
           .and_return([diff_blob])
@@ -2243,65 +1483,7 @@ RSpec.shared_examples 'detects secrets with special characters in diffs' do
       expect(logged_messages[:info]).to include(
         hash_including(
           "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
-        )
-      )
-    end
-  end
-end
-
-RSpec.shared_examples 'detects secrets with special characters in full files' do
-  include_context 'secrets check context'
-  include_context 'special characters table'
-
-  with_them do
-    let(:secret_with_special_char) { "SECRET=glpat-JUST20LETTERSANDNUMB #{special_character}" } # gitleaks:allow
-
-    let(:new_blob) do
-      instance_double(::Gitlab::Git::Blob,
-        id: new_blob_reference,
-        size: secret_with_special_char.bytesize,
-        binary: false,
-        data: secret_with_special_char
-      )
-    end
-
-    let(:new_payload) do
-      ::Gitlab::SecretDetection::GRPC::ScanRequest::Payload.new(
-        data: secret_with_special_char.dup.force_encoding("UTF-8"),
-        id: new_blob_reference,
-        offset: 1
-      )
-    end
-
-    let(:new_commit) do
-      create_commit('.env' => secret_with_special_char)
-    end
-
-    it "detects secret in file containing #{params[:description]}" do
-      expect_next_instance_of(::Gitlab::Checks::ChangedBlobs) do |instance|
-        expect(instance).to receive(:execute)
-          .once
-          .and_return([new_blob])
-      end
-
-      expect_next_instance_of(::Gitlab::SecretDetection::Core::Scanner) do |instance|
-        expect(instance).to receive(:secrets_scan)
-          .with(
-            [new_payload],
-            timeout: kind_of(Float),
-            exclusions: kind_of(Hash)
-          )
-          .once
-          .and_call_original
-      end
-
-      expect { subject.validate! }.to raise_error(::Gitlab::GitAccess::ForbiddenError)
-
-      expect(logged_messages[:info]).to include(
-        hash_including(
-          "message" => log_messages[:found_secrets],
-          "class" => "Gitlab::Checks::SecretsCheck"
+          "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
         )
       )
     end

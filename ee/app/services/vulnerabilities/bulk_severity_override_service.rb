@@ -10,15 +10,17 @@ module Vulnerabilities
     private
 
     def update(vulnerabilities_ids)
-      vulnerabilities = vulnerabilities_to_update(vulnerabilities_ids)
-      vulnerability_attrs = vulnerabilities_attributes(vulnerabilities)
+      selected_vulnerabilities = vulnerabilities_to_update(vulnerabilities_ids)
+      vulnerability_attrs = vulnerabilities_attributes(selected_vulnerabilities)
       return if vulnerability_attrs.empty?
 
       db_attributes = db_attributes_for(vulnerability_attrs)
 
-      Gitlab::Database::SecApplicationRecord.transaction do
-        update_support_tables(vulnerabilities, db_attributes)
-        vulnerabilities.update_all(db_attributes[:vulnerabilities])
+      SecApplicationRecord.transaction do
+        update_support_tables(selected_vulnerabilities, db_attributes)
+        Vulnerabilities::BulkEsOperationService.new(selected_vulnerabilities).execute do |vulnerabilities|
+          vulnerabilities.update_all(db_attributes[:vulnerabilities])
+        end
       end
 
       Note.transaction do
@@ -30,7 +32,7 @@ module Vulnerabilities
     end
 
     def authorized_for_project(project)
-      super && Feature.enabled?(:vulnerability_severity_override, project.root_ancestor)
+      super && Feature.disabled?(:hide_vulnerability_severity_override, project.root_ancestor)
     end
 
     def severity_overrides_attributes_for(vulnerability_attrs)
@@ -79,7 +81,7 @@ module Vulnerabilities
     end
 
     def update_support_tables(vulnerabilities, db_attributes)
-      Vulnerabilities::Finding.by_vulnerability(vulnerabilities).update_all(severity: @new_severity)
+      Vulnerabilities::Finding.by_vulnerability(vulnerabilities).update_all(severity: @new_severity, updated_at: now)
       Vulnerabilities::SeverityOverride.insert_all!(db_attributes[:severity_overrides])
     end
 

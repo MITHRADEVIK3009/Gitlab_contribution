@@ -154,29 +154,17 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
           end
 
           it 'calls search on Gitlab::Search::Zoekt::Client with correct parameters' do
-            expect(Gitlab::Search::Zoekt::Client).to receive(:search_multi_node).with(
+            expect(Gitlab::Search::Zoekt::Client).to receive(:search_zoekt_proxy).with(
               query,
-              hash_including(use_proxy: true, search_mode: search_mode_sent_to_client)
+              hash_including(
+                num: described_class::ZOEKT_COUNT_LIMIT,
+                search_mode: search_mode_sent_to_client,
+                targets: ::Search::Zoekt::RoutingService.execute(limit_projects)
+              )
             ).and_return(stubbed_response)
 
             described_class.new(user, query, limit_projects, search_level: :group,
               modes: { regex: param_regex_mode }).objects('blobs')
-          end
-
-          context 'when feature flag "zoekt_search_proxy" is disabled' do
-            before do
-              stub_feature_flags(zoekt_search_proxy: false)
-            end
-
-            it 'does not use proxy' do
-              expect(Gitlab::Search::Zoekt::Client).to receive(:search_multi_node).with(
-                query,
-                hash_including(use_proxy: false, search_mode: search_mode_sent_to_client)
-              ).and_return(stubbed_response)
-
-              described_class.new(user, query, limit_projects, search_level: :group,
-                modes: { regex: param_regex_mode }).objects('blobs')
-            end
           end
         end
       end
@@ -421,35 +409,27 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
       end
 
       describe 'fork filters' do
-        context 'when include_forked filter is set to true' do
-          let(:filters) { { include_forked: true } }
+        using RSpec::Parameterized::TableSyntax
 
-          it_behaves_like 'a non-filtered search'
+        where(:exclude_forks, :expected_project_ids) do
+          nil   | ref(:non_forked_project_ids) # forked excluded per default
+          true  | ref(:non_forked_project_ids)
+          false | ref(:non_archived_project_ids)
         end
 
-        context 'when include_forked filter is set to false' do
-          let(:filters) { { include_forked: false } }
+        with_them do
+          let(:filters) { { exclude_forks: exclude_forks } }
 
-          it 'calls search on Gitlab::Search::Zoekt::Client with non archived project ids' do
+          it 'calls search on Gitlab::Search::Zoekt::Client with the correct list of project ids' do
             expect(Gitlab::Search::Zoekt::Client).to receive(:search).with(
               query,
               num: described_class::ZOEKT_COUNT_LIMIT,
-              project_ids: non_forked_project_ids,
+              project_ids: expected_project_ids,
               node_id: node_id,
               search_mode: :exact
             ).and_call_original
 
             search
-          end
-
-          context 'and all projects are forked' do
-            let(:limit_projects) { ::Project.id_in(forked_project.id) }
-
-            it 'returns an empty result set' do
-              expect(Gitlab::Search::Zoekt::Client).not_to receive(:search)
-
-              expect(search).to be_empty
-            end
           end
         end
       end
@@ -530,16 +510,6 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
       context 'when error is raised by client' do
         it 'returns zero when error is raised by client' do
           client_error = ::Search::Zoekt::Errors::ClientConnectionError.new('test')
-          allow(::Gitlab::Search::Zoekt::Client).to receive(:search).and_raise(client_error)
-
-          expect(blobs_count).to eq 0
-          expect(results.error).to eq(client_error.message)
-        end
-      end
-
-      context 'when node backoff occurs' do
-        it 'returns zero when a node backoff occurs' do
-          client_error = ::Search::Zoekt::Errors::BackoffError.new('test')
           allow(::Gitlab::Search::Zoekt::Client).to receive(:search).and_raise(client_error)
 
           expect(blobs_count).to eq 0

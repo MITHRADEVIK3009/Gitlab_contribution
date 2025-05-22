@@ -15,20 +15,12 @@ module EE
         License.feature_available?(:pages_size_limit)
       end
 
-      condition(:adjourned_project_deletion_available) do
-        License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-      end
-
       condition(:export_user_permissions_available) do
         ::License.feature_available?(:export_user_permissions)
       end
 
       condition(:top_level_group_creation_enabled) do
-        if ::Gitlab.com?
-          ::Feature.enabled?(:top_level_group_creation_enabled, type: :ops)
-        else
-          true
-        end
+        ::Gitlab::CurrentSettings.top_level_group_creation_enabled?
       end
 
       condition(:clickhouse_main_database_available) do
@@ -86,9 +78,9 @@ module EE
 
       condition(:duo_chat_enabled_for_user) do
         if duo_chat_self_hosted?
-          self_hosted_models_available_for?(@user)
+          @user.allowed_to_use?(:duo_chat, service_name: :self_hosted_models)
         else
-          user.allowed_to_use?(:duo_chat)
+          @user.allowed_to_use?(:duo_chat)
         end
       end
 
@@ -110,8 +102,10 @@ module EE
         next false if ::Feature.disabled?(:allow_self_hosted_features_for_com) &&
           ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
 
-        ::License.current&.ultimate? && # Replace with license :ai_self_hosted_model for GA
-          ::GitlabSubscriptions::AddOnPurchase.for_duo_enterprise.active.exists?
+        next false if ::Gitlab::CurrentSettings.gitlab_dedicated_instance?
+
+        (::License.current&.ultimate? || ::License.current&.premium?) &&
+          ::GitlabSubscriptions::AddOnPurchase.for_self_managed.for_duo_enterprise.active.exists?
       end
 
       condition(:x_ray_available) do
@@ -133,6 +127,18 @@ module EE
         condition(:"custom_role_enables_#{ability}") do
           custom_role_ability(@user).allowed?(ability)
         end
+      end
+
+      condition(:duo_core_features_available) do
+        License.duo_core_features_available?
+      end
+
+      condition(:duo_core_features_enabled) do
+        ::Ai::Setting.duo_core_features_enabled?
+      end
+
+      rule { duo_core_features_available & duo_core_features_enabled }.policy do
+        enable :access_duo_core_features
       end
 
       rule { ~anonymous & remote_development_feature_licensed }.policy do
@@ -164,7 +170,8 @@ module EE
       rule { admin & custom_roles_allowed }.policy do
         enable :admin_member_role
         enable :view_member_roles
-        enable :read_admin_member_role
+        enable :read_admin_role
+        enable :create_admin_role
       end
 
       rule { admin & default_roles_assignees_allowed }.policy do
@@ -194,10 +201,6 @@ module EE
         prevent :create_group_with_default_branch_protection
       end
 
-      rule { adjourned_project_deletion_available }.policy do
-        enable :list_removable_projects
-      end
-
       rule { export_user_permissions_available & admin }.enable :export_user_permissions
 
       rule { can?(:create_group) }.enable :create_group_via_api
@@ -219,16 +222,15 @@ module EE
         enable :access_git
       end
 
-      rule { custom_role_enables_read_admin_dashboard }.policy do
-        enable :access_admin_area
-        enable :read_admin_dashboard
-      end
-
       rule { custom_role_enables_read_admin_cicd }.policy do
+        enable :access_admin_area
+        enable :read_application_statistics
         enable :read_admin_cicd
       end
 
       rule { custom_role_enables_read_admin_monitoring }.policy do
+        enable :access_admin_area
+        enable :read_application_statistics
         enable :read_admin_audit_log
         enable :read_admin_background_migrations
         enable :read_admin_gitaly_servers
@@ -237,12 +239,22 @@ module EE
       end
 
       rule { custom_role_enables_read_admin_subscription }.policy do
+        enable :access_admin_area
+        enable :read_application_statistics
         enable :read_admin_subscription
         enable :read_billable_member
         enable :read_licenses
       end
 
-      rule { custom_role_enables_read_admin_users }.enable :read_admin_users
+      rule { custom_role_enables_read_admin_users }.policy do
+        enable :access_admin_area
+        enable :read_application_statistics
+        enable :read_admin_users
+      end
+
+      rule { admin & duo_core_features_available }.policy do
+        enable :manage_duo_core_settings
+      end
     end
 
     def duo_chat
@@ -252,10 +264,6 @@ module EE
     # Check whether a user is allowed to use Duo Chat powered by self-hosted models
     def duo_chat_self_hosted?
       ::Ai::FeatureSetting.find_by_feature(:duo_chat)&.self_hosted?
-    end
-
-    def self_hosted_models_available_for?(user)
-      CloudConnector::AvailableServices.find_by_name(:self_hosted_models).allowed_for?(user)
     end
 
     def custom_role_ability(user)

@@ -209,16 +209,6 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         expect(schedule.project).to eq(project)
         expect(schedule.security_policy).to eq(policy)
       end
-
-      context 'with feature disabled' do
-        before do
-          stub_feature_flags(scheduled_pipeline_execution_policies: false)
-        end
-
-        it 'does not create a link' do
-          expect { policy.link_project!(project) }.not_to change { Security::PipelineExecutionProjectSchedule.count }
-        end
-      end
     end
   end
 
@@ -452,6 +442,7 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
           metadata: {},
           pipeline_config_strategy: 'inject_ci',
           skip_ci: { allowed: false },
+          variables_override: { allowed: false },
           content: { include: [{ file: "compliance-pipeline.yml", project: "compliance-project" }] }
         )
       end
@@ -830,6 +821,7 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
           project: project,
           security_orchestration_policy_configuration: policy_configuration,
           orchestration_policy_idx: policy.policy_index,
+          approval_policy_rule: approval_policy_rules[i],
           rule_idx: approval_policy_rules[i].rule_index)
       end
 
@@ -1245,6 +1237,54 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
         expect { upsert! }.not_to change { Security::ApprovalPolicyRule.count }
         expect(upsert!).to have_attributes(id: existing_rule.id, security_policy_id: policy.id, rule_index: rule_index)
       end
+    end
+  end
+
+  describe '.next_deletion_index' do
+    let_it_be(:policy_with_positive_index) { create(:security_policy, policy_index: 1) }
+    let_it_be(:policy_with_zero_index) { create(:security_policy, policy_index: 0) }
+    let_it_be(:policy_with_negative_index) { create(:security_policy, policy_index: -1) }
+
+    it 'returns the next available deletion index' do
+      expect(described_class.next_deletion_index).to eq(2)
+    end
+
+    context 'when there are no policies' do
+      before do
+        described_class.delete_all
+      end
+
+      it 'returns 1' do
+        expect(described_class.next_deletion_index).to eq(1)
+      end
+    end
+
+    context 'when there are only negative indices' do
+      let_it_be(:policy_with_negative_index2) { create(:security_policy, policy_index: -2) }
+      let_it_be(:policy_with_negative_index3) { create(:security_policy, policy_index: -3) }
+
+      it 'returns the next available positive index' do
+        expect(described_class.next_deletion_index).to eq(4)
+      end
+    end
+
+    context 'when there are only positive indices' do
+      let_it_be(:policy_with_positive_index2) { create(:security_policy, policy_index: 2) }
+      let_it_be(:policy_with_positive_index3) { create(:security_policy, policy_index: 3) }
+
+      it 'returns the next available index' do
+        expect(described_class.next_deletion_index).to eq(4)
+      end
+    end
+  end
+
+  describe '#policy_content' do
+    let_it_be(:policy) { create(:security_policy, :require_approval) }
+
+    it 'returns content with symbol keys' do
+      expect(policy.policy_content).to eq({
+        actions: [{ type: 'require_approval', approvals_required: 1, user_approvers: %w[owner] }]
+      })
     end
   end
 end

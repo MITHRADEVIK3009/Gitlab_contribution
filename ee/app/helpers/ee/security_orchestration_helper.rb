@@ -23,6 +23,14 @@ module EE::SecurityOrchestrationHelper
     }
   end
 
+  def enabled_policy_experiments(container)
+    return [] unless container&.security_orchestration_policy_configuration
+
+    container
+      .security_orchestration_policy_configuration
+      .enabled_experiments
+  end
+
   def orchestration_policy_data(container, policy_type = nil, policy = nil)
     return unless container
 
@@ -39,7 +47,7 @@ module EE::SecurityOrchestrationHelper
       policy_type: policy_type,
       role_approver_types: Security::ScanResultPolicy::ALLOWED_ROLES,
       scan_policy_documentation_path: help_page_path('user/application_security/policies/_index.md'),
-      software_licenses: software_licenses,
+      software_licenses: software_licenses(container),
       global_group_approvers_enabled: Gitlab::CurrentSettings.security_policy_global_group_approvers_enabled.to_json,
       root_namespace_path: container.root_ancestor&.full_path,
       timezones: timezone_data(format: :full).to_json,
@@ -56,7 +64,8 @@ module EE::SecurityOrchestrationHelper
         max_active_vulnerability_management_policies_reached?(container).to_s,
       max_vulnerability_management_policies_allowed: Security::VulnerabilityManagementPolicy::POLICY_LIMIT,
       max_scan_execution_policy_actions: max_scan_execution_policy_actions,
-      max_scan_execution_policy_schedules: max_scan_execution_policy_schedules
+      max_scan_execution_policy_schedules: max_scan_execution_policy_schedules,
+      enabled_experiments: enabled_policy_experiments(container)
     }
 
     if container.is_a?(::Project)
@@ -175,8 +184,9 @@ module EE::SecurityOrchestrationHelper
 
   private
 
-  def software_licenses
-    if Feature.enabled?(:static_licenses) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- The feature flag is global
+  def software_licenses(container)
+    if (container.is_a?(::Project) && Feature.enabled?(:static_licenses,
+      container.namespace)) || Feature.enabled?(:static_licenses, container)
       ::Gitlab::SPDX::Catalogue.latest_active_license_names
     else
       SoftwareLicense.all_license_names

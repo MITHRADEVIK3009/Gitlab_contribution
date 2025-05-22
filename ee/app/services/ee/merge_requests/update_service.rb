@@ -7,10 +7,11 @@ module EE
 
       override :handle_changes
       def handle_changes(merge_request, options)
+        handle_draft_state_change(merge_request, merge_request.previous_changes)
+
         super
 
         handle_override_requested_changes(merge_request, merge_request.previous_changes)
-        handle_title_and_desc_edits(merge_request, merge_request.previous_changes.keys)
       end
 
       private
@@ -89,18 +90,18 @@ module EE
         )
       end
 
-      def handle_title_and_desc_edits(merge_request, changed_fields)
-        fields = %w[title description]
+      def should_publish_update_event?(merge_request, changed_fields)
+        super || merge_request.has_jira_issue_keys?
+      end
 
-        return unless changed_fields.any? { |field| fields.include?(field) }
+      def handle_draft_state_change(merge_request, changed_fields)
+        return unless changed_fields.include?('title')
 
-        return unless merge_request.has_jira_issue_keys?
+        old_title, new_title = changed_fields['title']
 
-        ::Gitlab::EventStore.publish(
-          ::MergeRequests::JiraTitleDescriptionUpdateEvent.new(
-            data: { current_user_id: current_user.id, merge_request_id: merge_request.id }
-          )
-        )
+        return unless ::MergeRequest.draft?(old_title) && !::MergeRequest.draft?(new_title)
+
+        assign_duo_as_reviewer(merge_request)
       end
     end
   end

@@ -3,6 +3,8 @@
 module ComplianceManagement
   module ComplianceFramework
     class ProjectRequirementStatusFinder
+      include ::Gitlab::Utils::StrongMemoize
+
       LIMIT = 100
 
       def initialize(group, current_user, params = {})
@@ -14,12 +16,13 @@ module ComplianceManagement
       def execute
         return model.none unless allowed?
 
-        Gitlab::Pagination::Keyset::InOperatorOptimization::QueryBuilder.new(
-          scope: in_operator_scope,
-          array_scope: group.self_and_descendant_ids,
-          array_mapping_scope: model.method(:in_optimization_array_mapping_scope),
-          finder_query: model.method(:in_optimization_finder_query)
-        ).execute.limit(LIMIT)
+        # If records need to be filtered by project then we don't need inoperator optimization as we are already
+        # dealing with just a single project.
+        if project.present?
+          base_scope
+        else
+          records_for_group
+        end
       end
 
       private
@@ -34,13 +37,35 @@ module ComplianceManagement
         ::ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus
       end
 
-      def in_operator_scope
+      def records_for_group
+        Gitlab::Pagination::Keyset::InOperatorOptimization::QueryBuilder.new(
+          scope: base_scope,
+          array_scope: group.self_and_descendant_ids,
+          array_mapping_scope: model.method(:in_optimization_array_mapping_scope),
+          finder_query: model.method(:in_optimization_finder_query)
+        ).execute.limit(LIMIT)
+      end
+
+      def base_scope
         base_scope = model
         base_scope = filter_by_project(base_scope)
         base_scope = filter_by_requirement(base_scope)
         base_scope = filter_by_framework(base_scope)
 
-        base_scope.order_by_updated_at_and_id(:desc)
+        order_by_scope(base_scope)
+      end
+
+      def order_by_scope(base_scope)
+        case params[:order_by]
+        when 'project'
+          base_scope.order_by_project_and_id
+        when 'requirement'
+          base_scope.order_by_requirement_and_id
+        when 'framework'
+          base_scope.order_by_framework_and_id
+        else
+          base_scope.order_by_updated_at_and_id(:desc)
+        end
       end
 
       def filter_by_project(status_records)
@@ -60,6 +85,11 @@ module ComplianceManagement
 
         status_records
       end
+
+      def project
+        Project.find_by_id(params[:project_id])
+      end
+      strong_memoize_attr :project
     end
   end
 end

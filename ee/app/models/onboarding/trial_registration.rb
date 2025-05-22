@@ -37,7 +37,11 @@ module Onboarding
 
     # predicate methods
 
-    def self.show_company_form_illustration?
+    def self.show_company_form_side_column?
+      false
+    end
+
+    def self.learn_gitlab_redesign?
       true
     end
 

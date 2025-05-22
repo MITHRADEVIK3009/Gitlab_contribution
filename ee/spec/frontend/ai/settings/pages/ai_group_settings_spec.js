@@ -19,7 +19,7 @@ jest.mock('ee/ai/settings/components/early_access_program_banner.vue', () => ({
 
 let wrapper;
 
-const createComponent = (props = {}, provide = {}) => {
+const createComponent = ({ props = {}, provide = {} } = {}) => {
   wrapper = shallowMount(AiGroupSettings, {
     propsData: {
       redirectPath: '/groups/test-group',
@@ -28,6 +28,7 @@ const createComponent = (props = {}, provide = {}) => {
     },
     provide: {
       showEarlyAccessBanner: false,
+      onGeneralSettingsPage: false,
       ...provide,
     },
   });
@@ -53,7 +54,7 @@ describe('AiGroupSettings', () => {
     });
 
     it('is true it renders EarlyAccessProgramBanner', async () => {
-      createComponent({}, { showEarlyAccessBanner: true });
+      createComponent({ provide: { showEarlyAccessBanner: true } });
       await nextTick();
       await nextTick();
       expect(findEarlyAccessBanner().exists()).toBe(true);
@@ -66,11 +67,15 @@ describe('AiGroupSettings', () => {
       await findAiCommonSettings().vm.$emit('submit', {
         duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         experimentFeaturesEnabled: true,
+        duoCoreFeaturesEnabled: true,
+        promptCacheEnabled: true,
       });
       expect(updateGroupSettings).toHaveBeenCalledTimes(1);
       expect(updateGroupSettings).toHaveBeenCalledWith('100', {
         duo_availability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         experiment_features_enabled: true,
+        duo_core_features_enabled: true,
+        model_prompt_cache_enabled: true,
       });
     });
 
@@ -79,6 +84,8 @@ describe('AiGroupSettings', () => {
       await findAiCommonSettings().vm.$emit('submit', {
         duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         experimentFeaturesEnabled: false,
+        duoCoreFeaturesEnabled: false,
+        promptCacheEnabled: false,
       });
       await waitForPromises();
       expect(visitUrlWithAlerts).toHaveBeenCalledWith(
@@ -97,6 +104,8 @@ describe('AiGroupSettings', () => {
       await findAiCommonSettings().vm.$emit('submit', {
         duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         experimentFeaturesEnabled: false,
+        duoCoreFeaturesEnabled: false,
+        promptCacheEnabled: true,
       });
       await waitForPromises();
       expect(createAlert).toHaveBeenCalledWith(
@@ -106,6 +115,24 @@ describe('AiGroupSettings', () => {
           error,
         }),
       );
+    });
+
+    describe('when on general settings section', () => {
+      it('does not update duo core setting', async () => {
+        createComponent({ provide: { onGeneralSettingsPage: true } });
+
+        updateGroupSettings.mockResolvedValue({});
+        await findAiCommonSettings().vm.$emit('submit', {
+          duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
+          experimentFeaturesEnabled: false,
+          duoCoreFeaturesEnabled: true,
+        });
+        expect(updateGroupSettings).toHaveBeenCalledTimes(1);
+        expect(updateGroupSettings).toHaveBeenCalledWith('100', {
+          duo_availability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
+          experiment_features_enabled: false,
+        });
+      });
     });
   });
 });

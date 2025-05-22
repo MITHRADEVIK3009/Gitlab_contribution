@@ -30,13 +30,18 @@ describe('DependenciesApp component', () => {
     vulnerabilitiesEndpoint: `/vulnerabilities`,
     latestSuccessfulScanPath: '/group/project/-/pipelines/1',
     scanFinishedAt: getDateInPast(new Date(), 7),
+    fullPath: '/group/project',
   };
 
   const basicProps = {
     sbomReportsErrors: [],
   };
 
-  const factory = ({ provide, props } = {}) => {
+  const factory = ({
+    provide,
+    props,
+    glFeatures = { projectDependenciesGraphql: true, groupDependenciesGraphQL: true },
+  } = {}) => {
     store = createStore();
     jest.spyOn(store, 'dispatch').mockImplementation();
 
@@ -46,7 +51,7 @@ describe('DependenciesApp component', () => {
       mount(DependenciesApp, {
         store,
         stubs,
-        provide: { ...basicAppProvides, ...provide },
+        provide: { ...basicAppProvides, ...provide, glFeatures },
         propsData: { ...basicProps, ...props },
       }),
     );
@@ -120,12 +125,21 @@ describe('DependenciesApp component', () => {
 
     it('dispatches the correct initial actions', () => {
       expect(store.dispatch.mock.calls).toEqual([
+        ['setFullPath', basicAppProvides.fullPath],
         ['setDependenciesEndpoint', basicAppProvides.endpoint],
         ['setExportDependenciesEndpoint', basicAppProvides.exportEndpoint],
         ['setNamespaceType', basicAppProvides.namespaceType],
         ['setPageInfo', expect.anything()],
         ['setSortField', 'severity'],
+        ['fetchDependenciesViaGraphQL'],
       ]);
+    });
+
+    it(`always fetches dependencies via REST when the given namespace is "${NAMESPACE_ORGANIZATION}"`, () => {
+      factory({ provide: { namespaceType: NAMESPACE_ORGANIZATION } });
+
+      expect(store.dispatch).toHaveBeenCalledWith('fetchDependencies', { page: 1 });
+      expect(store.dispatch).not.toHaveBeenCalledWith('fetchDependenciesViaGraphQL');
     });
 
     describe('without export endpoint', () => {
@@ -289,4 +303,26 @@ describe('DependenciesApp component', () => {
       it('shows the dependencies table with the correct props', expectDependenciesTable);
     });
   });
+
+  describe.each(['projectDependenciesGraphQL', 'groupDependenciesGraphQL'])(
+    'with "%s" feature flag disabled',
+    (featureFlagName) => {
+      beforeEach(() => {
+        mock = new MockAdapter(axios);
+        factory({ glFeatures: { [featureFlagName]: false } });
+      });
+
+      it('dispatches the correct initial actions', () => {
+        expect(store.dispatch.mock.calls).toEqual([
+          ['setFullPath', basicAppProvides.fullPath],
+          ['setDependenciesEndpoint', basicAppProvides.endpoint],
+          ['setExportDependenciesEndpoint', basicAppProvides.exportEndpoint],
+          ['setNamespaceType', basicAppProvides.namespaceType],
+          ['setPageInfo', expect.anything()],
+          ['setSortField', 'severity'],
+          ['fetchDependencies', { page: 1 }],
+        ]);
+      });
+    },
+  );
 });

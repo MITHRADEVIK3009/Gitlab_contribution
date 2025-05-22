@@ -8,10 +8,10 @@ RSpec.describe GitlabSubscriptions::BillableUsersUtils, feature_category: :consu
   billable_roles = [Gitlab::Access::PLANNER, Gitlab::Access::REPORTER, Gitlab::Access::DEVELOPER,
     Gitlab::Access::MAINTAINER, Gitlab::Access::OWNER, Gitlab::Access::ADMIN].freeze
 
-  sm_non_billable_roles = [Gitlab::Access::NO_ACCESS].freeze
+  sm_non_billable_roles = [].freeze
   sm_excluding_guests_billable_roles = [Gitlab::Access::GUEST, Gitlab::Access::MINIMAL_ACCESS].freeze
 
-  saas_non_billable_roles = [Gitlab::Access::NO_ACCESS, Gitlab::Access::MINIMAL_ACCESS].freeze
+  saas_non_billable_roles = [Gitlab::Access::MINIMAL_ACCESS].freeze
   saas_excluding_guests_billable_roles = [Gitlab::Access::GUEST].freeze
 
   shared_examples 'billable_role_change? returns' do |expected|
@@ -59,21 +59,6 @@ RSpec.describe GitlabSubscriptions::BillableUsersUtils, feature_category: :consu
     it 'raises an InvalidSubscriptionTypeError' do
       expect { subject }.to raise_error(
         GitlabSubscriptions::BillableUsersUtils::InvalidSubscriptionTypeError
-      )
-    end
-  end
-
-  shared_examples 'feature disabled' do
-    before do
-      stub_feature_flags(member_promotion_management: false)
-    end
-
-    let(:role) { Gitlab::Access::DEVELOPER }
-    let(:member_role_id) { nil }
-
-    it 'raises a Runtime Error' do
-      expect { subject }.to raise_error(
-        RuntimeError, 'Attempted to use a WIP feature that is not enabled!'
       )
     end
   end
@@ -140,7 +125,7 @@ RSpec.describe GitlabSubscriptions::BillableUsersUtils, feature_category: :consu
       context 'when role is MINIMAL ACCESS' do
         let(:role) { Gitlab::Access::MINIMAL_ACCESS }
 
-        it_behaves_like "billable_role_change? with member_role_id", :minimal_access, true, true
+        it_behaves_like "billable_role_change? with member_role_id", :minimal_access, false, false
       end
     end
   end
@@ -151,8 +136,6 @@ RSpec.describe GitlabSubscriptions::BillableUsersUtils, feature_category: :consu
     context 'when called from sm' do
       it_behaves_like 'billable_role_change?',
         billable_roles, sm_non_billable_roles, sm_excluding_guests_billable_roles
-
-      it_behaves_like 'feature disabled'
     end
 
     context 'when called from saas', :saas do
@@ -166,8 +149,6 @@ RSpec.describe GitlabSubscriptions::BillableUsersUtils, feature_category: :consu
     context 'when called from saas', :saas do
       it_behaves_like 'billable_role_change?',
         billable_roles, saas_non_billable_roles, saas_excluding_guests_billable_roles
-
-      it_behaves_like 'feature disabled'
     end
 
     context 'when called from sm' do

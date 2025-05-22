@@ -75,34 +75,19 @@ RSpec.describe GroupChildEntity, feature_category: :groups_and_projects do
     end
   end
 
-  describe 'marked_for_deletion' do
-    let_it_be(:subgroup) { create(:group, name: 'subgroup', parent: group) }
-    let_it_be(:sub_subgroup) { create(:group, name: 'subsubgroup', parent: subgroup) }
-    let_it_be(:project) { create(:project, name: 'project 1', group: group) }
+  context 'when group is linked to a subscription', :saas do
+    let(:object) { create(:group_with_plan, plan: :ultimate_plan) }
 
-    before do
-      stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      stub_application_setting(deletion_adjourned_period: 14)
+    it 'returns is_linked_to_subscription as true' do
+      expect(json[:is_linked_to_subscription]).to be(true)
     end
+  end
 
-    context 'when group is marked for deletion' do
-      before_all do
-        create(:group_deletion_schedule, group: group, marked_for_deletion_on: Date.today, deleting_user: user)
-      end
+  context 'when group is not linked to a subscription', :saas do
+    let(:object) { group }
 
-      it 'returns true for child projects and groups' do
-        [group, subgroup, sub_subgroup, project].each do |object|
-          expect(described_class.new(object, request: request).as_json[:marked_for_deletion]).to eq(true)
-        end
-      end
-    end
-
-    context 'when group is not marked for deletion' do
-      it 'returns false for child projects and groups' do
-        [group, subgroup, sub_subgroup, project].each do |object|
-          expect(described_class.new(object, request: request).as_json[:marked_for_deletion]).to eq(false)
-        end
-      end
+    it 'returns is_linked_to_subscription as false' do
+      expect(json[:is_linked_to_subscription]).to be(false)
     end
   end
 end

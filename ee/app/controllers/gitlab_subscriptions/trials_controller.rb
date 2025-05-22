@@ -96,7 +96,7 @@ module GitlabSubscriptions
 
     def lead_form_params
       params.permit(
-        :first_name, :last_name, :company_name, :company_size, :phone_number, :country, :state
+        :first_name, :last_name, :company_name, :phone_number, :country, :state
       ).to_h.symbolize_keys
     end
 
@@ -123,7 +123,7 @@ module GitlabSubscriptions
 
     def trial_params
       params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :new_group_name, :namespace_id)
-      .with_defaults(organization_id: Current.organization&.id).to_h
+      .with_defaults(organization_id: Current.organization.id).to_h
     end
 
     def eligible_namespaces

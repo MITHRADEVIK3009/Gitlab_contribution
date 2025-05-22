@@ -29,6 +29,7 @@
   - [Inversion of control](#inversion-of-control)
   - [Metaprogramming](#metaprogramming)
   - [Constant declarations](#constant-declarations)
+  - [Validation strategy](#validation-strategy)
 - [Railway Oriented Programming and the Result class](#railway-oriented-programming-and-the-result-class)
   - [Result class](#result-class)
   - [Message class and Messages module](#message-class-and-messages-module)
@@ -555,6 +556,69 @@ We _currently_ do not make heavy use of metaprogramming. But, we may make use of
     - Spec/factory code may refer to constants from different modules than their own if necessary. The scoping rules only apply to usages within production code.
 - Do not declare string constants which are only interpolated into other string constants, and are not used anywhere else. Instead, declare a single constant as single string.
 
+### Validation strategy
+The Remote Development domain uses three validation approaches, in order of preference:
+
+1. Simple Active Record Validations - Built-in Rails validations defined directly in model classes
+1. Custom Active Record Validator Classes - Ruby-based validator classes for more complex validations
+1. JSON Schema Validations - Schema-based validations for complex nested data structures for checking the types/structure of nested objects
+
+#### When to Use Each Approach
+1. Simple Active Record Validations
+- Use for basic attribute validations (presence, length, format, etc.)
+- Example: `validates :name, presence: true, length: { maximum: 255 }`
+
+2. Custom Active Record Validator Classes
+- Use when validation logic is complex but can still be expressed in Ruby
+- Use when validation logic needs to be reused across multiple models
+- Location: `ee/app/validators/remote_development/`
+
+3. JSON Schema Validations
+- Use only when validating complex nested JSON structures that cannot be effectively validated with the other approaches
+- Location: `ee/lib/remote_development/json_schemas/`
+- Must have an Active Record Validator class to complement the JSON Schema
+- Should avoid duplicating validation which is already covered by the ActiveRecord validations
+
+
+Prefer Active Record validations when possible and JSON Schema validations only when Active Record validations cannot effectively handle the validation requirements.
+
+Example
+
+The `WorkspacesAgentConfig` model demonstrates this approach:
+
+```ruby
+  # ee/app/models/remote_development/workspaces_agent_config.rb
+  module RemoteDevelopment
+    class WorkspacesAgentConfig < ApplicationRecord
+      # Active Record validations
+      validates :agent, presence: true
+      validates :dns_zone, hostname: true
+      validates :enabled, inclusion: { in: [true, false] }
+      
+      # JSON Schema validation for complex nested structure
+      validates :network_policy_egress,
+        json_schema: { filename: 'workspaces_agent_configs_network_policy_egress' }
+      
+      # Custom validation using Ruby validator for business logic
+      validates :network_policy_egress, 'remote_development/network_policy_egress': true
+    end
+  end
+```
+This tiered approach ensures we use the simplest, most maintainable validation method for each validation requirement while still ensuring data integrity.
+
+#### Model-Layer Validation
+All validations must be performed at the model layer, not in graphql/service objects. Service objects should:
+
+- Use model validations - Call `valid?` or `save` on models and handle the resulting errors
+- Not duplicate validation logic - Avoid reimplementing validations that belong in the model
+- Focus on orchestration - Handle the workflow and coordination between models
+
+This approach ensures:
+
+- Single source of truth - Validation rules are defined in one place
+- Consistent error handling - All validations use the same error collection mechanism
+- Better maintainability - Changes to validation rules only need to be made in one place
+
 ### Using non-Ruby files in domain code
 
 The `RemoteDevelopment::Files` module contains constants for all the files (default devfile, shell scripts, script fragments, commands, etc)
@@ -569,7 +633,7 @@ The files themselves should ideally be placed close to the code which uses them,
 shows them right next to the code that uses them.
 
 For example, the file with the shell script injected into the main container is located at
-`ee/lib/remote_development/workspace_operations/create/workspace_variables_git_credential_store_script.sh`, and named
+`ee/lib/remote_development/workspace_operations/create/workspace_variables_git_credential_store.sh`, and named
 with the `workspace_variables_` prefix, because it is used in`ee/lib/remote_development/workspace_operations/create/devfile_fetcher.rb`.
 
 ## Railway Oriented Programming and the Result class
@@ -592,7 +656,17 @@ The only difference between `Result#and_then` and `Result#map` is that reference
 
 All of the above is explained in much more detail in the [ROP presentation/video](https://fsharpforfunandprofit.com/rop/), as well as the Rust `Result` [documentation](https://doc.rust-lang.org/std/result/index.html) and [API](https://doc.rust-lang.org/std/result/enum.Result.html).
 
-Note that we do not support procs to be used with result, only lambdas and class/singleton methods, for the reasons described above in the [Higher order functions](#higher-order-functions) section.
+As our usage of this pattern has evolved, we have added additional Rust-inspired methods to the result class, including `Result#map_err`,
+`Result#inspect_ok`, and `Result#inspect_err`.  See the corresponding documentation of these methods in the
+[`Result` class source code](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/fp/result.rb) for more details.
+
+Note that we do not support procs to be used with result, only lambdas and class/singleton methods, for the reasons described above in the [Higher order functions](#higher-order-functions) section. However, the type signature for these
+parameters is still `[Proc, Method]`, because the class of a lambda is `Proc`. For example: 
+
+```
+irb(main):001> (->(a) { a }).inspect
+=> "#<Proc:0x000000011cd86ae0 (irb):1 (lambda)>"
+```
 
 ### Message class and Messages module
 
@@ -816,14 +890,16 @@ However, when exercising the backend/fullstack code where the business logic liv
  See [`ee/spec/requests/api/graphql/remote_development/README.md`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/spec/requests/api/graphql/remote_development/README.md) for more details on the GraphQL request specs.
 - ROP main-method intergration tests: These test the behavior of a single entire ROP chain via the main method entry point. They are a good balance of speed and thorough integration coverage of the domain logic implemented by the ROP chain. Individual ROP steps leverage `fast_spec_helper` and use `instance_double` to mock db models, this prevents coupling to Rails.
 These main-method integration tests use real DB models and allow us to catch edge cases or false positive tests due to incorrect or outdated mocks from unit tests using `instance_double`.
-- Request Integration Test: This spec is [at `ee/spec/requests/remote_development/integration_spec.rb`](../../spec/requests/remote_development/integration_spec.rb). It serves to fully exercise all of the Rails stack logic, as a near-the-top-of-the-testing-pyramid, happy-path scenario testing of the full lifecycle of creating a workspace. It uses the same use-case and scenario as the Feature Testing specs, except that it does not exercise the Web UI. It mocks out the agent reconciliation requests. This means that it is a "sweet spot" for integration testing because it is comprehensive, while still remaining both fast and reliable (compared to other integration-level specs which involve the web UI). Thus, we should prefer this spec to add the majority of our happy-path integration testing coverage.
-- Feature Integration Tests: These specs are under [`ee/spec/features/remote_development`](../../spec/features/remote_development). They exercise the features via the web UI, but still mock out the agent reconciliation requests.
+- Request Integration Test: This spec is [at `ee/spec/requests/remote_development/integration_spec.rb`](../../spec/requests/remote_development/integration_spec.rb). It serves to fully exercise all the Rails stack logic, as a near-the-top-of-the-testing-pyramid, happy-path scenario testing of the full lifecycle of creating a workspace. It uses the same helpers, use-case and scenario as the Feature Integration Test workspaces spec, except that it does not exercise the Web UI. It mocks out the agent reconciliation requests. This means that it is a "sweet spot" for integration testing because it is comprehensive, while still remaining both fast and reliable (compared to other integration-level specs which involve the web UI). Thus, we should prefer this spec to add the majority of our happy-path integration testing coverage.
+- Feature Integration Test: These specs are under [`ee/spec/features/remote_development`](../../spec/features/remote_development). It exercises the features via the web UI, but still mock out the agent reconciliation requests. It uses the same helpers, use-case and scenario as the Request Integration Tests, except that it DOES exercise the Web UI.
 - End-to-End (E2E) Tests: There are two versions of these tests, one which creates all prerequisites ([`qa/qa/specs/features/ee/browser_ui/3_create/remote_development/workspace_actions_spec.rb`](../../../qa/qa/specs/features/ee/browser_ui/3_create/remote_development/workspace_actions_spec.rb)), and one which assumes prerequisites already exist ([`qa/qa/specs/features/ee/browser_ui/3_create/remote_development/with_prerequisite_done/workspace_actions_with_prerequisite_done_spec.rb`](../../../qa/qa/specs/features/ee/browser_ui/3_create/remote_development/with_prerequisite_done/workspace_actions_with_prerequisite_done_spec.rb). These involve testing a whole end-to-end scenario of the workspace feature, including interaction with the actual agent. The `workspace_actions_with_prerequisite_done_spec.rb` can be more easily run in local development via `scripts/remote_development/run-e2e-tests.sh`. However, these tests can be very slow and flaky, and require that all the workspaces and agent infrastructure be set up properly in order to pass. See [the GitLab testing guide for end-to-end testing](https://docs.gitlab.com/ee/development/testing_guide/end_to_end/) for more context.
   - To view the current execution status of the `workspace_actions_spec.rb` E2E test, view the [test case](https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/419248).
 
 We also have a video of a pairing session where we discuss the testing pyramid and these levels as they relate to the Workspaces feature (the discussion of testing levels starts at about [6:58](https://youtu.be/wFI9ijOP-98?si=JdNc1JJYQd84hM_Q&t=418)):
 
 * **[Video of pairing session discussing Workspaces feature testing levels](https://youtu.be/wFI9ijOP-98?si=JdNc1JJYQd84hM_Q&t=418)**
+
+**Notes on Request Integration Test and Feature Integration Test**: These two integration tests use the same use-case and scenario, and share a helper context with methods to mock the interactions with the agent. The difference is that the Feature Integration Test excercises the brower (and thus is a bit higher in the testing pyramid). Since browser-based testing is inherently slower and more brittle, we prefer to keep testing to a single RSpec `it` example for a scenario representing a "User Journey" which exercises all critical functionality on the "happy path" of the Workspaces feature. This makes them faster and less prone to flakiness. This "happy path" scenario should NOT exercise edge cases or minor functionality changes. Those sorts of tests belong at lower levels of the testing pyramid. If a feature flag is introduced which requires the tests to change, a context with a duplicate of the example scenario can be temporarily introduced. But this is expected to be short lived, and returned to a single context and example once the feature flag is removed.
 
 ## Testing ROP main classes
 
@@ -1152,8 +1228,8 @@ allow them to be specified as a new field in the defaults declaration:
         # third/last field is "sources to read from and their order"
         {
           default_branch_name: [UNDEFINED, String, [:env, :current_settings]], # reads ENV var first, which can be overridden by CurrentSettings
-          default_max_hours_before_termination: [24, Integer, [:current_settings, :env]], # reads CurrentSettings first, which can be overridden by ENV var
-          max_hours_before_termination_limit: [120, Integer] # Uses default precedence
+          max_stopped_hours_before_termination: [744, Integer, [:current_settings, :env]], # reads CurrentSettings first, which can be overridden by ENV var
+          max_active_hours_before_stop: [36, Integer] # Uses default precedence
         }
       end
 ```

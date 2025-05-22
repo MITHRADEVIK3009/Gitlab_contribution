@@ -2,13 +2,14 @@
 stage: Foundations
 group: Import and Integrate
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+gitlab_dedicated: yes
 title: System hooks
 ---
 
 {{< details >}}
 
 - Tier: Free, Premium, Ultimate
-- Offering: GitLab Self-Managed
+- Offering: GitLab Self-Managed, GitLab Dedicated
 
 {{< /details >}}
 
@@ -40,6 +41,16 @@ requests and are triggered on the following events:
 - `user_rename`
 - `user_update_for_group`
 - `user_update_for_team`
+
+{{< alert type="note" >}}
+
+Some events follow a newer schema-based format. Instead of `event_name`, these events use `object_kind`, `action`,
+and `object_attributes`:
+
+- `gitlab_subscription_member_approval` (`action`: `enqueue`)
+- `gitlab_subscription_member_approvals` (`action`: `approve`, `deny`)
+
+{{< /alert >}}
 
 The triggers for most of these are self-explanatory, but `project_update` and `project_rename` require clarification:
 
@@ -97,7 +108,7 @@ To create a system hook:
 X-Gitlab-Event: System Hook
 ```
 
-**Project created:**
+**Project created**:
 
 ```json
 {
@@ -119,7 +130,7 @@ X-Gitlab-Event: System Hook
 }
 ```
 
-**Project destroyed:**
+**Project destroyed**:
 
 ```json
 {
@@ -141,7 +152,7 @@ X-Gitlab-Event: System Hook
 }
 ```
 
-**Project renamed:**
+**Project renamed**:
 
 ```json
 {
@@ -167,7 +178,7 @@ X-Gitlab-Event: System Hook
 `project_rename` is not triggered if the namespace changes.
 Refer to `group_rename` and `user_rename` for that case.
 
-**Project transferred:**
+**Project transferred**:
 
 ```json
 {
@@ -190,7 +201,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Project updated:**
+**Project updated**:
 
 ```json
 {
@@ -212,7 +223,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Access request for group removed:**
+**Access request for group removed**:
 
 ```json
 {
@@ -230,7 +241,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Access request for project removed:**
+**Access request for project removed**:
 
 ```json
 {
@@ -250,7 +261,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Access request for group created:**
+**Access request for group created**:
 
 ```json
 {
@@ -268,7 +279,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Access request for project created:**
+**Access request for project created**:
 
 ```json
 {
@@ -288,7 +299,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**New Team Member:**
+**New Team Member**:
 
 ```json
 {
@@ -308,7 +319,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Team Member Removed:**
+**Team Member Removed**:
 
 ```json
 {
@@ -328,7 +339,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Team Member Updated:**
+**Team Member Updated**:
 
 ```json
 {
@@ -348,7 +359,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**User created:**
+**User created**:
 
 ```json
 {
@@ -362,7 +373,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**User removed:**
+**User removed**:
 
 ```json
 {
@@ -376,7 +387,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**User failed login:**
+**User failed login**:
 
 ```json
 {
@@ -393,7 +404,7 @@ Refer to `group_rename` and `user_rename` for that case.
 
 If the user is blocked through LDAP, `state` is `ldap_blocked`.
 
-**User renamed:**
+**User renamed**:
 
 ```json
 {
@@ -434,7 +445,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Group created:**
+**Group created**:
 
 ```json
 {
@@ -447,7 +458,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Group removed:**
+**Group removed**:
 
 ```json
 {
@@ -460,7 +471,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Group renamed:**
+**Group renamed**:
 
 ```json
 {
@@ -476,7 +487,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**New Group Member:**
+**New Group Member**:
 
 ```json
 {
@@ -494,7 +505,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Group Member Removed:**
+**Group Member Removed**:
 
 ```json
 {
@@ -512,7 +523,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Group Member Updated:**
+**Group Member Updated**:
 
 ```json
 {
@@ -541,7 +552,7 @@ It generates one event per modified branch.
 X-Gitlab-Event: System Hook
 ```
 
-**Request body:**
+**Request body**:
 
 ```json
 {
@@ -607,7 +618,7 @@ It generates one event per modified tag.
 X-Gitlab-Event: System Hook
 ```
 
-**Request body:**
+**Request body**:
 
 ```json
 {
@@ -823,7 +834,7 @@ Triggered only once when you push to the repository (including tags).
 X-Gitlab-Event: System Hook
 ```
 
-**Request body:**
+**Request body**:
 
 ```json
 {
@@ -860,19 +871,67 @@ X-Gitlab-Event: System Hook
 }
 ```
 
+## Events for member approval in subscription
+
+These events are triggered if [administrator approval for role promotions](settings/sign_up_restrictions.md#turn-on-administrator-approval-for-role-promotions) is turned on.
+
+**Request header**:
+
+```plaintext
+X-Gitlab-Event: System Hook
+```
+
+**Member queued for promotion management**:
+
+```json
+{
+  "object_kind": "gitlab_subscription_member_approval",
+  "action": "enqueue",
+  "object_attributes": {
+    "new_access_level": 30,
+    "old_access_level": 10,
+    "existing_member_id": 123
+  },
+  "user_id": 42,
+  "requested_by_user_id": 99,
+  "promotion_namespace_id": 789,
+  "created_at": "2025-04-10T14:00:00Z",
+  "updated_at": "2025-04-10T14:05:00Z"
+}
+```
+
+**User approved on a billable role by instance admin**:
+
+```json
+{
+  "object_kind": "gitlab_subscription_member_approvals",
+  "action": "approve",
+  "object_attributes": {
+    "promotion_request_ids_that_failed_to_apply": [],
+    "status": "success"
+  },
+  "reviewed_by_user_id": 101,
+  "user_id": 42,
+  "updated_at": "2025-04-10T14:10:00Z"
+}
+```
+
+**User denied on a billable role by instance admin**:
+
+```json
+{
+"object_kind": "gitlab_subscription_member_approvals",
+"action": "deny",
+"object_attributes": {
+"status": "success"
+},
+"reviewed_by_user_id": 101,
+"user_id": 42,
+"updated_at": "2025-04-10T14:12:00Z"
+}
+```
+
 ## Local requests in system hooks
 
 [Requests to local network by system hooks](../security/webhooks.md) can be allowed
 or blocked by an administrator.
-
-<!-- ## Troubleshooting
-
-Include any troubleshooting steps that you can foresee. If you know beforehand what issues
-one might have when setting this up, or when something is changed, or on upgrading, it's
-important to describe those, too. Think of things that may go wrong and include them here.
-This is important to minimize requests for support, and to avoid doc comments with
-questions that you know someone might ask.
-
-Each scenario can be a third-level heading, for example `### Getting error message X`.
-If you have none to add when creating a doc, leave this section in place
-but commented out to help encourage others to add to it in the future. -->

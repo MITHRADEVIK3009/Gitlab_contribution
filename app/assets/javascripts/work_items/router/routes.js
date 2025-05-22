@@ -3,6 +3,7 @@ import CreateWorkItem from '../pages/create_work_item.vue';
 import WorkItemDetail from '../pages/work_item_root.vue';
 import DesignDetail from '../components/design_management/design_preview/design_details.vue';
 import { ROUTES, WORK_ITEM_BASE_ROUTE_MAP } from '../constants';
+import { getEnumFromIssueTypeParameter } from '../utils';
 
 function generateTypeRegex(routeMap) {
   const types = Object.keys(routeMap);
@@ -20,8 +21,11 @@ function getRoutes() {
       path: `/:type(${generateTypeRegex(WORK_ITEM_BASE_ROUTE_MAP)})/new`,
       name: ROUTES.new,
       component: CreateWorkItem,
-      props: ({ params: { type }, query }) => ({
-        workItemTypeName: query.type || WORK_ITEM_BASE_ROUTE_MAP[type],
+      props: ({ params, query }) => ({
+        workItemTypeEnum:
+          query.type ||
+          getEnumFromIssueTypeParameter(query['issue[issue_type]']) ||
+          WORK_ITEM_BASE_ROUTE_MAP[params.type],
       }),
     },
     {

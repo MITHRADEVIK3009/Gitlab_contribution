@@ -34,13 +34,11 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
             subject
 
             expect(assigns(:group)).to eq(group)
-            expect(assigns(:below_group_limit)).to eq(true)
             expect(response).to render_template(:index)
             expect(response.body).to include('data-documentation-path')
             expect(response.body).to include('data-empty-state-svg-path')
             expect(response.body).to include('data-endpoint')
             expect(response.body).to include('data-export-endpoint')
-            expect(response.body).to include('data-below-group-limit')
           end
 
           it_behaves_like 'tracks govern usage event', 'users_visiting_dependencies' do
@@ -61,18 +59,6 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
                 namespace: group,
                 additional_properties: { label: 'json' }
               )
-          end
-
-          context 'when the group hierarchy depth is too high' do
-            before do
-              stub_const('::Groups::DependenciesController::GROUP_COUNT_LIMIT', 0)
-            end
-
-            it 'shows group limit warning' do
-              subject
-
-              expect(assigns(:below_group_limit)).to eq(false)
-            end
           end
         end
 
@@ -507,6 +493,94 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
                   )
                 end
               end
+
+              context 'when filtered by component_versions without component_names' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    component_versions: [sbom_occurrence_bundler.component_version.version]
+                  }
+                end
+
+                it 'returns an error' do
+                  subject
+
+                  expect(response).to have_gitlab_http_status(:unprocessable_entity)
+                  expect(json_response['message']).to eq(
+                    format(
+                      _('Single component can be selected for component filter to be able to filter by version.')
+                    )
+                  )
+                end
+              end
+
+              context 'when negated filtered by component_versions without component_names' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    not: { component_versions: [sbom_occurrence_bundler.component_version.version] }
+                  }
+                end
+
+                it 'returns an error' do
+                  subject
+
+                  expect(response).to have_gitlab_http_status(:unprocessable_entity)
+                  expect(json_response['message']).to eq(
+                    format(
+                      _('Single component can be selected for component filter to be able to filter by version.')
+                    )
+                  )
+                end
+              end
+
+              context 'when filtered by component_versions' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    component_names: [component_2.name],
+                    component_versions: [sbom_occurrence_bundler.component_version.version]
+                  }
+                end
+
+                it "triggers an internal event" do
+                  expect { subject }.to trigger_internal_events('filter_dependency_list_by_version').with(
+                    user: user,
+                    namespace: group
+                  ).and increment_usage_metrics('counts.count_total_filter_dependency_list_by_version')
+                end
+
+                it 'returns a filtered list' do
+                  subject
+
+                  expect(json_response['dependencies'].pluck('occurrence_id')).to match_array([
+                    sbom_occurrence_bundler.id
+                  ])
+                end
+              end
+
+              context 'when filtered by negated component_versions' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    component_names: [component_2.name],
+                    not: { component_versions: [sbom_occurrence_bundler.component_version.version] }
+                  }
+                end
+
+                it "triggers an internal event" do
+                  expect { subject }.to trigger_internal_events('filter_dependency_list_by_version').with(
+                    user: user,
+                    namespace: group
+                  ).and increment_usage_metrics('counts.count_total_filter_dependency_list_by_version')
+                end
+
+                it 'returns a filtered list' do
+                  subject
+
+                  expect(json_response['dependencies'].pluck('occurrence_id')).to be_empty
+                end
+              end
             end
           end
         end
@@ -618,7 +692,8 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               source: source_bundler,
               component: component_ancestor,
               component_version: component_version_ancestor,
-              project: project
+              project: project,
+              ancestors: [{}]
             )
           end
 

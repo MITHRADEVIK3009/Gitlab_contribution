@@ -59,12 +59,10 @@ export const mockSchedulePipelineExecutionManifest = `pipeline_execution_schedul
     description: 'like a pipeline_execution_policy but scheduled'
     enabled: true
     schedules:
-      - branch_type: "protected"
-        start_time: "00:00"
+      - start_time: "00:00"
         time_window:
           distribution: "random"
           value: 3600
-        timezone: "America/New_York"
         type: "daily"
     content:
       include:
@@ -80,14 +78,64 @@ content:
 skip_ci:
   allowed: false
 schedules:
-  - branch_type: protected
-    type: daily
+  - type: daily
     start_time: '00:00'
     time_window:
       value: 3600
       distribution: random
-    timezone: America/New_York
 type: pipeline_execution_schedule_policy
+`;
+
+export const mockSchedulePipelineExecutionWithTypeManifest = `name: ''
+description: ''
+enabled: true
+schedules:
+  - start_time: "00:00"
+    time_window:
+      distribution: "random"
+      value: 3600
+    type: "daily"
+content:
+   include:
+     - project: gitlab-policies/js6
+       ref: main
+       file: pipeline_execution_jobs.yml
+type: pipeline_execution_schedule_policy
+`;
+
+export const mockInvalidStrategyPipelineExecutionPolicy = `type: pipeline_execution_policy
+name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: invalid
+content:
+  include:
+    - project: ''
+skip_ci:
+  allowed: false
+`;
+
+export const mockInvalidContentPipelineExecutionPolicy = `type: pipeline_execution_policy
+name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: invalid
+content:
+  include_invalid:
+    - project: ''
+skip_ci:
+  allowed: false
+`;
+
+export const mockNoStrategyPipelineExecutionPolicy = `type: pipeline_execution_policy
+name: ''
+description: ''
+enabled: true
+content:
+  include:
+    - project: ''
+skip_ci:
+  allowed: false
 `;
 
 export const mockWithScopePipelineExecutionObject = {
@@ -201,6 +249,45 @@ content:
        file: pipeline_execution_jobs.yml
 `;
 
+export const mockPipelineExecutionManifestWithVariablesOverride = `type: pipeline_execution_policy
+name: Include external file
+description: This policy enforces pipeline execution with configuration from external file
+pipeline_config_strategy: inject_policy
+enabled: false
+content:
+   include:
+     - project: gitlab-policies/js6
+       ref: main
+       file: pipeline_execution_jobs.yml
+variables_override:
+  allowed: false
+  exceptions:
+    - DAST_BROWSER_DEVTOOLS_LOG
+    - DAST_BROWSER_DEVTOOLS
+`;
+
+const mockPipelineExecutionWithSnoozeManifest = `name: ''
+description: ''
+enabled: true
+content:
+   include:
+     - project: gitlab-policies/js6
+       ref: main
+       file: pipeline_execution_jobs.yml
+skip_ci:
+  allowed: false
+schedules:
+  - type: daily
+    start_time: '00:00'
+    time_window:
+      value: 3600
+      distribution: random
+    snooze:
+       reason: This is a reason
+       until: "2021-10-13T07:11:00Z"
+type: pipeline_execution_schedule_policy
+`;
+
 export const mockPipelineScanExecutionObject = {
   type: 'pipeline_execution_policy',
   name: 'Include external file',
@@ -231,9 +318,44 @@ export const mockProjectPipelineExecutionPolicy = {
   },
 };
 
+export const mockProjectPipelineExecutionPolicyCombinedList = {
+  __typename: 'PipelineExecutionPolicy',
+  name: `${mockPipelineScanExecutionObject.name}-project`,
+  policyAttributes: {
+    __typename: 'PipelineExecutionPolicyAttributesType',
+    policyBlobFilePath: '/path/to/project/-/blob/main/pipeline_execution_jobs.yml',
+    source: {
+      __typename: 'ProjectSecurityPolicySource',
+      project: {
+        fullPath: 'project/path',
+      },
+    },
+    warnings: [],
+  },
+  updatedAt: new Date('2021-06-07T00:00:00.000Z'),
+  yaml: mockPipelineExecutionManifest,
+  editPath: '/policies/policy-name/edit?type="pipeline_execution_policy"',
+  enabled: true,
+  ...POLICY_SCOPE_MOCK,
+  type: 'pipeline_execution_policy',
+  policyBlobFilePath: '/path/to/project/-/blob/main/pipeline_execution_jobs.yml',
+  source: {
+    __typename: 'ProjectSecurityPolicySource',
+    project: {
+      fullPath: 'project/path',
+    },
+  },
+  warnings: [],
+};
+
 export const mockProjectPipelineExecutionWithConfigurationPolicy = {
   ...mockProjectPipelineExecutionPolicy,
   yaml: mockPipelineExecutionWithConfigurationManifest,
+};
+
+export const mockProjectPipelineExecutionWithVariablesOverride = {
+  ...mockProjectPipelineExecutionPolicy,
+  yaml: mockPipelineExecutionManifestWithVariablesOverride,
 };
 
 export const mockGroupPipelineExecutionPolicy = {
@@ -251,7 +373,94 @@ export const mockGroupPipelineExecutionPolicy = {
   },
 };
 
+export const mockGroupPipelineExecutionPolicyCombinedList = {
+  ...mockProjectPipelineExecutionPolicy,
+  policyAttributes: {
+    __typename: 'PipelineExecutionPolicyAttributesType',
+    policyBlobFilePath: '/path/to/project/-/blob/main/pipeline_execution_jobs.yml',
+    source: {
+      __typename: 'GroupSecurityPolicySource',
+      inherited: true,
+      namespace: {
+        __typename: 'Namespace',
+        id: '1',
+        fullPath: 'parent-group-path',
+        name: 'parent-group-name',
+      },
+    },
+    warnings: [],
+  },
+  enabled: false,
+  policyBlobFilePath: '/path/to/project/-/blob/main/pipeline_execution_jobs.yml',
+  source: {
+    __typename: 'GroupSecurityPolicySource',
+    inherited: true,
+    namespace: {
+      __typename: 'Namespace',
+      id: '1',
+      fullPath: 'parent-group-path',
+      name: 'parent-group-name',
+    },
+  },
+  warnings: [],
+};
+
+export const mockProjectPipelineExecutionSchedulePolicy = {
+  ...mockProjectPipelineExecutionPolicy,
+  editPath: '/policies/policy-name/edit?type="pipeline_execution_schedule_policy"',
+  yaml: mockSchedulePipelineExecutionWithTypeManifest,
+  __typename: 'PipelineExecutionSchedulePolicy',
+};
+
+export const mockProjectPipelineExecutionSchedulePolicyCombinedList = {
+  ...mockProjectPipelineExecutionPolicyCombinedList,
+  editPath: '/policies/policy-name/edit?type="pipeline_execution_schedule_policy"',
+  yaml: mockSchedulePipelineExecutionWithTypeManifest,
+  __typename: 'PipelineExecutionSchedulePolicy',
+  type: 'pipeline_execution_schedule_policy',
+};
+
+export const mockSnoozePipelineExecutionSchedulePolicy = {
+  ...mockProjectPipelineExecutionPolicy,
+  yaml: mockPipelineExecutionWithSnoozeManifest,
+  __typename: 'PipelineExecutionSchedulePolicy',
+};
+
+export const mockGroupPipelineExecutionSchedulePolicy = {
+  ...mockProjectPipelineExecutionSchedulePolicy,
+  source: {
+    __typename: 'GroupSecurityPolicySource',
+    inherited: true,
+    namespace: {
+      __typename: 'Namespace',
+      id: '1',
+      fullPath: 'parent-group-path',
+      name: 'parent-group-name',
+    },
+  },
+};
+
+export const mockGroupPipelineExecutionSchedulePolicyCombinedList = {
+  ...mockGroupPipelineExecutionPolicyCombinedList,
+  __typename: 'PipelineExecutionSchedulePolicy',
+  type: 'pipeline_execution_schedule_policy',
+  source: {
+    __typename: 'GroupSecurityPolicySource',
+    inherited: true,
+    namespace: {
+      __typename: 'Namespace',
+      id: '1',
+      fullPath: 'parent-group-path',
+      name: 'parent-group-name',
+    },
+  },
+};
+
 export const mockPipelineExecutionPoliciesResponse = [
   mockProjectPipelineExecutionPolicy,
   mockGroupPipelineExecutionPolicy,
+];
+export const mockPipelineExecutionSchedulePoliciesResponse = [
+  mockProjectPipelineExecutionSchedulePolicy,
+  mockGroupPipelineExecutionSchedulePolicy,
 ];

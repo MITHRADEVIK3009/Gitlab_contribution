@@ -7,7 +7,7 @@ module Gitlab
 
       POSTGRESQL_STORAGE = "postgresql"
 
-      delegate :messages, :current_thread, :add, :set_has_feedback, :clear!, to: :postgres_storage
+      delegate :messages, :current_thread, :add, :clear!, to: :postgres_storage
 
       def initialize(user, agent_version_id = nil, thread = nil, thread_fallback: true)
         @user = user
@@ -36,7 +36,7 @@ module Gitlab
 
       def messages_up_to(message_id)
         all = messages
-        idx = all.rindex { |m| m.id == message_id }
+        idx = all.rindex { |m| m.message_xid == message_id }
         idx ? all.first(idx + 1) : []
       end
 

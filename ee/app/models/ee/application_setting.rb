@@ -11,7 +11,6 @@ module EE
 
     prepended do
       EMAIL_ADDITIONAL_TEXT_CHARACTER_LIMIT = 10_000
-      DEFAULT_NUMBER_OF_DAYS_BEFORE_REMOVAL = 7
       MASK_PASSWORD = '*****'
       ELASTIC_REQUEST_TIMEOUT = 30
       SEAT_CONTROL_OFF = 0
@@ -27,16 +26,20 @@ module EE
         global_search_commits_enabled: [:boolean, { default: true }],
         global_search_epics_enabled: [:boolean, { default: true }],
         global_search_wiki_enabled: [:boolean, { default: true }],
-        global_search_limited_indexing_enabled: [:boolean, { default: false }]
+        global_search_limited_indexing_enabled: [:boolean, { default: false }],
+        elastic_migration_worker_enabled: [:boolean, { default: true }]
 
       jsonb_accessor :zoekt_settings,
-        zoekt_auto_delete_lost_nodes: [:boolean, { default: true }],
+        zoekt_cache_response: [:boolean, { default: true }],
         zoekt_indexing_enabled: [:boolean, { default: false }],
         zoekt_indexing_paused: [:boolean, { default: false }],
         zoekt_search_enabled: [:boolean, { default: false }],
         zoekt_auto_index_root_namespace: [:boolean, { default: false }],
         zoekt_cpu_to_tasks_ratio: [:float, { default: 1.0 }],
-        zoekt_rollout_batch_size: [:integer, { default: 32 }]
+        zoekt_indexing_parallelism: [:integer, { default: 1 }],
+        zoekt_rollout_batch_size: [:integer, { default: 32 }],
+        zoekt_rollout_retry_interval: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL }],
+        zoekt_lost_node_threshold: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD }]
 
       jsonb_accessor :code_creation, disabled_direct_code_suggestions: [:boolean, { default: false }]
 
@@ -118,10 +121,6 @@ module EE
         numericality: { only_integer: true, greater_than: :mirror_max_delay_in_minutes }
 
       validate :mirror_capacity_threshold_less_than
-
-      validates :deletion_adjourned_period,
-        presence: true,
-        numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 90 }
 
       jsonb_accessor :observability_settings,
         fetch_observability_alerts_from_cloud: [:boolean, { default: true }]
@@ -258,7 +257,7 @@ module EE
 
       validates :security_policies, json_schema: { filename: "application_setting_security_policies" }
 
-      jsonb_accessor :security_policies, scan_execution_policies_action_limit: [:integer, { default: 10 }]
+      jsonb_accessor :security_policies, scan_execution_policies_action_limit: [:integer, { default: 0 }]
       jsonb_accessor :security_policies, scan_execution_policies_schedule_limit: [:integer, { default: 0 }]
       jsonb_accessor :security_policies, pipeline_execution_policies_per_configuration_limit: [:integer, { default: 5 }]
 
@@ -306,7 +305,16 @@ module EE
 
       validates :zoekt_settings, json_schema: { filename: 'application_setting_zoekt_settings' }
       validates :zoekt_cpu_to_tasks_ratio, numericality: { greater_than: 0.0 }
+      validates :zoekt_indexing_parallelism, numericality: { greater_than: 0 }
       validates :zoekt_rollout_batch_size, numericality: { greater_than: 0 }
+      validates :zoekt_rollout_retry_interval, format: {
+        with: ::Search::Zoekt::Settings::DURATION_INTERVAL_REGEX,
+        message: N_('Must be in the following format: `30m`, `2h`, or `1d`')
+      }
+      validates :zoekt_lost_node_threshold, format: {
+        with: ::Search::Zoekt::Settings::DURATION_INTERVAL_REGEX,
+        message: N_('Must be in the following format: `30m`, `2h`, or `1d`')
+      }
 
       validates :code_creation, json_schema: { filename: 'application_setting_code_creation' }
 
@@ -330,23 +338,8 @@ module EE
           dashboard_limit_enabled: false,
           dashboard_limit: 0,
           default_project_deletion_protection: false,
-          deletion_adjourned_period: DEFAULT_NUMBER_OF_DAYS_BEFORE_REMOVAL,
           disable_personal_access_tokens: false,
-          elasticsearch_aws_region: ENV['ELASTIC_REGION'] || 'us-east-1',
-          elasticsearch_aws: false,
-          elasticsearch_indexed_field_length_limit: 0,
-          elasticsearch_indexed_file_size_limit_kb: 1024, # 1 MiB (units in KiB)
-          elasticsearch_max_bulk_concurrency: 10,
-          elasticsearch_max_bulk_size_bytes: 10.megabytes,
-          elasticsearch_max_code_indexing_concurrency: 30,
           elasticsearch_url: ENV['ELASTIC_URL'] || 'http://localhost:9200',
-          elasticsearch_username: nil,
-          elasticsearch_password: nil,
-          elasticsearch_client_request_timeout: 0,
-          elasticsearch_analyzers_smartcn_enabled: false,
-          elasticsearch_analyzers_smartcn_search: false,
-          elasticsearch_analyzers_kuromoji_enabled: false,
-          elasticsearch_analyzers_kuromoji_search: false,
           email_additional_text: nil,
           enforce_namespace_storage_limit: false,
           future_subscriptions: [],
@@ -655,17 +648,11 @@ module EE
     end
 
     def enabled_expanded_logging
-      ::Feature.enabled?(:expanded_ai_logging)
+      ::Ai::Setting.instance.enabled_instance_verbose_ai_logs
     end
 
     def enabled_expanded_logging=(value)
-      return if value == enabled_expanded_logging
-
-      if value
-        ::Feature.enable(:expanded_ai_logging)
-      else
-        ::Feature.disable(:expanded_ai_logging)
-      end
+      ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: value)
     end
 
     def seat_control_user_cap?

@@ -9,7 +9,9 @@ import EditorLayout from 'ee/security_orchestration/components/policy_editor/edi
 import SkipCiSelector from 'ee/security_orchestration/components/policy_editor/skip_ci_selector.vue';
 import {
   DEFAULT_PIPELINE_EXECUTION_POLICY,
+  DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_VARIABLES,
   DEFAULT_SCHEDULE,
+  DEFAULT_VARIABLES_OVERRIDE_STATE,
   INJECT,
   PIPELINE_EXECUTION_SCHEDULE_POLICY,
   SCHEDULE,
@@ -60,7 +62,7 @@ describe('EditorComponent', () => {
   const policyEditorEmptyStateSvgPath = 'path/to/svg';
   const scanPolicyDocumentationPath = 'path/to/docs';
   const defaultProjectPath = 'path/to/project';
-  const defaultSchedules = [{ type: 'weekly', days: 'monday' }];
+  const defaultSchedules = [{ type: 'weekly', days: ['Monday'] }];
 
   const factory = ({ propsData = {}, provide = {} } = {}) => {
     wrapper = shallowMountExtended(EditorComponent, {
@@ -180,6 +182,25 @@ describe('EditorComponent', () => {
       );
     });
 
+    it('renders the default policy editor layout with variables when ff is on', () => {
+      factory({
+        provide: {
+          glFeatures: {
+            securityPoliciesOptionalVariablesControl: true,
+          },
+        },
+      });
+
+      expect(findActionSection().props('variablesOverride')).toEqual(
+        DEFAULT_VARIABLES_OVERRIDE_STATE,
+      );
+      expect(findPolicyEditorLayout().props()).toEqual(
+        expect.objectContaining({
+          yamlEditorValue: DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_VARIABLES,
+        }),
+      );
+    });
+
     it('updates the general policy properties', async () => {
       const name = 'New name';
       factory();
@@ -194,6 +215,24 @@ describe('EditorComponent', () => {
       factoryWithExistingPolicy({ policy: mockInvalidPipelineExecutionObject });
       expect(findActionSection().exists()).toBe(true);
       expect(findDisabledAction().props()).toEqual({ disabled: true, error });
+      expect(findActionSection().props('variablesOverride')).toEqual(undefined);
+    });
+
+    it('passes variables override to action section', () => {
+      const mockWithVariablesOverrides = {
+        ...mockWithoutRefPipelineExecutionObject,
+        variables_override: DEFAULT_VARIABLES_OVERRIDE_STATE,
+      };
+
+      factory({
+        propsData: {
+          existingPolicy: { ...mockWithVariablesOverrides },
+        },
+      });
+
+      expect(findActionSection().props('variablesOverride')).toEqual(
+        DEFAULT_VARIABLES_OVERRIDE_STATE,
+      );
     });
   });
 
@@ -222,7 +261,7 @@ describe('EditorComponent', () => {
       expect(findPolicyEditorLayout().props('yamlEditorValue')).not.toContain('schedules');
       await findRuleSection().vm.$emit('changed', defaultSchedules[0]);
       expect(findPolicyEditorLayout().props('yamlEditorValue')).toContain(
-        '    schedules:\n      - type: weekly\n        days: monday',
+        '    schedules:\n      - type: weekly\n        days:\n          - Monday',
       );
     });
   });
@@ -407,6 +446,21 @@ describe('EditorComponent', () => {
           fullPath: 'GitLab.org/GitLab',
           ref: 'main',
         });
+      });
+
+      it('does not render variables control for exiting policy if it is not specified in yaml', () => {
+        factory({
+          propsData: {
+            existingPolicy: { ...mockWithoutRefPipelineExecutionObject },
+          },
+          provide: {
+            glFeatures: {
+              securityPoliciesOptionalVariablesControl: true,
+            },
+          },
+        });
+
+        expect(findActionSection().props('variablesOverride')).toEqual(undefined);
       });
 
       it.each`

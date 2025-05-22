@@ -9,7 +9,7 @@ module Groups
     urgency :low
 
     def show
-      render GitlabSubscriptions::DiscoverTrialComponent.new(namespace: @group)
+      render GitlabSubscriptions::DiscoverDuoCoreTrialComponent.new(namespace: @group)
     end
 
     private

@@ -42,6 +42,13 @@ module Features
       expect(page).to have_content('This trial is for')
     end
 
+    def expect_to_be_on_lead_form_with_name_fields
+      within_testid('lead-form') do
+        expect(find_by_testid('first-name-field').value).to have_content(user.first_name)
+        expect(find_by_testid('last-name-field').value).to have_content(user.last_name)
+      end
+    end
+
     def expect_to_have_namespace_creation_errors(group_name: '_invalid group name_', error_message: 'Group URL can')
       within('[data-testid="trial-form"]') do
         expect(page).not_to have_content('This trial is for')
@@ -53,7 +60,6 @@ module Features
     def expect_to_be_on_lead_form_with_errors
       expect(page).to have_content('could not be created because our system did not respond successfully')
       expect(page).to have_content('_lead_fail_')
-      expect(page).to have_content('Number of employees')
 
       # This is needed to ensure the countries and regions selector has time to populate
       # This only happens on the duo trial and not the regular trial. Probably due to the added time for full page
@@ -90,7 +96,6 @@ module Features
     def form_data
       {
         phone_number: '+1 23 456-78-90',
-        company_size: '1 - 99',
         company_name: 'GitLab',
         country: { id: 'US', name: 'United States of America' },
         state: { id: 'CA', name: 'California' }
@@ -99,10 +104,14 @@ module Features
 
     def fill_in_company_information
       fill_in 'company_name', with: form_data[:company_name]
-      select form_data[:company_size], from: 'company_size'
       fill_in 'phone_number', with: form_data[:phone_number]
       select form_data.dig(:country, :name), from: 'country'
       select form_data.dig(:state, :name), from: 'state'
+    end
+
+    def fill_in_company_information_with_last_name(last_name)
+      fill_in 'last_name', with: last_name
+      fill_in_company_information
     end
 
     def submit_company_information_form(
@@ -110,19 +119,19 @@ module Features
       lead_result: ServiceResponse.success,
       trial_result: ServiceResponse.success,
       with_trial: false,
+      last_name: user.last_name,
       extra_params: {}
     )
       # lead
       trial_user_params = {
         company_name: form_data[:company_name],
-        company_size: form_data[:company_size].delete(' '),
         first_name: user.first_name,
-        last_name: user.last_name,
+        last_name: last_name,
         phone_number: form_data[:phone_number],
         country: form_data.dig(:country, :id),
         work_email: user.email,
         uid: user.id,
-        setup_for_company: user.setup_for_company,
+        setup_for_company: user.onboarding_status_setup_for_company,
         skip_email_confirmation: true,
         gitlab_com_trial: true,
         provider: 'gitlab',
@@ -226,19 +235,19 @@ module Features
       lead_result: ServiceResponse.success,
       trial_result: ServiceResponse.success,
       with_trial: false,
+      last_name: user.last_name,
       button_text: 'Continue'
     )
       # lead
       trial_user_params = {
         company_name: form_data[:company_name],
-        company_size: form_data[:company_size].delete(' '),
         first_name: user.first_name,
-        last_name: user.last_name,
+        last_name: last_name,
         phone_number: form_data[:phone_number],
         country: form_data.dig(:country, :id),
         work_email: user.email,
         uid: user.id,
-        setup_for_company: user.setup_for_company,
+        setup_for_company: user.onboarding_status_setup_for_company,
         skip_email_confirmation: true,
         gitlab_com_trial: true,
         provider: 'gitlab',
@@ -347,19 +356,19 @@ module Features
       lead_result: ServiceResponse.success,
       trial_result: ServiceResponse.success,
       with_trial: false,
+      last_name: user.last_name,
       button_text: 'Continue'
     )
       # lead
       trial_user_params = {
         company_name: form_data[:company_name],
-        company_size: form_data[:company_size].delete(' '),
         first_name: user.first_name,
-        last_name: user.last_name,
+        last_name: last_name,
         phone_number: form_data[:phone_number],
         country: form_data.dig(:country, :id),
         work_email: user.email,
         uid: user.id,
-        setup_for_company: user.setup_for_company,
+        setup_for_company: user.onboarding_status_setup_for_company,
         skip_email_confirmation: true,
         gitlab_com_trial: true,
         provider: 'gitlab',

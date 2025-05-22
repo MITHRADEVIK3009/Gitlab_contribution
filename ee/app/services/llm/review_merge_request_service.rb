@@ -9,7 +9,7 @@ module Llm
     end
 
     def perform
-      progress_note = create_note(Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest.review_queued_msg)
+      progress_note = create_note
 
       schedule_completion_worker(progress_note_id: progress_note.id)
     end
@@ -18,13 +18,12 @@ module Llm
       super && resource.ai_review_merge_request_allowed?(user)
     end
 
-    def create_note(note)
-      ::Notes::CreateService.new(
-        resource.project,
-        review_bot,
+    def create_note
+      ::SystemNotes::MergeRequestsService.new(
         noteable: resource,
-        note: note
-      ).execute
+        container: resource.project,
+        author: review_bot
+      ).duo_code_review_started
     end
 
     def review_bot

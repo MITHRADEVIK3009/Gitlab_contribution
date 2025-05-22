@@ -17,7 +17,7 @@ module Security
     validates :scan_result_policy_id, uniqueness: { scope: %i[merge_request_id] }
     validates :violation_data, json_schema: { filename: 'scan_result_policy_violation_data' }, allow_blank: true
 
-    enum status: {
+    enum :status, {
       running: 0,
       failed: 1,
       warn: 2,
@@ -38,7 +38,8 @@ module Security
       scan_removed: 'SCAN_REMOVED',
       target_pipeline_missing: 'TARGET_PIPELINE_MISSING',
       artifacts_missing: 'ARTIFACTS_MISSING',
-      evaluation_skipped: 'EVALUATION_SKIPPED'
+      evaluation_skipped: 'EVALUATION_SKIPPED',
+      pipeline_failed: 'PIPELINE_FAILED'
     }.freeze
 
     MAX_VIOLATIONS = 10

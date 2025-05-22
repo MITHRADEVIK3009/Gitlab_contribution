@@ -27,8 +27,21 @@ module Resolvers
     argument :owasp_top_ten, [Types::VulnerabilityOwaspTop10Enum],
       required: false,
       as: :owasp_top_10,
-      description: 'Filter vulnerabilities by OWASP Top 10 category. Wildcard value "NONE" also supported ' \
-                   'and it cannot be combined with other OWASP top 10 values.'
+      description: 'Filter vulnerabilities by OWASP Top 10 category. Wildcard value `NONE` is also supported ' \
+                   'but it cannot be combined with other OWASP top 10 values. ' \
+                   'Experimental support for OWASP 2021 values is deprecated ' \
+                   'and the removal is tracked in <https://gitlab.com/gitlab-org/gitlab/-/issues/539250> ' \
+                   'Instead, use the `owasp_top_ten_2021` argument to continue filtering by OWASP 2021 values.'
+
+    argument :owasp_top_ten_2021, [::Types::Vulnerabilities::Owasp2021Top10Enum],
+      required: false,
+      as: :owasp_top_10_2021,
+      experiment: { milestone: '18.1' },
+      description: 'Filter vulnerabilities by OWASP Top 10 2021 category. Wildcard value `NONE` is also supported ' \
+                   'but it cannot be combined with other OWASP top 10 2021 values. ' \
+                   'To use this argument, you must have Elasticsearch configured and the ' \
+                   '`advanced_vulnerability_management` feature flag enabled. ' \
+                   'Not supported on Instance Security Dashboard queries.'
 
     argument :identifier_name, GraphQL::Types::String,
       required: false,
@@ -54,8 +67,7 @@ module Resolvers
 
     argument :has_ai_resolution, GraphQL::Types::Boolean,
       required: false,
-      experiment: { milestone: '17.5' },
-      description: 'Returns only the vulnerabilities which can likely be resolved by GitLab Duo Vulnerability Resolution. Requires the `vulnerability_report_vr_filter` feature flag to be enabled, otherwise the argument is ignored.'
+      description: 'Returns only the vulnerabilities which can likely be resolved by GitLab Duo Vulnerability Resolution.'
 
     argument :has_issues, GraphQL::Types::Boolean,
       required: false,
@@ -100,7 +112,9 @@ module Resolvers
       args[:scanner_id] = resolve_gids(args[:scanner_id], ::Vulnerabilities::Scanner) if args[:scanner_id]
 
       disabled_filters = context.response_extensions["disabled_filters"] ||= []
-      disabled_filters << :identifier_name unless search_by_identifier_allowed?(vulnerable: vulnerable)
+      disabled_filters << :identifier_name unless search_by_identifier_allowed_on_db?(vulnerable: vulnerable)
+
+      return vulnerabilities_from_es(args) if use_elasticsearch?(args)
 
       vulnerabilities(args)
         .with_findings_scanner_and_identifiers
@@ -125,13 +139,8 @@ module Resolvers
 
     def vulnerabilities(params)
       finder_params = params.merge(before_severity: before_severity, after_severity: after_severity)
-      finder_params.delete(:has_ai_resolution) unless resolve_with_duo_filtering_enabled?
 
       apply_lookahead(::Security::VulnerabilityReadsFinder.new(vulnerable, finder_params).execute.as_vulnerabilities)
-    end
-
-    def resolve_with_duo_filtering_enabled?
-      Feature.enabled?(:vulnerability_report_vr_filter, vulnerable_to_actor)
     end
 
     def vulnerable_to_actor
@@ -178,6 +187,10 @@ module Resolvers
           label: 'graphql'
         }
       )
+    end
+
+    def vulnerabilities_from_es(filters)
+      ::Security::VulnerabilityElasticFinder.new(vulnerable, filters).execute
     end
   end
 end

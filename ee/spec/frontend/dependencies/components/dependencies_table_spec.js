@@ -23,7 +23,6 @@ describe('DependenciesTable component', () => {
     namespaceType: 'project',
     endpoint: 'endpoint',
     locationsEndpoint: 'endpoint',
-    belowGroupLimit: true,
   };
 
   const createComponent = ({ propsData, provide } = {}) => {
@@ -304,7 +303,7 @@ describe('DependenciesTable component', () => {
         const dependency = dependencies[rowIndexWithVulnerabilities];
         const vulnerabilities = vulnerabilityInfo[dependency.occurrenceId];
         const badge = findTableRows().at(rowIndexWithVulnerabilities).findComponent(GlBadge);
-        badge.trigger('click');
+        badge.vm.$emit('click');
 
         return nextTick().then(() => {
           expect(findDependencyVulnerabilities().props()).toEqual({
@@ -499,8 +498,7 @@ describe('DependenciesTable component', () => {
         expect(findDependencyPathDrawer().props()).toMatchObject({
           showDrawer: true,
           component: { name, version },
-          project: emittedItem.project,
-          dependencyPaths: emittedItem.location.dependency_paths,
+          locations: emittedItem,
         });
       });
     });

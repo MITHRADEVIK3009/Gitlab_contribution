@@ -12,7 +12,7 @@ RSpec.describe Groups::VirtualRegistriesController, feature_category: :virtual_r
   end
 
   describe 'GET #index' do
-    subject { get group_virtual_registries_path(group) }
+    subject(:api_request) { get group_virtual_registries_path(group) }
 
     it { is_expected.to have_request_urgency(:low) }
 
@@ -36,42 +36,26 @@ RSpec.describe Groups::VirtualRegistriesController, feature_category: :virtual_r
 
         it_behaves_like 'returning response status', :ok
 
-        context 'when group is not root group' do
-          let(:group) { create(:group, :private, parent: super()) }
+        it_behaves_like 'disallowed access to virtual registry'
 
-          it_behaves_like 'returning response status', :not_found
+        context 'when there are available registries' do
+          let_it_be(:registry) { create(:virtual_registries_packages_maven_registry, group:) }
+
+          it 'returns a successful response' do
+            api_request
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(assigns(:registry_types_with_counts)).to eq(maven: 1)
+          end
         end
 
-        context 'when the dependency proxy config is disabled' do
-          before do
-            stub_config(dependency_proxy: { enabled: false })
+        context 'when there are no available registries' do
+          it 'handles empty registry counts' do
+            api_request
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(assigns(:registry_types_with_counts)).to eq(maven: 0)
           end
-
-          it_behaves_like 'returning response status', :not_found
-        end
-
-        context 'when license is invalid' do
-          before do
-            stub_licensed_features(packages_virtual_registry: false)
-          end
-
-          it_behaves_like 'returning response status', :not_found
-        end
-
-        context 'when feature flag virtual_registry_maven is disabled' do
-          before do
-            stub_feature_flags(virtual_registry_maven: false)
-          end
-
-          it_behaves_like 'returning response status', :not_found
-        end
-
-        context 'when feature flag ui_for_virtual_registries is disabled' do
-          before do
-            stub_feature_flags(ui_for_virtual_registries: false)
-          end
-
-          it_behaves_like 'returning response status', :not_found
         end
       end
     end

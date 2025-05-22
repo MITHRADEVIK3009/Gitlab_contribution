@@ -1,12 +1,15 @@
+import { GlToast } from '@gitlab/ui';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
 import { injectVueAppBreadcrumbs } from '~/lib/utils/breadcrumbs';
-import createRouter, { initNavigationGuards } from './router';
+import createRouter from './router';
 import SecretsApp from './components/secrets_app.vue';
 import SecretsBreadcrumbs from './components/secrets_breadcrumbs.vue';
+import { ENTITY_GROUP, ENTITY_PROJECT } from './constants';
 
 Vue.use(VueApollo);
+Vue.use(GlToast);
 
 const apolloProvider = new VueApollo({
   defaultClient: createDefaultClient(),
@@ -14,13 +17,20 @@ const apolloProvider = new VueApollo({
 
 // eslint-disable-next-line max-params
 const initSecretsApp = (el, app, props, basePath) => {
-  const router = createRouter(basePath, props, window.location.href);
+  const router = createRouter(basePath, props);
 
   if (window.location.href.includes(basePath)) {
-    injectVueAppBreadcrumbs(router, SecretsBreadcrumbs);
+    injectVueAppBreadcrumbs(
+      router,
+      SecretsBreadcrumbs,
+      null,
+      {},
+      {
+        // cf. https://gitlab.com/gitlab-org/gitlab/-/merge_requests/186906
+        singleNavOptIn: true,
+      },
+    );
   }
-
-  initNavigationGuards({ router, base: basePath, props, location: window.location.href });
 
   return new Vue({
     el,
@@ -40,9 +50,9 @@ export const initGroupSecretsApp = () => {
     return false;
   }
 
-  const { groupPath, groupId, basePath } = el.dataset;
+  const { groupPath, basePath } = el.dataset;
 
-  return initSecretsApp(el, SecretsApp, { groupPath, groupId }, basePath);
+  return initSecretsApp(el, SecretsApp, { entity: ENTITY_GROUP, fullPath: groupPath }, basePath);
 };
 
 export const initProjectSecretsApp = () => {
@@ -52,12 +62,12 @@ export const initProjectSecretsApp = () => {
     return false;
   }
 
-  const { projectPath, projectSecretsSettingsPath, projectId, basePath } = el.dataset;
+  const { projectPath, basePath } = el.dataset;
 
   return initSecretsApp(
     el,
     SecretsApp,
-    { projectPath, projectSecretsSettingsPath, projectId },
+    { entity: ENTITY_PROJECT, fullPath: projectPath },
     basePath,
   );
 };

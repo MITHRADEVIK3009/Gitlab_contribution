@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe GlobalPolicy, feature_category: :shared do
+RSpec.describe GlobalPolicy, :aggregate_failures, feature_category: :shared do
   include ExternalAuthorizationServiceHelpers
   using RSpec::Parameterized::TableSyntax
 
@@ -245,115 +245,17 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
     end
   end
 
-  describe 'list_removable_projects' do
-    context 'when user is an admin', :enable_admin_mode do
-      let_it_be(:current_user) { admin }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: licensed?)
-      end
-
-      context 'when licensed feature is enabled' do
-        let(:licensed?) { true }
-
-        it { is_expected.to be_allowed(:list_removable_projects) }
-      end
-
-      context 'when licensed feature is not enabled' do
-        let(:licensed?) { false }
-
-        it { is_expected.to be_disallowed(:list_removable_projects) }
-      end
-    end
-
-    context 'when user is a normal user' do
-      let_it_be(:current_user) { create(:user) }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: licensed?)
-      end
-
-      context 'when licensed feature is enabled' do
-        let(:licensed?) { true }
-
-        it { is_expected.to be_allowed(:list_removable_projects) }
-      end
-
-      context 'when licensed feature is not enabled' do
-        let(:licensed?) { false }
-
-        it { is_expected.to be_disallowed(:list_removable_projects) }
-      end
-    end
-  end
-
   describe 'custom roles' do
-    describe 'admin_member_role' do
-      let(:permissions) { [:admin_member_role, :read_admin_member_role] }
-
-      context 'when custom_roles feature is enabled' do
-        before do
-          stub_licensed_features(custom_roles: true)
-        end
-
-        it { is_expected.to be_disallowed(*permissions) }
-
-        context 'when admin mode enabled', :enable_admin_mode do
-          let(:current_user) { admin }
-
-          it { is_expected.to be_allowed(*permissions) }
-        end
-
-        context 'when admin mode disabled' do
-          let(:current_user) { admin }
-
-          it { is_expected.to be_disallowed(*permissions) }
-        end
+    describe 'various permissions' do
+      where(:permission, :license) do
+        :admin_member_role | :custom_roles
+        :view_member_roles | :custom_roles
+        :view_member_roles | :default_roles_assignees
+        :read_admin_role   | :custom_roles
+        :create_admin_role | :custom_roles
       end
 
-      context 'when custom_roles feature is disabled' do
-        let(:current_user) { admin }
-
-        context 'when admin mode enabled', :enable_admin_mode do
-          it { is_expected.to be_disallowed(*permissions) }
-        end
-      end
-    end
-
-    describe 'view_member_roles' do
-      let(:permissions) { [:view_member_roles] }
-
-      where(license: [:custom_roles, :default_roles_assignees])
-
-      with_them do
-        context 'when feature is enabled' do
-          before do
-            stub_licensed_features(license => true)
-          end
-
-          it { is_expected.to be_disallowed(*permissions) }
-
-          context 'when admin mode enabled', :enable_admin_mode do
-            let(:current_user) { admin }
-
-            it { is_expected.to be_allowed(*permissions) }
-          end
-
-          context 'when admin mode disabled' do
-            let(:current_user) { admin }
-
-            it { is_expected.to be_disallowed(*permissions) }
-          end
-        end
-
-        context 'when feature is disabled' do
-          let(:current_user) { admin }
-
-          context 'when admin mode enabled', :enable_admin_mode do
-            it { is_expected.to be_disallowed(*permissions) }
-          end
-        end
-      end
+      include_examples 'permission is allowed/disallowed with feature flags toggled'
     end
 
     describe 'read_member_role' do
@@ -370,7 +272,7 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
           it { is_expected.to be_disallowed(*permissions) }
         end
 
-        context 'for registeres user' do
+        context 'for registered user' do
           let(:current_user) { user }
 
           it { is_expected.to be_allowed(*permissions) }
@@ -412,44 +314,16 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
   describe 'create_group_via_api' do
     let(:policy) { :create_group_via_api }
 
-    context 'on .com' do
-      before do
-        allow(::Gitlab).to receive(:com?).and_return(true)
-      end
-
-      context 'when feature is enabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: true)
-        end
-
-        it { is_expected.to be_allowed(policy) }
-      end
-
-      context 'when feature is disabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: false)
-        end
-
-        it { is_expected.to be_disallowed(policy) }
-      end
+    context 'when the top_level_group_creation_enabled application_setting is enabled (default)' do
+      it { is_expected.to be_allowed(policy) }
     end
 
-    context 'on self-managed' do
-      context 'when feature is enabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: true)
-        end
-
-        it { is_expected.to be_allowed(policy) }
+    context 'when the top_level_group_creation_enabled application_setting is disabled' do
+      before do
+        stub_ee_application_setting(top_level_group_creation_enabled: false)
       end
 
-      context 'when feature is disabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: false)
-        end
-
-        it { is_expected.to be_allowed(policy) }
-      end
+      it { is_expected.to be_disallowed(policy) }
     end
   end
 
@@ -736,7 +610,6 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
           allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:self_hosted_models)
                                                                             .and_return(self_hosted_service_data)
           allow(current_user).to receive(:allowed_to_use?).and_return(allowed_to_use)
-          allow(self_hosted_service_data).to receive(:allowed_for?).with(current_user).and_return(allowed_to_use)
           allow(self_hosted_service_data).to receive(:free_access?).and_return(free)
         end
 
@@ -846,79 +719,153 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
   end
 
   describe 'manage self-hosted AI models' do
+    let_it_be(:active_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active) }
+
     let(:current_user) { admin }
-    let(:license_double) { instance_double('License', ultimate?: true) }
 
-    let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active) }
+    shared_examples 'allowed to manage self-hosted models' do
+      it { is_expected.to be_allowed(:manage_self_hosted_models_settings) }
+    end
 
-    before do
-      allow(License).to receive(:current).and_return(license_double)
+    shared_examples 'disallowed to manage self-hosted models' do
+      it { is_expected.to be_disallowed(:manage_self_hosted_models_settings) }
+    end
+
+    shared_context 'with license setup' do |ultimate:, premium:|
+      let(:license_double) { instance_double('License', ultimate?: ultimate, premium?: premium) }
+
+      before do
+        allow(License).to receive(:current).and_return(license_double)
+      end
+    end
+
+    shared_context 'with active add-on' do
+      before do
+        allow(::GitlabSubscriptions::AddOnPurchase)
+          .to receive_message_chain(:for_self_managed, :for_duo_enterprise, :active, :exists?).and_return(true)
+      end
+    end
+
+    shared_context 'with expired add-on' do
+      before do
+        allow(::GitlabSubscriptions::AddOnPurchase)
+          .to receive_message_chain(:for_duo_enterprise, :active, :exists?).and_return(false)
+      end
     end
 
     context 'when admin' do
-      context 'when conditions are respected', :enable_admin_mode do
-        it { is_expected.to be_allowed(:manage_self_hosted_models_settings) }
-      end
-
-      context 'when admin mode is disabled' do
-        it { is_expected.to be_disallowed(:manage_self_hosted_models_settings) }
-      end
-
-      context 'when license is not an Ultimate license', :enable_admin_mode do
-        let(:license_double) { instance_double('License', ultimate?: false) }
-
-        it { is_expected.to be_disallowed(:manage_self_hosted_models_settings) }
-      end
-
-      context 'when there is no active Duo Enterprise subscription', :enable_admin_mode do
+      context 'when on dedicated installation', :enable_admin_mode do
         before do
-          add_on_purchase.update!(expires_on: 1.day.ago)
+          allow(Gitlab::CurrentSettings).to receive(:gitlab_dedicated_instance?).and_return(true)
         end
 
-        it { is_expected.to be_disallowed(:manage_self_hosted_models_settings) }
+        include_context 'with license setup', ultimate: true, premium: false
+        include_context 'with active add-on'
+        include_examples 'disallowed to manage self-hosted models'
       end
 
-      context 'when instance is in SASS mode', :enable_admin_mode do
+      context 'Ultimate + Active Add-on', :enable_admin_mode do
+        include_context 'with license setup', ultimate: true, premium: false
+        include_context 'with active add-on'
+
+        include_examples 'allowed to manage self-hosted models'
+      end
+
+      context 'Premium + Active Add-on', :enable_admin_mode do
+        include_context 'with license setup', ultimate: false, premium: true
+        include_context 'with active add-on'
+
+        include_examples 'allowed to manage self-hosted models'
+      end
+
+      context 'Ultimate + Expired Add-on', :enable_admin_mode do
+        include_context 'with license setup', ultimate: true, premium: false
+        include_context 'with expired add-on'
+
+        include_examples 'disallowed to manage self-hosted models'
+      end
+
+      context 'Premium + Expired Add-on', :enable_admin_mode do
+        include_context 'with license setup', ultimate: false, premium: true
+        include_context 'with expired add-on'
+
+        include_examples 'disallowed to manage self-hosted models'
+      end
+
+      context 'No license', :enable_admin_mode do
+        include_context 'with license setup', ultimate: false, premium: false
+        include_context 'with active add-on'
+
+        include_examples 'disallowed to manage self-hosted models'
+      end
+
+      context 'Admin Mode disabled' do
+        include_context 'with license setup', ultimate: true, premium: false
+        include_context 'with active add-on'
+
+        include_examples 'disallowed to manage self-hosted models'
+      end
+
+      context 'SaaS + feature flag enabled', :enable_admin_mode do
+        include_context 'with license setup', ultimate: true, premium: false
+        include_context 'with active add-on'
+
         before do
           stub_saas_features(gitlab_com_subscriptions: true)
           stub_feature_flags(allow_self_hosted_features_for_com: true)
         end
 
-        it { is_expected.to be_allowed(:manage_self_hosted_models_settings) }
+        include_examples 'allowed to manage self-hosted models'
+      end
 
-        context 'when allow_self_hosted_features_for_com is disabled' do
-          before do
-            stub_feature_flags(allow_self_hosted_features_for_com: false)
-          end
+      context 'SaaS + feature flag disabled', :enable_admin_mode do
+        include_context 'with license setup', ultimate: true, premium: false
+        include_context 'with active add-on'
 
-          it { is_expected.to be_disallowed(:manage_self_hosted_models_settings) }
+        before do
+          stub_saas_features(gitlab_com_subscriptions: true)
+          stub_feature_flags(allow_self_hosted_features_for_com: false)
         end
+
+        include_examples 'disallowed to manage self-hosted models'
       end
     end
 
     context 'when regular user' do
-      it { is_expected.to be_disallowed(:manage_self_hosted_models_settings) }
+      let(:current_user) { build(:user) }
+
+      before do
+        allow(License).to receive(:current)
+          .and_return(instance_double('License', ultimate?: true, premium?: false, feature_available?: false))
+
+        allow(::GitlabSubscriptions::AddOnPurchase)
+          .to receive_message_chain(:for_duo_enterprise, :active, :exists?).and_return(true)
+      end
+
+      include_examples 'disallowed to manage self-hosted models'
     end
   end
 
   context 'custom permissions', :enable_admin_mode do
     where(:custom_ability, :enabled_permissions) do
-      :read_admin_cicd         | %i[read_admin_cicd]
-      :read_admin_dashboard    | %i[read_admin_dashboard access_admin_area]
+      :read_admin_cicd         | %i[access_admin_area read_admin_cicd]
       :read_admin_monitoring   | %i[
+        access_admin_area
         read_admin_audit_log
         read_admin_background_migrations
         read_admin_gitaly_servers
         read_admin_health_check
         read_admin_system_information
       ]
-      :read_admin_subscription | %i[read_admin_subscription read_billable_member read_licenses]
-      :read_admin_users        | %i[read_admin_users]
+      :read_admin_subscription | %i[access_admin_area read_admin_subscription read_billable_member read_licenses]
+      :read_admin_users        | %i[access_admin_area read_admin_users]
     end
 
     with_them do
       context 'when a user is assigned an admin custom role' do
-        let!(:role) { create(:admin_member_role, custom_ability, user: current_user) }
+        before do
+          create(:admin_member_role, custom_ability, user: current_user)
+        end
 
         context 'when custom_roles feature is enabled' do
           before do
@@ -935,6 +882,65 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
 
           it { is_expected.to be_disallowed(*enabled_permissions) }
         end
+      end
+    end
+  end
+
+  describe 'manage duo core features' do
+    let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+    let(:current_user) { admin }
+
+    context 'when Duo Core features are not available', :enable_admin_mode do
+      before do
+        stub_licensed_features(code_suggestions: false, ai_chat: false)
+      end
+
+      it { is_expected.to be_disallowed(:manage_duo_core_settings) }
+    end
+
+    context 'when Duo Core features are available' do
+      context 'when user is not an admin' do
+        let(:current_user) { user }
+
+        it { is_expected.to be_disallowed(:manage_duo_core_settings) }
+      end
+
+      context 'with admin mode disabled' do
+        it { is_expected.to be_disallowed(:manage_duo_core_settings) }
+      end
+
+      context 'with admin mode enabled', :enable_admin_mode do
+        it { is_expected.to be_allowed(:manage_duo_core_settings) }
+      end
+    end
+  end
+
+  describe 'access_duo_core_features' do
+    let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+
+    context 'when Duo Core features are not available' do
+      before do
+        stub_licensed_features(code_suggestions: false, ai_chat: false)
+      end
+
+      it { is_expected.to be_disallowed(:access_duo_core_features) }
+    end
+
+    context 'when Duo Core features are available' do
+      context 'when Duo Core features are not enabled' do
+        before do
+          ::Ai::Setting.instance.update!(duo_core_features_enabled: false)
+        end
+
+        it { is_expected.to be_disallowed(:access_duo_core_features) }
+      end
+
+      context 'when Duo Core features are enabled' do
+        before do
+          ::Ai::Setting.instance.update!(duo_core_features_enabled: true)
+        end
+
+        it { is_expected.to be_allowed(:access_duo_core_features) }
       end
     end
   end

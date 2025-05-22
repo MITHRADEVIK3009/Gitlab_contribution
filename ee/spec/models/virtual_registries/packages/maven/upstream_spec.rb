@@ -22,6 +22,7 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
       is_expected.to have_one(:registry_upstream)
         .class_name('VirtualRegistries::Packages::Maven::RegistryUpstream')
         .inverse_of(:upstream)
+        .autosave(true)
     end
 
     it 'has one registry' do
@@ -40,6 +41,9 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
     it { is_expected.to validate_length_of(:username).is_at_most(510) }
     it { is_expected.to validate_length_of(:password).is_at_most(510) }
     it { is_expected.to validate_numericality_of(:cache_validity_hours).only_integer.is_greater_than_or_equal_to(0) }
+    it { is_expected.to validate_presence_of(:name) }
+    it { is_expected.to validate_length_of(:name).is_at_most(255) }
+    it { is_expected.to validate_length_of(:description).is_at_most(1024) }
 
     context 'for url' do
       where(:url, :valid, :error_messages) do
@@ -52,6 +56,7 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
         'http://127.0.0.1'    | false | 'Url is blocked: Requests to localhost are not allowed'
         'maven.local'         | false | 'Url is blocked: Only allowed schemes are http, https'
         'http://192.168.1.2'  | false | 'Url is blocked: Requests to the local network are not allowed'
+        'http://foobar.x'     | false | 'Url is blocked: Host cannot be resolved or invalid'
       end
 
       with_them do
@@ -168,6 +173,25 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
     end
   end
 
+  describe 'scopes' do
+    describe '.eager_load_registry_upstream' do
+      let_it_be(:registry) { create(:virtual_registries_packages_maven_registry, :with_upstreams, upstreams_count: 2) }
+      let_it_be(:other_registry) { create(:virtual_registries_packages_maven_registry, :with_upstreams) }
+
+      subject(:upstreams) { described_class.eager_load_registry_upstream(registry:) }
+
+      it { is_expected.to eq(registry.upstreams) }
+
+      it { is_expected.not_to include(other_registry.upstreams) }
+
+      it 'eager loads the registry_upstream association' do
+        recorder = ActiveRecord::QueryRecorder.new { upstreams.each(&:registry_upstream) }
+
+        expect(recorder.count).to eq(1)
+      end
+    end
+  end
+
   context 'for credentials persistence' do
     it 'persists and reads back credentials properly' do
       upstream.username = 'test'
@@ -224,7 +248,7 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
   describe '#as_json' do
     subject { upstream.as_json }
 
-    it { is_expected.not_to include('username', 'password') }
+    it { is_expected.not_to include('password') }
   end
 
   describe '#default_cache_entries' do

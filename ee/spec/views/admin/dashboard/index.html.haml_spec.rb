@@ -206,9 +206,9 @@ RSpec.describe 'admin/dashboard/index.html.haml', :enable_admin_mode, feature_ca
     end
   end
 
-  context 'with user having read_admin_dashboard custom permission' do
+  context 'when user is assigned a custom admin role' do
     let_it_be(:user) { create(:user) }
-    let_it_be(:role) { create(:admin_member_role, :read_admin_dashboard, user: user) }
+    let_it_be(:role) { create(:admin_member_role, :read_admin_users, user: user) }
 
     before do
       assign(:license, create(:license))
@@ -267,6 +267,20 @@ RSpec.describe 'admin/dashboard/index.html.haml', :enable_admin_mode, feature_ca
         expect(rendered).to have_content 'Instance Runners'
         expect(rendered).not_to have_link href: admin_runners_path
       end
+    end
+  end
+
+  describe 'with enabled duo banner' do
+    it 'renders the partial' do
+      render
+
+      expect(rendered).to render_template(
+        partial: 'admin/enable_duo_banner_sm',
+        locals: {
+          title: s_('AiPowered|AI-native features now available in IDEs'),
+          callouts_feature_name: 'enable_duo_banner_admin_dashboard'
+        }
+      )
     end
   end
 end

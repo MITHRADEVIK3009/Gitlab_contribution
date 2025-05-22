@@ -7,7 +7,6 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
 
   specify do
     expected_ee_fields = [
-      :add_on_purchase,
       :add_on_purchases,
       :ai_messages,
       :ai_conversation_threads,
@@ -65,7 +64,8 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :compliance_requirement_controls,
       :duo_settings,
       :custom_field,
-      :ldap_admin_role_links
+      :ldap_admin_role_links,
+      :ai_model_selection_namespace_settings
     ]
 
     all_expected_fields = expected_foss_fields + expected_ee_fields

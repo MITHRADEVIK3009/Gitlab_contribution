@@ -1,4 +1,12 @@
-import { GlDrawer, GlTruncateText, GlBadge, GlAlert } from '@gitlab/ui';
+import {
+  GlDrawer,
+  GlTruncateText,
+  GlBadge,
+  GlAlert,
+  GlCollapsibleListbox,
+  GlSkeletonLoader,
+} from '@gitlab/ui';
+import { nextTick } from 'vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import DependencyPathDrawer from 'ee/dependencies/components/dependency_path_drawer.vue';
 import { RENDER_ALL_SLOTS_TEMPLATE, stubComponent } from 'helpers/stub_component';
@@ -34,7 +42,7 @@ describe('DependencyPathDrawer component', () => {
   const findTitle = () => wrapper.findByTestId('dependency-path-drawer-title');
   const findHeader = () => wrapper.findByTestId('dependency-path-drawer-header');
   const findAlert = () => wrapper.findComponent(GlAlert);
-  const findProject = () => wrapper.findByTestId('dependency-path-drawer-project');
+  const findProjectList = () => wrapper.findComponent(GlCollapsibleListbox);
   const findAllListItem = () => wrapper.findAll('li');
   const getTruncateText = (index) => findAllListItem().at(index).findComponent(GlTruncateText);
   const getBadge = (index) => findAllListItem().at(index).findComponent(GlBadge);
@@ -77,21 +85,89 @@ describe('DependencyPathDrawer component', () => {
     });
   });
 
-  describe('with project section', () => {
-    it('shows project info when project exists', () => {
-      const projectName = 'Project Foo';
+  describe('with project dropdown', () => {
+    const locations = [
+      {
+        name: 'Project 1',
+        value: 100,
+        dependencyPaths: [],
+      },
+      {
+        name: 'Project 2',
+        value: 200,
+        dependencyPaths: [{ name: 'two', version: 'v2' }],
+      },
+      {
+        name: 'Project 3',
+        value: 300,
+        dependencyPaths: [{ name: 'three', version: 'v3' }],
+      },
+    ];
 
+    const createLocations = (locationsData) =>
+      locationsData.map(({ name, value, dependencyPaths }) => ({
+        project: { name },
+        value,
+        location: {
+          dependency_paths: dependencyPaths.map((dependency) => ({
+            is_cyclic: true,
+            path: [{ name: dependency.name, version: dependency.version }],
+          })),
+        },
+      }));
+
+    beforeEach(() => {
       createComponent({
         showDrawer: true,
-        project: { name: projectName },
+        locations: createLocations(locations),
       });
-
-      expect(findProject().text()).toContain(`Project: ${projectName}`);
     });
 
-    it('does not show project info when project does not exist', () => {
-      createComponent({ showDrawer: true, project: undefined });
-      expect(findProject().exists()).toBe(false);
+    it('renders the first project with dependency paths and its path', () => {
+      const firstLocationWithDependencyPaths = locations.find(
+        (location) => location.dependencyPaths.length > 0,
+      );
+      const { value, dependencyPaths } = firstLocationWithDependencyPaths;
+      const { name, version } = dependencyPaths[0];
+
+      expect(findProjectList().props('selected')).toBe(value);
+      expect(wrapper.text()).toContain(`${name} @${version}`);
+      expect(findAllListItem()).toHaveLength(dependencyPaths.length);
+    });
+
+    it('does not render for projects with empty dependency paths', () => {
+      const locationsWithDependencyPaths = locations.filter(
+        (location) => location.dependencyPaths.length > 0,
+      );
+      expect(findProjectList().props('items')).toHaveLength(locationsWithDependencyPaths.length);
+    });
+
+    it('displays loading on change', async () => {
+      const { value } = locations[0];
+      expect(wrapper.findComponent(GlSkeletonLoader).exists()).toBe(false);
+
+      findProjectList().vm.$emit('select', value);
+      await nextTick();
+
+      expect(wrapper.findComponent(GlSkeletonLoader).exists()).toBe(true);
+    });
+
+    it('updates the dependency path list', async () => {
+      const locationsWithPaths = locations.filter(
+        (location) => location.dependencyPaths.length > 0,
+      );
+
+      const [initialLocation, targetLocation] = locationsWithPaths;
+      const { name, version } = targetLocation.dependencyPaths[0];
+
+      expect(findProjectList().props('selected')).toBe(initialLocation.value);
+
+      findProjectList().vm.$emit('select', targetLocation.value);
+      jest.advanceTimersByTime(300);
+      await nextTick();
+
+      expect(findProjectList().props('selected')).toBe(targetLocation.value);
+      expect(wrapper.text()).toContain(`${name} @${version}`);
     });
   });
 

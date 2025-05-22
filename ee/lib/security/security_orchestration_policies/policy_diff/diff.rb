@@ -40,11 +40,20 @@ module Security
         end
 
         def needs_refresh?
-          status_changed? || scope_changed? || rules_diff.any_changes?
+          status_changed? || scope_changed? || schedules_changed? || rules_diff.any_changes?
         end
 
         def needs_rules_refresh?
           rules_diff.updated.any? || actions_changed? || fallback_behavior_changed?
+        end
+
+        def needs_complete_rules_refresh?
+          return false unless actions_changed?
+
+          approval_count_from = approval_actions_count(diff[:actions].from)
+          approval_count_to = approval_actions_count(diff[:actions].to)
+
+          approval_count_from != approval_count_to
         end
 
         def status_changed?
@@ -67,9 +76,19 @@ module Security
           diff.key?(:content)
         end
 
+        def schedules_changed?
+          diff.key?(:schedules)
+        end
+
         def content_project_changed?
           content_changed? &&
             diff[:content].from&.dig(:include, 0, :project) != diff[:content].to&.dig(:include, 0, :project)
+        end
+
+        private
+
+        def approval_actions_count(actions)
+          Array.wrap(actions).count { |action| action[:type] == 'require_approval' }
         end
       end
     end

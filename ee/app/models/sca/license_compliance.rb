@@ -42,7 +42,7 @@ module SCA
       other_report = other.license_scanning_report
       denied_policies_from_other_report = denied_license_policies_from_report(other_report)
 
-      license_scanning_report.diff_with(other_report).transform_values do |reported_licenses|
+      license_scanning_report_diff(other_report).transform_values do |reported_licenses|
         reported_licenses.map do |reported_license|
           build_policy_with_denied_licenses(denied_policies_from_other_report, reported_license)
         end
@@ -56,6 +56,10 @@ module SCA
     end
 
     private
+
+    def license_scanning_report_diff(other_report)
+      license_scanning_report.diff_with_including_new_dependencies_for_unchanged_licenses(other_report)
+    end
 
     attr_reader :project, :pipeline, :scanner
 
@@ -76,7 +80,15 @@ module SCA
     def direct_license_policies
       strong_memoize(:direct_license_policies) do
         license_policies.sort_by(&:classification).to_h do |policy|
-          license = policy.software_license || policy.custom_software_license
+          software_license = if Feature.enabled?(:static_licenses, project.namespace)
+                               Gitlab::SPDX::Catalogue.latest_active_licenses.find do |license|
+                                 license.id == policy.software_license_spdx_identifier
+                               end
+                             else
+                               policy.software_license
+                             end
+
+          license = policy.custom_software_license || software_license
           reported_license = reported_license_by_license_model(license)
           [license.canonical_id, build_policy(reported_license, policy)]
         end

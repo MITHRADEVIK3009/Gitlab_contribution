@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
 module Sbom
-  class Component < ::Gitlab::Database::SecApplicationRecord
+  class Component < ::SecApplicationRecord
     include SafelyChangeColumnDefault
 
     columns_changing_default :organization_id
 
     has_many :occurrences, inverse_of: :component
 
-    enum component_type: ::Enums::Sbom.component_types
-    enum purl_type: ::Enums::Sbom.purl_types
+    enum :component_type, ::Enums::Sbom.component_types
+    enum :purl_type, ::Enums::Sbom.purl_types
 
     belongs_to :organization, class_name: 'Organizations::Organization'
 

@@ -15,12 +15,13 @@ module Security
 
     alias_attribute :match_on_inclusion_license, :match_on_inclusion
 
-    enum age_operator: { greater_than: 0, less_than: 1 }
-    enum age_interval: { day: 0, week: 1, month: 2, year: 3 }
-    enum commits: { any: 0, unsigned: 1 }, _prefix: true
+    enum :age_operator, { greater_than: 0, less_than: 1 }
+    enum :age_interval, { day: 0, week: 1, month: 2, year: 3 }
+    enum :commits, { any: 0, unsigned: 1 }, prefix: true
 
     belongs_to :security_orchestration_policy_configuration, class_name: 'Security::OrchestrationPolicyConfiguration'
     belongs_to :project, optional: true
+    belongs_to :approval_policy_rule, optional: true, class_name: 'Security::ApprovalPolicyRule'
     has_many :software_license_policies
     has_many :approval_merge_request_rules, foreign_key: 'scan_result_policy_id', inverse_of: :scan_result_policy_read
     has_many :violations, foreign_key: 'scan_result_policy_id', class_name: 'Security::ScanResultPolicyViolation',
@@ -48,6 +49,9 @@ module Security
     scope :for_project, ->(project) { where(project: project) }
     scope :for_policy_configuration, ->(policy_configuration) {
       where(security_orchestration_policy_configuration: policy_configuration)
+    }
+    scope :for_approval_policy_rules, ->(approval_policy_rules) {
+      where(approval_policy_rule: approval_policy_rules)
     }
     scope :for_policy_index, ->(policy_index) { where(orchestration_policy_idx: policy_index) }
     scope :for_rule_index, ->(rule_index) { where(rule_idx: rule_index) }
@@ -87,6 +91,7 @@ module Security
     end
 
     def approval_policy_rule
+      return super if approval_policy_rule_id.present?
       return if real_policy_index < 0
 
       Security::ApprovalPolicyRule.by_policy_rule_index(

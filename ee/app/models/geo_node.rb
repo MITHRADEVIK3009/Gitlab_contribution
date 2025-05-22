@@ -4,11 +4,12 @@ class GeoNode < ApplicationRecord
   include Presentable
   include Geo::SelectiveSync
   include StripAttribute
+  include Gitlab::EncryptedAttribute
 
   SELECTIVE_SYNC_TYPES = %w[namespaces shards].freeze
 
   # Array of repository storages to synchronize for selective sync by shards
-  serialize :selective_sync_shards, Array
+  serialize :selective_sync_shards, type: Array
 
   # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
   belongs_to :oauth_application, class_name: 'Doorkeeper::Application', dependent: :destroy, autosave: true
@@ -57,7 +58,7 @@ class GeoNode < ApplicationRecord
   scope :enabled, -> { where(enabled: true) }
 
   attr_encrypted :secret_access_key,
-    key: Settings.attr_encrypted_db_key_base_32,
+    key: :db_key_base_32,
     algorithm: 'aes-256-gcm',
     mode: :per_attribute_iv,
     encode: true
@@ -95,7 +96,7 @@ class GeoNode < ApplicationRecord
       query = status_table[:id].eq(nil)
         .or(status_table[:cursor_last_event_id].eq(nil))
         .or(status_table[:last_successful_status_check_at].eq(nil))
-        .or(status_table[:last_successful_status_check_at].lt(10.minutes.ago))
+        .or(status_table[:last_successful_status_check_at].lt(1.hour.ago))
 
       left_join_status.where(query)
     end

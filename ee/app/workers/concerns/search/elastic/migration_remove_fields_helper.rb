@@ -3,6 +3,9 @@
 module Search
   module Elastic
     module MigrationRemoveFieldsHelper
+      include Search::Elastic::DocumentType
+      include Search::Elastic::IndexName
+
       DEFAULT_BATCH_SIZE = 10_000
 
       def migrate
@@ -79,14 +82,6 @@ module Search
         log "Migration has #{doc_count} documents remaining" if doc_count
 
         doc_count && doc_count == 0
-      end
-
-      def index_name
-        raise NotImplementedError
-      end
-
-      def document_type
-        raise NotImplementedError
       end
 
       def field_to_remove

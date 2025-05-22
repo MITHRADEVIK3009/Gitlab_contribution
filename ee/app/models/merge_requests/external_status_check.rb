@@ -6,11 +6,12 @@ module MergeRequests
 
     include Auditable
     include EachBatch
+    include Gitlab::EncryptedAttribute
 
     attr_encrypted :shared_secret,
       mode: :per_attribute_iv,
       algorithm: 'aes-256-cbc',
-      key: Settings.attr_encrypted_db_key_base_32
+      key: :db_key_base_32
 
     scope :with_api_entity_associations, -> { preload(:protected_branches) }
     scope :applicable_to_branch, ->(branch) do
@@ -27,7 +28,7 @@ module MergeRequests
     after_destroy_commit :audit_deletion
     validates :external_url, presence: true, uniqueness: { scope: :project_id }, addressable_url: true
     validates :name, uniqueness: { scope: :project_id }, presence: true
-    validate :protected_branches_must_belong_to_project
+    validate :protected_branches_must_belong_to_project_or_group_hierarchy
 
     def async_execute(data)
       return unless protected_branches.none? || protected_branches.by_name(data[:object_attributes][:target_branch]).any?
@@ -104,8 +105,8 @@ module MergeRequests
       merge_request_hook_data.merge(external_approval_rule: self.to_h)
     end
 
-    def protected_branches_must_belong_to_project
-      errors.add(:base, 'all protected branches must exist within the project') unless protected_branches.all? { |b| project.protected_branches.include?(b) }
+    def protected_branches_must_belong_to_project_or_group_hierarchy
+      errors.add(:base, 'all protected branches must exist within the project') unless protected_branches.all? { |b| project.all_protected_branches.include?(b) }
     end
   end
 end

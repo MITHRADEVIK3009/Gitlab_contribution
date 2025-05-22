@@ -76,12 +76,16 @@ module Security
       case policy_type
       when :pipeline_execution_policy
         config.pipeline_execution_policy
+      when :pipeline_execution_schedule_policy
+        config.pipeline_execution_schedule_policy
       when :scan_execution_policy
         config.scan_execution_policy
       when :scan_result_policies
         config.scan_result_policies
       when :vulnerability_management_policy
         config.vulnerability_management_policy
+      when :all_policies
+        Feature.enabled?(:security_policies_combined_list, object) ? config.all_policies_with_type : []
       end
     end
 

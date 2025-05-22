@@ -18,6 +18,8 @@ RSpec.describe EE::Groups::SettingsHelper do
     helper.instance_variable_set(:@group, group)
     allow(helper).to receive(:current_user).and_return(current_user)
     allow(helper).to receive(:instance_variable_get).with(:@current_user).and_return(current_user)
+    allow(::GitlabSubscriptions::AddOnPurchase)
+      .to receive_message_chain(:for_self_managed, :for_duo_pro_or_duo_enterprise, :active, :first)
   end
 
   describe '.unique_project_download_limit_settings_data', feature_category: :insider_threat do
@@ -43,42 +45,9 @@ RSpec.describe EE::Groups::SettingsHelper do
     it 'returns the expected data' do
       expect(group_ai_general_settings_helper_data).to include(
         on_general_settings_page: 'true',
-        configuration_settings_path: helper.group_settings_gitlab_duo_path(group),
+        redirect_path: edit_group_path(group),
         base_data: 'data'
       )
-    end
-
-    context 'when group is root and has gitlab.com subscription' do
-      before do
-        allow(group).to receive(:root?).and_return(true)
-        allow(helper).to receive(:gitlab_com_subscription?).and_return(true)
-      end
-
-      it 'sets show_redirect_banner to true' do
-        expect(group_ai_general_settings_helper_data[:show_redirect_banner]).to eq('true')
-      end
-    end
-
-    context 'when group is not root' do
-      before do
-        allow(group).to receive(:root?).and_return(false)
-        allow(helper).to receive(:gitlab_com_subscription?).and_return(true)
-      end
-
-      it 'sets show_redirect_banner to false' do
-        expect(group_ai_general_settings_helper_data[:show_redirect_banner]).to eq('false')
-      end
-    end
-
-    context 'when group does not have gitlab.com subscription' do
-      before do
-        allow(group).to receive(:root?).and_return(true)
-        allow(helper).to receive(:gitlab_com_subscription?).and_return(false)
-      end
-
-      it 'sets show_redirect_banner to false' do
-        expect(group_ai_general_settings_helper_data[:show_redirect_banner]).to eq('false')
-      end
     end
   end
 
@@ -101,8 +70,16 @@ RSpec.describe EE::Groups::SettingsHelper do
   describe 'group_ai_settings_helper_data' do
     subject { helper.group_ai_settings_helper_data }
 
+    let(:add_on_purchase) { nil }
+    let(:root_ancestor) { group }
+
     before do
       allow(helper).to receive(:show_early_access_program_banner?).and_return(true)
+
+      allow(GitlabSubscriptions::Trials::DuoProOrDuoEnterprise)
+        .to receive(:any_add_on_purchase)
+        .with(root_ancestor)
+        .and_return(add_on_purchase)
     end
 
     it 'returns the expected data' do
@@ -110,14 +87,51 @@ RSpec.describe EE::Groups::SettingsHelper do
         {
           cascading_settings_data: "{\"locked_by_application_setting\":false,\"locked_by_ancestor\":false}",
           duo_availability: group.namespace_settings.duo_availability.to_s,
+          duo_core_features_enabled: group.namespace_settings.duo_core_features_enabled.to_s,
           are_duo_settings_locked: group.namespace_settings.duo_features_enabled_locked?.to_s,
           experiment_features_enabled: group.namespace_settings.experiment_features_enabled.to_s,
+          prompt_cache_enabled: group.namespace_settings.model_prompt_cache_enabled.to_s,
           are_experiment_settings_allowed: (group.experiment_settings_allowed? && gitlab_com_subscription?).to_s,
+          are_prompt_cache_settings_allowed: (group.prompt_cache_settings_allowed? && gitlab_com_subscription?).to_s,
           show_early_access_banner: "true",
           early_access_path: group_early_access_opt_in_path(group),
-          update_id: group.id
+          update_id: group.id,
+          duo_pro_or_duo_enterprise_tier: nil,
+          should_show_duo_availability: "false"
         }
       )
+    end
+
+    context 'with Duo Pro' do
+      let(:add_on_purchase) { build(:gitlab_subscription_add_on_purchase, :duo_pro, :active) }
+
+      it 'returns Duo Pro' do
+        is_expected.to include(duo_pro_or_duo_enterprise_tier: 'CODE_SUGGESTIONS', should_show_duo_availability: 'true')
+      end
+    end
+
+    context 'with Duo Enterprise' do
+      let(:add_on_purchase) { build(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active) }
+
+      it 'returns Duo Enterprise' do
+        is_expected.to include(duo_pro_or_duo_enterprise_tier: 'DUO_ENTERPRISE', should_show_duo_availability: 'true')
+      end
+    end
+
+    context 'with sub-group' do
+      # rubocop:disable RSpec/FactoryBot/AvoidCreate -- Need persisted objects
+      let(:root_ancestor) { create(:group) }
+      let(:sub_group) { create(:group, parent: root_ancestor) }
+      # rubocop:enable RSpec/FactoryBot/AvoidCreate
+      let(:group) { build(:group, parent: sub_group, namespace_settings: namespace_settings) }
+
+      let(:add_on_purchase) do
+        build(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active, namespace: root_ancestor)
+      end
+
+      it 'returns add-on purchase from root ancestor' do
+        is_expected.to include(duo_pro_or_duo_enterprise_tier: 'DUO_ENTERPRISE', should_show_duo_availability: 'true')
+      end
     end
   end
 
@@ -160,8 +174,8 @@ RSpec.describe EE::Groups::SettingsHelper do
   describe 'show_group_ai_settings_general?' do
     context 'when group has trial or add on' do
       before do
-        allow(GitlabSubscriptions::Trials::DuoAddOn).to receive(:any_add_on_purchased_or_trial?)
-        allow(GitlabSubscriptions::Trials::DuoAddOn).to receive(:any_add_on_purchased_or_trial?)
+        allow(GitlabSubscriptions::Trials::DuoProOrDuoEnterprise).to receive(:any_add_on_purchased_or_trial?)
+        allow(GitlabSubscriptions::Trials::DuoProOrDuoEnterprise).to receive(:any_add_on_purchased_or_trial?)
           .with(group).and_return(true)
       end
 
@@ -172,7 +186,7 @@ RSpec.describe EE::Groups::SettingsHelper do
 
     context 'when group has no trial or add on' do
       before do
-        allow(GitlabSubscriptions::Trials::DuoAddOn).to receive(:any_add_on_purchased_or_trial?)
+        allow(GitlabSubscriptions::Trials::DuoProOrDuoEnterprise).to receive(:any_add_on_purchased_or_trial?)
           .with(group).and_return(false)
       end
 

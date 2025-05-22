@@ -32,7 +32,7 @@ module API
           helpers do
             include ::Gitlab::Utils::StrongMemoize
 
-            delegate :group, :upstream, :registry_upstream, to: :registry
+            delegate :group, to: :registry
             alias_method :target_group, :group
 
             def registry
@@ -69,7 +69,7 @@ module API
             desc 'Download endpoint of the Maven virtual registry.' do
               detail 'This feature was introduced in GitLab 17.3. \
                       This feature is currently in experiment state. \
-                      This feature is behind the `virtual_registry_maven` feature flag.'
+                      This feature is behind the `maven_virtual_registry` feature flag.'
               success [
                 { code: 200 }
               ]
@@ -99,7 +99,7 @@ module API
             desc 'Workhorse upload endpoint of the Maven virtual registry. Only workhorse can access it.' do
               detail 'This feature was introduced in GitLab 17.4. \
                       This feature is currently in experiment state. \
-                      This feature is behind the `virtual_registry_maven` feature flag.'
+                      This feature is behind the `maven_virtual_registry` feature flag.'
               success [
                 { code: 200 }
               ]
@@ -129,13 +129,11 @@ module API
                 UPSTREAM_GID_HEADER
               ) { nil }
 
-              # TODO: revisit this part when multiple upstreams are supported
-              # https://gitlab.com/gitlab-org/gitlab/-/issues/480461
-              # coherence check
-              not_found!('Upstream') unless upstream == GlobalID::Locator.locate(upstream_gid)
+              target_upstream = GlobalID::Locator.locate(upstream_gid)
+              not_found!('Upstream') unless registry.upstreams.include?(target_upstream)
 
               service_response = ::VirtualRegistries::Packages::Maven::Cache::Entries::CreateOrUpdateService.new(
-                upstream: upstream,
+                upstream: target_upstream,
                 current_user: current_user,
                 params: declared_params.merge(etag: etag, content_type: content_type)
               ).execute

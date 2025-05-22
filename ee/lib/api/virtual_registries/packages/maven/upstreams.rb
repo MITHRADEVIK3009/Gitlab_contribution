@@ -10,7 +10,7 @@ module API
           helpers do
             include ::Gitlab::Utils::StrongMemoize
 
-            delegate :group, :registry_upstream, to: :registry
+            delegate :group, to: :registry
 
             def target_group
               request.path.include?('/registries') ? group : upstream.group
@@ -34,7 +34,7 @@ module API
                   desc 'List all maven virtual registry upstreams' do
                     detail 'This feature was introduced in GitLab 17.4. \
                         This feature is currently in experiment state. \
-                        This feature behind the `virtual_registry_maven` feature flag.'
+                        This feature behind the `maven_virtual_registry` feature flag.'
                     success code: 200
                     failure [
                       { code: 400, message: 'Bad Request' },
@@ -48,13 +48,14 @@ module API
                   get do
                     authorize! :read_virtual_registry, registry
 
-                    present [registry.upstream].compact, with: Entities::VirtualRegistries::Packages::Maven::Upstream
+                    present ::VirtualRegistries::Packages::Maven::Upstream.eager_load_registry_upstream(registry:),
+                      with: Entities::VirtualRegistries::Packages::Maven::Upstream, with_registry_upstream: true
                   end
 
                   desc 'Add a maven virtual registry upstream' do
                     detail 'This feature was introduced in GitLab 17.4. \
                         This feature is currently in experiment state. \
-                        This feature behind the `virtual_registry_maven` feature flag.'
+                        This feature behind the `maven_virtual_registry` feature flag.'
                     success code: 201, model: ::API::Entities::VirtualRegistries::Packages::Maven::Upstream
                     failure [
                       { code: 400, message: 'Bad Request' },
@@ -69,6 +70,9 @@ module API
                   params do
                     requires :url, type: String, desc: 'The URL of the maven virtual registry upstream',
                       allow_blank: false
+                    requires :name, type: String, desc: 'The name of the maven virtual registry upstream',
+                      allow_blank: false
+                    optional :description, type: String, desc: 'The description of the maven virtual registry upstream'
                     optional :username, type: String, desc: 'The username of the maven virtual registry upstream'
                     optional :password, type: String, desc: 'The password of the maven virtual registry upstream'
                     optional :cache_validity_hours, type: Integer, desc: 'The cache validity in hours. Defaults to 24'
@@ -77,17 +81,14 @@ module API
                   post do
                     authorize! :create_virtual_registry, registry
 
-                    conflict!(_('Upstream already exists')) if registry.upstream
+                    new_registry_upstream = registry.registry_upstreams.build(group:)
+                    new_upstream = new_registry_upstream
+                      .build_upstream(declared_params(include_missing: false).merge(group:))
 
-                    new_upstream = registry.build_upstream(declared_params(include_missing: false).merge(group:))
-                    registry_upstream.group = group
+                    render_validation_error!(new_upstream) unless new_upstream.save
 
-                    ApplicationRecord.transaction do
-                      render_validation_error!(new_upstream) unless new_upstream.save
-                      render_validation_error!(registry_upstream) unless registry_upstream.save
-                    end
-
-                    present new_upstream, with: Entities::VirtualRegistries::Packages::Maven::Upstream
+                    present new_upstream, with: Entities::VirtualRegistries::Packages::Maven::Upstream,
+                      with_registry_upstream: true
                   end
                 end
               end
@@ -98,7 +99,7 @@ module API
                 desc 'Get a specific maven virtual registry upstream' do
                   detail 'This feature was introduced in GitLab 17.4. \
                         This feature is currently in experiment state. \
-                        This feature behind the `virtual_registry_maven` feature flag.'
+                        This feature behind the `maven_virtual_registry` feature flag.'
                   success ::API::Entities::VirtualRegistries::Packages::Maven::Upstream
                   failure [
                     { code: 400, message: 'Bad Request' },
@@ -118,7 +119,7 @@ module API
                 desc 'Update a maven virtual registry upstream' do
                   detail 'This feature was introduced in GitLab 17.4. \
                         This feature is currently in experiment state. \
-                        This feature behind the `virtual_registry_maven` feature flag.'
+                        This feature behind the `maven_virtual_registry` feature flag.'
                   success code: 200
                   failure [
                     { code: 400, message: 'Bad Request' },
@@ -131,13 +132,15 @@ module API
                 end
                 params do
                   with(allow_blank: false) do
+                    optional :name, type: String, desc: 'The name of the maven virtual registry upstream'
+                    optional :description, type: String, desc: 'The description of the maven virtual registry upstream'
                     optional :url, type: String, desc: 'The URL of the maven virtual registry upstream'
                     optional :username, type: String, desc: 'The username of the maven virtual registry upstream'
                     optional :password, type: String, desc: 'The password of the maven virtual registry upstream'
                     optional :cache_validity_hours, type: Integer, desc: 'The validity of the cache in hours'
                   end
 
-                  at_least_one_of :url, :username, :password, :cache_validity_hours
+                  at_least_one_of :name, :description, :url, :username, :password, :cache_validity_hours
                 end
                 patch do
                   authorize! :update_virtual_registry, upstream
@@ -150,7 +153,7 @@ module API
                 desc 'Delete a maven virtual registry upstream' do
                   detail 'This feature was introduced in GitLab 17.4. \
                         This feature is currently in experiment state. \
-                        This feature behind the `virtual_registry_maven` feature flag.'
+                        This feature behind the `maven_virtual_registry` feature flag.'
                   success code: 204
                   failure [
                     { code: 400, message: 'Bad Request' },
@@ -164,7 +167,16 @@ module API
                 delete do
                   authorize! :destroy_virtual_registry, upstream
 
-                  destroy_conditionally!(upstream)
+                  # Revisit when implementing shareable upstreams
+                  # https://gitlab.com/gitlab-org/gitlab/-/issues/541117
+                  registry_upstream = upstream.registry_upstream
+
+                  destroy_conditionally!(upstream) do
+                    upstream.transaction do
+                      upstream.destroy
+                      registry_upstream.sync_higher_positions
+                    end
+                  end
                 end
               end
             end

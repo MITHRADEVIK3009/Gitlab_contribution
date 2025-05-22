@@ -17,8 +17,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_one(:security_orchestration_policy_configuration).class_name('Security::OrchestrationPolicyConfiguration').with_foreign_key(:namespace_id) }
   it { is_expected.to have_one :upcoming_reconciliation }
   it { is_expected.to have_one(:storage_limit_exclusion) }
+  it { is_expected.to have_one(:system_access_microsoft_application) }
   it { is_expected.to have_one(:group_system_access_microsoft_application) }
-  it { is_expected.to have_one(:legacy_system_access_microsoft_application) }
   it { is_expected.to have_many(:ci_minutes_additional_packs) }
   it { is_expected.to have_many(:member_roles) }
   it { is_expected.to have_many(:subscription_add_on_purchases).class_name('GitlabSubscriptions::AddOnPurchase') }
@@ -41,6 +41,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to delegate_method(:additional_purchased_storage_ends_on=).to(:namespace_limit).with_arguments(:args) }
   it { is_expected.to delegate_method(:experiment_features_enabled).to(:namespace_settings).allow_nil }
   it { is_expected.to delegate_method(:experiment_features_enabled=).to(:namespace_settings).with_arguments(:args).allow_nil }
+  it { is_expected.to delegate_method(:duo_core_features_enabled).to(:namespace_settings).allow_nil }
   it { is_expected.to delegate_method(:duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:lock_duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:duo_availability).to(:namespace_settings) }
@@ -462,31 +463,31 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.namespace_settings_with_duo_nano_features_enabled' do
-      subject { described_class.namespace_settings_with_duo_nano_features_enabled }
+    describe '.namespace_settings_with_duo_core_features_enabled' do
+      subject { described_class.namespace_settings_with_duo_core_features_enabled }
 
       let_it_be_with_reload(:group) { create(:group) }
 
       before do
         group.namespace_settings.update!(
-          duo_nano_features_enabled: duo_nano_features_enabled
+          duo_nano_features_enabled: duo_core_features_enabled
         )
       end
 
-      context 'when duo_nano_features_enabled is true' do
-        let(:duo_nano_features_enabled) { true }
+      context 'when duo_core_features_enabled is true' do
+        let(:duo_core_features_enabled) { true }
 
         it { is_expected.to contain_exactly(group) }
       end
 
-      context 'when duo_nano_features_enabled is false' do
-        let(:duo_nano_features_enabled) { false }
+      context 'when duo_core_features_enabled is false' do
+        let(:duo_core_features_enabled) { false }
 
         it { is_expected.to be_empty }
       end
 
-      context 'when duo_nano_features_enabled is null' do
-        let(:duo_nano_features_enabled) { nil }
+      context 'when duo_core_features_enabled is null' do
+        let(:duo_core_features_enabled) { nil }
 
         it { is_expected.to be_empty }
       end
@@ -1166,6 +1167,59 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#has_active_add_on_purchase?' do
+    let!(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+    context 'when current namespace has duo enterprise add_on' do
+      let_it_be(:namespace) { create(:namespace) }
+      let!(:purchase) do
+        create(:gitlab_subscription_add_on_purchase,
+          namespace: namespace,
+          add_on: duo_add_on)
+      end
+
+      it 'has active duo enterprise add_on' do
+        expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_truthy
+      end
+    end
+
+    context 'when current namespace has no duo enterprise add_on' do
+      let_it_be(:namespace) { create(:namespace) }
+
+      it 'has no active duo enterprise add_on' do
+        expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
+      end
+    end
+
+    context 'when current namespace has expired duo enterprise add_on' do
+      let_it_be(:namespace) { create(:namespace) }
+      let!(:purchase) do
+        create(:gitlab_subscription_add_on_purchase,
+          expires_on: 1.day.ago,
+          namespace: namespace,
+          add_on: duo_add_on)
+      end
+
+      it 'has no active duo enterprise add_on' do
+        expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
+      end
+    end
+
+    context 'when parent namespace has active duo enterprise add_on' do
+      let_it_be(:parent) { create(:group) }
+      let_it_be(:namespace) { create(:group, parent: parent) }
+      let!(:purchase) do
+        create(:gitlab_subscription_add_on_purchase,
+          namespace: parent,
+          add_on: duo_add_on)
+      end
+
+      it 'has active duo enterprise add_on' do
+        expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_truthy
+      end
+    end
+  end
+
   describe '#billable_members_count' do
     let(:user) { create(:user) }
 
@@ -1638,25 +1692,27 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    context 'with plan_limits_repository_size' do
+    context 'with repository_size_limit set in plans_limits' do
       before do
         namespace.actual_plan.actual_limits.update!(repository_size: 500)
       end
 
-      it 'returns plan limit if the feature is enabled' do
-        expect(namespace.actual_repository_size_limit).to eq(500)
+      context 'when not in gitlab.com' do
+        it 'returns the global repository_size_limit' do
+          expect(namespace.actual_repository_size_limit).to eq(1000)
+        end
       end
 
-      it 'returns the instance limit if the feature is disabled' do
-        stub_feature_flags(plan_limits_repository_size: false)
+      context 'when in gitlab.com', :saas do
+        it 'returns plan limit' do
+          expect(namespace.actual_repository_size_limit).to eq(500)
+        end
 
-        expect(namespace.actual_repository_size_limit).to eq(repository_size_limit)
-      end
+        it 'returns the value set locally, overriding the plan limit' do
+          namespace.update_attribute(:repository_size_limit, 75)
 
-      it 'returns the value set locally, overriding the plan limit' do
-        namespace.update_attribute(:repository_size_limit, 75)
-
-        expect(namespace.actual_size_limit).to eq(75)
+          expect(namespace.actual_size_limit).to eq(75)
+        end
       end
     end
   end
@@ -1670,29 +1726,37 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         stub_ee_application_setting(repository_size_limit: repository_size_limit)
       end
 
-      it 'returns the value set globally' do
+      it 'returns the global repository_size_limit' do
         expect(namespace.actual_size_limit).to eq(repository_size_limit)
       end
 
-      context 'with plan_limits_repository_size' do
+      context 'with repository_size_limit set in plans_limits' do
         before do
           namespace.actual_plan.actual_limits.update!(repository_size: 500)
         end
 
-        it 'returns plan limit if the feature is enabled' do
-          expect(namespace.actual_size_limit).to eq(500)
+        context 'when not in gitlab.com' do
+          it 'returns the global repository_size_limit' do
+            expect(namespace.actual_size_limit).to eq(repository_size_limit)
+          end
+
+          it 'returns the value set locally, overriding the global limit' do
+            namespace.update_attribute(:repository_size_limit, 75)
+
+            expect(namespace.actual_size_limit).to eq(75)
+          end
         end
 
-        it 'returns the instance limit if the feature is disabled' do
-          stub_feature_flags(plan_limits_repository_size: false)
+        context 'when in gitlab.com', :saas do
+          it 'returns plan limit' do
+            expect(namespace.actual_size_limit).to eq(500)
+          end
 
-          expect(namespace.actual_size_limit).to eq(repository_size_limit)
-        end
+          it 'returns the value set locally, overriding the plan limit' do
+            namespace.update_attribute(:repository_size_limit, 75)
 
-        it 'returns the value set locally, overriding the plan limit' do
-          namespace.update_attribute(:repository_size_limit, 75)
-
-          expect(namespace.actual_size_limit).to eq(75)
+            expect(namespace.actual_size_limit).to eq(75)
+          end
         end
       end
 
@@ -2292,6 +2356,42 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#any_enterprise_users?' do
+    let_it_be(:group) { create(:group) }
+
+    subject { group.any_enterprise_users? }
+
+    before do
+      stub_licensed_features(domain_verification: true)
+      allow(::Gitlab).to receive(:com?).and_return(true)
+    end
+
+    context 'when there are enterprise users for the group' do
+      let_it_be(:enterprise_user) { create(:user, enterprise_group: group) }
+
+      it { is_expected.to be(true) }
+
+      context 'when domain_verification_available? is false' do
+        before do
+          stub_licensed_features(domain_verification: false)
+        end
+
+        it { is_expected.to be(false) }
+      end
+    end
+
+    context 'when there are enterprise users for another group' do
+      let_it_be(:other_group) { create(:group) }
+      let_it_be(:enterprise_user) { create(:user, enterprise_group: other_group) }
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when there are no enterprise users' do
+      it { is_expected.to be(false) }
+    end
+  end
+
   describe '#enforce_ssh_certificates?' do
     let(:namespace) { create(:group) }
 
@@ -2374,6 +2474,48 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#should_process_custom_roles?', feature_category: :system_access do
+    let_it_be(:namespace, refind: true) { create(:group) }
+
+    before do
+      stub_licensed_features(custom_roles: true)
+    end
+
+    subject { namespace.should_process_custom_roles? }
+
+    it { is_expected.to be true }
+
+    context 'when licensed feature is not available' do
+      before do
+        stub_licensed_features(custom_roles: false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when on SaaS', :saas do
+      context 'when namespace does not have a custom role' do
+        it { is_expected.to be false }
+      end
+
+      context 'when namespace has a custom role' do
+        before_all do
+          create(:member_role, namespace: namespace)
+        end
+
+        it { is_expected.to be true }
+
+        context 'when namespace is a sub-group' do
+          let(:subgroup) { create(:group, parent: namespace) }
+
+          it 'returns true' do
+            expect(subgroup.should_process_custom_roles?).to be true
+          end
+        end
+      end
+    end
+  end
+
   describe '#allow_stale_runner_pruning?' do
     subject { namespace.allow_stale_runner_pruning? }
 
@@ -2448,36 +2590,18 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#system_access_microsoft_application' do
-    let(:namespace) { create(:group) }
-    let!(:legacy_app) { create(:system_access_microsoft_application, namespace: namespace) }
-    let!(:group_app) { create(:system_access_group_microsoft_application, group: namespace) }
-
-    subject(:system_access_microsoft_application) { namespace.system_access_microsoft_application }
-
-    it { is_expected.to eq(group_app) }
-
-    context 'when group_microsoft_applications_table FF is disabled' do
-      before do
-        stub_feature_flags(group_microsoft_applications_table: false)
-      end
-
-      it { is_expected.to eq(legacy_app) }
-    end
-  end
-
-  describe '#duo_nano_features_enabled?' do
+  describe '#duo_core_features_enabled?' do
     let(:group) { create(:group) }
     let(:sub_group) { create(:group, parent: group) }
 
-    subject(:result) { group.duo_nano_features_enabled? }
+    subject(:result) { group.duo_core_features_enabled? }
 
     it { is_expected.to eq(false) }
 
-    context 'when namespace_settings has duo_nano_features enabled' do
+    context 'when namespace_settings has duo_core_features enabled' do
       before do
         group.namespace_settings.update!(
-          duo_nano_features_enabled: true
+          duo_core_features_enabled: true
         )
       end
 
@@ -2485,7 +2609,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       context 'with sub-group' do
         it 'checks the namespace_settings of root_namespace' do
-          expect(sub_group.duo_nano_features_enabled?).to eq(true)
+          expect(sub_group.duo_core_features_enabled?).to eq(true)
         end
       end
     end
@@ -2493,7 +2617,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     context 'when namespace_settings has duo_nano_features disabled' do
       before do
         group.namespace_settings.update!(
-          duo_nano_features_enabled: false
+          duo_core_features_enabled: false
         )
       end
 
@@ -2501,7 +2625,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       context 'with sub-group' do
         it 'checks the namespace_settings of root_namespace' do
-          expect(sub_group.duo_nano_features_enabled?).to eq(false)
+          expect(sub_group.duo_core_features_enabled?).to eq(false)
         end
       end
     end
@@ -2509,7 +2633,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     context 'when namespace_settings has duo_nano_features as null' do
       before do
         group.namespace_settings.update!(
-          duo_nano_features_enabled: nil
+          duo_core_features_enabled: nil
         )
       end
 
@@ -2517,7 +2641,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       context 'with sub-group' do
         it 'checks the namespace_settings of root_namespace' do
-          expect(sub_group.duo_nano_features_enabled?).to eq(false)
+          expect(sub_group.duo_core_features_enabled?).to eq(false)
         end
       end
     end

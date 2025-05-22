@@ -18,10 +18,26 @@ RSpec.describe Vulnerabilities::NamespaceStatistic, feature_category: :security_
     it { is_expected.to validate_numericality_of(:info).is_greater_than_or_equal_to(0) }
   end
 
-  context 'with loose foreign key on vulnerability_namespace_historical_statistics.namespace_id' do
+  context 'with loose foreign key on vulnerability_namespace_statistics.namespace_id' do
     it_behaves_like 'cleanup by a loose foreign key' do
-      let_it_be(:parent) { create(:namespace) }
-      let_it_be(:model) { create(:vulnerability_namespace_statistic, namespace: parent) }
+      let_it_be(:parent) { create(:group) }
+      let_it_be(:model) { create(:vulnerability_namespace_statistic, group: parent) }
     end
+  end
+
+  describe '.by_namespace' do
+    let_it_be(:group_1) { create(:group, path: 'group1', type: 'Group') }
+    let_it_be(:group_2) { create(:group, path: 'group2', type: 'Group') }
+    let_it_be(:statistic_1) do
+      create(:vulnerability_namespace_statistic, namespace: group_1, total: 2, info: 2)
+    end
+
+    let_it_be(:statistic_2) do
+      create(:vulnerability_namespace_statistic, namespace: group_2, total: 1, info: 1)
+    end
+
+    subject { described_class.by_namespace(group_2) }
+
+    it { is_expected.to match_array([statistic_2]) }
   end
 end

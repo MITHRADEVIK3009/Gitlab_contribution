@@ -10,7 +10,6 @@ import { __, s__ } from '~/locale';
 import EditedAt from '~/issues/show/components/edited.vue';
 import Tracking from '~/tracking';
 import MarkdownEditor from '~/vue_shared/components/markdown/markdown_editor.vue';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
   findDescriptionWidget,
   newWorkItemId,
@@ -39,7 +38,7 @@ export default {
     WorkItemDescriptionRendered,
     WorkItemDescriptionTemplateListbox,
   },
-  mixins: [Tracking.mixin(), glFeatureFlagMixin()],
+  mixins: [Tracking.mixin()],
   provide: {
     editorAiActions: window.gon?.licensed_features?.generateDescription
       ? [generateDescriptionAction()]
@@ -86,7 +85,7 @@ export default {
       required: false,
       default: true,
     },
-    workItemTypeName: {
+    newWorkItemType: {
       type: String,
       required: false,
       default: '',
@@ -110,6 +109,11 @@ export default {
       type: Boolean,
       required: false,
       default: true,
+    },
+    uploadsPath: {
+      type: String,
+      required: false,
+      default: null,
     },
   },
   markdownDocsPath: helpPagePath('user/markdown'),
@@ -137,11 +141,11 @@ export default {
   },
   computed: {
     createFlow() {
-      return this.workItemId === newWorkItemId(this.workItemTypeName);
+      return this.workItemId === newWorkItemId(this.newWorkItemType);
     },
     workItemFullPath() {
       return this.createFlow
-        ? newWorkItemFullPath(this.fullPath, this.workItemTypeName)
+        ? newWorkItemFullPath(this.fullPath, this.newWorkItemType)
         : this.fullPath;
     },
     autosaveKey() {
@@ -153,6 +157,7 @@ export default {
     hasConflicts() {
       return Boolean(this.conflictedDescription);
     },
+    // eslint-disable-next-line vue/no-unused-properties
     tracking() {
       return {
         category: TRACKING_CATEGORY_SHOW,
@@ -238,11 +243,6 @@ export default {
       }
       return [];
     },
-    uploadsPath() {
-      return this.isGroupWorkItem
-        ? `/groups/${this.fullPath}/-/uploads`
-        : `/${this.fullPath}/uploads`;
-    },
     enableTruncation() {
       /* truncationEnabled uses the local storage based setting,
          wasEdited is a localized override for when user actions on this work item
@@ -266,13 +266,16 @@ export default {
   },
   mounted() {
     const DEFAULT_TEMPLATE_NAME = 'default';
-    if (this.isCreateFlow) {
-      const templateName = !this.isNewWorkItemRoute
-        ? DEFAULT_TEMPLATE_NAME
-        : this.$route.query[paramName] ||
-          this.$route.query[oldParamNameFromPreWorkItems] ||
-          DEFAULT_TEMPLATE_NAME;
+    const templateNameFromRoute =
+      this.$route.query[paramName] || this.$route.query[oldParamNameFromPreWorkItems];
+    const templateName = !this.isNewWorkItemRoute
+      ? DEFAULT_TEMPLATE_NAME
+      : templateNameFromRoute || DEFAULT_TEMPLATE_NAME;
 
+    // Ensure that template is set during Create Flow only if any of the following is true:;
+    // - Template name is present in URL.
+    // - Description is empty.
+    if (this.isCreateFlow && (templateNameFromRoute || this.descriptionText.trim() === '')) {
       this.selectedTemplate = {
         name: templateName,
         projectId: null,
@@ -328,6 +331,7 @@ export default {
         if (this.descriptionTemplate === this.descriptionText) {
           return;
         }
+
         if (!isUnchangedTemplate && (isDirty || hasContent)) {
           this.showTemplateApplyWarning = true;
         } else {
@@ -350,9 +354,12 @@ export default {
       this.isEditing = true;
       this.wasEdited = true;
 
-      this.descriptionText = this.createFlow
-        ? this.workItemDescription?.description
-        : getDraft(this.autosaveKey) || this.workItemDescription?.description;
+      const draftDescription = getDraft(this.autosaveKey) || '';
+      if (draftDescription.trim() !== '') {
+        this.descriptionText = draftDescription;
+      } else {
+        this.descriptionText = this.workItemDescription?.description;
+      }
       this.initialDescriptionText = this.descriptionText;
 
       await this.$nextTick();
@@ -457,6 +464,16 @@ export default {
         this.onInput();
       }
     },
+    handleEscape() {
+      // Don't cancel if autosuggest open in plain text editor
+      if (
+        !this.$refs.markdownEditor.$el
+          .querySelector('textarea')
+          ?.classList.contains('at-who-active')
+      ) {
+        this.cancelEditing();
+      }
+    },
   },
 };
 </script>
@@ -504,6 +521,7 @@ export default {
           </template>
         </gl-alert>
         <markdown-editor
+          ref="markdownEditor"
           :value="descriptionText"
           :render-markdown-path="markdownPreviewPath"
           :markdown-docs-path="$options.markdownDocsPath"
@@ -519,6 +537,7 @@ export default {
           @input="setDescriptionText"
           @keydown.meta.enter="updateWorkItem"
           @keydown.ctrl.enter="updateWorkItem"
+          @keydown.esc.stop="handleEscape"
         />
         <div class="gl-flex">
           <gl-alert

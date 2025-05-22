@@ -239,6 +239,145 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     it { is_expected.not_to be_allowed(:read_cluster_environments) }
   end
 
+  describe 'invite_group_members policy' do
+    context 'when on saas', :saas do
+      let(:policy) { :invite_group_members }
+      let(:app_setting) { :disable_invite_members }
+
+      before do
+        stub_saas_features(group_disable_invite_members: true)
+      end
+
+      context 'with disable_invite_members is available in license' do
+        where(:role, :group_setting, :application_setting, :allowed) do
+          :guest      | true | true | false
+          :planner    | true | true | false
+          :reporter   | true | true | false
+          :developer  | true | true | false
+          :maintainer | false | true | false
+          :maintainer | true | true | false
+          :owner      | false | true | true
+          :owner      | false | false | true
+          :owner      | true  | true | false
+          :owner      | true  | false | false
+          :admin      | false | true |  true
+          :admin      | false | false | true
+          :admin      | false | true | true
+          :admin      | false | false | true
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          before do
+            stub_licensed_features(disable_invite_members: true)
+            stub_application_setting(app_setting => application_setting)
+            allow(group).to receive(:disable_invite_members?).and_return(group_setting)
+            enable_admin_mode!(current_user) if role == :admin
+          end
+
+          it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+        end
+      end
+
+      context 'with disable_invite_members not available in license' do
+        where(:role, :group_setting, :application_setting, :allowed) do
+          :guest      | true | true | false
+          :planner    | true | true | false
+          :reporter   | true | true | false
+          :developer  | true | true | false
+          :maintainer | false | true |  false
+          :maintainer | true | true   | false
+          :owner      | false  | true | true
+          :owner      | false  | false | true
+          :owner      | true   | false | true
+          :owner      | true   | true | true
+          :admin      | false  | true | true
+          :admin      | true | false | true
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          before do
+            stub_licensed_features(disable_invite_members: false)
+            stub_application_setting(app_setting => application_setting)
+            allow(group).to receive(:disable_invite_members?).and_return(group_setting)
+            enable_admin_mode!(current_user) if role == :admin
+          end
+
+          it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+        end
+      end
+    end
+
+    context 'when self-managed' do
+      before do
+        allow(Gitlab).to receive(:com?).and_return(false)
+      end
+
+      let(:app_setting) { :disable_invite_members }
+      let(:policy) { :invite_group_members }
+
+      context 'with disable_invite_members available in license' do
+        where(:role, :setting, :admin_mode, :allowed) do
+          :guest      | true  | nil    | false
+          :planner    | true  | nil    | false
+          :reporter   | true  | nil    | false
+          :developer  | true  | nil    | false
+          :maintainer | false | nil    | false
+          :maintainer | true  | nil    | false
+          :owner      | false | nil    | true
+          :owner      | true  | nil    | false
+          :admin      | false | false  | false
+          :admin      | false | true   | true
+          :admin      | true  | false  | false
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          before do
+            stub_licensed_features(disable_invite_members: true)
+            stub_application_setting(app_setting => setting)
+            enable_admin_mode!(current_user) if admin_mode
+          end
+
+          it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+        end
+      end
+
+      context 'with disable_invite_members not available in license' do
+        where(:role, :setting, :admin_mode, :allowed) do
+          :guest      | true  | nil    | false
+          :planner    | true  | nil    | false
+          :reporter   | true  | nil    | false
+          :developer  | true  | nil    | false
+          :maintainer | false | nil    | false
+          :maintainer | true  | nil    | false
+          :owner      | false | nil    | true
+          :owner      | true  | nil    | true
+          :admin      | false | false  | false
+          :admin      | false | true   | true
+          :admin      | true  | false  | false
+          :admin      | true  | true   | true
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          before do
+            stub_licensed_features(disable_invite_members: false)
+            stub_application_setting(app_setting => setting)
+            enable_admin_mode!(current_user) if admin_mode
+          end
+
+          it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+        end
+      end
+    end
+  end
+
   describe 'modify_value_stream_dashboard_settings policy' do
     context 'when analytics dashboard is available' do
       let(:current_user) { maintainer }
@@ -3291,14 +3430,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         it { is_expected.to be_disallowed(:read_group) }
       end
 
-      context 'when the limit_unique_project_downloads_per_namespace_user feature flag is disabled' do
-        before do
-          stub_feature_flags(limit_unique_project_downloads_per_namespace_user: false)
-        end
-
-        it { is_expected.to be_allowed(:read_group) }
-      end
-
       context 'when licensed feature unique_project_download_limit is not available' do
         before do
           stub_licensed_features(unique_project_download_limit: false)
@@ -3547,10 +3678,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
 
         context 'when the user is not a member but has AI enabled via another group' do
-          before do
-            allow(current_user).to receive(:any_group_with_ai_chat_available?).and_return(true)
-          end
-
           context 'user can view group' do
             it 'is allowed' do
               is_expected.to be_allowed(:access_duo_chat)
@@ -3639,6 +3766,89 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to cs_matcher }
+    end
+  end
+
+  describe 'access_duo_core_features' do
+    let_it_be(:current_user) { create(:user) }
+
+    context 'when on GitLab.com', :saas do
+      before do
+        stub_ee_application_setting(should_check_namespace_plan: true)
+      end
+
+      subject { described_class.new(current_user, group) }
+
+      context 'with a group with Duo Core enabled' do
+        before do
+          group.namespace_settings.reload.update!(duo_core_features_enabled: true)
+        end
+
+        context 'with duo core addon' do
+          include_context 'with duo core addon'
+
+          context 'when the group is not yet persisted' do
+            subject { described_class.new(admin, build(:group)) }
+
+            it { is_expected.to be_disallowed(:access_duo_core_features) }
+          end
+
+          context 'when user is a guest' do
+            before do
+              group.add_guest(current_user)
+            end
+
+            it { is_expected.to be_disallowed(:access_duo_core_features) }
+          end
+
+          context 'when user is a member of the group' do
+            where(:access_level) { %i[reporter developer maintainer owner] }
+
+            with_them do
+              before do
+                group.add_member(current_user, access_level)
+              end
+
+              it { is_expected.to be_allowed(:access_duo_core_features) }
+            end
+          end
+
+          context 'when user is a member of a subgroup' do
+            let(:subgroup) { create(:group, :private, parent: group) }
+
+            subject { described_class.new(current_user, subgroup) }
+
+            before do
+              subgroup.add_reporter(current_user)
+            end
+
+            it { is_expected.to be_allowed(:access_duo_core_features) }
+          end
+        end
+
+        ['with duo pro addon', 'with duo enterprise addon'].each do |context|
+          context context do
+            include_context context
+
+            it { is_expected.to be_disallowed(:access_duo_core_features) }
+          end
+        end
+      end
+
+      context 'with a group with Duo Core disabled' do
+        before do
+          group.namespace_settings.reload.update!(duo_core_features_enabled: false)
+          group.add_member(current_user, :owner)
+        end
+
+        ['with duo core addon', 'with duo pro addon', 'with duo enterprise addon'].each do |context|
+          context context do
+            include_context context
+
+            it { is_expected.to be_disallowed(:access_duo_core_features) }
+          end
+        end
+      end
     end
   end
 
@@ -4153,6 +4363,49 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
+  describe ':destroy_group policy' do
+    context 'when default_project_deletion_protection is set to true' do
+      before do
+        stub_application_setting(default_project_deletion_protection: true)
+        stub_licensed_features(custom_roles: true)
+      end
+
+      context 'with admin', :enable_admin_mode do
+        let(:current_user) { admin }
+
+        it { is_expected.to be_allowed(:remove_group) }
+      end
+
+      context 'with owner' do
+        let(:current_user) { owner }
+
+        context 'when group is empty' do
+          it { is_expected.to be_allowed(:remove_group) }
+        end
+
+        context 'when group has only inactive project' do
+          let_it_be(:project_marked_for_deletion) do
+            create(:project, group: group, marked_for_deletion_at: Time.current)
+          end
+
+          let_it_be(:project_archived) do
+            create(:project, group: group, archived: true)
+          end
+
+          it { is_expected.to be_allowed(:remove_group) }
+        end
+
+        context 'when group has at least one active project' do
+          let_it_be(:project) do
+            create(:project, group: group)
+          end
+
+          it { is_expected.to be_disallowed(:remove_group) }
+        end
+      end
+    end
+  end
+
   context 'for :read_limit_alert' do
     context 'when the user is a guest member of the group' do
       let(:current_user) { guest }
@@ -4512,7 +4765,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         allow(group).to receive(:duo_features_enabled).and_return(duo_features_enabled)
 
         allow(current_user).to receive(:allowed_to_use?)
-          .with(:review_merge_request, licensed_feature: :ai_review_mr).and_return(allowed_to_use)
+          .with(:review_merge_request, licensed_feature: :review_merge_request).and_return(allowed_to_use)
       end
 
       it { is_expected.to enabled_for_user }
@@ -4544,6 +4797,46 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
 
         it { is_expected.to be_allowed(:read_group_metadata) }
+      end
+    end
+  end
+
+  describe 'admin_group_model_selection' do
+    let(:feature_flags_enabled) { true }
+    let(:namespace_duo_enabled) { true }
+
+    before do
+      stub_feature_flags(ai_model_switching: feature_flags_enabled)
+
+      group.namespace_settings.update!(duo_features_enabled: namespace_duo_enabled)
+    end
+
+    context 'when user can not admin the group' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_disallowed(:admin_group_model_selection) }
+    end
+
+    context 'with sub-groups' do
+      let(:current_user) { owner }
+      let(:parent_group) { create(:group) }
+      let(:group) { create(:group, parent: parent_group) }
+
+      it { is_expected.to be_disallowed(:admin_group_model_selection) }
+    end
+
+    context 'when user can admin the group' do
+      let(:current_user) { owner }
+
+      where(:feature_flags_enabled, :namespace_duo_enabled, :enabled_for_user) do
+        false  | false | be_disallowed(:admin_group_model_selection)
+        true   | false | be_disallowed(:admin_group_model_selection)
+        false  | true  | be_disallowed(:admin_group_model_selection)
+        true   | true  | be_allowed(:admin_group_model_selection)
+      end
+
+      with_them do
+        it { is_expected.to enabled_for_user }
       end
     end
   end

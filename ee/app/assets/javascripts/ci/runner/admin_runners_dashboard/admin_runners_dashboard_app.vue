@@ -55,7 +55,7 @@ export default {
 </script>
 <template>
   <div>
-    <runner-list-header>
+    <runner-list-header class="gl-mb-5">
       <template #title>{{ s__('Runners|Fleet dashboard') }}</template>
       <template #description>{{
         s__('Runners|Use the dashboard to view performance statistics of your runner fleet.')
@@ -65,7 +65,7 @@ export default {
           s__('Runners|View runners list')
         }}</gl-button>
         <gl-button v-if="canAdminRunners" variant="confirm" :href="newRunnerPath">
-          {{ s__('Runners|New instance runner') }}
+          {{ s__('Runners|Create instance runner') }}
         </gl-button>
       </template>
     </runner-list-header>

@@ -1,8 +1,10 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import namespaceWorkItemTypesQueryResponse from 'test_fixtures/graphql/work_items/namespace_work_item_types.query.graphql.json';
-import workItemStatusQuery from 'ee/work_items/graphql/work_item_status.query.graphql';
+import namespaceWorkItemTypesQueryResponse from 'test_fixtures/graphql/work_items/group_namespace_work_item_types.query.graphql.json';
+import { newWorkItemId } from '~/work_items/utils';
+import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import WorkItemStatus from 'ee/work_items/components/work_item_status.vue';
+import WorkItemStatusBadge from 'ee/work_items/components/shared/work_item_status_badge.vue';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
@@ -11,9 +13,9 @@ import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutati
 import waitForPromises from 'helpers/wait_for_promises';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
 import {
-  mockWorkItemStatusResponse,
-  mockWorkItemNoStatusResponse,
-  updateWorkItemMutationResponse,
+  mockWorkItemStatus,
+  updateWorkItemMutationResponseFactory,
+  workItemByIidResponseFactory,
 } from '../mock_data';
 
 describe('WorkItemStatus component', () => {
@@ -23,7 +25,6 @@ describe('WorkItemStatus component', () => {
 
   const workItemIid = '1';
   const workItemType = 'Task';
-  const workItemId = 'gid://gitlab/WorkItem/1';
   const allowedStatus = namespaceWorkItemTypesQueryResponse.data.workspace.workItemTypes.nodes
     .find((node) => node.name === workItemType)
     .widgetDefinitions?.find((item) => {
@@ -31,28 +32,44 @@ describe('WorkItemStatus component', () => {
     })?.allowedStatuses;
 
   const findSidebarDropdownWidget = () => wrapper.findComponent(WorkItemSidebarDropdownWidget);
+  const findWorkItemStatusBadge = () => wrapper.findComponent(WorkItemStatusBadge);
 
   const showDropdown = () => {
     findSidebarDropdownWidget().vm.$emit('dropdownShown');
   };
 
-  const successUpdateWorkItemMutationHandler = jest
-    .fn()
-    .mockResolvedValue(updateWorkItemMutationResponse);
+  const successUpdateWorkItemMutationHandler = jest.fn().mockResolvedValue(
+    updateWorkItemMutationResponseFactory({
+      statusWidgetPresent: true,
+      statusWidgetValues: {
+        ...mockWorkItemStatus,
+        id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/1',
+        name: 'To do',
+      },
+    }),
+  );
+
+  const workItemUpdateErrorHandler = jest.fn().mockRejectedValue('Oops ! Problem');
 
   const createComponent = ({
     mountFn = shallowMountExtended,
     canUpdate = true,
-    status = mockWorkItemStatusResponse,
+    status = mockWorkItemStatus,
     workItemTypesHandler = jest.fn().mockResolvedValue(namespaceWorkItemTypesQueryResponse),
     mutationHandler = successUpdateWorkItemMutationHandler,
+    workItemId = 'gid://gitlab/WorkItem/1',
   } = {}) => {
-    const workItemStatusResponseHandler = jest.fn().mockResolvedValue(status);
+    const workItemResponse = workItemByIidResponseFactory({
+      statusWidgetPresent: true,
+      statusWidgetValues: status,
+      canUpdate,
+    });
+    const workItemByIidSuccessHandler = jest.fn().mockResolvedValue(workItemResponse);
 
     wrapper = mountFn(WorkItemStatus, {
       apolloProvider: createMockApollo([
         [namespaceWorkItemTypesQuery, workItemTypesHandler],
-        [workItemStatusQuery, workItemStatusResponseHandler],
+        [workItemByIidQuery, workItemByIidSuccessHandler],
         [updateWorkItemMutation, mutationHandler],
       ]),
       propsData: {
@@ -83,7 +100,7 @@ describe('WorkItemStatus component', () => {
       createComponent({
         mountFn: mountExtended,
         canUpdate: false,
-        status: mockWorkItemNoStatusResponse,
+        status: null,
       });
       await waitForPromises();
 
@@ -95,7 +112,7 @@ describe('WorkItemStatus component', () => {
       createComponent({
         mountFn: mountExtended,
         canUpdate: false,
-        status: mockWorkItemStatusResponse,
+        status: mockWorkItemStatus,
       });
       await waitForPromises();
 
@@ -118,6 +135,33 @@ describe('WorkItemStatus component', () => {
       });
     });
 
+    it('searches the options on frontend', async () => {
+      await createComponentAndShowDropdown();
+
+      await waitForPromises();
+      findSidebarDropdownWidget().vm.$emit('searchStarted', 'in progress');
+      await nextTick();
+
+      expect(findSidebarDropdownWidget().props('listItems')).toHaveLength(1);
+    });
+
+    it('resets the options on frontend when dropdown hidden after search', async () => {
+      await createComponentAndShowDropdown();
+
+      await waitForPromises();
+      findSidebarDropdownWidget().vm.$emit('searchStarted', 'in progress');
+      await nextTick();
+
+      expect(findSidebarDropdownWidget().props('listItems')).toHaveLength(1);
+
+      await findSidebarDropdownWidget().vm.$emit('dropdownHidden');
+
+      showDropdown();
+      await waitForPromises();
+
+      expect(findSidebarDropdownWidget().props('listItems')).toHaveLength(allowedStatus.length);
+    });
+
     it('shows the skeleton loader when the items are being fetched on click', async () => {
       await createComponentAndShowDropdown();
 
@@ -134,8 +178,7 @@ describe('WorkItemStatus component', () => {
     });
 
     it('changes the status to the selected status', async () => {
-      const mutationHandler = jest.fn().mockResolvedValue(updateWorkItemMutationResponse);
-      createComponent({ mutationHandler });
+      createComponent();
       await waitForPromises();
 
       showDropdown();
@@ -147,9 +190,9 @@ describe('WorkItemStatus component', () => {
       await nextTick();
       await waitForPromises();
 
-      expect(mutationHandler).toHaveBeenCalledWith({
+      expect(successUpdateWorkItemMutationHandler).toHaveBeenCalledWith({
         input: {
-          id: workItemId,
+          id: 'gid://gitlab/WorkItem/1',
           statusWidget: {
             status: firstStatus.id,
           },
@@ -157,6 +200,49 @@ describe('WorkItemStatus component', () => {
       });
 
       expect(findSidebarDropdownWidget().props('itemValue')).toBe(firstStatus.id);
+    });
+
+    it('calls error handler when there is an error in updating', async () => {
+      createComponent({ mutationHandler: workItemUpdateErrorHandler });
+      await waitForPromises();
+
+      showDropdown();
+      await waitForPromises();
+
+      const firstStatus = allowedStatus[0];
+
+      findSidebarDropdownWidget().vm.$emit('updateValue', firstStatus.id);
+      await nextTick();
+      await waitForPromises();
+
+      expect(successUpdateWorkItemMutationHandler).not.toHaveBeenCalledWith();
+      expect(workItemUpdateErrorHandler).toHaveBeenCalled();
+    });
+
+    it('calls the update work item local mutation for new work items', async () => {
+      createComponent({ workItemId: newWorkItemId('task') });
+
+      await waitForPromises();
+
+      expect(findWorkItemStatusBadge().props()).toEqual({
+        name: mockWorkItemStatus.name,
+        iconName: mockWorkItemStatus.iconName,
+        color: mockWorkItemStatus.color,
+      });
+
+      showDropdown();
+      await waitForPromises();
+
+      const firstStatus = allowedStatus[0];
+
+      findSidebarDropdownWidget().vm.$emit('updateValue', firstStatus.id);
+      await waitForPromises();
+
+      expect(findWorkItemStatusBadge().props()).toEqual({
+        name: firstStatus.name,
+        iconName: firstStatus.iconName,
+        color: firstStatus.color,
+      });
     });
 
     describe('Tracking event', () => {

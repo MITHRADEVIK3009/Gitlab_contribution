@@ -110,7 +110,7 @@ export default {
       );
     },
     showSeverityModal() {
-      return this.glFeatures.vulnerabilitySeverityOverride;
+      return !this.glFeatures.hideVulnerabilitySeverityOverride;
     },
     canExplainWithAi() {
       return (
@@ -285,7 +285,6 @@ export default {
       sendDuoChatCommand({
         question: '/vulnerability_explain',
         resourceId: this.vulnerabilityGraphqlId,
-        fromButton: true,
       });
     },
     resolveVulnerability() {
@@ -313,7 +312,6 @@ export default {
       const {
         reportType: category,
         pipeline: { sourceBranch },
-        projectFingerprint,
         uuid,
       } = this.vulnerability;
 
@@ -324,7 +322,6 @@ export default {
           vulnerability_feedback: {
             feedback_type: FEEDBACK_TYPES.MERGE_REQUEST,
             category,
-            project_fingerprint: projectFingerprint,
             finding_uuid: uuid,
             vulnerability_data: {
               ...convertObjectPropsToSnakeCase(this.vulnerability),

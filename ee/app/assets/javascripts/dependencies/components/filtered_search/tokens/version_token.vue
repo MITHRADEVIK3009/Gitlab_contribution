@@ -9,11 +9,12 @@ import {
 } from '@gitlab/ui';
 import produce from 'immer';
 // eslint-disable-next-line no-restricted-imports
-import { mapState } from 'vuex';
+import { mapGetters } from 'vuex';
 import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { NAMESPACE_GROUP } from 'ee/dependencies/constants';
 import getProjectComponentVersions from 'ee/dependencies/graphql/project_component_versions.query.graphql';
+import getGroupComponentVersions from 'ee/dependencies/graphql/group_component_versions.query.graphql';
 
 export default {
   components: {
@@ -24,7 +25,7 @@ export default {
     GlIntersperse,
     GlIntersectionObserver,
   },
-  inject: ['projectFullPath'],
+  inject: ['fullPath', 'namespaceType'],
   props: {
     config: {
       type: Object,
@@ -42,20 +43,24 @@ export default {
   data() {
     return {
       versions: [],
-      selectedVersionIds: [],
+      selectedVersions: [],
       pageInfo: {},
     };
   },
   apollo: {
     versions: {
-      query: getProjectComponentVersions,
+      query() {
+        return this.namespaceType === NAMESPACE_GROUP
+          ? getGroupComponentVersions
+          : getProjectComponentVersions;
+      },
       variables() {
         return this.queryVariables;
       },
       update(data) {
         return data.namespace.componentVersions.nodes.map(({ version, id }) => ({
           version,
-          id: getIdFromGraphQLId(id),
+          id,
         }));
       },
       result({ data }) {
@@ -70,14 +75,14 @@ export default {
     },
   },
   computed: {
-    ...mapState(['componentIds']),
+    ...mapGetters(['componentNames']),
     tokenValue() {
       return {
         ...this.value,
         // when the token is active (dropdown is open), we set the value to null to prevent an UX issue
         // in which only the last selected item is being displayed.
         // more information: https://gitlab.com/gitlab-org/gitlab-ui/-/issues/2381
-        data: this.active ? '' : this.selectedVersionIds,
+        data: this.active ? '' : this.selectedVersions,
       };
     },
     tokenConfig() {
@@ -93,15 +98,15 @@ export default {
     },
     queryVariables() {
       return {
-        componentId: this.componentIds?.[0],
-        fullPath: this.projectFullPath,
+        componentName: this.componentNames[0],
+        fullPath: this.fullPath,
       };
     },
     noSelectedComponent() {
-      return this.componentIds.length === 0;
+      return this.componentNames.length === 0;
     },
     multipleSelectedComponents() {
-      return this.componentIds.length > 1;
+      return this.componentNames.length > 1;
     },
     viewOnly() {
       return this.noSelectedComponent || this.multipleSelectedComponents;
@@ -109,35 +114,36 @@ export default {
     isLoading() {
       return this.$apollo.queries.versions.loading;
     },
-    selectedVersions() {
-      return this.versions.filter(({ id }) => this.isVersionSelected(id));
-    },
     hasNextPage() {
       return this.pageInfo.hasNextPage;
     },
   },
-  methods: {
-    isVersionSelected(id) {
-      return this.selectedVersionIds.includes(id);
+  watch: {
+    componentNames(newVal, oldVal) {
+      // If the component token is opened after applying a version, the version token
+      // must be destroyed because it depends on which component is selected.
+      if (newVal.length !== oldVal.length) {
+        this.$emit('destroy');
+      }
     },
-    toggleSelectedVersion(id) {
-      if (this.isVersionSelected(id)) {
-        this.selectedVersionIds = this.selectedVersionIds.filter((versionId) => versionId !== id);
+  },
+  methods: {
+    isVersionSelected(version) {
+      return this.selectedVersions.includes(version);
+    },
+    toggleSelectedVersion(version) {
+      if (this.isVersionSelected(version)) {
+        this.selectedVersions = this.selectedVersions.filter((v) => v !== version);
       } else {
-        this.selectedVersionIds.push(id);
+        this.selectedVersions.push(version);
       }
     },
     bottomReached() {
       if (this.isLoading) return;
 
-      const variables = {
-        after: this.pageInfo.endCursor,
-        ...this.queryVariables,
-      };
-
       this.$apollo.queries.versions
         .fetchMore({
-          variables,
+          variables: { after: this.pageInfo.endCursor },
           updateQuery(previousResult, { fetchMoreResult }) {
             return produce(fetchMoreResult, (draftData) => {
               draftData.namespace.componentVersions.nodes = [
@@ -164,7 +170,7 @@ export default {
   <gl-filtered-search-token
     :config="tokenConfig"
     v-bind="{ ...$props, ...$attrs }"
-    :multi-select-values="selectedVersionIds"
+    :multi-select-values="selectedVersions"
     :value="tokenValue"
     :view-only="viewOnly"
     v-on="$listeners"
@@ -172,7 +178,7 @@ export default {
   >
     <template #view>
       <gl-intersperse data-testid="selected-versions">
-        <span v-for="{ id, version } in selectedVersions" :key="id">{{ version }}</span>
+        <span v-for="version in selectedVersions" :key="version">{{ version }}</span>
       </gl-intersperse>
     </template>
     <template #suggestions>
@@ -183,14 +189,19 @@ export default {
         {{ s__('Dependencies|To filter by version, select exactly one component first') }}
       </div>
       <template v-else>
-        <gl-filtered-search-suggestion v-for="{ version, id } in versions" :key="id" :value="id">
+        <gl-filtered-search-suggestion
+          v-for="{ version, id } in versions"
+          :key="id"
+          :value="version"
+        >
           <div class="gl-flex gl-items-center">
             <gl-icon
               name="check"
-              class="gl-mr-3 gl-shrink-0 gl-text-gray-700"
+              class="gl-mr-3 gl-shrink-0"
               :class="{
-                'gl-invisible': !isVersionSelected(id),
+                'gl-invisible': !isVersionSelected(version),
               }"
+              variant="subtle"
             />
             {{ version }}
           </div>

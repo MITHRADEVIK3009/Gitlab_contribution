@@ -20,6 +20,10 @@ module Types
         null: false,
         description: 'Description of the compliance framework.'
 
+      field :updated_at, Types::TimeType,
+        null: true,
+        description: 'Timestamp of when the compliance framework was last updated.'
+
       field :color, GraphQL::Types::String,
         null: false,
         description: 'Hexadecimal representation of compliance framework\'s label color.'
@@ -57,6 +61,13 @@ module Types
         null: true,
         description: 'Pipeline Execution Policies of the compliance framework.',
         resolver: ::Resolvers::ComplianceManagement::SecurityPolicies::PipelineExecutionPolicyResolver
+
+      field :pipeline_execution_schedule_policies,
+        ::Types::SecurityOrchestration::PipelineExecutionSchedulePolicyType.connection_type,
+        calls_gitaly: true,
+        null: true,
+        description: 'Pipeline Execution Schedule Policies of the compliance framework.',
+        resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionSchedulePolicyResolver
 
       field :compliance_requirements,
         ::Types::ComplianceManagement::ComplianceRequirementType.connection_type,

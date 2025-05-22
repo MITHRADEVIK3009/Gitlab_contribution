@@ -5,20 +5,7 @@ module EE
     module MarkForDeletionService
       extend ::Gitlab::Utils::Override
 
-      override :execute
-      def execute(*)
-        super(licensed: License.feature_available?(:adjourned_deletion_for_projects_and_groups))
-      end
-
       private
-
-      override :send_group_deletion_notification
-      def send_group_deletion_notification
-        return unless ::Feature.enabled?(:group_deletion_notification_email, group) &&
-          group.adjourned_deletion?
-
-        ::NotificationService.new.group_scheduled_for_deletion(group)
-      end
 
       override :log_event
       def log_event

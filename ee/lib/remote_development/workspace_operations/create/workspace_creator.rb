@@ -22,7 +22,7 @@ module RemoteDevelopment
           }
           volume_mounts => { data_volume: Hash => data_volume }
           data_volume => {
-            path: String => workspace_root,
+            path: String => workspace_data_volume_path,
           }
           params => {
             desired_state: String => desired_state,
@@ -32,13 +32,14 @@ module RemoteDevelopment
             user: User => user,
             project: Project => project,
           }
-          project_dir = "#{workspace_root}/#{project.path}"
+          project_dir = "#{workspace_data_volume_path}/#{project.path}"
 
           workspace = RemoteDevelopment::Workspace.new
           workspace.name = workspace_name
           workspace.namespace = workspace_namespace
           workspace.desired_state = desired_state
           workspace.actual_state = CREATION_REQUESTED
+          # noinspection RubyResolve -- RubyMine not detecting project_ref field
           workspace.project_ref = project_ref
           workspace.devfile_path = devfile_path
           workspace.devfile = devfile_yaml
@@ -60,7 +61,7 @@ module RemoteDevelopment
 
           if workspace.errors.present?
             return Gitlab::Fp::Result.err(
-              WorkspaceModelCreateFailed.new({ errors: workspace.errors })
+              WorkspaceModelCreateFailed.new({ errors: workspace.errors, context: context })
             )
           end
 

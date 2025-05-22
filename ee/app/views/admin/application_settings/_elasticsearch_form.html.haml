@@ -151,7 +151,7 @@
           %h3.gl-heading-3= _('Elasticsearch indexing restrictions')
           .form-group
             = f.gitlab_ui_checkbox_component :elasticsearch_limit_indexing, s_("AdminSettings|Limit the amount of namespace and project data to index"), checkbox_options: { class: 'js-limit-checkbox' }
-            = f.gitlab_ui_checkbox_component :global_search_limited_indexing_enabled, s_("Enable global search for limited indexing"),
+            = f.gitlab_ui_checkbox_component :global_search_limited_indexing_enabled, s_("Use advanced search for global search when limited indexing is enabled"),
           checkbox_options: { checked: @application_setting.global_search_limited_indexing_enabled, multiple: false }
 
           .form-group.js-limit-namespaces{ class: ('hidden' unless @application_setting.elasticsearch_limit_indexing) }
@@ -317,13 +317,13 @@
         = render Pajamas::CardComponent.new(**component_params) do |c|
           - c.with_header do
             .-gl-mb-3= render Pajamas::SingleStatComponent.new(title: s_('GlobalSearch|Initial indexing queue length'), stat_value: @initial_queue_size, stat_value_testid: 'initial_queue_size', title_tag: 'h3')
-            = render Pajamas::ButtonComponent.new(href: help_page_path('integration/advanced_search/elasticsearch_troubleshooting.md'), button_options: { data: { testid: 'initial_indexing_documentation' } }) do
+            = render Pajamas::ButtonComponent.new(href: help_page_path('integration/elasticsearch/troubleshooting/_index.md'), button_options: { data: { testid: 'initial_indexing_documentation' } }) do
               = s_('AdminArea|Documentation')
       .gl-grow{ class: 'gl-min-w-[1px]' }
         = render Pajamas::CardComponent.new(**component_params) do |c|
           - c.with_header do
             .-gl-mb-3= render Pajamas::SingleStatComponent.new(title: s_('GlobalSearch|Incremental indexing queue length'), stat_value: @incremental_queue_size, stat_value_testid: 'incremental_queue_size', title_tag: 'h3')
-            = render Pajamas::ButtonComponent.new(href: help_page_path('integration/advanced_search/elasticsearch_troubleshooting.md'), button_options: { data: { testid: 'incremental_indexing_documentation' } }) do
+            = render Pajamas::ButtonComponent.new(href: help_page_path('integration/elasticsearch/troubleshooting/_index.md'), button_options: { data: { testid: 'incremental_indexing_documentation' } }) do
               = s_('AdminArea|Documentation')
       - unless ::Gitlab::Saas.feature_available?(:search_indexing_status)
         .gl-grow{ class: 'gl-min-w-[1px]' }

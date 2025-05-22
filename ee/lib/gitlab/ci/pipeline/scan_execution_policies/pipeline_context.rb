@@ -21,7 +21,7 @@ module Gitlab
           end
 
           def active_scan_execution_actions
-            policies.flat_map { |policy| limited_actions(policy.actions, project) }.compact.uniq
+            policies.flat_map { |policy| limited_actions(policy.actions) }.compact.uniq
           end
           strong_memoize_attr :active_scan_execution_actions
 
@@ -43,19 +43,19 @@ module Gitlab
 
           attr_reader :project, :ref, :current_user, :source
 
-          def limited_actions(actions, project)
-            return actions if Feature.disabled?(:scan_execution_policy_action_limit, project)
+          def limited_actions(actions)
+            action_limit = Gitlab::CurrentSettings.scan_execution_policies_action_limit
 
-            actions.first(Gitlab::CurrentSettings.scan_execution_policies_action_limit)
+            return actions if action_limit == 0
+
+            actions.first(action_limit)
           end
 
           def apply_scan_execution_policies?
             return false unless project&.feature_available?(:security_orchestration_policies)
             return false unless Enums::Ci::Pipeline.ci_sources.key?(source&.to_sym)
 
-            # TODO: Uncomment this after https://gitlab.com/gitlab-org/gitlab/-/issues/515866 is fixed
-            # project.security_policies.type_scan_execution_policy.exists?
-            true
+            project.security_policies.type_scan_execution_policy.exists?
           end
 
           def policies

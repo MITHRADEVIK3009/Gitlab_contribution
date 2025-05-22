@@ -22,8 +22,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
       name: "name",
       namespace: "namespace",
       deployment_resource_version: "1",
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING,
-      actual_state: RemoteDevelopment::WorkspaceOperations::States::STOPPED,
+      desired_state: states_module::RUNNING,
+      actual_state: states_module::STOPPED,
       processed_devfile: example_processed_devfile_yaml,
       user: user,
       agent: agent,
@@ -36,8 +36,6 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
 
   let(:processed_devfile_yaml) do
     yaml = example_processed_devfile_yaml
-
-    puts yaml
 
     # Add additional entries to the processed devfile yaml to ensure full coverage of all DevfileParser logic
     hash = yaml_safe_load_symbolized(yaml)
@@ -115,13 +113,15 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
       agent_labels: agent_labels,
       agent_annotations: agent_annotations,
       image_pull_secrets: image_pull_secrets,
+      include_scripts_resources: false,
       core_resources_only: true
     )
   end
 
   subject(:resources_from_devfile_parser) do
+    # noinspection RubyMismatchedArgumentType -- We are passing a test double
     described_class.get_all(
-      processed_devfile: processed_devfile_yaml,
+      processed_devfile_yaml: processed_devfile_yaml,
       params: params,
       logger: logger
     )

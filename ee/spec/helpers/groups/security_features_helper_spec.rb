@@ -91,6 +91,7 @@ RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_managemen
         empty_state_svg_path: helper.image_path('illustrations/empty-state/empty-dashboard-md.svg'),
         security_dashboard_empty_svg_path: helper.image_path('illustrations/empty-state/empty-secure-md.svg'),
         vulnerabilities_export_endpoint: "/api/v4/security/groups/#{group.id}/vulnerability_exports",
+        vulnerabilities_pdf_export_endpoint: "/api/v4/security/groups/#{group.id}/vulnerability_exports?export_format=pdf",
         can_admin_vulnerability: 'true',
         can_view_false_positive: 'false',
         has_projects: has_projects,
@@ -152,10 +153,7 @@ RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_managemen
 
     let(:expected_group_security_discover_data) do
       {
-        group: {
-          id: group.id,
-          name: group.name
-        },
+
         link: {
           main: new_trial_registration_path(glm_source: 'gitlab.com', glm_content: content),
           secondary: group_billings_path(group.root_ancestor, source: content)

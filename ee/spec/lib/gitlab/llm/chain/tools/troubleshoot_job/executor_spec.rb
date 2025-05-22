@@ -6,7 +6,7 @@ RSpec.describe Gitlab::Llm::Chain::Tools::TroubleshootJob::Executor, feature_cat
   let(:ai_request_double) { instance_double(Gitlab::Llm::Chain::Requests::Anthropic) }
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project) }
-  let_it_be(:build) { create(:ci_build, :failed, :trace_live, project: project) }
+  let(:build) { create(:ci_build, :failed, :trace_live, project: project) }
   let(:stream_response_handler) { nil }
   let(:input) { 'user input' }
   let(:options) { { input: input } }
@@ -52,6 +52,7 @@ RSpec.describe Gitlab::Llm::Chain::Tools::TroubleshootJob::Executor, feature_cat
   end
 
   before do
+    stub_application_setting(ci_job_live_trace_enabled: true)
     allow(user).to receive(:can?).and_call_original
     allow(user).to receive(:can?).with(:troubleshoot_job_with_ai, build).and_return(true)
   end
@@ -149,6 +150,33 @@ RSpec.describe Gitlab::Llm::Chain::Tools::TroubleshootJob::Executor, feature_cat
             )
           end
         end
+
+        context 'when ai tracking' do
+          before do
+            allow(tool).to receive(:request).and_return('Troubleshooting response')
+          end
+
+          it 'tracks troubleshoot_job event when executed on a failed CI job' do
+            expect(Gitlab::Tracking::AiTracking).to receive(:track_event).with(
+              'troubleshoot_job',
+              user: user,
+              job: build,
+              project: build.project
+            )
+
+            tool.execute
+          end
+
+          context 'when CI job does not have a failed state' do
+            let(:build) { create(:ci_build, :running, project: project) }
+
+            it 'does not track event' do
+              expect(Gitlab::Tracking::AiTracking).not_to receive(:track_event)
+
+              tool.execute
+            end
+          end
+        end
       end
 
       context 'when the job is not failed' do
@@ -179,13 +207,6 @@ RSpec.describe Gitlab::Llm::Chain::Tools::TroubleshootJob::Executor, feature_cat
         it 'returns an error message' do
           expect(tool.execute.content).to include("I'm sorry, I can't generate a response.")
         end
-      end
-
-      it_behaves_like 'uses ai gateway agent prompt' do
-        let(:prompt_class) { Gitlab::Llm::Chain::Tools::TroubleshootJob::Prompts::Anthropic }
-        let(:unit_primitive) { 'troubleshoot_job' }
-        let(:default_unit_primitive) { unit_primitive }
-        let(:prompt_version) { '0.0.1-dev' }
       end
     end
 

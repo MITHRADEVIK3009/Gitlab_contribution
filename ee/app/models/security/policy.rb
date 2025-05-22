@@ -12,7 +12,7 @@ module Security
     POLICY_CONTENT_FIELDS = {
       approval_policy: %i[actions approval_settings fallback_behavior policy_tuning],
       scan_execution_policy: %i[actions skip_ci],
-      pipeline_execution_policy: %i[content pipeline_config_strategy suffix skip_ci],
+      pipeline_execution_policy: %i[content pipeline_config_strategy suffix skip_ci variables_override],
       vulnerability_management_policy: %i[actions],
       pipeline_execution_schedule_policy: %i[content schedules]
     }.freeze
@@ -36,13 +36,13 @@ module Security
     has_many :security_pipeline_execution_project_schedules, class_name: 'Security::PipelineExecutionProjectSchedule',
       foreign_key: :security_policy_id, inverse_of: :security_policy
 
-    enum type: {
+    enum :type, {
       approval_policy: 0,
       scan_execution_policy: 1,
       pipeline_execution_policy: 2,
       vulnerability_management_policy: 3,
       pipeline_execution_schedule_policy: 4
-    }, _prefix: true
+    }, prefix: true
 
     validates :security_orchestration_policy_configuration_id,
       uniqueness: { scope: %i[type policy_index] }
@@ -111,6 +111,10 @@ module Security
 
     def self.delete_by_ids(ids)
       id_in(ids).delete_all
+    end
+
+    def self.next_deletion_index
+      (maximum("ABS(policy_index)") || 0) + 1
     end
 
     def link_project!(project)
@@ -293,6 +297,11 @@ module Security
     def pipeline_execution_ci_config
       content&.dig('content', 'include', 0)
     end
+
+    def policy_content
+      content.deep_symbolize_keys
+    end
+    strong_memoize_attr :policy_content
 
     def warn_mode?
       actions = content&.dig('actions')

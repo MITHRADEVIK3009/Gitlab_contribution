@@ -11,12 +11,13 @@ import {
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { stubComponent } from 'helpers/stub_component';
 import getProjectComponentVersions from 'ee/dependencies/graphql/project_component_versions.query.graphql';
+import getGroupComponentVersions from 'ee/dependencies/graphql/group_component_versions.query.graphql';
 import VersionToken from 'ee/dependencies/components/filtered_search/tokens/version_token.vue';
 import createStore from 'ee/dependencies/store';
+import { NAMESPACE_GROUP, NAMESPACE_PROJECT } from 'ee/dependencies/constants';
 import { OPERATORS_IS_NOT } from '~/vue_shared/components/filtered_search_bar/constants';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { createAlert } from '~/alert';
 
 Vue.use(VueApollo);
@@ -39,6 +40,7 @@ const DEFAULT_PAGE_INFO = {
   startCursor: null,
   endCursor: null,
 };
+const END_CURSOR = 'ABC';
 const FULL_PATH = 'gitlab-org/project-1';
 const TEST_CONFIG = {
   multiSelect: true,
@@ -55,32 +57,43 @@ describe('ee/dependencies/components/filtered_search/tokens/version_token.vue', 
   };
 
   const mockApolloHandlers = (nodes = TEST_VERSIONS, hasNextPage = false) => {
-    return {
-      projectHandler: jest.fn().mockResolvedValue({
-        data: {
-          namespace: {
-            id: '1',
-            componentVersions: {
-              nodes,
-              pageInfo: { ...DEFAULT_PAGE_INFO, hasNextPage },
+    const MOCK_RESPONSE = {
+      data: {
+        namespace: {
+          id: '1',
+          componentVersions: {
+            nodes,
+            pageInfo: {
+              ...DEFAULT_PAGE_INFO,
+              hasNextPage,
+              endCursor: hasNextPage ? END_CURSOR : null,
             },
           },
         },
-      }),
+      },
+    };
+
+    return {
+      projectHandler: jest.fn().mockResolvedValue(MOCK_RESPONSE),
+      groupHandler: jest.fn().mockResolvedValue(MOCK_RESPONSE),
     };
   };
 
   const createMockApolloProvider = (handlers) => {
     requestHandlers = handlers;
-    return createMockApollo([[getProjectComponentVersions, requestHandlers.projectHandler]]);
+    return createMockApollo([
+      [getProjectComponentVersions, requestHandlers.projectHandler],
+      [getGroupComponentVersions, requestHandlers.groupHandler],
+    ]);
   };
 
-  const createComponent = (handlers = mockApolloHandlers()) => {
+  const createComponent = (handlers = mockApolloHandlers(), namespaceType = NAMESPACE_PROJECT) => {
     wrapper = shallowMountExtended(VersionToken, {
       store,
       apolloProvider: createMockApolloProvider(handlers),
       provide: {
-        projectFullPath: FULL_PATH,
+        fullPath: FULL_PATH,
+        namespaceType,
       },
       propsData: {
         config: TEST_CONFIG,
@@ -99,9 +112,13 @@ describe('ee/dependencies/components/filtered_search/tokens/version_token.vue', 
   const findFilteredSearchToken = () => wrapper.findComponent(GlFilteredSearchToken);
   const findFirstSearchSuggestionIcon = () =>
     wrapper.findAllComponents(GlFilteredSearchSuggestion).at(0).findComponent(GlIcon);
-  const selectVersion = (versionId) => {
-    findFilteredSearchToken().vm.$emit('select', getIdFromGraphQLId(versionId));
+  const selectVersion = (version) => {
+    findFilteredSearchToken().vm.$emit('select', version);
     return nextTick();
+  };
+
+  const setComponentNames = (componentNames) => {
+    store.state.searchFilterParameters = { component_names: componentNames };
   };
 
   beforeEach(() => {
@@ -137,12 +154,13 @@ describe('ee/dependencies/components/filtered_search/tokens/version_token.vue', 
 
     it('does not fetch versions', () => {
       expect(requestHandlers.projectHandler).not.toHaveBeenCalled();
+      expect(requestHandlers.groupHandler).not.toHaveBeenCalled();
     });
   });
 
   describe('when multiple components are selected', () => {
     beforeEach(() => {
-      store.state.componentIds = ['component-1', 'component-2'];
+      setComponentNames(['git', 'lodash']);
     });
 
     it('shows the correct guidance message', () => {
@@ -161,13 +179,14 @@ describe('ee/dependencies/components/filtered_search/tokens/version_token.vue', 
 
     it('does not fetch versions', () => {
       expect(requestHandlers.projectHandler).not.toHaveBeenCalled();
+      expect(requestHandlers.groupHandler).not.toHaveBeenCalled();
     });
   });
 
   describe('when exactly one component is selected', () => {
-    const componentIds = ['component-1'];
+    const componentNames = ['git'];
     beforeEach(() => {
-      store.state.componentIds = componentIds;
+      setComponentNames(componentNames);
     });
 
     it('does not show any guidance messages', () => {
@@ -186,16 +205,23 @@ describe('ee/dependencies/components/filtered_search/tokens/version_token.vue', 
       expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
     });
 
-    it('fetches the list of versions', () => {
-      expect(requestHandlers.projectHandler).toHaveBeenCalledWith(
-        expect.objectContaining({ fullPath: FULL_PATH, componentId: componentIds[0] }),
+    it.each`
+      namespaceType        | requestHandlerFn
+      ${NAMESPACE_GROUP}   | ${() => requestHandlers.groupHandler}
+      ${NAMESPACE_PROJECT} | ${() => requestHandlers.projectHandler}
+    `('fetches the list of versions', ({ namespaceType, requestHandlerFn }) => {
+      createComponent(mockApolloHandlers(), namespaceType);
+      setComponentNames(componentNames);
+
+      expect(requestHandlerFn()).toHaveBeenCalledWith(
+        expect.objectContaining({ fullPath: FULL_PATH, componentName: componentNames[0] }),
       );
     });
   });
 
   describe('when the versions have been fetched successfully', () => {
     beforeEach(async () => {
-      store.state.componentIds = ['component-1'];
+      setComponentNames(['git']);
       await waitForPromises();
     });
 
@@ -215,20 +241,20 @@ describe('ee/dependencies/components/filtered_search/tokens/version_token.vue', 
       it('displays a check-icon next to the selected project', async () => {
         expect(findFirstSearchSuggestionIcon().classes()).toContain('gl-invisible');
 
-        await selectVersion(TEST_VERSIONS[0].id);
+        await selectVersion(TEST_VERSIONS[0].version);
 
         expect(findFirstSearchSuggestionIcon().classes()).not.toContain('gl-invisible');
       });
 
       it('does not display check-icon if unchecked again', async () => {
-        await selectVersion(TEST_VERSIONS[0].id);
-        await selectVersion(TEST_VERSIONS[0].id);
+        await selectVersion(TEST_VERSIONS[0].version);
+        await selectVersion(TEST_VERSIONS[0].version);
         expect(findFirstSearchSuggestionIcon().classes()).toContain('gl-invisible');
       });
 
       it('shows a comma seperated list of selected versions', async () => {
-        await selectVersion(TEST_VERSIONS[0].id);
-        await selectVersion(TEST_VERSIONS[1].id);
+        await selectVersion(TEST_VERSIONS[0].version);
+        await selectVersion(TEST_VERSIONS[1].version);
 
         expect(wrapper.findByTestId('selected-versions').text()).toMatchInterpolatedText(
           `${TEST_VERSIONS[0].version}, ${TEST_VERSIONS[1].version}`,
@@ -242,7 +268,7 @@ describe('ee/dependencies/components/filtered_search/tokens/version_token.vue', 
       createComponent({
         projectHandler: jest.fn().mockRejectedValue(new Error('GraphQL error')),
       });
-      store.state.componentIds = ['component-1'];
+      setComponentNames(['git']);
 
       await waitForPromises();
     });
@@ -256,9 +282,11 @@ describe('ee/dependencies/components/filtered_search/tokens/version_token.vue', 
   });
 
   describe('when there is a next page', () => {
+    const componentNames = ['git'];
+
     beforeEach(async () => {
       createComponent(mockApolloHandlers([], true));
-      store.state.componentIds = ['component-1'];
+      setComponentNames(componentNames);
       await waitForPromises();
     });
 
@@ -268,6 +296,31 @@ describe('ee/dependencies/components/filtered_search/tokens/version_token.vue', 
       wrapper.findComponent(GlIntersectionObserver).vm.$emit('appear');
 
       expect(requestHandlers.projectHandler).toHaveBeenCalledTimes(2);
+      expect(requestHandlers.projectHandler).toHaveBeenNthCalledWith(2, {
+        after: END_CURSOR,
+        fullPath: FULL_PATH,
+        componentName: componentNames[0],
+      });
+    });
+  });
+
+  describe('when `componentNames` changes', () => {
+    beforeEach(async () => {
+      createVuexStore();
+      // Setting component names before creating the component to simulate store state
+      // already being set before token is created
+      setComponentNames(['git']);
+      createComponent();
+      await waitForPromises();
+    });
+
+    it('emits "destroy" event', async () => {
+      expect(wrapper.emitted('destroy')).toBeUndefined();
+
+      setComponentNames([]);
+      await waitForPromises();
+
+      expect(wrapper.emitted('destroy')).toHaveLength(1);
     });
   });
 });

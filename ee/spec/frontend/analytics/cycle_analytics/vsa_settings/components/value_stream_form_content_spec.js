@@ -1,7 +1,7 @@
 import { GlAlert } from '@gitlab/ui';
 import { nextTick } from 'vue';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import axios from '~/lib/utils/axios_utils';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -20,12 +20,8 @@ import {
   convertObjectPropsToSnakeCase,
 } from '~/lib/utils/common_utils';
 import ValueStreamFormContentActions from 'ee/analytics/cycle_analytics/vsa_settings/components/value_stream_form_content_actions.vue';
-import {
-  customStageEvents as stageEvents,
-  defaultStageConfig,
-  rawCustomStage,
-  endpoints,
-} from '../../mock_data';
+import { customStageEvents as stageEvents, rawCustomStage, endpoints } from '../../mock_data';
+import { defaultStages } from '../mock_data';
 
 jest.mock('~/lib/utils/url_utility', () => ({
   ...jest.requireActual('~/lib/utils/url_utility'),
@@ -55,13 +51,17 @@ describe('ValueStreamFormContent', () => {
     name: 'Editable value stream',
   };
 
-  const createComponent = ({ props = {} } = {}) =>
+  const createComponent = ({ props = {}, provide = {} } = {}) =>
     shallowMountExtended(ValueStreamFormContent, {
-      provide: { vsaPath: '/mockPath', namespaceFullPath: namespacePath, stageEvents },
-      propsData: {
-        defaultStageConfig,
-        ...props,
+      provide: {
+        vsaPath: '/mockPath',
+        namespaceFullPath: namespacePath,
+        stageEvents,
+        defaultStages,
+        isEditing: false,
+        ...provide,
       },
+      propsData: props,
       stubs: {
         CrudComponent,
       },
@@ -110,7 +110,6 @@ describe('ValueStreamFormContent', () => {
     it('has the form actions', () => {
       expect(findFormActions().props()).toMatchObject({
         isLoading: false,
-        isEditing: false,
       });
     });
 
@@ -120,7 +119,7 @@ describe('ValueStreamFormContent', () => {
       });
 
       it('will toggle between the blank and default templates', async () => {
-        expect(findDefaultStages()).toHaveLength(defaultStageConfig.length);
+        expect(findDefaultStages()).toHaveLength(defaultStages.length);
         expect(findCustomStages()).toHaveLength(0);
 
         await changeToCustomStages();
@@ -130,7 +129,7 @@ describe('ValueStreamFormContent', () => {
 
         await changeToDefaultStages();
 
-        expect(findDefaultStages()).toHaveLength(defaultStageConfig.length);
+        expect(findDefaultStages()).toHaveLength(defaultStages.length);
         expect(findCustomStages()).toHaveLength(0);
       });
 
@@ -177,12 +176,12 @@ describe('ValueStreamFormContent', () => {
       });
 
       it('adds a blank custom stage when clicked', async () => {
-        expect(findDefaultStages()).toHaveLength(defaultStageConfig.length);
+        expect(findDefaultStages()).toHaveLength(defaultStages.length);
         expect(findCustomStages()).toHaveLength(0);
 
         await clickAddStage();
 
-        expect(findDefaultStages()).toHaveLength(defaultStageConfig.length);
+        expect(findDefaultStages()).toHaveLength(defaultStages.length);
         expect(findCustomStages()).toHaveLength(1);
       });
 
@@ -213,7 +212,7 @@ describe('ValueStreamFormContent', () => {
       });
 
       it('does not allow duplicate stage names', async () => {
-        const [firstDefaultStage] = defaultStageConfig;
+        const [firstDefaultStage] = defaultStages;
         await findNameInput().vm.$emit('input', streamName);
 
         await clickAddStage();
@@ -340,19 +339,17 @@ describe('ValueStreamFormContent', () => {
     const stageCount = initialData.stages.length;
     beforeEach(() => {
       wrapper = createComponent({
+        provide: {
+          isEditing: true,
+        },
         props: {
           initialData,
-          isEditing: true,
         },
       });
     });
 
     it('does not have the preset button', () => {
       expect(findPresetSelector().exists()).toBe(false);
-    });
-
-    it('passes isEditing=true to form actions', () => {
-      expect(findFormActions().props().isEditing).toBe(true);
     });
 
     it('does not display any hidden stages', () => {
@@ -390,13 +387,15 @@ describe('ValueStreamFormContent', () => {
     });
 
     describe('with hidden stages', () => {
-      const hiddenStages = defaultStageConfig.map((s) => ({ ...s, hidden: true }));
+      const hiddenStages = defaultStages.map((s) => ({ ...s, hidden: true }));
 
       beforeEach(() => {
         wrapper = createComponent({
+          provide: {
+            isEditing: true,
+          },
           props: {
             initialData: { ...initialData, stages: [...initialData.stages, ...hiddenStages] },
-            isEditing: true,
           },
         });
       });
@@ -433,9 +432,11 @@ describe('ValueStreamFormContent', () => {
     describe('Add stage button', () => {
       beforeEach(() => {
         wrapper = createComponent({
+          provide: {
+            isEditing: true,
+          },
           props: {
             initialData,
-            isEditing: true,
           },
         });
       });
@@ -472,9 +473,11 @@ describe('ValueStreamFormContent', () => {
           mock.onPut(endpoints.valueStreamData).replyOnce(HTTP_STATUS_OK, mockValueStream);
 
           wrapper = createComponent({
+            provide: {
+              isEditing: true,
+            },
             props: {
               initialData,
-              isEditing: true,
             },
           });
 
@@ -523,9 +526,11 @@ describe('ValueStreamFormContent', () => {
           });
 
           wrapper = createComponent({
+            provide: {
+              isEditing: true,
+            },
             props: {
               initialData,
-              isEditing: true,
             },
           });
 

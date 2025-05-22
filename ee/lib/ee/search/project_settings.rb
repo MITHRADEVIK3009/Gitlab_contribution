@@ -58,6 +58,14 @@ module EE
           })
         end
 
+        if project.project_setting.duo_features_enabled? &&
+            project.namespace.has_active_add_on_purchase?(:duo_enterprise)
+          settings.push({
+            text: s_("DuoCodeReview|GitLab Duo Code Review"),
+            href: project_settings_merge_requests_path(project, anchor: 'merge-request-duo-code-review-settings')
+          })
+        end
+
         settings
       end
 
@@ -83,14 +91,6 @@ module EE
           settings.push({
             text: _("Pipeline subscriptions"),
             href: project_settings_ci_cd_path(project, anchor: 'pipeline-subscriptions')
-          })
-        end
-
-        if ::Feature.enabled?(:ci_tanukey_ui, project) &&
-            SecretsManagement::ProjectSecretsManager.find_by_project_id(project.id)
-          settings.push({
-            text: _("Secrets"),
-            href: project_settings_ci_cd_path(project, anchor: 'js-secrets-settings')
           })
         end
 

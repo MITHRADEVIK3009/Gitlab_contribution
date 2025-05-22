@@ -23,9 +23,11 @@ RSpec.describe Analytics::AiAnalytics::DuoUsageService, feature_category: :value
     allow(Gitlab::ClickHouse).to receive(:enabled_for_analytics?).and_return(true)
   end
 
-  shared_examples 'common duo usage service' do
+  shared_examples 'common duo usage service' do |flag_enabled|
     context 'when the clickhouse is not available for analytics' do
       before do
+        stub_feature_flags(fetch_contributions_data_from_new_tables: flag_enabled)
+
         allow(Gitlab::ClickHouse).to receive(:enabled_for_analytics?).with(container).and_return(false)
       end
 
@@ -75,7 +77,7 @@ RSpec.describe Analytics::AiAnalytics::DuoUsageService, feature_category: :value
             { user_id: user3.id, event: 1, timestamp: from - 2.days }
           ])
 
-          clickhouse_fixture(:code_suggestion_usages, [
+          clickhouse_fixture(:code_suggestion_events, [
             { user_id: user1.id, event: 2, timestamp: to - 3.days }, # shown
             { user_id: user1.id, event: 3, timestamp: to - 3.days + 1.second }, # accepted
             { user_id: user1.id, event: 2, timestamp: to - 4.days }, # shown
@@ -106,12 +108,20 @@ RSpec.describe Analytics::AiAnalytics::DuoUsageService, feature_category: :value
   context 'for group' do
     let_it_be(:container) { group }
 
-    it_behaves_like 'common duo usage service'
+    it_behaves_like 'common duo usage service', true
+
+    context 'when fetch_contributions_data_from_new_tables feature flag is disabled' do
+      it_behaves_like 'common duo usage service', false
+    end
   end
 
   context 'for project' do
     let_it_be(:container) { project.project_namespace.reload }
 
-    it_behaves_like 'common duo usage service'
+    it_behaves_like 'common duo usage service', true
+
+    context 'when fetch_contributions_data_from_new_tables feature flag is disabled' do
+      it_behaves_like 'common duo usage service', false
+    end
   end
 end

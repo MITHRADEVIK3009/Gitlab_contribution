@@ -18,7 +18,6 @@ describe('DependenciesFilteredSearch', () => {
 
   const defaultPropsData = {
     filteredSearchId: 'some-filtered-search-id',
-    viewOnly: false,
     tokens: [defaultToken],
   };
 
@@ -27,7 +26,11 @@ describe('DependenciesFilteredSearch', () => {
     jest.spyOn(store, 'dispatch').mockImplementation();
   };
 
-  const createComponent = ({ props = {}, slot = '' } = {}) => {
+  const createComponent = ({
+    props = {},
+    slot = '',
+    glFeatures = { projectDependenciesGraphql: true },
+  } = {}) => {
     wrapper = shallowMount(DependenciesFilteredSearch, {
       store,
       propsData: {
@@ -35,7 +38,7 @@ describe('DependenciesFilteredSearch', () => {
         ...props,
       },
       provide: {
-        belowGroupLimit: true,
+        glFeatures,
       },
       scopedSlots: { default: slot },
     });
@@ -49,9 +52,7 @@ describe('DependenciesFilteredSearch', () => {
     beforeEach(createComponent);
 
     it('sets the basic props correctly', () => {
-      const { viewOnly } = defaultPropsData;
       expect(findFilteredSearch().props()).toMatchObject({
-        viewOnly,
         termsAsTokens: true,
       });
     });
@@ -76,9 +77,18 @@ describe('DependenciesFilteredSearch', () => {
     });
 
     describe('submit', () => {
-      beforeEach(createComponent);
+      it('dispatches the "fetchDependenciesViaGraphQL" Vuex action', () => {
+        createComponent();
+        expect(store.dispatch).not.toHaveBeenCalled();
 
-      it('dispatches the "fetchDependencies" Vuex action and resets the pagination', () => {
+        const filterPayload = [{ type: 'license', value: { data: ['MIT'] } }];
+        findFilteredSearch().vm.$emit('submit', filterPayload);
+
+        expect(store.dispatch).toHaveBeenCalledWith('fetchDependenciesViaGraphQL');
+      });
+
+      it('dispatches the "fetchDependencies" Vuex action when feature flag is disabled', () => {
+        createComponent({ glFeatures: { projectDependenciesGraphql: false } });
         expect(store.dispatch).not.toHaveBeenCalled();
 
         const filterPayload = [{ type: 'license', value: { data: ['MIT'] } }];

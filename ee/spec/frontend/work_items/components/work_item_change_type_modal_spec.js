@@ -2,7 +2,7 @@ import { GlModal, GlFormSelect } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 
-import namespaceWorkItemTypesQueryResponse from 'test_fixtures/graphql/work_items/namespace_work_item_types.query.graphql.json';
+import namespaceWorkItemTypesQueryResponse from 'test_fixtures/graphql/work_items/group_namespace_work_item_types.query.graphql.json';
 import namespaceWorkItemTypesWithOKRsQueryResponse from 'test_fixtures/graphql/work_items/okrs/namespace_work_item_types.query.graphql.json';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
@@ -16,8 +16,8 @@ import promoteToEpicMutation from '~/issues/show/queries/promote_to_epic.mutatio
 import {
   WORK_ITEM_TYPE_NAME_TASK,
   WORK_ITEM_WIDGETS_NAME_MAP,
+  WORK_ITEM_TYPE_NAME_EPIC,
   WORK_ITEM_TYPE_NAME_ISSUE,
-  WORK_ITEM_TYPE_ENUM_EPIC,
   WORK_ITEM_TYPE_NAME_KEY_RESULT,
 } from '~/work_items/constants';
 
@@ -39,6 +39,10 @@ describe('WorkItemChangeTypeModal component', () => {
 
   const issueTypeId = namespaceWorkItemTypesQueryResponse.data.workspace.workItemTypes.nodes.find(
     (item) => item.name === WORK_ITEM_TYPE_NAME_ISSUE,
+  ).id;
+
+  const epicTypeId = namespaceWorkItemTypesQueryResponse.data.workspace.workItemTypes.nodes.find(
+    (item) => item.name === WORK_ITEM_TYPE_NAME_EPIC,
   ).id;
 
   const namespaceWorkItemTypesQuerySuccessHandler = jest
@@ -111,6 +115,9 @@ describe('WorkItemChangeTypeModal component', () => {
         workItemIid: '1',
         getEpicWidgetDefinitions: typesQuerySuccessHandler,
       },
+      provide: {
+        hasSubepicsFeature: false,
+      },
       stubs: {
         GlModal: stubComponent(GlModal, {
           template:
@@ -160,9 +167,9 @@ describe('WorkItemChangeTypeModal component', () => {
     // These are possible use cases of conflicts among issues EE widgets
     // Other widgets are shared between all the work item types
     it.each`
-      widgetType                              | widgetData                             | workItemType                 | typeTobeConverted           | expectedString
-      ${WORK_ITEM_WIDGETS_NAME_MAP.ITERATION} | ${workItemChangeTypeWidgets.ITERATION} | ${WORK_ITEM_TYPE_NAME_ISSUE} | ${WORK_ITEM_TYPE_ENUM_EPIC} | ${'Iteration'}
-      ${WORK_ITEM_WIDGETS_NAME_MAP.WEIGHT}    | ${workItemChangeTypeWidgets.WEIGHT}    | ${WORK_ITEM_TYPE_NAME_ISSUE} | ${WORK_ITEM_TYPE_ENUM_EPIC} | ${'Weight'}
+      widgetType                              | widgetData                             | workItemType                 | typeTobeConverted | expectedString
+      ${WORK_ITEM_WIDGETS_NAME_MAP.ITERATION} | ${workItemChangeTypeWidgets.ITERATION} | ${WORK_ITEM_TYPE_NAME_ISSUE} | ${epicTypeId}     | ${'Iteration'}
+      ${WORK_ITEM_WIDGETS_NAME_MAP.WEIGHT}    | ${workItemChangeTypeWidgets.WEIGHT}    | ${WORK_ITEM_TYPE_NAME_ISSUE} | ${epicTypeId}     | ${'Weight'}
     `(
       'shows warning message in case of $widgetType widget',
       async ({ workItemType, widgetData, typeTobeConverted, expectedString }) => {
@@ -189,7 +196,7 @@ describe('WorkItemChangeTypeModal component', () => {
 
       await waitForPromises();
 
-      findGlFormSelect().vm.$emit('change', WORK_ITEM_TYPE_ENUM_EPIC);
+      findGlFormSelect().vm.$emit('change', epicTypeId);
 
       await nextTick();
 
@@ -219,7 +226,7 @@ describe('WorkItemChangeTypeModal component', () => {
 
         await waitForPromises();
 
-        findGlFormSelect().vm.$emit('change', WORK_ITEM_TYPE_ENUM_EPIC);
+        findGlFormSelect().vm.$emit('change', epicTypeId);
 
         await nextTick();
 

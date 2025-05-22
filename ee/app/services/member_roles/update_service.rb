@@ -1,27 +1,32 @@
 # frozen_string_literal: true
 
 module MemberRoles
-  class UpdateService < BaseService
-    def execute(member_role)
-      @member_role = member_role
+  class UpdateService < ::Authz::CustomRoles::BaseService
+    def execute(role)
+      @role = role
 
       return authorized_error unless allowed?
 
-      update_member_role
+      update_role
     end
 
     private
 
-    def update_member_role
-      member_role.assign_attributes(params.slice(:name, :description, *MemberRole.all_customizable_permissions.keys))
+    def update_role
+      role.assign_attributes(params.slice(:name, :description,
+        *MemberRole.all_customizable_permissions.keys))
 
-      if member_role.save
-        log_audit_event(member_role, action: :updated)
+      if role.save
+        log_audit_event(action: :updated)
 
-        ::ServiceResponse.success(payload: { member_role: member_role })
+        success
       else
-        ::ServiceResponse.error(message: member_role.errors.full_messages, payload: { member_role: member_role.reset })
+        error
       end
+    end
+
+    def allowed?
+      can?(current_user, :admin_member_role, role)
     end
   end
 end

@@ -1,4 +1,9 @@
-import { clearDuoChatCommands, sendDuoChatCommand, utils } from 'ee/ai/utils';
+import {
+  clearDuoChatCommands,
+  sendDuoChatCommand,
+  generateEventLabelFromText,
+  utils,
+} from 'ee/ai/utils';
 import { duoChatGlobalState } from '~/super_sidebar/constants';
 
 describe('AI Utils', () => {
@@ -43,9 +48,16 @@ describe('AI Utils', () => {
 
     describe('commands', () => {
       const newCommand = { question: 'new', resourceId: '2', variables: { otherStuff: '' } };
+      let originalRequestIdleCallback;
+
+      beforeEach(() => {
+        originalRequestIdleCallback = window.requestIdleCallback;
+        window.requestIdleCallback = (callback) => callback();
+      });
 
       afterEach(() => {
         duoChatGlobalState.commands = [];
+        window.requestIdleCallback = originalRequestIdleCallback;
       });
 
       it.each`
@@ -55,40 +67,7 @@ describe('AI Utils', () => {
       `('Adds new command to existing commands $text', ({ commands }) => {
         duoChatGlobalState.commands = [...commands];
         sendDuoChatCommand(newCommand);
-        expect(duoChatGlobalState.commands).toEqual([
-          ...commands,
-          { ...newCommand, fromButton: false },
-        ]);
-      });
-    });
-
-    describe('fromButton parameter', () => {
-      afterEach(() => {
-        duoChatGlobalState.commands = [];
-      });
-
-      it('adds command with fromButton=false by default', () => {
-        sendDuoChatCommand({ question: '/feedback', resourceId: '1' });
-        expect(duoChatGlobalState.commands[0]).toEqual({
-          question: '/feedback',
-          resourceId: '1',
-          variables: {},
-          fromButton: false,
-        });
-      });
-
-      it('adds command with fromButton=true when specified', () => {
-        sendDuoChatCommand({
-          question: '/feedback',
-          resourceId: '1',
-          fromButton: true,
-        });
-        expect(duoChatGlobalState.commands[0]).toEqual({
-          question: '/feedback',
-          resourceId: '1',
-          variables: {},
-          fromButton: true,
-        });
+        expect(duoChatGlobalState.commands).toEqual([...commands, newCommand]);
       });
     });
   });
@@ -132,6 +111,26 @@ describe('AI Utils', () => {
     it('clears all existing commands', () => {
       clearDuoChatCommands();
       expect(duoChatGlobalState.commands).toEqual([]);
+    });
+  });
+
+  describe('generateEventLabelFromText', () => {
+    it.each([
+      {
+        input: 'What are the main points from this MR discussion?',
+        expected: 'what_are_the_main_points_from_this_mr_discussion',
+      },
+      {
+        input: "What's going on with this code?!",
+        expected: 'whats_going_on_with_this_code',
+      },
+      {
+        input:
+          'A very long string that should be truncated because it exceeds the maximum length of fifty characters',
+        expected: 'a_very_long_string_that_should_be_truncated_becaus',
+      },
+    ])('converts "$input" to "$expected"', ({ input, expected }) => {
+      expect(generateEventLabelFromText(input)).toBe(expected);
     });
   });
 });

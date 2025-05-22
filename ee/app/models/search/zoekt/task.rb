@@ -30,7 +30,7 @@ module Search
       scope :pending_or_processing, -> { where(state: %i[pending processing]) }
       scope :processing_queue, -> { perform_now.pending_or_processing }
 
-      enum state: {
+      enum :state, {
         pending: 0,
         processing: 1,
         done: 10,
@@ -39,7 +39,7 @@ module Search
         orphaned: 256
       }
 
-      enum task_type: {
+      enum :task_type, {
         index_repo: 0,
         force_index_repo: 1,
         delete_repo: 50
@@ -126,7 +126,8 @@ module Search
         project = task.zoekt_repository&.project
         return :orphaned unless project
 
-        return :skipped if task.zoekt_repository.failed?
+        zoekt_repository = task.zoekt_repository
+        return :skipped unless Repository::INDEXABLE_STATES.include?(zoekt_repository.state.to_sym)
 
         # Mark tasks as done since we have nothing to index
         return :done unless project.repo_exists?

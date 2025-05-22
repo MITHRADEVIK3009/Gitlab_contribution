@@ -23,6 +23,8 @@ export const initAiSettings = (id, component) => {
     duoAvailability,
     areDuoSettingsLocked,
     experimentFeaturesEnabled,
+    duoCoreFeaturesEnabled,
+    promptCacheEnabled,
     redirectPath,
     updateId,
     duoProVisible,
@@ -34,10 +36,13 @@ export const initAiSettings = (id, component) => {
     amazonQAvailable,
     amazonQAutoReviewEnabled,
     onGeneralSettingsPage,
-    configurationSettingsPath,
     areExperimentSettingsAllowed,
-    showRedirectBanner,
+    arePromptCacheSettingsAllowed,
     enabledExpandedLogging,
+    duoChatExpirationDays,
+    duoChatExpirationColumn,
+    duoProOrDuoEnterpriseTier,
+    shouldShowDuoAvailability,
   } = el.dataset;
 
   let cascadingSettingsDataParsed;
@@ -59,6 +64,8 @@ export const initAiSettings = (id, component) => {
       areDuoSettingsLocked: parseBoolean(areDuoSettingsLocked),
       duoAvailability,
       experimentFeaturesEnabled: parseBoolean(experimentFeaturesEnabled),
+      duoCoreFeaturesEnabled: parseBoolean(duoCoreFeaturesEnabled),
+      promptCacheEnabled: parseBoolean(promptCacheEnabled),
       disabledDirectConnectionMethod: parseBoolean(disabledDirectConnectionMethod),
       showEarlyAccessBanner: parseBoolean(showEarlyAccessBanner),
       betaSelfHostedModelsEnabled: parseBoolean(betaSelfHostedModelsEnabled),
@@ -68,9 +75,12 @@ export const initAiSettings = (id, component) => {
       amazonQAvailable: parseBoolean(amazonQAvailable),
       amazonQAutoReviewEnabled: parseBoolean(amazonQAutoReviewEnabled),
       onGeneralSettingsPage: parseBoolean(onGeneralSettingsPage),
-      configurationSettingsPath,
       areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
-      showRedirectBanner: parseBoolean(showRedirectBanner),
+      arePromptCacheSettingsAllowed: parseBoolean(arePromptCacheSettingsAllowed),
+      duoChatExpirationDays: parseInt(duoChatExpirationDays, 10),
+      duoChatExpirationColumn,
+      duoProOrDuoEnterpriseTier,
+      shouldShowDuoAvailability: parseBoolean(shouldShowDuoAvailability),
     },
     render: (createElement) =>
       createElement(component, {

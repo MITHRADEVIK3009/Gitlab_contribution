@@ -4,18 +4,17 @@ module CloudConnector
   module SelfManaged
     class AccessDataReader
       include ::CloudConnector::Utils
-      include Gitlab::Utils::StrongMemoize
 
       def read_available_services
         service_descriptors = access_record_data&.[]('available_services') || []
         service_descriptors.map { |access_data| build_available_service_data(access_data) }.index_by(&:name)
       end
-      strong_memoize_attr :read_available_services
 
       private
 
       def access_record_data
-        ::CloudConnector::Access.last&.data
+        # TODO: replace to `.last_catalog` when we deprecate the `data`
+        ::CloudConnector::Access.with_data.last&.data
       end
 
       def build_available_service_data(access_data)

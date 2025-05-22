@@ -1,6 +1,6 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlEmptyState } from '@gitlab/ui';
+import { GlCollapse, GlEmptyState } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
@@ -31,6 +31,7 @@ import {
   DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE_WITH_GROUP_SETTINGS,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/lib';
 import EditorComponent from 'ee/security_orchestration/components/policy_editor/scan_result/editor_component.vue';
+import PolicyExceptions from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/policy_exceptions.vue';
 import {
   DEFAULT_ASSIGNED_POLICY_PROJECT,
   NAMESPACE_TYPES,
@@ -170,6 +171,9 @@ describe('EditorComponent', () => {
   const findBotCommentAction = () => wrapper.findComponent(BotCommentAction);
   const findBotCommentActions = () => wrapper.findAllComponents(BotCommentAction);
   const findWarnAction = () => wrapper.findByTestId('warn-action');
+  const findAdvancedSectionButton = () => wrapper.findByTestId('collapse-button');
+  const findCollapseSection = () => wrapper.findComponent(GlCollapse);
+  const findPolicyExceptions = () => wrapper.findComponent(PolicyExceptions);
 
   beforeEach(() => {
     getInvalidBranches.mockClear();
@@ -192,6 +196,7 @@ describe('EditorComponent', () => {
       factory({ provide: { namespaceType } });
       expect(findPolicyEditorLayout().props('policy')).toStrictEqual(policy);
       expect(findPolicyEditorLayout().props('hasParsingError')).toBe(false);
+      expect(findPolicyExceptions().exists()).toBe(false);
     });
 
     it.each`
@@ -297,6 +302,33 @@ describe('EditorComponent', () => {
         expect(findBotCommentAction().exists()).toBe(false);
         expect(findAllActionSections()).toHaveLength(1);
         expect(findWarnAction().exists()).toBe(true);
+      });
+    });
+
+    describe('advanced section', () => {
+      beforeEach(async () => {
+        await factory();
+      });
+
+      it('renders the collapse button with the correct text', () => {
+        const collapseButton = findAdvancedSectionButton();
+        expect(collapseButton.exists()).toBe(true);
+        expect(collapseButton.text()).toContain('Advanced');
+      });
+
+      it('initializes with the collapse section closed', () => {
+        expect(findCollapseSection().props('visible')).toBe(false);
+        expect(findAdvancedSectionButton().props('icon')).toBe('chevron-right');
+      });
+
+      it('toggles the collapse section when the button is clicked', async () => {
+        const collapseButton = findAdvancedSectionButton();
+        await collapseButton.vm.$emit('click');
+        expect(findCollapseSection().props('visible')).toBe(true);
+        expect(collapseButton.props('icon')).toBe('chevron-down');
+        await collapseButton.vm.$emit('click');
+        expect(findCollapseSection().props('visible')).toBe(false);
+        expect(collapseButton.props('icon')).toBe('chevron-right');
       });
     });
   });
@@ -910,6 +942,14 @@ describe('EditorComponent', () => {
         fail: OPEN,
       });
       expect(findFallbackAndEdgeCasesSection().props('hasError')).toBe(false);
+    });
+  });
+
+  describe('bypass options', () => {
+    it('renders bypass policy exceptions when ff is true', () => {
+      factory({ provide: { glFeatures: { securityPoliciesBypassOptions: true } } });
+
+      expect(findPolicyExceptions().exists()).toBe(true);
     });
   });
 

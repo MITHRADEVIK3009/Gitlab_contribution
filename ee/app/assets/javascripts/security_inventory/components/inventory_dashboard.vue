@@ -1,92 +1,132 @@
 <script>
-import {
-  GlTableLite,
-  GlButton,
-  GlSkeletonLoader,
-  GlTooltipDirective,
-  GlBreadcrumb,
-  GlPopover,
-} from '@gitlab/ui';
-import EMPTY_SUBGROUP_SVG from '@gitlab/svgs/dist/illustrations/empty-state/empty-projects-md.svg?url';
+import { GlBreadcrumb, GlButton } from '@gitlab/ui';
+import { debounce } from 'lodash';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import { __, s__ } from '~/locale';
+import { s__ } from '~/locale';
 import { createAlert } from '~/alert';
-import { getLocationHash, PATH_SEPARATOR } from '~/lib/utils/url_utility';
-import { SEVERITY_CLASS_NAME_MAP } from 'ee/vue_shared/security_reports/components/constants';
+import {
+  getLocationHash,
+  PATH_SEPARATOR,
+  queryToObject,
+  setUrlParams,
+  updateHistory,
+} from '~/lib/utils/url_utility';
+import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
+import { SIDEBAR_VISIBLE_STORAGE_KEY } from '../constants';
 import SubgroupsAndProjectsQuery from '../graphql/subgroups_and_projects.query.graphql';
-import { isSubGroup } from '../utils';
-import VulnerabilityIndicator from './vulnerability_indicator.vue';
-import ProjectVulnerabilityCounts from './project_vulnerability_counts.vue';
-import ProjectToolCoverageIndicator from './project_tool_coverage_indicator.vue';
-import GroupToolCoverageIndicator from './group_tool_coverage_indicator.vue';
+import { getData, getPageInfo } from '../graphql/helper';
+import SubgroupSidebar from './sidebar/subgroup_sidebar.vue';
 import EmptyState from './empty_state.vue';
-import NameCell from './name_cell.vue';
+import SecurityInventoryTable from './security_inventory_table.vue';
+import InventoryDashboardFilteredSearchBar from './inventory_dashboard_filtered_search_bar.vue';
+
+const PAGE_SIZE = 20;
 
 export default {
   components: {
-    GlTableLite,
-    GlButton,
-    GlSkeletonLoader,
+    SubgroupSidebar,
+    LocalStorageSync,
     GlBreadcrumb,
-    VulnerabilityIndicator,
-    GlPopover,
-    ProjectVulnerabilityCounts,
-    GroupToolCoverageIndicator,
-    ProjectToolCoverageIndicator,
+    GlButton,
     EmptyState,
-    NameCell,
-  },
-  directives: {
-    GlTooltip: GlTooltipDirective,
+    SecurityInventoryTable,
+    InventoryDashboardFilteredSearchBar,
   },
   inject: ['groupFullPath', 'newProjectPath'],
   i18n: {
     errorFetchingChildren: s__(
       'SecurityInventory||An error occurred while fetching subgroups and projects. Please try again.',
     ),
-    projectConfigurationTooltipTitle: s__('SecurityInventory|Manage security configuration'),
-    projectVulnerabilitiesTooltipTitle: s__('SecurityInventory|Project vulnerabilities'),
+    loadMore: s__('SecurityInventory|Load more'),
   },
-  fields: [
-    { key: 'name', label: __('Name') },
-    { key: 'vulnerabilities', label: __('Vulnerabilities') },
-    { key: 'toolCoverage', label: __('Tool Coverage') },
-    { key: 'actions', label: '' },
-  ],
-  EMPTY_SUBGROUP_SVG,
   data() {
     return {
-      children: [],
       activeFullPath: this.groupFullPath,
+      sidebarVisible: true,
+      filters: {
+        search: this.getSearchParams(),
+      },
+      // displayItems is the combined list of Project and Subgroups to be shown in the UI.
+      displayItems: [],
+      subgroupItems: [],
+      projectItems: [],
+      subgroupsPageInfo: {
+        hasNextPage: false,
+        endCursor: null,
+      },
+      projectsPageInfo: {
+        hasNextPage: false,
+        endCursor: null,
+      },
+      isLoadingMore: false,
+      projectsInitialized: false,
     };
   },
   apollo: {
-    children: {
+    subgroupItems: {
       query: SubgroupsAndProjectsQuery,
       variables() {
         return {
           fullPath: this.activeFullPath,
+          search: this.filters.search || '',
+          hasSearch: this.hasSearch,
+          subgroupsFirst: PAGE_SIZE,
+          subgroupsAfter: null,
+          projectsFirst: PAGE_SIZE,
+          projectsAfter: null,
         };
       },
       update(data) {
-        return this.transformData(data);
+        const groupData = getData(data, 'group');
+        if (!groupData) return [];
+
+        return getData(groupData, 'descendantGroups.nodes', []);
+      },
+      result({ data }) {
+        const groupData = getData(data, 'group');
+        if (!groupData) return;
+
+        this.subgroupsPageInfo = getPageInfo(groupData, 'descendantGroups.pageInfo');
+        this.projectsPageInfo = getPageInfo(groupData, 'projects.pageInfo');
+
+        const subgroups = getData(groupData, 'descendantGroups.nodes', []);
+        this.projectItems = getData(groupData, 'projects.nodes', []);
+        this.projectsInitialized = true;
+
+        // Initially, populate items with only subgroups
+        this.displayItems = [...subgroups];
+
+        // Once all subgroups are loaded, display both subgroups and projects
+        if (!this.hasMoreSubgroups) {
+          this.displayItems = [...subgroups, ...this.projectItems];
+        }
       },
       error(error) {
-        createAlert({
-          message: this.$options.i18n.errorFetchingChildren,
-          error,
-          captureError: true,
-        });
-        Sentry.captureException(error);
+        this.handleError(error);
       },
     },
   },
   computed: {
+    hasMoreSubgroups() {
+      return this.subgroupsPageInfo?.hasNextPage;
+    },
+    hasMoreProjects() {
+      return this.projectsPageInfo?.hasNextPage;
+    },
     isLoading() {
-      return this.$apollo.queries.children.loading;
+      return this.$apollo.queries.subgroupItems.loading && !this.isLoadingMore;
+    },
+    hasSearch() {
+      return Boolean(this.filters.search);
     },
     hasChildren() {
-      return this.children.length > 0;
+      return this.displayItems.length > 0;
+    },
+    showLoadMoreButton() {
+      return this.hasMoreSubgroups || this.hasMoreProjects;
+    },
+    showEmptyState() {
+      return !this.isLoading && !this.hasChildren;
     },
     crumbs() {
       const pathParts = this.activeFullPath.split(PATH_SEPARATOR);
@@ -104,151 +144,189 @@ export default {
     },
   },
   created() {
-    this.handleLocationHashChange();
+    this.debouncedFilter = debounce(this.performFilter, 50);
+    this.initializeFromUrl();
     window.addEventListener('hashchange', this.handleLocationHashChange);
   },
   beforeDestroy() {
     window.removeEventListener('hashchange', this.handleLocationHashChange);
   },
   methods: {
-    isSubGroup,
-    transformData(data) {
-      const groupData = data?.group;
-      if (!groupData) return [];
-
-      return [
-        ...this.transformGroups(groupData?.descendantGroups?.nodes),
-        ...this.transformProjects(groupData?.projects?.nodes),
-      ];
+    handleError(error) {
+      createAlert({
+        message: this.$options.i18n.errorFetchingChildren,
+        error,
+        captureError: true,
+      });
+      Sentry.captureException(error);
     },
-
-    transformGroups(nodes) {
-      return (
-        nodes?.map(
-          ({
-            __typename,
-            id,
-            name,
-            avatarUrl,
-            webUrl,
-            fullPath,
-            descendantGroupsCount,
-            projectsCount,
-            vulnerabilitySeveritiesCount,
-          }) => ({
-            __typename,
-            id,
-            name,
-            avatarUrl,
-            webUrl,
-            fullPath,
-            descendantGroupsCount,
-            projectsCount,
-            vulnerabilitySeveritiesCount,
-          }),
-        ) || []
-      );
+    getSearchParams() {
+      return queryToObject(window.location.search).search;
     },
-
-    transformProjects(nodes) {
-      return (
-        nodes?.map(
-          ({
-            __typename,
-            id,
-            name,
-            avatarUrl,
-            webUrl,
-            fullPath,
-            vulnerabilitySeveritiesCount,
-            securityScanners,
-          }) => ({
-            __typename,
-            id,
-            name,
-            avatarUrl,
-            webUrl,
-            fullPath,
-            vulnerabilitySeveritiesCount,
-            securityScanners,
-          }),
-        ) || []
-      );
-    },
-    projectSecurityConfigurationPath(item) {
-      return item?.webUrl ? `${item.webUrl}/-/security/configuration` : '#';
+    initializeFromUrl() {
+      this.handleLocationHashChange();
+      this.filters.search = this.getSearchParams();
     },
     handleLocationHashChange() {
       let hash = getLocationHash();
       if (!hash) {
         hash = this.groupFullPath;
       }
-      this.activeFullPath = hash;
+      if (this.activeFullPath !== hash) {
+        this.activeFullPath = hash;
+        this.resetData();
+      }
     },
-    vulnerabilitiesCountsObject(vulnerabilitySeveritiesCount) {
-      return Object.entries(vulnerabilitySeveritiesCount)
-        .filter(([key]) => key !== '__typename')
-        .map(([key, value]) => ({
-          label: key,
-          value,
-          icon: `severity-${key}`,
-          iconColor: SEVERITY_CLASS_NAME_MAP[key],
-        }));
+    resetData() {
+      this.displayItems = [];
+      this.subgroupItems = [];
+      this.projectItems = [];
+      this.subgroupsPageInfo = {
+        hasNextPage: false,
+        endCursor: null,
+      };
+      this.projectsPageInfo = {
+        hasNextPage: false,
+        endCursor: null,
+      };
+      this.isLoadingMore = false;
+      this.projectsInitialized = false;
+    },
+    async loadMore() {
+      if (this.isLoadingMore) return;
+      this.isLoadingMore = true;
+
+      try {
+        if (this.hasMoreSubgroups) {
+          await this.loadMoreSubgroups();
+        } else {
+          await this.loadMoreProjects();
+        }
+      } catch (error) {
+        this.handleError(error);
+      } finally {
+        this.isLoadingMore = false;
+      }
+    },
+    /**
+     * Abstracts the GraphQL query for fetching subgroups and projects
+     * @param {Object} options - Query options
+     * @param {Number} options.subgroupsFirst - Number of subgroups to fetch
+     * @param {String} options.subgroupsAfter - Cursor for subgroups pagination
+     * @param {Number} options.projectsFirst - Number of projects to fetch
+     * @param {String} options.projectsAfter - Cursor for projects pagination
+     * @returns {Promise} Apollo query promise
+     */
+    async fetchSubgroupsAndProjects(options = {}) {
+      const {
+        subgroupsFirst = 0,
+        subgroupsAfter = null,
+        projectsFirst = 0,
+        projectsAfter = null,
+      } = options;
+
+      return this.$apollo.query({
+        query: SubgroupsAndProjectsQuery,
+        variables: {
+          fullPath: this.activeFullPath,
+          search: this.filters.search || '',
+          hasSearch: this.hasSearch,
+          subgroupsFirst,
+          subgroupsAfter,
+          projectsFirst,
+          projectsAfter,
+        },
+      });
+    },
+    async loadMoreSubgroups() {
+      const { data } = await this.fetchSubgroupsAndProjects({
+        subgroupsFirst: PAGE_SIZE,
+        subgroupsAfter: this.subgroupsPageInfo.endCursor,
+      });
+
+      const groupData = getData(data, 'group');
+      if (!groupData) return;
+
+      const newSubgroups = getData(groupData, 'descendantGroups.nodes', []);
+      this.subgroupsPageInfo = getPageInfo(groupData, 'descendantGroups.pageInfo');
+      this.subgroupItems = [...this.subgroupItems, ...newSubgroups];
+
+      if (!this.hasMoreSubgroups) {
+        this.displayItems = [...this.subgroupItems, ...this.projectItems];
+      } else {
+        this.displayItems = [...this.subgroupItems];
+      }
+    },
+    async loadMoreProjects() {
+      const { data } = await this.fetchSubgroupsAndProjects({
+        projectsFirst: PAGE_SIZE,
+        projectsAfter: this.projectsPageInfo.endCursor,
+      });
+
+      const groupData = getData(data, 'group');
+      if (!groupData) return;
+
+      const newProjects = getData(groupData, 'projects.nodes', []);
+      this.projectsPageInfo = getPageInfo(groupData, 'projects.pageInfo');
+      this.projectItems = [...this.projectItems, ...newProjects];
+
+      this.displayItems = [...this.subgroupItems, ...this.projectItems];
+    },
+    toggleSidebar(value = !this.sidebarVisible) {
+      this.sidebarVisible = value;
+    },
+    filterSubgroupsAndProjects(filters) {
+      this.filters = filters;
+      this.debouncedFilter(filters);
+    },
+    performFilter(filters) {
+      const currentHash = getLocationHash();
+      const newUrl = setUrlParams(filters, window.location.href, true);
+      const urlWithHashPreserved = newUrl.split('#')[0] + (currentHash ? `#${currentHash}` : '');
+      updateHistory({
+        url: urlWithHashPreserved,
+      });
     },
   },
+  SIDEBAR_VISIBLE_STORAGE_KEY,
 };
 </script>
 
 <template>
-  <div class="gl-mt-5">
-    <gl-breadcrumb :items="crumbs" :auto-resize="true" size="md" class="gl-mb-5" />
-    <template v-if="isLoading">
-      <gl-skeleton-loader />
-    </template>
-    <template v-else-if="!hasChildren"><empty-state /></template>
-    <gl-table-lite v-else :items="children" :fields="$options.fields" hover>
-      <template #cell(name)="{ item = {} }">
-        <name-cell :item="item" />
-      </template>
-
-      <template #cell(vulnerabilities)="{ item: { vulnerabilitySeveritiesCount, webUrl }, index }">
-        <div :id="`vulnerabilities-count-${index}`" class="gl-cursor-pointer">
-          <vulnerability-indicator :counts="vulnerabilitySeveritiesCount" />
-        </div>
-        <gl-popover
-          :title="$options.i18n.projectVulnerabilitiesTooltipTitle"
-          :target="`vulnerabilities-count-${index}`"
-          show-close-button
-        >
-          <project-vulnerability-counts
-            :severity-items="vulnerabilitiesCountsObject(vulnerabilitySeveritiesCount)"
-            :web-url="webUrl"
-          />
-        </gl-popover>
-      </template>
-
-      <template #cell(toolCoverage)="{ item }">
-        <div id="tool-coverage" class="gl-cursor-pointer">
-          <group-tool-coverage-indicator v-if="isSubGroup(item)" />
-          <project-tool-coverage-indicator
-            v-else
-            :security-scanners="item.securityScanners"
-            :project-name="item.name"
-          />
-        </div>
-      </template>
-
-      <template #cell(actions)="{ item }">
-        <gl-button
-          v-if="!isSubGroup(item)"
-          v-gl-tooltip.hover.left
-          :href="projectSecurityConfigurationPath(item)"
-          class="gl-ml-3"
-          :aria-label="$options.i18n.projectConfigurationTooltipTitle"
-          :title="$options.i18n.projectConfigurationTooltipTitle"
-          icon="settings"
+  <div class="-gl-mb-10 gl-mt-5">
+    <div
+      class="gl-flex gl-w-full gl-border-b-1 gl-border-t-1 gl-border-gray-100 gl-bg-subtle gl-border-b-solid gl-border-t-solid"
+    >
+      <gl-button icon="sidebar" icon-only class="gl-m-3" @click="toggleSidebar()" />
+      <inventory-dashboard-filtered-search-bar
+        class="gl-flex-auto gl-items-center"
+        :initial-filters="filters"
+        :namespace="activeFullPath"
+        @filterSubgroupsAndProjects="filterSubgroupsAndProjects"
+      />
+    </div>
+    <local-storage-sync
+      v-model="sidebarVisible"
+      :storage-key="$options.SIDEBAR_VISIBLE_STORAGE_KEY"
+      @input="toggleSidebar"
+    />
+    <div class="gl-flex">
+      <subgroup-sidebar v-if="sidebarVisible" :active-full-path="activeFullPath" />
+      <div class="gl-w-auto gl-grow" :class="{ 'gl-pl-5': sidebarVisible }">
+        <gl-breadcrumb :items="crumbs" :auto-resize="true" size="md" class="gl-my-5" />
+        <empty-state v-if="showEmptyState" />
+        <security-inventory-table
+          v-else
+          :items="displayItems"
+          :is-loading="isLoading"
+          :has-search="hasSearch"
         />
-      </template>
-    </gl-table-lite>
+        <div v-if="showLoadMoreButton" class="gl-mt-5 gl-flex gl-justify-center">
+          <gl-button data-testid="load-more-button" :loading="isLoadingMore" @click="loadMore">
+            {{ $options.i18n.loadMore }}
+          </gl-button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

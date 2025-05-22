@@ -5,6 +5,8 @@ require 'spec_helper'
 # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
 # noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::WorkspacesToBeReturnedFinder, feature_category: :workspaces do
+  include_context "with constant modules"
+
   let_it_be(:user) { create(:user) }
   let_it_be(:agent) { create(:ee_cluster_agent, :with_existing_workspaces_agent_config) }
 
@@ -25,8 +27,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
       :workspace,
       :without_realistic_after_create_timestamp_updates,
       name: "workspace_that_is_terminated",
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::TERMINATED,
-      actual_state: RemoteDevelopment::WorkspaceOperations::States::TERMINATED,
+      desired_state: states_module::TERMINATED,
+      actual_state: states_module::TERMINATED,
       agent: agent,
       user: user,
       force_include_all_resources: false,
@@ -39,8 +41,22 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
       :workspace,
       :without_realistic_after_create_timestamp_updates,
       name: "workspace_desired_is_terminated_actual_is_terminating",
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::TERMINATED,
-      actual_state: RemoteDevelopment::WorkspaceOperations::States::TERMINATING,
+      desired_state: states_module::TERMINATED,
+      actual_state: states_module::TERMINATING,
+      agent: agent,
+      user: user,
+      force_include_all_resources: false,
+      responded_to_agent_at: 2.hours.ago
+    )
+  end
+
+  let_it_be(:workspace_with_neither_actual_nor_desired_state_terminated, reload: true) do
+    create(
+      :workspace,
+      :without_realistic_after_create_timestamp_updates,
+      name: "workspace_desired_state_and_actual_state_are_not_terminated",
+      desired_state: states_module::RUNNING,
+      actual_state: states_module::RUNNING,
       agent: agent,
       user: user,
       force_include_all_resources: false,
@@ -65,6 +81,18 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
       :workspace,
       :without_realistic_after_create_timestamp_updates,
       name: "workspace_with_new_update_to_desired_state",
+      agent: agent,
+      user: user,
+      force_include_all_resources: false,
+      responded_to_agent_at: 2.hours.ago
+    )
+  end
+
+  let_it_be(:workspace_with_new_update_to_actual_state, reload: true) do
+    create(
+      :workspace,
+      :without_realistic_after_create_timestamp_updates,
+      name: "workspace_with_new_update_to_actual_state",
       agent: agent,
       user: user,
       force_include_all_resources: false,
@@ -101,15 +129,15 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
     agent.reload
 
     # desired_state_updated_at IS NOT more recent than responded_to_agent_at
-    workspace_only_returned_by_full_update.update_attribute(
-      :desired_state_updated_at,
-      workspace_only_returned_by_full_update.responded_to_agent_at - 1.hour
+    workspace_only_returned_by_full_update.update!(
+      desired_state_updated_at: workspace_only_returned_by_full_update.responded_to_agent_at - 1.hour,
+      actual_state_updated_at: workspace_only_returned_by_full_update.responded_to_agent_at - 1.hour
     )
 
     # desired_state_updated_at IS NOT more recent than responded_to_agent_at
-    workspace_that_is_terminated.update_attribute(
-      :desired_state_updated_at,
-      workspace_that_is_terminated.responded_to_agent_at - 1.hour
+    workspace_that_is_terminated.update!(
+      desired_state_updated_at: workspace_only_returned_by_full_update.responded_to_agent_at - 1.hour,
+      actual_state_updated_at: workspace_only_returned_by_full_update.responded_to_agent_at - 1.hour
     )
 
     # desired_state_updated_at IS NOT more recent than responded_to_agent_at
@@ -124,10 +152,22 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
       workspace_desired_is_terminated_actual_is_terminating.responded_to_agent_at - 1.hour
     )
 
+    # desired_state_updated_at IS NOT more recent than responded_to_agent_at
+    workspace_with_neither_actual_nor_desired_state_terminated.update_attribute(
+      :desired_state_updated_at,
+      workspace_with_neither_actual_nor_desired_state_terminated.responded_to_agent_at - 1.hour
+    )
+
     # desired_state_updated_at IS more recent than responded_to_agent_at
     workspace_with_new_update_to_desired_state.update_attribute(
       :desired_state_updated_at,
       workspace_with_new_update_to_desired_state.responded_to_agent_at + 1.hour
+    )
+
+    # actual_state_updated_at IS more recent than responded_to_agent_at
+    workspace_with_new_update_to_actual_state.update_attribute(
+      :actual_state_updated_at,
+      workspace_with_new_update_to_actual_state.responded_to_agent_at + 1.hour
     )
 
     # desired_state_updated_at IS more recent than responded_to_agent_at
@@ -149,8 +189,12 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
         .to be < workspace_that_is_terminated.responded_to_agent_at
       expect(workspace_desired_is_terminated_actual_is_terminating.desired_state_updated_at)
         .to be < workspace_desired_is_terminated_actual_is_terminating.responded_to_agent_at
+      expect(workspace_with_neither_actual_nor_desired_state_terminated.desired_state_updated_at)
+        .to be < workspace_with_neither_actual_nor_desired_state_terminated.responded_to_agent_at
       expect(workspace_with_new_update_to_desired_state.desired_state_updated_at)
         .to be > workspace_with_new_update_to_desired_state.responded_to_agent_at
+      expect(workspace_with_new_update_to_actual_state.actual_state_updated_at)
+        .to be > workspace_with_new_update_to_actual_state.responded_to_agent_at
       expect(workspace_from_agent_info.desired_state_updated_at)
         .to be < workspace_from_agent_info.responded_to_agent_at
     end
@@ -164,8 +208,10 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
         # Includes ALL workspaces including workspace_only_returned_by_full_update
         workspace_only_returned_by_full_update,
         workspace_desired_is_terminated_actual_is_terminating,
+        workspace_with_neither_actual_nor_desired_state_terminated,
         workspace_from_agent_info,
         workspace_with_new_update_to_desired_state,
+        workspace_with_new_update_to_actual_state,
         workspace_with_force_include_all_resources
       ]
     end
@@ -193,10 +239,17 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Persistence::W
       [
         # Does NOT include workspace_only_returned_by_full_update
         workspace_desired_is_terminated_actual_is_terminating,
+        workspace_with_neither_actual_nor_desired_state_terminated,
         workspace_from_agent_info,
         workspace_with_new_update_to_desired_state,
+        workspace_with_new_update_to_actual_state,
         workspace_with_force_include_all_resources
       ]
+    end
+
+    it "does not return terminated workspaces" do
+      expect(returned_value.fetch(:workspaces_to_be_returned).map(&:name))
+        .not_to include(workspace_that_is_terminated.name)
     end
 
     it "returns only workspaces with new updates to desired state or in workspaces_from_agent_infos" do

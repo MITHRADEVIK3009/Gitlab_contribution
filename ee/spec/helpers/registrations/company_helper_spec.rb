@@ -7,7 +7,6 @@ RSpec.describe Registrations::CompanyHelper, feature_category: :onboarding do
     let(:user) { build_stubbed(:user, onboarding_status_registration_type: 'trial') }
     let(:extra_params) do
       {
-        registration_objective: '_params_registration_objective_',
         jobs_to_be_done_other: '_params_jobs_to_be_done_other'
       }
     end
@@ -25,6 +24,7 @@ RSpec.describe Registrations::CompanyHelper, feature_category: :onboarding do
         submit_path: "/users/sign_up/company?#{extra_params.to_query}",
         first_name: user.first_name,
         last_name: user.last_name,
+        show_name_fields: 'false',
         email_domain: user.email_domain,
         form_type: 'registration',
         track_action_for_errors: 'trial_registration'

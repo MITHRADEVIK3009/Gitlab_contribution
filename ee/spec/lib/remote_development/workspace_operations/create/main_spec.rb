@@ -6,6 +6,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::Main, feature_cat
   let(:context_passed_along_steps) { {} }
   let(:rop_steps) do
     [
+      [RemoteDevelopment::WorkspaceOperations::Create::AgentValidator, :and_then],
       [RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher, :and_then],
       [RemoteDevelopment::WorkspaceOperations::Create::DevfileValidator, :and_then],
       [RemoteDevelopment::WorkspaceOperations::Create::DevfileFlattener, :and_then],
@@ -15,12 +16,16 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::Main, feature_cat
       [RemoteDevelopment::WorkspaceOperations::Create::MainComponentUpdater, :map],
       [RemoteDevelopment::WorkspaceOperations::Create::ProjectClonerComponentInserter, :map],
       [RemoteDevelopment::WorkspaceOperations::Create::VolumeComponentInserter, :map],
-      [RemoteDevelopment::WorkspaceOperations::Create::Creator, :and_then]
+      [RemoteDevelopment::WorkspaceOperations::Create::Creator, :and_then],
+      [observer_class, observer_method],
+      [RemoteDevelopment::WorkspaceOperations::Create::WorkspaceSuccessfulResponseBuilder, :and_then]
     ]
   end
 
   describe "happy path" do
     let(:ok_message_content) { { ok_details: "Everything is OK!" } }
+    let(:observer_class) { RemoteDevelopment::WorkspaceOperations::Create::WorkspaceObserver }
+    let(:observer_method) { :inspect_ok }
 
     let(:expected_response) do
       {
@@ -39,7 +44,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::Main, feature_cat
               .with_context_passed_along_steps(context_passed_along_steps)
               .with_ok_result_for_step(
                 {
-                  step_class: RemoteDevelopment::WorkspaceOperations::Create::Creator,
+                  step_class: RemoteDevelopment::WorkspaceOperations::Create::WorkspaceSuccessfulResponseBuilder,
                   returned_message: RemoteDevelopment::Messages::WorkspaceCreateSuccessful.new(ok_message_content)
                 }
               )
@@ -50,6 +55,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::Main, feature_cat
   describe "error cases" do
     let(:error_details) { "some error details" }
     let(:err_message_content) { { details: error_details } }
+    let(:observer_class) { RemoteDevelopment::WorkspaceOperations::Create::WorkspaceErrorsObserver }
+    let(:observer_method) { :inspect_err }
 
     shared_examples "rop invocation with error response" do
       it "returns expected response" do
@@ -69,6 +76,19 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::Main, feature_cat
     # rubocop:disable Layout/LineLength -- we want to avoid excessive wrapping for RSpec::Parameterized Nested Array Style so we can have formatting consistency between entries
     where(:case_name, :err_result_for_step, :expected_response) do
       [
+        [
+          "when AgentValidator returns WorkspaceCreateParamsValidationFailed",
+          {
+            step_class: RemoteDevelopment::WorkspaceOperations::Create::AgentValidator,
+            returned_message:
+              lazy { RemoteDevelopment::Messages::WorkspaceCreateParamsValidationFailed.new(err_message_content) }
+          },
+          {
+            status: :error,
+            message: lazy { "Workspace create params validation failed: #{error_details}" },
+            reason: :bad_request
+          },
+        ],
         [
           "when DevfileFetcher returns WorkspaceCreateParamsValidationFailed",
           {

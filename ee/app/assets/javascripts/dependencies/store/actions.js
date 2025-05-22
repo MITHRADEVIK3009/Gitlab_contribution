@@ -7,17 +7,20 @@ import {
 } from '~/lib/utils/common_utils';
 import { __, sprintf } from '~/locale';
 import { HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { OPERATOR_NOT } from '~/vue_shared/components/filtered_search_bar/constants';
+import projectDependencies from '../graphql/project_dependencies.query.graphql';
+import groupDependencies from '../graphql/group_dependencies.query.graphql';
 import {
+  EXPORT_STARTED_MESSAGE,
   FETCH_ERROR_MESSAGE,
   FETCH_ERROR_MESSAGE_WITH_DETAILS,
   FETCH_EXPORT_ERROR_MESSAGE,
-  EXPORT_STARTED_MESSAGE,
   LICENSES_FETCH_ERROR_MESSAGE,
   VULNERABILITIES_FETCH_ERROR_MESSAGE,
 } from './constants';
 import * as types from './mutation_types';
-import { isValidResponse } from './utils';
+import { graphQLClient, isValidResponse } from './utils';
 
 export const setDependenciesEndpoint = ({ commit }, endpoint) =>
   commit(types.SET_DEPENDENCIES_ENDPOINT, endpoint);
@@ -29,9 +32,9 @@ export const setNamespaceType = ({ commit }, payload) => commit(types.SET_NAMESP
 
 export const setPageInfo = ({ commit }, payload) => commit(types.SET_PAGE_INFO, payload);
 
-export const requestDependencies = ({ commit }) => commit(types.REQUEST_DEPENDENCIES);
+export const setFullPath = ({ commit }, fullPath) => commit(types.SET_FULL_PATH, fullPath);
 
-export const setComponentIds = ({ commit }, payload) => commit(types.SET_COMPONENT_IDS, payload);
+export const requestDependencies = ({ commit }) => commit(types.REQUEST_DEPENDENCIES);
 
 const parseCursorPagination = (headers) => {
   return {
@@ -119,14 +122,108 @@ export const fetchDependencies = ({ state, dispatch }, params) => {
     });
 };
 
-export const setSortField = ({ commit, dispatch }, id) => {
-  commit(types.SET_SORT_FIELD, id);
-  dispatch('fetchDependencies', { page: 1 });
+const buildGraphQLPaginationVariables = ({ cursor, pageInfo = {}, pageSize = 20 }) => {
+  const isInitialPage = !cursor;
+  const isNavigatingBackward = cursor === pageInfo.startCursor;
+
+  if (isInitialPage) {
+    return { first: pageSize };
+  }
+
+  if (isNavigatingBackward) {
+    return {
+      last: pageSize,
+      before: cursor,
+    };
+  }
+
+  // Default to forward navigation for all other cases
+  return {
+    first: pageSize,
+    after: cursor,
+  };
 };
 
-export const toggleSortOrder = ({ commit, dispatch }) => {
+const buildGraphQLFilterOptions = (searchFilterParameters) => {
+  const { component_names: componentNamesFilters } = searchFilterParameters;
+
+  const filterOptions = {};
+
+  if (componentNamesFilters?.length > 0) {
+    filterOptions.componentNames = componentNamesFilters;
+  }
+
+  return filterOptions;
+};
+
+const buildGraphQLSortOptions = (sortField = '', sortOrder = '') => {
+  if (!sortField || !sortOrder) {
+    return {};
+  }
+
+  return {
+    sort: `${sortField.toUpperCase()}_${sortOrder.toUpperCase()}`,
+  };
+};
+
+const mapGraphQLDependencyToStore = (dependency) => ({
+  ...dependency,
+  occurrenceId: getIdFromGraphQLId(dependency.id),
+  // the componentId is needed to fetch related vulnerabilities
+  componentId: getIdFromGraphQLId(dependency.id),
+  // Note: This will be mapped to an actual value, once the field has been added to the GraphQL query
+  // Related issue: https://gitlab.com/gitlab-org/gitlab/-/issues/532226
+  projectCount: 1,
+});
+
+export const fetchDependenciesViaGraphQL = ({ state, dispatch, commit }, params = {}) => {
+  dispatch('requestDependencies');
+
+  const { cursor, pageSize } = params;
+  const { fullPath, namespaceType, pageInfo, sortField, sortOrder, searchFilterParameters } = state;
+
+  const query = namespaceType === 'group' ? groupDependencies : projectDependencies;
+
+  const variables = {
+    fullPath,
+    ...buildGraphQLPaginationVariables({
+      cursor,
+      pageInfo,
+      pageSize,
+    }),
+    ...buildGraphQLFilterOptions(searchFilterParameters),
+    ...buildGraphQLSortOptions(sortField, sortOrder),
+  };
+
+  graphQLClient
+    .query({
+      query,
+      variables,
+    })
+    .then(({ data }) => {
+      const { nodes: dependenciesData, pageInfo: responsePageInfo } = data.namespace.dependencies;
+
+      const dependencies = dependenciesData.map(mapGraphQLDependencyToStore);
+
+      commit(types.RECEIVE_DEPENDENCIES_SUCCESS, {
+        dependencies,
+        pageInfo: responsePageInfo,
+      });
+    })
+    .catch((error) => {
+      dispatch('receiveDependenciesError', error);
+
+      const errorMessage = error.message || FETCH_ERROR_MESSAGE;
+      createAlert({ message: errorMessage });
+    });
+};
+
+export const setSortField = ({ commit }, id) => {
+  commit(types.SET_SORT_FIELD, id);
+};
+
+export const toggleSortOrder = ({ commit }) => {
   commit(types.TOGGLE_SORT_ORDER);
-  dispatch('fetchDependencies', { page: 1 });
 };
 
 export const fetchExport = ({ state, commit }, params) => {

@@ -46,6 +46,14 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_one(:index_status).class_name(Elastic::GroupIndexStatus).with_foreign_key(:namespace_id).dependent(:destroy) }
     it { is_expected.to have_many(:security_exclusions).class_name('Security::GroupSecurityExclusion') }
     it { is_expected.to have_many(:enterprise_users).through(:enterprise_user_details).source(:user) }
+    it { is_expected.to have_many(:subscription_seat_assignments).class_name('GitlabSubscriptions::SeatAssignment') }
+
+    it do
+      is_expected.to have_many(:ai_feature_settings)
+         .class_name('Ai::ModelSelection::NamespaceFeatureSetting')
+         .with_foreign_key(:namespace_id)
+         .inverse_of(:namespace)
+    end
 
     it do
       is_expected.to have_many(:enterprise_user_details)
@@ -312,6 +320,8 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints?).to(:namespace_settings) }
     it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints).to(:namespace_settings) }
     it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints=).to(:namespace_settings).with_arguments(:args) }
+    it { is_expected.to delegate_method(:disable_invite_members=).to(:namespace_settings).with_arguments(:args) }
+    it { is_expected.to delegate_method(:disable_invite_members?).to(:namespace_settings) }
     it { is_expected.to delegate_method(:enterprise_users_extensions_marketplace_enabled=).to(:namespace_settings).with_arguments(:args) }
   end
 
@@ -747,23 +757,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it 'returns vulnerability scanners for all non-archived projects in the group and its subgroups' do
       is_expected.to include(group_vulnerability_scanner, subgroup_vulnerability_scanner, deleted_vulnerability_scanner)
       is_expected.not_to include(archived_vulnerability_scanner, unrelated_vulnerability_scanner)
-    end
-
-    context 'when group_vulnerability_scanners_using_statistics is disabled' do
-      before do
-        # This test cannot pass in a post Sec Decomposition Gitlab instance, so we skip it if
-        # that's what we're running in.
-        # It won't be turned off post decomposition, so this will be cleaned up with the FF.
-        # Consult https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180764 for more info.
-        skip_if_multiple_databases_are_setup(:sec)
-
-        stub_feature_flags(group_vulnerability_scanners_using_statistics: false)
-      end
-
-      it 'returns vulnerability scanners for all non-archived, non-deleted projects in the group and its subgroups' do
-        is_expected.to include(group_vulnerability_scanner, subgroup_vulnerability_scanner)
-        is_expected.not_to include(archived_vulnerability_scanner, deleted_vulnerability_scanner, unrelated_vulnerability_scanner)
-      end
     end
   end
 
@@ -2946,6 +2939,48 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
     end
 
+    describe '#disable_personal_access_tokens?' do
+      before do
+        group.update!(disable_personal_access_tokens: true)
+      end
+
+      context 'when not licensed' do
+        it 'returns false even if the database value is true' do
+          expect(group.disable_personal_access_tokens?).to be_falsey
+        end
+      end
+
+      context 'when licensed' do
+        before do
+          stub_licensed_features(disable_personal_access_tokens: true)
+        end
+
+        it 'returns false even if the database value is true' do
+          expect(group.disable_personal_access_tokens?).to be_falsey
+        end
+
+        context 'on SaaS', :saas do
+          before do
+            stub_saas_features(disable_personal_access_tokens: true)
+          end
+
+          it 'returns true' do
+            expect(group.disable_personal_access_tokens?).to be_truthy
+          end
+
+          context 'for a subgroup' do
+            let(:subgroup) { create(:group, parent: group) }
+
+            it 'returns false even if the database value is true' do
+              subgroup.update!(disable_personal_access_tokens: true)
+
+              expect(subgroup.disable_personal_access_tokens?).to be_falsey
+            end
+          end
+        end
+      end
+    end
+
     context 'when setting extended_grat_expiry_webhooks_execute is disabled' do
       before do
         group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
@@ -3091,151 +3126,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
             subgroup.execute_hooks(data, :resource_access_token_hooks)
           end
         end
-      end
-    end
-  end
-
-  describe '#self_or_ancestor_marked_for_deletion' do
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_feature_flags(downtier_delayed_deletion: false)
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-        create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-      end
-
-      it 'returns nil' do
-        expect(group.self_or_ancestor_marked_for_deletion).to be_nil
-      end
-    end
-
-    context 'delayed deletion feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      context 'the group has been marked for deletion' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-        end
-
-        it 'returns the group' do
-          expect(group.self_or_ancestor_marked_for_deletion).to eq(group)
-        end
-      end
-
-      context 'the parent group has been marked for deletion' do
-        let(:parent_group) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago) }
-        let(:group) { create(:group, parent: parent_group) }
-
-        it 'returns the parent group' do
-          expect(group.self_or_ancestor_marked_for_deletion).to eq(parent_group)
-        end
-      end
-
-      context 'no group has been marked for deletion' do
-        let(:parent_group) { create(:group) }
-        let(:group) { create(:group, parent: parent_group) }
-
-        it 'returns nil' do
-          expect(group.self_or_ancestor_marked_for_deletion).to be_nil
-        end
-      end
-
-      context 'ordering' do
-        let(:group_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago) }
-        let(:subgroup_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago, parent: group_a) }
-        let(:group) { create(:group, parent: subgroup_a) }
-
-        it 'returns the first group that is marked for deletion, up its ancestry chain' do
-          expect(group.self_or_ancestor_marked_for_deletion).to eq(subgroup_a)
-        end
-      end
-    end
-  end
-
-  describe '#marked_for_deletion?' do
-    subject { group.marked_for_deletion? }
-
-    context 'delayed deletion feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      context 'when the group is marked for delayed deletion' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-        end
-
-        it { is_expected.to be_truthy }
-      end
-
-      context 'when the group is not marked for delayed deletion' do
-        it { is_expected.to be_falsey }
-      end
-    end
-
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_feature_flags(downtier_delayed_deletion: false)
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      context 'when the group is marked for delayed deletion' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-        end
-
-        it { is_expected.to be_falsey }
-      end
-
-      context 'when the group is not marked for delayed deletion' do
-        it { is_expected.to be_falsey }
-      end
-    end
-  end
-
-  describe '#adjourned_deletion?' do
-    subject { group.adjourned_deletion? }
-
-    shared_examples_for 'returns false' do
-      it { is_expected.to be_falsey }
-    end
-
-    shared_examples_for 'returns true' do
-      it { is_expected.to be_truthy }
-    end
-
-    context 'delayed deletion feature is available' do
-      where(:adjourned_period, :delayed_group_deletion, :expected) do
-        0 | true  | false
-        0 | false | false
-        1 | true  | true
-        1 | false | true
-      end
-
-      with_them do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-          stub_application_setting(deletion_adjourned_period: adjourned_period)
-          stub_application_setting(delayed_group_deletion: delayed_group_deletion)
-        end
-
-        it { is_expected.to expected ? be_truthy : be_falsey }
-      end
-    end
-
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-        stub_feature_flags(downtier_delayed_deletion: false)
-      end
-
-      context 'when delayed deletion period is set to more than 0' do
-        before do
-          stub_application_setting(delayed_group_deletion: false)
-        end
-
-        it_behaves_like 'returns false'
       end
     end
   end
@@ -3597,23 +3487,15 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   describe '#unique_project_download_limit_enabled?' do
     let_it_be(:group) { create(:group) }
 
-    let(:feature_flag_enabled) { true }
     let(:licensed_feature_available) { true }
 
     before do
-      stub_feature_flags(limit_unique_project_downloads_per_namespace_user: feature_flag_enabled)
       stub_licensed_features(unique_project_download_limit: licensed_feature_available)
     end
 
     subject { group.unique_project_download_limit_enabled? }
 
     it { is_expected.to eq true }
-
-    context 'when feature flag is disabled' do
-      let(:feature_flag_enabled) { false }
-
-      it { is_expected.to eq false }
-    end
 
     context 'when licensed feature is not available' do
       let(:licensed_feature_available) { false }
@@ -3789,36 +3671,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '.pending_delete?' do
-    context 'when deletion_schedule is not present' do
-      it 'returns false' do
-        expect(group).not_to be_pending_delete
-      end
-    end
-
-    context 'when deletion_schedule is present' do
-      context 'when marked_for_deletion_on is from past' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-        end
-
-        it 'returns false' do
-          expect(group).not_to be_pending_delete
-        end
-      end
-
-      context 'when marked_for_deletion_on is in future' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 2.days.from_now)
-        end
-
-        it 'returns true' do
-          expect(group).to be_pending_delete
-        end
-      end
-    end
-  end
-
   describe '.count_within_namespaces' do
     context 'with a single group in the hierarchy' do
       it 'returns one' do
@@ -3989,7 +3841,26 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#code_suggestions_purchased?', :with_cloud_connector do
+  describe '#licensed_duo_core_features_available?' do
+    subject { group.licensed_duo_core_features_available? }
+
+    where(:code_suggestions, :ai_chat, :result) do
+      true  | true  | true
+      true  | false | true
+      false | true  | true
+      false | false | false
+    end
+
+    with_them do
+      before do
+        stub_licensed_features(code_suggestions: code_suggestions, ai_chat: ai_chat)
+      end
+
+      it { is_expected.to be(result) }
+    end
+  end
+
+  describe '#code_suggestions_purchased?', :saas do
     let(:group) { create(:group) }
 
     context 'when code suggestions purchase exists' do
@@ -4438,7 +4309,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     before do
       # Set up the "happy path" - all conditions return true by default
-      stub_licensed_features(ai_review_mr: true)
+      stub_licensed_features(review_merge_request: true)
       allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
       allow(authorizer).to receive(:allowed?).and_return(true)
       allow(Ability).to receive(:allowed?).with(current_user, :access_ai_review_mr, group).and_return(true)
@@ -4458,14 +4329,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     context 'when user lacks permission' do
       before do
         allow(Ability).to receive(:allowed?).with(current_user, :access_ai_review_mr, group).and_return(false)
-      end
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when ai_review_merge_request feature flag is disabled' do
-      before do
-        stub_feature_flags(ai_review_merge_request: false)
       end
 
       it { is_expected.to be(false) }

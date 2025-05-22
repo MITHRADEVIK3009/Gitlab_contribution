@@ -5,14 +5,9 @@ export const MOCK_SLASH_COMMANDS = {
   data: {
     aiSlashCommands: [
       {
-        description: 'Reset conversation and ignore previous messages.',
-        name: '/reset',
-        shouldSubmit: true,
-      },
-      {
-        description: 'Delete all messages in the current conversation.',
-        name: '/clear',
-        shouldSubmit: true,
+        description: 'New chat conversation.',
+        name: '/new',
+        shouldSubmit: false,
       },
       {
         description: 'Learn what Duo Chat can do.',
@@ -172,6 +167,19 @@ export const MOCK_THREADS_RESPONSE = {
           'eyJsYXN0X3VwZGF0ZWRfYXQiOiIyMDI1LTAyLTE0IDE1OjEzOjU3LjkzMDgzNDAwMCArMDAwMCIsImlkIjoiMTIwIn0',
         hasNextPage: false,
       },
+    },
+  },
+};
+
+export const MOCK_CONTEXT_PRESETS_RESPONSE = {
+  data: {
+    aiChatContextPresets: {
+      questions: [
+        'What are the main points from this MR discussion?',
+        'What changes were requested by reviewers?',
+        'What concerns remain unresolved in this MR?',
+        'What changed in this diff?',
+      ],
     },
   },
 };

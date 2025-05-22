@@ -1,19 +1,21 @@
 <script>
 import { GlIcon } from '@gitlab/ui';
-import { s__, __ } from '~/locale';
+import fuzzaldrinPlus from 'fuzzaldrin-plus';
+import { s__, __, sprintf } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { InternalEvents } from '~/tracking';
-import { findWidget } from '~/issues/list/utils';
 import {
   I18N_WORK_ITEM_ERROR_UPDATING,
-  sprintfWorkItem,
+  NAME_TO_TEXT_LOWERCASE_MAP,
   WIDGET_TYPE_STATUS,
 } from '~/work_items/constants';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
 
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
+import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
-import workItemStatusQuery from '../graphql/work_item_status.query.graphql';
+import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
+import { findStatusWidget, newWorkItemId, newWorkItemFullPath } from '~/work_items/utils';
 import WorkItemStatusBadge from './shared/work_item_status_badge.vue';
 
 export default {
@@ -54,6 +56,7 @@ export default {
     return {
       workItem: {},
       workItemTypes: [],
+      searchTerm: '',
       shouldFetch: false,
       updateInProgress: false,
       localStatus: {},
@@ -61,10 +64,15 @@ export default {
   },
   computed: {
     workItemStatus() {
-      return findWidget(WIDGET_TYPE_STATUS, this.workItem);
+      return findStatusWidget(this.workItem);
+    },
+    workItemFullPath() {
+      return this.createFlow
+        ? newWorkItemFullPath(this.fullPath, this.workItemType)
+        : this.fullPath;
     },
     hasStatus() {
-      return this.localStatus?.id !== null;
+      return Boolean(this.localStatus?.id);
     },
     name() {
       return this.localStatus?.name;
@@ -87,6 +95,9 @@ export default {
     localStatusId() {
       return this.localStatus?.id;
     },
+    createFlow() {
+      return this.workItemId === newWorkItemId(this.workItemType);
+    },
     filteredWidgetDefinitions() {
       return (
         this.workItemTypes?.find((type) => type.name === this.workItemType)?.widgetDefinitions || []
@@ -97,9 +108,17 @@ export default {
         return item.type === WIDGET_TYPE_STATUS;
       });
     },
+    filteredStatuses() {
+      if (this.searchTerm) {
+        return fuzzaldrinPlus.filter(this.statusDefinition?.allowedStatuses, this.searchTerm, {
+          key: ['name'],
+        });
+      }
+      return this.statusDefinition?.allowedStatuses;
+    },
     allowedStatuses() {
       return (
-        this.statusDefinition?.allowedStatuses?.map((item) => ({
+        this.filteredStatuses?.map((item) => ({
           ...item,
           text: item.name,
           value: item.id,
@@ -109,10 +128,10 @@ export default {
   },
   apollo: {
     workItem: {
-      query: workItemStatusQuery,
+      query: workItemByIidQuery,
       variables() {
         return {
-          fullPath: this.fullPath,
+          fullPath: this.workItemFullPath,
           iid: this.workItemIid,
         };
       },
@@ -120,7 +139,7 @@ export default {
         return data?.workspace?.workItem ?? {};
       },
       result({ data }) {
-        this.localStatus = findWidget(WIDGET_TYPE_STATUS, data?.workspace?.workItem)?.status || {};
+        this.localStatus = findStatusWidget(data?.workspace?.workItem)?.status || {};
       },
       skip() {
         return !this.workItemIid || !this.fullPath;
@@ -152,6 +171,9 @@ export default {
     },
   },
   methods: {
+    search(searchTerm) {
+      this.searchTerm = searchTerm;
+    },
     async updateWorkItemStatus(statusId) {
       this.updateInProgress = true;
 
@@ -161,6 +183,27 @@ export default {
         }) ?? {};
 
       try {
+        if (this.createFlow) {
+          this.updateInProgress = true;
+          this.$apollo.mutate({
+            mutation: updateNewWorkItemMutation,
+            variables: {
+              input: {
+                workItemType: this.workItemType,
+                fullPath: this.fullPath,
+                status: this.localStatus
+                  ? {
+                      ...this.localStatus,
+                    }
+                  : null,
+              },
+            },
+          });
+
+          this.updateInProgress = false;
+          return;
+        }
+
         const {
           data: {
             workItemUpdate: { errors },
@@ -183,7 +226,9 @@ export default {
           throw new Error(errors.join('\n'));
         }
       } catch (error) {
-        const msg = sprintfWorkItem(I18N_WORK_ITEM_ERROR_UPDATING, this.workItemType);
+        const msg = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+          workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+        });
         this.localStatus = this.workItemStatus.status || {};
         this.$emit('error', msg);
         Sentry.captureException(error);
@@ -199,7 +244,6 @@ export default {
 
 <template>
   <work-item-sidebar-dropdown-widget
-    v-if="workItemStatus"
     :dropdown-label="$options.i18n.status"
     :can-update="canUpdate"
     dropdown-name="status"
@@ -209,10 +253,11 @@ export default {
     :update-in-progress="updateInProgress"
     :toggle-dropdown-text="dropdownText"
     :header-text="__('Select status')"
-    :searchable="false"
     data-testid="work-item-status"
     no-reset-button
+    @searchStarted="search"
     @dropdownShown="shouldFetch = true"
+    @dropdownHidden="search('')"
     @updateValue="updateWorkItemStatus"
   >
     <template #list-item="{ item }">

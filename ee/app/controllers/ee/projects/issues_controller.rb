@@ -16,10 +16,6 @@ module EE
 
         before_action :disable_query_limiting_ee, only: [:update, :bulk_update]
 
-        before_action do
-          push_frontend_feature_flag(:custom_fields_feature, project&.root_ancestor)
-        end
-
         before_action only: [:new, :create] do
           if can?(current_user, :generate_description, project)
             push_licensed_feature(:generate_description, project)
@@ -133,7 +129,6 @@ module EE
           issue: issue,
           feedback_type: 'issue',
           category: vulnerability.report_type,
-          project_fingerprint: vulnerability.finding.project_fingerprint,
           finding_uuid: vulnerability.finding_uuid,
           vulnerability_data: vulnerability.as_json
         }

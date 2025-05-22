@@ -135,27 +135,20 @@ RSpec.describe SessionsController, :geo, feature_category: :system_access do
       end
     end
 
-    context 'when CloudFlare leaked credentials header is present' do
+    context 'when Exposed-Credential-Check header is present for successful login' do
       let(:user) { create(:user) }
+      let(:operation) { post(:create, params: { user: { login: user.username, password: user.password } }) }
 
       before do
         request.headers['Exposed-Credential-Check'] = '1'
       end
 
-      it 'logs the username and check result value' do
-        allow(Gitlab::AppLogger).to receive(:info).with(an_instance_of(String))
+      it 'calls Users::CompromisedPasswords::DetectAndNotifyService' do
+        expect(::Users::CompromisedPasswords::DetectAndNotifyService).to receive(:new)
+          .with(user, user.password, anything)
+          .and_call_original
 
-        expect(Gitlab::AppLogger).to receive(:info)
-          .with(
-            hash_including(
-              message: "User signed in with CloudFlare-detected leaked credentials (exact_username_and_password)",
-              username: user.username,
-              ip: request.remote_addr,
-              check_result: :exact_username_and_password
-            )
-          )
-
-        post :create, params: { user: { login: user.username, password: user.password } }
+        operation
       end
     end
 

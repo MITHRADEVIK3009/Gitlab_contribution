@@ -6,6 +6,7 @@ RSpec.describe Search::Zoekt::SelectionService, feature_category: :global_search
   describe '.execute' do
     subject(:resource_pool) { described_class.execute }
 
+    let_it_be(:_) { create(:application_setting) }
     let_it_be(:ns_1) { create(:group) }
     let_it_be(:ns_2) { create(:group) }
 
@@ -21,7 +22,12 @@ RSpec.describe Search::Zoekt::SelectionService, feature_category: :global_search
       let_it_be(:ineligible_namespace) { create(:zoekt_enabled_namespace, namespace: ns_2) }
       let_it_be(:ns_3) { create(:group) }
       let_it_be(:ineligible_namespace2) do
-        create(:zoekt_enabled_namespace, namespace: ns_3, metadata: { last_rollout_failed_at: Time.current.iso8601 })
+        create(:zoekt_enabled_namespace, namespace: ns_3, last_rollout_failed_at: Time.current.iso8601)
+      end
+
+      let_it_be(:ns_4) { create(:group) }
+      let_it_be(:eligible_namespace2) do
+        create(:zoekt_enabled_namespace, namespace: ns_4, last_rollout_failed_at: 2.days.ago.iso8601)
       end
 
       before do
@@ -31,6 +37,10 @@ RSpec.describe Search::Zoekt::SelectionService, feature_category: :global_search
         allow(::Namespace).to receive(:by_root_id)
           .with(eligible_namespace.root_namespace_id)
           .and_return(::Namespace.where(id: eligible_namespace.root_namespace_id))
+
+        allow(::Namespace).to receive(:by_root_id)
+          .with(eligible_namespace2.root_namespace_id)
+          .and_return(::Namespace.where(id: eligible_namespace2.root_namespace_id))
 
         allow(::Namespace).to receive(:by_root_id)
           .with(ineligible_namespace.root_namespace_id)
@@ -45,9 +55,34 @@ RSpec.describe Search::Zoekt::SelectionService, feature_category: :global_search
           .and_return(ineligible_namespace.namespace.root_ancestor)
       end
 
-      it 'includes only namespaces which are never tried before, and with a project count within the limit' do
+      # eligible namespaces are for which last_rollout_failed_at is nil or older than zoekt_rollout_retry_interval
+      # project_count is less than the allowed limit (default 20_000)
+      it 'includes all eligible namespaces' do
         expect(resource_pool.enabled_namespaces).to include(eligible_namespace)
         expect(resource_pool.enabled_namespaces).not_to include(ineligible_namespace, ineligible_namespace2)
+      end
+
+      it 'excludes namespaces with rollout blocked flag' do
+        # Verify that the with_rollout_allowed scope is being applied
+        expect(Search::Zoekt::EnabledNamespace).to receive(:with_rollout_allowed).and_call_original
+
+        # Verify that the namespace with last_rollout_failed_at is excluded
+        result = described_class.execute
+        expect(result.enabled_namespaces).not_to include(ineligible_namespace2)
+      end
+
+      context 'when testing specific scopes' do
+        it 'with_rollout_blocked scope finds namespaces with last_rollout_failed_at' do
+          namespaces = Search::Zoekt::EnabledNamespace.with_rollout_blocked
+          expect(namespaces).to include(ineligible_namespace2)
+          expect(namespaces).not_to include(eligible_namespace, ineligible_namespace)
+        end
+
+        it 'with_rollout_allowed scope finds namespaces without last_rollout_failed_at' do
+          namespaces = Search::Zoekt::EnabledNamespace.with_rollout_allowed
+          expect(namespaces).to include(eligible_namespace, ineligible_namespace)
+          expect(namespaces).not_to include(ineligible_namespace2)
+        end
       end
     end
 
@@ -68,12 +103,13 @@ RSpec.describe Search::Zoekt::SelectionService, feature_category: :global_search
 
     context 'with available nodes selection' do
       let_it_be(:eligible_node) { create(:zoekt_node, :enough_free_space) }
+      let_it_be(:eligible_node2) { create(:zoekt_node, :not_enough_free_space) }
       let_it_be(:offline_node) { create(:zoekt_node, :offline, :enough_free_space) }
       # Node with no unclaimed storage.
       let_it_be(:no_storage_node) { create(:zoekt_node, total_bytes: 100.gigabytes, used_bytes: 100.gigabytes) }
 
-      it 'returns only online nodes with positive unclaimed storage bytes' do
-        expect(resource_pool.nodes).to include(eligible_node)
+      it 'returns only online nodes with positive unclaimed storage bytes in ordered by unclaimed_storage_bytes' do
+        expect(resource_pool.nodes.to_a).to eq([eligible_node2, eligible_node])
         expect(resource_pool.nodes).not_to include(no_storage_node, offline_node)
       end
     end

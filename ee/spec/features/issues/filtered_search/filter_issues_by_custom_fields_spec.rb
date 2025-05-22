@@ -9,38 +9,51 @@ RSpec.describe 'Filter issues by custom fields', :js, feature_category: :team_pl
   let_it_be(:subgroup) { create(:group, parent: group) }
   let_it_be(:project) { create(:project, group: subgroup) }
   let_it_be(:user) { create(:user) }
-  let_it_be(:issue) { create(:issue, project: project) }
+
+  let_it_be(:issues) { create_list(:issue, 3, project: project) }
 
   before_all do
     project.add_maintainer(user)
+
+    create(:work_item_select_field_value, work_item_id: issues[1].id, custom_field: select_field,
+      custom_field_select_option: select_option_1)
   end
 
   before do
+    # TODO: When removing the feature flag,
+    # we won't need the tests for the issues listing page, since we'll be using
+    # the work items listing page.
+    stub_feature_flags(work_item_planning_view: false)
+
     sign_in(user)
   end
 
-  shared_examples 'custom fields filter visibility' do
+  shared_examples 'filtering by custom fields' do
     let(:query) { nil }
 
     context 'when custom fields feature is enabled' do
       before do
         stub_licensed_features(custom_fields: true)
-        stub_feature_flags(custom_fields_feature: true)
       end
 
-      it 'shows custom field tokens in filtered search' do
+      it 'allows filtering by select field', :aggregate_failures do
         visit issues_page_path
 
         click_filtered_search_bar
 
-        aggregate_failures do
-          within_testid('filtered-search-input') do
-            expect(page).to have_content(select_field.name)
-            expect(page).to have_content(multi_select_field.name)
-            expect(page).not_to have_content(text_field.name)
-            expect(page).not_to have_content(number_field.name)
-          end
+        within_testid('filtered-search-input') do
+          expect(page).to have_content(select_field.name)
+          expect(page).to have_content(multi_select_field.name)
+          expect(page).not_to have_content(text_field.name)
+          expect(page).not_to have_content(number_field.name)
+
+          click_on select_field.name
+          click_on select_option_1.value
+          send_keys :enter
         end
+
+        expect(page).to have_selector('.issue', count: 1)
+        expect(page).to have_selector('.issue-title', text: issues[1].title)
       end
     end
 
@@ -49,7 +62,6 @@ RSpec.describe 'Filter issues by custom fields', :js, feature_category: :team_pl
 
       before do
         stub_licensed_features(custom_fields: false)
-        stub_feature_flags(custom_fields_feature: true)
       end
 
       it 'does not show custom field tokens in filtered search or suggestions' do
@@ -69,48 +81,23 @@ RSpec.describe 'Filter issues by custom fields', :js, feature_category: :team_pl
         end
       end
     end
-
-    context 'when custom fields feature flag is disabled' do
-      let(:query) { { "custom-field[#{select_field.id}]": select_option_2.id } }
-
-      before do
-        stub_licensed_features(custom_fields: true)
-        stub_feature_flags(custom_fields_feature: false)
-
-        visit issues_page_path
-      end
-
-      it 'does not show custom field tokens in filtered search' do
-        click_filtered_search_bar
-
-        aggregate_failures do
-          within_testid('filtered-search-input') do
-            expect(page).not_to have_content(select_field.name)
-            expect(page).not_to have_content(select_option_2.id)
-            expect(page).not_to have_content(multi_select_field.name)
-            expect(page).not_to have_content(text_field.name)
-            expect(page).not_to have_content(number_field.name)
-          end
-        end
-      end
-    end
   end
 
   context 'on project issues page' do
     let(:issues_page_path) { project_issues_path(project, query) }
 
-    it_behaves_like 'custom fields filter visibility'
+    it_behaves_like 'filtering by custom fields'
   end
 
   context 'on group issues page' do
     let(:issues_page_path) { issues_group_path(group, query) }
 
-    it_behaves_like 'custom fields filter visibility'
+    it_behaves_like 'filtering by custom fields'
   end
 
   context 'on subgroup issues page' do
     let(:issues_page_path) { issues_group_path(subgroup, query) }
 
-    it_behaves_like 'custom fields filter visibility'
+    it_behaves_like 'filtering by custom fields'
   end
 end

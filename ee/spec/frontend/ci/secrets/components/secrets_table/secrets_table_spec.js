@@ -1,24 +1,23 @@
-import { GlAlert, GlLoadingIcon, GlKeysetPagination, GlTableLite } from '@gitlab/ui';
+import {
+  GlButton,
+  GlDisclosureDropdownItem,
+  GlEmptyState,
+  GlKeysetPagination,
+  GlTableLite,
+} from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { RouterLinkStub } from '@vue/test-utils';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import {
-  DETAILS_ROUTE_NAME,
-  EDIT_ROUTE_NAME,
-  NEW_ROUTE_NAME,
-  PAGE_SIZE,
-  POLL_INTERVAL,
-  SECRET_MANAGER_STATUS_ACTIVE,
-  SECRET_MANAGER_STATUS_PROVISIONING,
-} from 'ee/ci/secrets/constants';
+import { PAGE_SIZE } from 'ee/ci/secrets/constants';
 import SecretsTable from 'ee/ci/secrets/components/secrets_table/secrets_table.vue';
 import SecretActionsCell from 'ee/ci/secrets/components/secrets_table/secret_actions_cell.vue';
+import SecretDeleteModal from 'ee/ci/secrets/components/secret_delete_modal.vue';
 import getProjectSecrets from 'ee/ci/secrets/graphql/queries/get_project_secrets.query.graphql';
 import getSecretManagerStatusQuery from 'ee/ci/secrets/graphql/queries/get_secret_manager_status.query.graphql';
-import { mockProjectSecretsData, secretManagerStatusResponse } from '../../mock_data';
+import { mockEmptySecrets, mockProjectSecretsData } from '../../mock_data';
 
 Vue.use(VueApollo);
 
@@ -28,14 +27,23 @@ describe('SecretsTable component', () => {
   let mockProjectSecretsResponse;
   let mockSecretManagerStatus;
 
-  const findAlert = () => wrapper.findComponent(GlAlert);
-  const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
+  const findDeleteModal = () => wrapper.findComponent(SecretDeleteModal);
+  const findEmptyState = () => wrapper.findComponent(GlEmptyState);
+  const findEmptyStateButton = () => findEmptyState().findComponent(GlButton);
   const findNewSecretButton = () => wrapper.findByTestId('new-secret-button');
   const findSecretsTable = () => wrapper.findComponent(GlTableLite);
   const findSecretsTableRows = () => findSecretsTable().find('tbody').findAll('tr');
   const findSecretDetailsLink = () => wrapper.findByTestId('secret-details-link');
   const findSecretActionsCell = () => wrapper.findComponent(SecretActionsCell);
   const findPagination = () => wrapper.findComponent(GlKeysetPagination);
+
+  const findDeleteButton = (index) =>
+    wrapper
+      .findAllComponents(SecretActionsCell)
+      .at(index)
+      .findAllComponents(GlDisclosureDropdownItem)
+      .at(1)
+      .find('button');
 
   const createComponent = async ({ props } = {}) => {
     const handlers = [
@@ -56,18 +64,6 @@ describe('SecretsTable component', () => {
     });
 
     await waitForPromises();
-  };
-
-  const advanceToNextFetch = (milliseconds) => {
-    jest.advanceTimersByTime(milliseconds);
-  };
-
-  const pollNextStatus = async (status) => {
-    mockSecretManagerStatus.mockResolvedValue(secretManagerStatusResponse(status));
-    advanceToNextFetch(POLL_INTERVAL);
-
-    await waitForPromises();
-    await nextTick();
   };
 
   const mockPaginatedProjectSecrets = ({
@@ -97,67 +93,10 @@ describe('SecretsTable component', () => {
     mockSecretManagerStatus = jest.fn();
 
     mockProjectSecretsResponse = jest.fn().mockResolvedValue(mockPaginatedProjectSecrets());
-    mockSecretManagerStatus.mockResolvedValue(
-      secretManagerStatusResponse(SECRET_MANAGER_STATUS_ACTIVE),
-    );
   });
 
   afterEach(() => {
     apolloProvider = null;
-  });
-
-  describe('Secret Manager Status', () => {
-    it('shows loading icon while status is being fetched', () => {
-      createComponent();
-
-      expect(findLoadingIcon().exists()).toBe(true);
-      expect(findSecretsTable().exists()).toBe(false);
-    });
-
-    describe('when status is PROVISIONING', () => {
-      beforeEach(async () => {
-        mockSecretManagerStatus.mockResolvedValue(
-          secretManagerStatusResponse(SECRET_MANAGER_STATUS_PROVISIONING),
-        );
-
-        await createComponent();
-      });
-
-      it('shows alert notice when status is provisioning', () => {
-        expect(findLoadingIcon().exists()).toBe(false);
-        expect(findSecretsTable().exists()).toBe(false);
-        expect(findAlert().exists()).toBe(true);
-        expect(findAlert().props('dismissible')).toBe(false);
-      });
-
-      it('polls for status while provisioning', async () => {
-        expect(mockSecretManagerStatus).toHaveBeenCalledTimes(1);
-
-        await pollNextStatus(SECRET_MANAGER_STATUS_PROVISIONING);
-
-        expect(mockSecretManagerStatus).toHaveBeenCalledTimes(2);
-      });
-    });
-
-    describe('when status is ACTIVE', () => {
-      beforeEach(async () => {
-        await createComponent();
-      });
-
-      it('shows table when status is active', () => {
-        expect(findLoadingIcon().exists()).toBe(false);
-        expect(findAlert().exists()).toBe(false);
-        expect(findSecretsTable().exists()).toBe(true);
-      });
-
-      it('stops polling for status', async () => {
-        expect(mockSecretManagerStatus).toHaveBeenCalledTimes(1);
-
-        await pollNextStatus(SECRET_MANAGER_STATUS_ACTIVE);
-
-        expect(mockSecretManagerStatus).toHaveBeenCalledTimes(1);
-      });
-    });
   });
 
   describe('project secrets table', () => {
@@ -167,8 +106,12 @@ describe('SecretsTable component', () => {
       await createComponent();
     });
 
+    it('does not show the empty state', () => {
+      expect(findEmptyState().exists()).toBe(false);
+    });
+
     it('shows a link to the new secret page', () => {
-      expect(findNewSecretButton().attributes('to')).toBe(NEW_ROUTE_NAME);
+      expect(findNewSecretButton().attributes('to')).toBe('new');
     });
 
     it('renders a table of secrets', () => {
@@ -179,18 +122,39 @@ describe('SecretsTable component', () => {
     it('shows the secret name as a link to the secret details', () => {
       expect(findSecretDetailsLink().text()).toBe(secret.name);
       expect(findSecretDetailsLink().props('to')).toMatchObject({
-        name: DETAILS_ROUTE_NAME,
+        name: 'details',
         params: { secretName: secret.name },
       });
     });
 
     it('passes correct props to actions cell', () => {
       expect(findSecretActionsCell().props()).toMatchObject({
+        secretName: secret.name,
         detailsRoute: {
-          name: EDIT_ROUTE_NAME,
+          name: 'edit',
           params: { name: secret.name },
         },
       });
+    });
+
+    it('hides the delete secret modal', () => {
+      expect(findDeleteModal().props('showModal')).toBe(false);
+    });
+  });
+
+  describe('when there are no secrets', () => {
+    beforeEach(async () => {
+      mockProjectSecretsResponse = jest.fn().mockResolvedValue(mockEmptySecrets);
+      await createComponent();
+    });
+
+    it('shows empty state', () => {
+      expect(findEmptyState().exists()).toBe(true);
+      expect(findSecretsTable().exists()).toBe(false);
+    });
+
+    it('renders link to secret form', () => {
+      expect(findEmptyStateButton().attributes('href')).toBe('new');
     });
   });
 
@@ -269,6 +233,50 @@ describe('SecretsTable component', () => {
         before: 'MQ',
         projectPath: 'path/to/project',
         limit: 3,
+      });
+    });
+  });
+
+  describe('delete secret modal', () => {
+    describe('when deleting a secret', () => {
+      beforeEach(async () => {
+        await createComponent();
+
+        findDeleteButton(0).trigger('click');
+        await nextTick();
+      });
+
+      it('shows delete modal when clicking on "Delete" action', () => {
+        expect(findDeleteModal().props('showModal')).toBe(true);
+      });
+
+      it('refetches secrets and hides modal when secret is deleted', async () => {
+        expect(mockProjectSecretsResponse).toHaveBeenCalledTimes(1);
+
+        findDeleteModal().vm.$emit('refetch-secrets');
+        await nextTick();
+
+        expect(findDeleteModal().props('showModal')).toBe(false);
+        expect(mockProjectSecretsResponse).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    describe('when re-opening the modal', () => {
+      beforeEach(async () => {
+        await createComponent();
+      });
+
+      it('resets the secret name', async () => {
+        findDeleteButton(0).trigger('click');
+        await nextTick();
+
+        expect(findDeleteModal().props('secretName')).toBe('SECRET_1');
+
+        findDeleteModal().vm.$emit('hide');
+        findDeleteButton(1).trigger('click');
+        await nextTick();
+
+        expect(findDeleteModal().props('secretName')).toBe('SECRET_2');
       });
     });
   });

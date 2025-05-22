@@ -2,8 +2,8 @@
 import { GlLoadingIcon } from '@gitlab/ui';
 import { GlLineChart } from '@gitlab/ui/dist/charts';
 import { s__ } from '~/locale';
-import { stringifyTime, parseSeconds } from '~/lib/utils/datetime/date_format_utility';
 import { localeDateFormat } from '~/lib/utils/datetime/locale_dateformat';
+import { formatPipelineDuration, formatPipelineDurationForAxis } from '../format_utils';
 
 export default {
   components: {
@@ -44,13 +44,19 @@ export default {
       }
       return '';
     },
-    formatDuration(seconds) {
-      return stringifyTime(parseSeconds(seconds, { daysPerWeek: 7, hoursPerDay: 24 }));
+    formatPipelineDuration(seconds) {
+      return formatPipelineDuration(seconds);
     },
   },
   lineChartOptions: {
     yAxis: {
-      name: s__('Pipeline|Seconds'),
+      name: s__('Pipeline|Minutes'),
+      type: 'value',
+      axisLabel: {
+        formatter: (seconds) => {
+          return formatPipelineDurationForAxis(seconds);
+        },
+      },
     },
     xAxis: {
       name: s__('Pipeline|Time'),
@@ -73,7 +79,7 @@ export default {
         <template v-if="params && params.value">{{ formatDate(params.value) }}</template>
       </template>
       <template #tooltip-value="{ value }">
-        {{ formatDuration(value) }}
+        {{ formatPipelineDuration(value) }}
       </template>
     </gl-line-chart>
   </div>

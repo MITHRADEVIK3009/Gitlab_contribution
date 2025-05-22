@@ -1,16 +1,18 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Finding < Gitlab::Database::SecApplicationRecord
+  class Finding < ::SecApplicationRecord
     include ShaAttribute
     include ::Gitlab::Utils::StrongMemoize
     include Presentable
     include ::VulnerabilityFindingHelpers
     include EachBatch
 
+    ignore_column :project_fingerprint, remove_with: '18.0', remove_after: '2025-04-21'
+
     # https://gitlab.com/groups/gitlab-org/-/epics/3148
     # https://gitlab.com/gitlab-org/gitlab/-/issues/214563#note_370782508 is why the table names are not renamed
-    self.table_name = "vulnerability_occurrences"
+    self.table_name = 'vulnerability_occurrences'
 
     FINDINGS_PER_PAGE = 20
     MAX_NUMBER_OF_IDENTIFIERS = 20
@@ -23,7 +25,9 @@ module Vulnerabilities
     HIGH_CONFIDENCE_AI_RESOLUTION_CWES = %w[
       CWE-23
       CWE-73
+      CWE-78
       CWE-80
+      CWE-89
       CWE-116
       CWE-118
       CWE-119
@@ -68,7 +72,6 @@ module Vulnerabilities
 
     paginates_per FINDINGS_PER_PAGE
 
-    sha_attribute :project_fingerprint
     sha_attribute :location_fingerprint
 
     attr_readonly :initial_pipeline_id
@@ -117,16 +120,15 @@ module Vulnerabilities
     attr_writer :sha
     attr_accessor :scan, :found_by_pipeline
 
-    enum report_type: ::Enums::Vulnerability.report_types
-    enum severity: ::Enums::Vulnerability.severity_levels, _prefix: :severity
-    enum detection_method: ::Enums::Vulnerability.detection_methods
+    enum :report_type, ::Enums::Vulnerability.report_types
+    enum :severity, ::Enums::Vulnerability.severity_levels, prefix: :severity
+    enum :detection_method, ::Enums::Vulnerability.detection_methods
 
     validates :scanner, presence: true
     validates :project, presence: true
     validates :uuid, presence: true
 
     validates :primary_identifier, presence: true
-    validates :project_fingerprint, presence: true
     validates :location_fingerprint, presence: true
     # Uniqueness validation doesn't work with binary columns, so save this useless query. It is enforce by DB constraint anyway.
     # TODO: find out why it fails
@@ -341,6 +343,12 @@ module Vulnerabilities
       return metadata['remediations'] unless super.present?
 
       super.as_json(only: [:summary], methods: [:diff])
+    end
+
+    def token_type
+      return unless metadata['identifiers']
+
+      metadata['identifiers'].find { |hash| hash['type'] == 'gitleaks_rule_id' }&.dig('value')
     end
 
     def cve_enrichment

@@ -19,36 +19,20 @@ module SoftwareLicensePolicies
     private
 
     def create_for_scan_result_policy
-      if Feature.enabled?(:custom_software_license, project)
-        insert_software_license_policy
-      else
-        # also creates a custom license if the license is not found in the catalogue
-        catalogue_license = find_software_license_in_catalogue(params[:name])
-        custom_software_license = catalogue_license ? nil : find_or_create_custom_software_license
-
-        SoftwareLicense.unsafe_create_policy_for!(
-          project: project,
-          name: params[:name].strip,
-          classification: params[:approval_status],
-          scan_result_policy_read: params[:scan_result_policy_read],
-          approval_policy_rule_id: params[:approval_policy_rule_id],
-          custom_software_license: custom_software_license,
-          catalogue_license: catalogue_license
-        )
-      end
+      insert_software_license_policy
     end
 
     def insert_software_license_policy
       software_license = find_software_license(params[:name])
       catalogue_license = find_software_license_in_catalogue(params[:name])
 
-      if software_license
-        create_software_license_policies_with_software_license(software_license, catalogue_license)
-      else
-        # also creates a software license to allow enabling and disabling the feature flag custom_software_license
-        # as needed.
-        new_software_license = SoftwareLicense.create!(name: params[:name])
+      # also creates a software license if needed to allow enabling and disabling the feature flags static_licenses
+      # and custom_software_license as needed.
+      new_software_license = software_license || SoftwareLicense.create!(name: params[:name])
 
+      if catalogue_license
+        create_software_license_policies_with_software_license(new_software_license, catalogue_license)
+      else
         create_software_license_policies_with_custom_software_license(find_or_create_custom_software_license,
           new_software_license)
       end

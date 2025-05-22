@@ -10,9 +10,7 @@ module VirtualRegistries
           include ::UpdateNamespaceStatistics
           include ShaAttribute
 
-          # we're using a composite primary key: upstream_id, relative_path and status
-          self.primary_key = :upstream_id
-          query_constraints :upstream_id, :relative_path, :status
+          self.primary_key = %i[upstream_id relative_path status]
 
           belongs_to :group
           belongs_to :upstream,
@@ -20,7 +18,7 @@ module VirtualRegistries
             inverse_of: :cache_entries,
             optional: false
 
-          alias_attribute :namespace, :group
+          alias_method :namespace, :group
 
           update_namespace_statistics namespace_statistics_name: :dependency_proxy_size
 
@@ -57,6 +55,7 @@ module VirtualRegistries
           end
           scope :for_group, ->(group) { where(group: group) }
           scope :order_created_desc, -> { reorder(arel_table['created_at'].desc) }
+          scope :for_upstream, ->(upstream) { where(upstream:) }
 
           def self.next_pending_destruction
             pending_destruction.lock('FOR UPDATE SKIP LOCKED').take
@@ -98,7 +97,8 @@ module VirtualRegistries
           def mark_as_pending_destruction
             update_columns(
               status: :pending_destruction,
-              relative_path: "#{relative_path}/deleted/#{SecureRandom.uuid}"
+              relative_path: "#{relative_path}/deleted/#{SecureRandom.uuid}",
+              updated_at: Time.current
             )
           end
 

@@ -187,61 +187,6 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
       end
     end
 
-    context 'marked_for_deletion_on attribute' do
-      context 'when feature is available' do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-        end
-
-        it 'is exposed' do
-          get api("/groups/#{group.id}", user)
-
-          expect(json_response).to have_key 'marked_for_deletion_on'
-        end
-      end
-
-      context 'when feature is not available' do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-        end
-
-        it 'is not exposed' do
-          get api("/groups/#{group.id}", user)
-
-          expect(json_response).not_to have_key 'marked_for_deletion_on'
-        end
-      end
-    end
-
-    context 'when using the marked_for_deletion_on filter' do
-      let_it_be(:group_with_deletion_on) { create(:group_with_deletion_schedule, name: "group_with_deletion_on", marked_for_deletion_on: Date.parse('2024-01-01'), owners: user) }
-      let_it_be(:group_without_deletion) { create(:group, name: "group_without_deletion", owners: user) }
-      let(:response_groups) { json_response.map { |group| group['id'] } }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      it 'returns groups marked for deletion on the specified date' do
-        get api("/groups", user), params: { marked_for_deletion_on: Date.parse('2024-01-01') }
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(response_groups).to contain_exactly(group_with_deletion_on.id)
-        expect(json_response.map { |group| group["marked_for_deletion_on"] }).to contain_exactly(Date.parse('2024-01-01').iso8601)
-      end
-
-      it 'returns all groups when marked_for_deletion_on is not specified' do
-        get api("/groups", user)
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(response_groups).to contain_exactly(group.id, group_with_deletion_on.id, group_without_deletion.id)
-      end
-    end
-
     context 'file_template_project_id is a private project' do
       let_it_be(:private_project) { create(:project, :private, group: group) }
 
@@ -281,7 +226,7 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
   describe 'PUT /groups/:id' do
     let_it_be(:admin_mode) { false }
 
-    subject { put api("/groups/#{group.id}", user, admin_mode: admin_mode), params: params }
+    subject(:update_group_request) { put api("/groups/#{group.id}", user, admin_mode: admin_mode), params: params }
 
     it_behaves_like 'PUT request permissions for admin mode' do
       let(:path) { "/groups/#{group.id}" }
@@ -540,16 +485,12 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
         end
 
         before do
-          stub_feature_flags(limit_unique_project_downloads_per_namespace_user: flag_enabled)
           stub_licensed_features(unique_project_download_limit: feature_available)
-
           group.add_owner(user)
-
           subject
         end
 
-        context 'when feature flag enabled and feature available' do
-          let(:flag_enabled) { true }
+        context 'when feature is available' do
           let(:feature_available) { true }
 
           it 'updates the attributes as expected' do
@@ -564,15 +505,9 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
           end
         end
 
-        using RSpec::Parameterized::TableSyntax
+        context 'when feature is not available' do
+          let(:feature_available) { false }
 
-        where(:flag_enabled, :feature_available) do
-          true  | false
-          false | true
-          false | false
-        end
-
-        with_them do
           it 'does not update the attributes' do
             settings = group.namespace_settings.reload
 
@@ -594,6 +529,79 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['wiki_access_level']).to eq(access_level)
+        end
+      end
+    end
+
+    context 'duo_core_features_enabled' do
+      let(:params) { { duo_core_features_enabled: true } }
+
+      before do
+        stub_licensed_features(code_suggestions: true)
+      end
+
+      context 'authenticated as group owner' do
+        using RSpec::Parameterized::TableSyntax
+
+        where(:code_suggestions_enabled, :param_value, :result) do
+          false | false | nil
+          false | true  | nil
+          true  | false | false
+          true  | true  | true
+        end
+
+        with_them do
+          let(:params) { { duo_core_features_enabled: param_value } }
+
+          before do
+            stub_licensed_features(code_suggestions: code_suggestions_enabled)
+          end
+
+          it 'updates the attribute and exposes the field as expected' do
+            update_group_request
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response['duo_core_features_enabled']).to eq(result)
+          end
+        end
+
+        context 'when the group is not a top-level group namespace' do
+          let(:group) { create(:group, :nested) }
+
+          it 'doest not allow update and returns bad request' do
+            update_group_request
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response["message"].values.flatten.to_sentence).to match(/can only be set for root group namespace/)
+          end
+        end
+
+        context 'when updating already toggled value to nil' do
+          let(:params) { { duo_core_features_enabled: nil } }
+
+          before do
+            group.namespace_settings.update!(duo_core_features_enabled: true)
+          end
+
+          it 'doest not allow update and returns bad request' do
+            update_group_request
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response["message"].values.flatten.to_sentence).to match(/is not included in the list/)
+          end
+        end
+      end
+
+      context 'when the user does not have correct access level to group' do
+        before do
+          group.members.delete_all
+          group.add_maintainer(user)
+        end
+
+        it 'doest not allow update and returns forbidden status' do
+          update_group_request
+
+          expect(response).to have_gitlab_http_status(:forbidden)
         end
       end
     end
@@ -669,6 +677,30 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
     it_behaves_like 'POST request permissions for admin mode' do
       let(:path) { '/groups' }
       let(:params) { attributes_for_group_api shared_runners_minutes_limit: 133 }
+    end
+
+    context 'when the top_level_group_creation_enabled application_setting is enabled (default)' do
+      it 'creates a top-level group' do
+        group_attributes = attributes_for_group_api name: 'top_level_group_1', path: 'top_level_group_1'
+
+        expect { post api("/groups", user), params: group_attributes }
+          .to change { Group.count }.by(1)
+        expect(response).to have_gitlab_http_status(:created)
+      end
+    end
+
+    context 'when the top_level_group_creation_enabled application_setting is disabled' do
+      before do
+        stub_ee_application_setting(top_level_group_creation_enabled: false)
+      end
+
+      it 'returns an error' do
+        group_attributes = attributes_for_group_api name: 'top_level_group_1', path: 'top_level_group_1'
+
+        expect { post api("/groups", user), params: group_attributes }
+          .not_to change { Group.count }
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
     end
 
     context "when authenticated as user with group permissions" do
@@ -765,100 +797,6 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
             expect(response).to have_gitlab_http_status(:created)
             expect(json_response['default_branch_protection']).to eq(default_branch_protection)
           end
-        end
-      end
-    end
-
-    context 'when creating group on .com' do
-      before do
-        allow(::Gitlab).to receive(:com?).and_return(true)
-      end
-
-      context 'when top_level_group_creation_enabled feature flag is disabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: false)
-        end
-
-        it 'does not create a top-level group' do
-          group = attributes_for_group_api
-
-          expect do
-            post api("/groups", admin, admin_mode: true), params: group
-          end.not_to change { Group.count }
-
-          expect(response).to have_gitlab_http_status(:forbidden)
-        end
-
-        it 'creates a subgroup' do
-          parent = create(:group, organization: current_organization)
-          parent.add_owner(admin)
-
-          expect do
-            post api("/groups", admin), params: { parent_id: parent.id, name: 'foo', path: 'foo' }
-          end.to change { Group.count }.by(1)
-
-          expect(response).to have_gitlab_http_status(:created)
-        end
-      end
-
-      context 'when top_level_group_creation_enabled feature flag is enabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: true)
-        end
-
-        it 'creates a top-level group' do
-          group = attributes_for_group_api
-
-          expect do
-            post api("/groups", admin), params: group
-          end.to change { Group.count }
-
-          expect(response).to have_gitlab_http_status(:created)
-        end
-      end
-    end
-
-    context 'when creating group on self-managed' do
-      context 'when top_level_group_creation_enabled feature flag is disabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: false)
-        end
-
-        it 'creates a top-level group' do
-          group = attributes_for_group_api
-
-          expect do
-            post api("/groups", admin), params: group
-          end.to change { Group.count }
-
-          expect(response).to have_gitlab_http_status(:created)
-        end
-
-        it 'creates a subgroup' do
-          parent = create(:group, organization: current_organization)
-          parent.add_owner(admin)
-
-          expect do
-            post api("/groups", admin), params: { parent_id: parent.id, name: 'foo', path: 'foo' }
-          end.to change { Group.count }.by(1)
-
-          expect(response).to have_gitlab_http_status(:created)
-        end
-      end
-
-      context 'when top_level_group_creation_enabled feature flag is enabled' do
-        before do
-          stub_feature_flags(top_level_group_creation_enabled: true)
-        end
-
-        it 'creates a top-level group' do
-          group = attributes_for_group_api
-
-          expect do
-            post api("/groups", admin), params: group
-          end.to change { Group.count }
-
-          expect(response).to have_gitlab_http_status(:created)
         end
       end
     end
@@ -1515,293 +1453,43 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
   end
 
   describe "DELETE /groups/:id" do
-    let(:params) { {} }
+    subject { delete api("/groups/#{group.id}", user) }
 
-    subject { delete api("/groups/#{group.id}", user), params: params }
+    it 'does not mark the group for deletion when the group has a paid gitlab.com subscription', :saas do
+      create(:gitlab_subscription, :ultimate, namespace: group)
 
-    before do
-      stub_feature_flags(downtier_delayed_deletion: false)
+      subject
+
+      expect(response).to have_gitlab_http_status(:bad_request)
+      expect(json_response['message']).to eq("This group can't be removed because it is linked to a subscription.")
+      expect(group.marked_for_deletion_on).to be_nil
+      expect(group.deleting_user).to be_nil
     end
 
-    shared_examples_for 'immediately enqueues the job to delete the group' do
-      it 'immediately enqueues the job to delete the group', :clean_gitlab_redis_queues do
-        Sidekiq::Testing.fake! do
-          expect { subject }.to change(GroupDestroyWorker.jobs, :size).by(1)
-        end
+    it 'marks for deletion a subgroup of a group with a paid gitlab.com subscription', :saas do
+      create(:gitlab_subscription, :ultimate, namespace: group)
+      subgroup = create(:group, parent: group)
 
-        expect(response).to have_gitlab_http_status(:accepted)
-      end
+      delete api("/groups/#{subgroup.id}", user)
+
+      expect(response).to have_gitlab_http_status(:accepted)
+      expect(subgroup.marked_for_deletion_on).to eq(Date.current)
+      expect(subgroup.deleting_user).to eq(user)
     end
 
-    shared_examples_for 'does not immediately enqueues the job to delete the group' do |error_message|
-      it 'does not immediately enqueues the job to delete the group', :clean_gitlab_redis_queues do
-        Sidekiq::Testing.fake! do
-          expect { subject }.not_to change(GroupDestroyWorker.jobs, :size)
-        end
+    it 'marks for deletion of a group with a trial plan', :saas do
+      create(
+        :gitlab_subscription,
+        :ultimate_trial,
+        :active_trial,
+        namespace: group
+      )
 
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response['message']).to eq(error_message)
-      end
-    end
+      subject
 
-    shared_examples_for 'marks group for delayed deletion' do
-      it 'marks group for delayed deletion', :clean_gitlab_redis_queues do
-        Sidekiq::Testing.fake! do
-          expect { subject }.not_to change(GroupDestroyWorker.jobs, :size)
-        end
-
-        group.reload
-
-        expect(response).to have_gitlab_http_status(:accepted)
-        expect(group.marked_for_deletion_on).to eq(Date.current)
-        expect(group.deleting_user).to eq(user)
-      end
-    end
-
-    context 'feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      context 'when delayed group deletion is enabled' do
-        before do
-          stub_application_setting(delayed_group_deletion: true)
-        end
-
-        context 'success' do
-          it_behaves_like 'marks group for delayed deletion'
-        end
-
-        context 'when deletion adjourned period is 0' do
-          before do
-            stub_application_setting(deletion_adjourned_period: 0)
-          end
-
-          it_behaves_like 'immediately enqueues the job to delete the group'
-        end
-
-        context 'when permanently_remove param is sent' do
-          before do
-            stub_application_setting(delayed_group_deletion: true)
-          end
-
-          context 'if permanently_remove is true' do
-            let(:params) { { permanently_remove: true } }
-
-            context 'if group is a subgroup' do
-              let(:subgroup) { create(:group, parent: group) }
-
-              subject { delete api("/groups/#{subgroup.id}", user), params: params }
-
-              context 'when group is already marked for deletion' do
-                before do
-                  create(:group_deletion_schedule, group: subgroup, marked_for_deletion_on: Date.current)
-                end
-
-                context 'when full_path param is not passed' do
-                  it_behaves_like 'does not immediately enqueues the job to delete the group',
-                    '`full_path` is incorrect. You must enter the complete path for the subgroup.'
-                end
-
-                context 'when full_path param is not equal to full_path' do
-                  let(:params) { { permanently_remove: true, full_path: subgroup.path } }
-
-                  it_behaves_like 'does not immediately enqueues the job to delete the group',
-                    '`full_path` is incorrect. You must enter the complete path for the subgroup.'
-                end
-
-                context 'when the full_path param is passed and it matches the full path of subgroup' do
-                  let(:params) { { permanently_remove: true, full_path: subgroup.full_path } }
-
-                  it_behaves_like 'immediately enqueues the job to delete the group'
-                end
-              end
-
-              context 'when group is not marked for deletion' do
-                it_behaves_like 'does not immediately enqueues the job to delete the group', 'Group must be marked for deletion first.'
-              end
-            end
-
-            context 'if group is not a subgroup' do
-              subject { delete api("/groups/#{group.id}", user), params: params }
-
-              it_behaves_like 'does not immediately enqueues the job to delete the group', '`permanently_remove` option is only available for subgroups.'
-            end
-          end
-
-          context 'if permanently_remove is not true' do
-            context 'when it is false' do
-              let(:params) { { permanently_remove: false } }
-
-              it_behaves_like 'marks group for delayed deletion'
-            end
-
-            context 'when it is non boolean' do
-              let(:params) { { permanently_remove: 'something_random' } }
-
-              it_behaves_like 'marks group for delayed deletion'
-            end
-          end
-        end
-      end
-
-      context 'when delayed group deletion is disabled' do
-        before do
-          stub_application_setting(delayed_group_deletion: false)
-        end
-
-        it_behaves_like 'marks group for delayed deletion'
-      end
-
-      context 'failure' do
-        before do
-          allow(::Groups::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: 'error' })
-        end
-
-        it 'returns error' do
-          subject
-
-          expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response['message']).to eq('error')
-        end
-      end
-
-      it 'does not mark the group for deletion when the group has a paid gitlab.com subscription', :saas do
-        create(:gitlab_subscription, :ultimate, namespace: group)
-
-        subject
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response['message']).to eq("This group can't be removed because it is linked to a subscription.")
-        expect(group.marked_for_deletion_on).to be_nil
-        expect(group.deleting_user).to be_nil
-      end
-
-      it 'marks for deletion a subgroup of a group with a paid gitlab.com subscription', :saas do
-        create(:gitlab_subscription, :ultimate, namespace: group)
-        subgroup = create(:group, parent: group)
-
-        delete api("/groups/#{subgroup.id}", user)
-
-        expect(response).to have_gitlab_http_status(:accepted)
-        expect(subgroup.marked_for_deletion_on).to eq(Date.current)
-        expect(subgroup.deleting_user).to eq(user)
-      end
-
-      it 'marks for deletion of a group with a trial plan', :saas do
-        create(
-          :gitlab_subscription,
-          :ultimate_trial,
-          :active_trial,
-          namespace: group
-        )
-
-        delete api("/groups/#{group.id}", user)
-
-        expect(response).to have_gitlab_http_status(:accepted)
-        expect(group.marked_for_deletion_on).to eq(Date.current)
-        expect(group.deleting_user).to eq(user)
-      end
-    end
-
-    context 'feature is not available', :clean_gitlab_redis_queues_metadata do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      it_behaves_like 'immediately enqueues the job to delete the group'
-
-      it 'does not delete the group when the group has a paid gitlab.com subscription', :saas do
-        create(:gitlab_subscription, :ultimate, namespace: group)
-
-        expect { subject }.not_to change(GroupDestroyWorker.jobs, :size)
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response['message']).to eq("This group can't be removed because it is linked to a subscription.")
-      end
-
-      it 'deletes a subgroup of a group with a paid gitlab.com subscription', :saas do
-        create(:gitlab_subscription, :ultimate, namespace: group)
-        subgroup = create(:group, parent: group)
-
-        expect { delete api("/groups/#{subgroup.id}", user) }.to change(GroupDestroyWorker.jobs, :size).by(1)
-        expect(response).to have_gitlab_http_status(:accepted)
-      end
-
-      it 'deletes a group with a trial plan', :saas do
-        create(
-          :gitlab_subscription,
-          :ultimate_trial,
-          :active_trial,
-          namespace: group
-        )
-
-        expect { delete api("/groups/#{group.id}", user) }.to change(GroupDestroyWorker.jobs, :size).by(1)
-        expect(response).to have_gitlab_http_status(:accepted)
-      end
-    end
-  end
-
-  describe "POST /groups/:id/restore" do
-    let_it_be(:group) do
-      create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago, deleting_user: user)
-    end
-
-    subject { post api("/groups/#{group.id}/restore", user) }
-
-    before do
-      stub_feature_flags(downtier_delayed_deletion: false)
-    end
-
-    context 'when the feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      context 'when authenticated as owner' do
-        context 'when restoring is successful' do
-          it 'restores the group to original state' do
-            subject
-
-            expect(response).to have_gitlab_http_status(:created)
-            expect(json_response['marked_for_deletion_on']).to be_falsey
-          end
-        end
-
-        context 'when restoring fails' do
-          before do
-            allow(::Groups::RestoreService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: 'error' })
-          end
-
-          it 'returns error' do
-            subject
-
-            expect(response).to have_gitlab_http_status(:bad_request)
-            expect(json_response['message']).to eq('error')
-          end
-        end
-      end
-
-      context 'when authenticated as user without access to the group' do
-        subject { post api("/groups/#{group.id}/restore", another_user) }
-
-        it 'returns 403' do
-          subject
-
-          expect(response).to have_gitlab_http_status(:forbidden)
-        end
-      end
-    end
-
-    context 'feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      it 'returns 404' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
+      expect(response).to have_gitlab_http_status(:accepted)
+      expect(group.marked_for_deletion_on).to eq(Date.current)
+      expect(group.deleting_user).to eq(user)
     end
   end
 

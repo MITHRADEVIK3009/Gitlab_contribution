@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 module Dependencies
-  class DependencyListExport < Gitlab::Database::SecApplicationRecord
+  class DependencyListExport < ::SecApplicationRecord
     include FileStoreMounter
     include EachBatch
 
@@ -25,7 +25,7 @@ module Dependencies
 
     validate :only_one_exportable
 
-    enum export_type: {
+    enum :export_type, {
       dependency_list: 0,
       sbom: 1,
       json_array: 2,

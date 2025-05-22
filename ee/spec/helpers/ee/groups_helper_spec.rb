@@ -7,7 +7,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
 
   let(:owner) { create(:user, group_view: :security_dashboard) }
   let(:current_user) { owner }
-  let(:group) { create(:group, :private) }
+  let(:group) { create(:group, :private, name: 'Test Group') }
 
   before do
     allow(helper).to receive(:current_user) { current_user }
@@ -65,89 +65,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
           expect(helper.render_setting_to_allow_project_access_token_creation?(group)).to eq(false)
         end
       end
-    end
-  end
-
-  describe '#remove_group_message' do
-    let(:delayed_deletion_message) { "The contents of this group, its subgroups and projects will be permanently deleted after" }
-    let(:permanent_deletion_message) { ["You are about to delete the group #{group.name}", "After you delete a group, you <strong>cannot</strong> restore it or its components."] }
-
-    subject { helper.remove_group_message(group, false) }
-
-    shared_examples 'permanent deletion message' do
-      it 'returns the message related to permanent deletion' do
-        expect(subject).to include(*permanent_deletion_message)
-      end
-    end
-
-    shared_examples 'delayed deletion message' do
-      it 'returns the message related to delayed deletion' do
-        expect(subject).to include(delayed_deletion_message)
-      end
-    end
-
-    context 'delayed deletion feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      it_behaves_like 'delayed deletion message'
-
-      context 'group is already marked for deletion' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: Date.current)
-        end
-
-        it_behaves_like 'permanent deletion message'
-      end
-
-      context 'when group delay deletion is enabled' do
-        before do
-          stub_application_setting(delayed_group_deletion: true)
-        end
-
-        it_behaves_like 'delayed deletion message'
-      end
-
-      context 'when group delay deletion is disabled' do
-        before do
-          stub_application_setting(delayed_group_deletion: false)
-        end
-
-        it_behaves_like 'delayed deletion message'
-      end
-
-      context 'when group delay deletion is enabled and adjourned deletion period is 0' do
-        before do
-          stub_application_setting(delayed_group_deletion: true)
-          stub_application_setting(deletion_adjourned_period: 0)
-        end
-
-        it_behaves_like 'permanent deletion message'
-      end
-
-      context "group has not been marked for deletion" do
-        let(:group) { build(:group) }
-
-        context "'permanently_remove' argument is set to 'true'" do
-          it "displays permanent deletion message" do
-            allow(group).to receive(:licensed_feature_available?).with(:adjourned_deletion_for_projects_and_groups).and_return(true)
-            allow(group).to receive(:marked_for_deletion?).and_return(false)
-            allow(group).to receive(:adjourned_deletion?).and_return(true)
-
-            expect(subject).to include(delayed_deletion_message)
-            expect(helper.remove_group_message(group, true)).to include(*permanent_deletion_message)
-          end
-        end
-      end
-    end
-
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      it_behaves_like 'permanent deletion message'
     end
   end
 
@@ -430,25 +347,49 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     subject(:duo_home_app_data) { helper.duo_home_app_data(group) }
 
     before do
-      allow(helper).to receive(:group_settings_gitlab_duo_seat_utilization_index_path).with(group).and_return('/groups/my-group/-/settings/gitlab_duo/seat_utilization')
-      allow(helper).to receive(:group_settings_gitlab_duo_configuration_index_path).with(group).and_return('/groups/my-group/-/settings/gitlab_duo/configuration')
       allow(helper).to receive(:code_suggestions_usage_app_data).and_return({ code_suggestions: 'data' })
     end
 
     it 'returns a hash with expected values and merges the result of code_suggestions_usage_app_data' do
       namespace_settings.update!(
         duo_availability: 'default_on',
-        experiment_features_enabled: true
+        experiment_features_enabled: true,
+        duo_nano_features_enabled: true
       )
 
       expect(helper.duo_home_app_data(group)).to eq({
-        duo_seat_utilization_path: '/groups/my-group/-/settings/gitlab_duo/seat_utilization',
+        duo_seat_utilization_path: '/groups/test_group/-/settings/gitlab_duo/seat_utilization',
         duo_availability: 'default_on',
         experiment_features_enabled: 'true',
-        duo_configuration_path: '/groups/my-group/-/settings/gitlab_duo/configuration',
+        prompt_cache_enabled: 'true',
+        duo_configuration_path: '/groups/test_group/-/settings/gitlab_duo/configuration',
         code_suggestions: 'data',
-        are_experiment_settings_allowed: 'true'
+        are_experiment_settings_allowed: 'true',
+        are_prompt_cache_settings_allowed: 'true',
+        are_duo_core_features_enabled: 'true',
+        model_switching_enabled: 'true',
+        model_switching_path: '/groups/test_group/-/settings/gitlab_duo/model_selection'
       })
+    end
+
+    context 'with disabled duo_nano_features_enabled' do
+      before do
+        namespace_settings.update!(duo_nano_features_enabled: false)
+      end
+
+      it 'sets Duo Core flag to false' do
+        expect(helper.duo_home_app_data(group)).to include(are_duo_core_features_enabled: 'false')
+      end
+    end
+
+    context 'with feature flag ai_model_switching set to false' do
+      before do
+        stub_feature_flags(ai_model_switching: false)
+      end
+
+      it 'sets model_switching_enabled to false' do
+        expect(helper.duo_home_app_data(group)).to include(model_switching_enabled: 'false')
+      end
     end
   end
 
@@ -661,6 +602,77 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         end
 
         it { expect(helper.show_usage_quotas_tab?(group, :product_analytics)).to eq(license_feature_available) }
+      end
+    end
+  end
+
+  describe '#can_invite_group_member?' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group) { create(:group) }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+    end
+
+    context 'when licensed feature is not available' do
+      before do
+        stub_licensed_features(disable_invite_members: false)
+      end
+
+      context  'when application setting to disable_invite_members is enabled' do
+        before do
+          stub_application_setting(disable_invite_members: true)
+        end
+
+        it 'returns true for the group owner' do
+          group.add_owner(user)
+
+          expect(helper.can_invite_group_member?(group)).to be(true)
+        end
+
+        it 'returns false for non group owner' do
+          group.add_developer(user)
+
+          expect(helper.can_invite_group_member?(group)).to be(false)
+        end
+
+        it 'returns true for admin user', :enable_admin_mode do
+          user.update_attribute(:admin, true)
+
+          expect(helper.can_invite_group_member?(group)).to be(true)
+        end
+      end
+    end
+
+    context 'when licensed feature is available' do
+      before do
+        stub_licensed_features(disable_invite_members: true)
+      end
+
+      context  'when application setting to disable_invite_members is enabled' do
+        before do
+          stub_application_setting(disable_invite_members: true)
+        end
+
+        it 'returns false for the group owner' do
+          group.add_owner(user)
+
+          expect(helper.can_invite_group_member?(group)).to be(false)
+        end
+
+        context 'when user is admin' do
+          before do
+            user.update_attribute(:admin, true)
+          end
+
+          it 'returns false for instance admin without admin mode' do
+            expect(helper.can_invite_group_member?(group)).to be(false)
+          end
+
+          it 'returns true for instance admin with admin mode', :enable_admin_mode do
+            expect(helper.can_invite_group_member?(group)).to be(true)
+          end
+        end
       end
     end
   end

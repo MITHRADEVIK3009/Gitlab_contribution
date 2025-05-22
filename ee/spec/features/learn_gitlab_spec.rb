@@ -4,11 +4,19 @@ require 'spec_helper'
 
 RSpec.describe 'Learn Gitlab concerns', :feature, :js, :saas, feature_category: :onboarding do
   include Features::InviteMembersModalHelpers
+  include SubscriptionPortalHelpers
 
   context 'with learn gitlab links' do
     let_it_be(:user) { create(:user) }
     let_it_be(:namespace) { create(:group, owners: user) }
     let_it_be(:project) { create(:project, namespace: namespace) }
+
+    before do
+      # TODO: When removing the feature flag,
+      # we won't need the tests for the issues listing page, since we'll be using
+      # the work items listing page.
+      stub_feature_flags(work_item_planning_view: false, streamlined_first_product_experience: true)
+    end
 
     context 'with completed links' do
       before do
@@ -85,11 +93,28 @@ RSpec.describe 'Learn Gitlab concerns', :feature, :js, :saas, feature_category: 
           visit namespace_project_learn_gitlab_path(namespace, project)
         end
 
-        it 'launches invite modal when invite is clicked' do
-          click_link('Invite your colleagues')
+        it 'invites a user and completes the invite action and updates the completion status' do
+          within_testid('static-items-section') do
+            expect(page).to have_link('Learn GitLab 8%')
+          end
 
-          page.within invite_modal_selector do
-            expect(page).to have_content("You're inviting members to the #{project.name} project")
+          user_name_to_invite = create(:user).name
+
+          within_testid('learn-gitlab-page') do
+            find_link('Invite your colleagues').click
+          end
+
+          stub_signing_key
+          stub_reconciliation_request(true)
+
+          invite_with_opened_modal(user_name_to_invite)
+
+          within_testid('learn-gitlab-page') do
+            expect(page).not_to have_link('Invite your colleagues')
+          end
+
+          within_testid('static-items-section') do
+            expect(page).to have_link('Learn GitLab 17%')
           end
         end
       end
@@ -211,6 +236,8 @@ RSpec.describe 'Learn Gitlab concerns', :feature, :js, :saas, feature_category: 
       context 'when onboarding progress is more than one day' do
         before do
           group.onboarding_progress.update!(created_at: 1.day.ago)
+
+          stub_feature_flags(streamlined_first_product_experience: false)
         end
 
         it 'does render the unlimited members during trial alert' do

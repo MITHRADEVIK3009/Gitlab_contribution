@@ -35,6 +35,15 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Endpoints, :aggregate_fa
     end
 
     shared_examples 'returning the workhorse send_dependency response' do
+      let(:enabled_endpoint_uris) { [URI('192.168.1.1')] }
+      let(:outbound_local_requests_allowlist) { ['127.0.0.1'] }
+      let(:allowed_endpoints) { enabled_endpoint_uris + outbound_local_requests_allowlist }
+
+      before do
+        allow(ObjectStoreSettings).to receive(:enabled_endpoint_uris).and_return(enabled_endpoint_uris)
+        stub_application_setting(outbound_local_requests_whitelist: outbound_local_requests_allowlist)
+      end
+
       it 'returns a workhorse send_url response' do
         expect(::VirtualRegistries::Cache::EntryUploader).to receive(:workhorse_authorize).with(
           a_hash_including(
@@ -49,7 +58,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Endpoints, :aggregate_fa
           a_hash_including(
             allow_localhost: true,
             ssrf_filter: true,
-            allowed_uris: ObjectStoreSettings.enabled_endpoint_uris
+            allowed_endpoints: allowed_endpoints
           )
         ).and_call_original
 
@@ -67,7 +76,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Endpoints, :aggregate_fa
           [value]
         end
 
-        expected_resp_headers = described_class::NO_BROWSER_EXECUTION_RESPONSE_HEADERS.deep_transform_values do |value|
+        expected_resp_headers = described_class::EXTRA_RESPONSE_HEADERS.deep_transform_values do |value|
           [value]
         end
 
@@ -76,11 +85,17 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Endpoints, :aggregate_fa
           'AuthorizedUploadResponse' => a_kind_of(Hash)
         }
 
+        expected_restrict_forwarded_response_headers = {
+          'Enabled' => true,
+          'AllowList' => described_class::ALLOWED_RESPONSE_HEADERS
+        }
+
         expect(send_data_type).to eq('send-dependency')
         expect(send_data['Url']).to be_present
         expect(send_data['Headers']).to eq(expected_headers)
         expect(send_data['ResponseHeaders']).to eq(expected_resp_headers)
         expect(send_data['UploadConfig']).to include(expected_upload_config)
+        expect(send_data['RestrictForwardedResponseHeaders']).to include(expected_restrict_forwarded_response_headers)
       end
     end
 
@@ -158,21 +173,17 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Endpoints, :aggregate_fa
       end
 
       context 'with a web browser' do
-        described_class::MAJOR_BROWSERS.each do |browser|
-          context "when accessing with a #{browser} browser" do
-            before do
-              allow_next_instance_of(::Browser) do |b|
-                allow(b).to receive("#{browser}?").and_return(true)
-              end
-            end
-
-            it 'returns a bad request response' do
-              request
-
-              expect(response).to have_gitlab_http_status(:bad_request)
-              expect(response.body).to include(described_class::WEB_BROWSER_ERROR_MESSAGE)
-            end
+        before do
+          allow_next_instance_of(::Browser) do |b|
+            allow(b).to receive(:known?).and_return(true)
           end
+        end
+
+        it 'returns a bad request response' do
+          request
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(response.body).to include(described_class::WEB_BROWSER_ERROR_MESSAGE)
         end
       end
 
@@ -205,7 +216,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Endpoints, :aggregate_fa
         it_behaves_like 'returning the workhorse send_dependency response'
       end
 
-      it_behaves_like 'disabled virtual_registry_maven feature flag'
+      it_behaves_like 'disabled maven_virtual_registry feature flag'
       it_behaves_like 'maven virtual registry disabled dependency proxy'
     end
 
@@ -317,7 +328,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Endpoints, :aggregate_fa
         it_behaves_like 'returning response status', :bad_request
       end
 
-      it_behaves_like 'disabled virtual_registry_maven feature flag'
+      it_behaves_like 'disabled maven_virtual_registry feature flag'
       it_behaves_like 'maven virtual registry disabled dependency proxy'
     end
 

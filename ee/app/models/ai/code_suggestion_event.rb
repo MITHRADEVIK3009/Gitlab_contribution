@@ -7,7 +7,7 @@ module Ai
     include UsageEvent
 
     self.table_name = "ai_code_suggestion_events"
-    self.clickhouse_table_name = "code_suggestion_usages"
+    self.clickhouse_table_name = "code_suggestion_events"
     self.primary_key = :id
 
     partitioned_by :timestamp, strategy: :monthly, retain_for: 3.months
@@ -16,7 +16,7 @@ module Ai
 
     attribute :timestamp, :datetime, default: -> { DateTime.current }
 
-    enum event: {
+    enum :event, {
       code_suggestions_requested: 1, # old data https://gitlab.com/gitlab-org/gitlab/-/issues/462809
       code_suggestion_shown_in_ide: 2,
       code_suggestion_accepted_in_ide: 3,

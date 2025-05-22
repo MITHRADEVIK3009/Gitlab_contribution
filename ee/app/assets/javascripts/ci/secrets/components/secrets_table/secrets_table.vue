@@ -1,14 +1,14 @@
 <script>
 import {
-  GlAlert,
   GlButton,
+  GlEmptyState,
   GlIcon,
   GlLabel,
-  GlLoadingIcon,
   GlSprintf,
   GlTableLite,
   GlKeysetPagination,
 } from '@gitlab/ui';
+import EmptySecretsSvg from '@gitlab/svgs/dist/illustrations/chat-sm.svg?url';
 import { __, s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
@@ -16,19 +16,15 @@ import TimeAgo from '~/vue_shared/components/time_ago_tooltip.vue';
 import UserDate from '~/vue_shared/components/user_date.vue';
 import { convertEnvironmentScope } from '~/ci/common/private/ci_environments_dropdown';
 import getProjectSecretsQuery from '../../graphql/queries/get_project_secrets.query.graphql';
-import getSecretManagerStatusQuery from '../../graphql/queries/get_secret_manager_status.query.graphql';
 import {
   DETAILS_ROUTE_NAME,
   EDIT_ROUTE_NAME,
   NEW_ROUTE_NAME,
   PAGE_SIZE,
-  POLL_INTERVAL,
   SCOPED_LABEL_COLOR,
-  SECRET_MANAGER_STATUS_ACTIVE,
-  SECRET_MANAGER_STATUS_INACTIVE,
-  SECRET_MANAGER_STATUS_PROVISIONING,
   SECRET_STATUS,
 } from '../../constants';
+import SecretDeleteModal from '../secret_delete_modal.vue';
 import ActionsCell from './secret_actions_cell.vue';
 
 export default {
@@ -36,14 +32,14 @@ export default {
   components: {
     ActionsCell,
     CrudComponent,
-    GlAlert,
     GlButton,
+    GlEmptyState,
     GlIcon,
     GlKeysetPagination,
     GlLabel,
-    GlLoadingIcon,
     GlSprintf,
     GlTableLite,
+    SecretDeleteModal,
     TimeAgo,
     UserDate,
   },
@@ -60,50 +56,17 @@ export default {
   },
   data() {
     return {
-      secretManagerStatus: null,
-      secrets: null,
+      secrets: [],
+      secretToDelete: '',
+      showDeleteModal: false,
       endCursor: null,
       startCursor: null,
       secretsCursor: {},
     };
   },
   apollo: {
-    secretManagerStatus: {
-      query: getSecretManagerStatusQuery,
-      variables() {
-        return {
-          projectPath: this.fullPath,
-        };
-      },
-      update({ projectSecretsManager }) {
-        const newStatus = projectSecretsManager?.status || SECRET_MANAGER_STATUS_INACTIVE;
-
-        if (newStatus !== SECRET_MANAGER_STATUS_PROVISIONING) {
-          this.$apollo.queries.secretManagerStatus.stopPolling();
-        }
-
-        if (newStatus === SECRET_MANAGER_STATUS_ACTIVE) {
-          this.$apollo.queries.secrets.refetch();
-        }
-
-        return newStatus;
-      },
-      error() {
-        createAlert({
-          message: s__(
-            'Secrets|An error occurred while fetching the Secret manager status. Please try again.',
-          ),
-        });
-      },
-      pollInterval: POLL_INTERVAL,
-    },
     secrets: {
       query: getProjectSecretsQuery,
-      skip() {
-        return (
-          !this.secretManagerStatus || !this.secretManagerStatus === SECRET_MANAGER_STATUS_ACTIVE
-        );
-      },
       variables() {
         return {
           projectPath: this.fullPath,
@@ -112,8 +75,8 @@ export default {
         };
       },
       update({ projectSecrets: { edges, pageInfo } }) {
-        this.endCursor = pageInfo.hasNextPage ? pageInfo.endCursor : null;
-        this.startCursor = pageInfo.hasPreviousPage ? pageInfo.startCursor : null;
+        this.endCursor = pageInfo?.hasNextPage ? pageInfo.endCursor : null;
+        this.startCursor = pageInfo?.hasPreviousPage ? pageInfo.startCursor : null;
         return edges.map((e) => e.node) || [];
       },
       error() {
@@ -124,9 +87,6 @@ export default {
     },
   },
   computed: {
-    isProvisioning() {
-      return this.secretManagerStatus === SECRET_MANAGER_STATUS_PROVISIONING;
-    },
     hasNextPage() {
       return this.endCursor !== null;
     },
@@ -136,11 +96,18 @@ export default {
     onSecretsPage() {
       return window.location.pathname.includes('/-/secrets');
     },
+    showEmptyState() {
+      return !this.$apollo.queries.secrets.loading && this.secrets.length === 0;
+    },
     showPagination() {
       return this.hasPreviousPage || this.hasNextPage;
     },
   },
   methods: {
+    deleteSecret(secretName) {
+      this.secretToDelete = secretName;
+      this.showDeleteModal = true;
+    },
     getDetailsRoute: (secretName) => ({ name: DETAILS_ROUTE_NAME, params: { secretName } }),
     getEditRoute: (name) => ({ name: EDIT_ROUTE_NAME, params: { name } }),
     environmentLabelText(environment) {
@@ -158,6 +125,14 @@ export default {
         after: null,
         before: this.startCursor,
       };
+    },
+    hideModal() {
+      this.secretToDelete = '';
+      this.showDeleteModal = false;
+    },
+    refetchSecrets() {
+      this.$apollo.queries.secrets.refetch();
+      this.hideModal();
     },
   },
   fields: [
@@ -183,6 +158,7 @@ export default {
       tdClass: 'gl-text-right !gl-p-3',
     },
   ],
+  EmptySecretsSvg,
   NEW_ROUTE_NAME,
   SCOPED_LABEL_COLOR,
   SECRET_STATUS,
@@ -202,19 +178,23 @@ export default {
         "
       />
     </p>
-    <gl-loading-icon v-if="!secretManagerStatus" />
-    <gl-alert
-      v-else-if="isProvisioning"
-      class="gl-mb-3"
-      :title="s__('Secrets|Provisioning in progress')"
-      :dismissible="false"
-    >
-      {{
+
+    <gl-empty-state
+      v-if="showEmptyState"
+      :title="s__('Secrets|Secure your sensitive information')"
+      :description="
         s__(
-          'Secrets|Please wait while the Secrets manager is provisioned. It is safe to refresh this page.',
+          'Secrets|Use the Secrets Manager to store your sensitive credentials, and then safely use them in your processes.',
         )
-      }}
-    </gl-alert>
+      "
+      :svg-path="$options.EmptySecretsSvg"
+    >
+      <template #actions>
+        <gl-button :to="$options.NEW_ROUTE_NAME">
+          {{ s__('Secrets|New secret') }}
+        </gl-button>
+      </template>
+    </gl-empty-state>
     <crud-component v-else :title="s__('Secrets|Stored secrets')">
       <template #actions>
         <gl-button size="small" :to="$options.NEW_ROUTE_NAME" data-testid="new-secret-button">
@@ -252,7 +232,11 @@ export default {
           <user-date :date="createdAt" data-testid="secret-created-at" />
         </template>
         <template #cell(actions)="{ item: { name } }">
-          <actions-cell :details-route="getEditRoute(name)" />
+          <actions-cell
+            :details-route="getEditRoute(name)"
+            :secret-name="name"
+            @delete-secret="deleteSecret"
+          />
         </template>
       </gl-table-lite>
 
@@ -267,5 +251,13 @@ export default {
         />
       </template>
     </crud-component>
+    <secret-delete-modal
+      :full-path="fullPath"
+      :secret-name="secretToDelete"
+      :show-modal="showDeleteModal"
+      @hide="hideModal"
+      @refetch-secrets="refetchSecrets"
+      v-on="$listeners"
+    />
   </div>
 </template>

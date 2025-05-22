@@ -64,7 +64,7 @@ export default {
       state.vulnerabilityItemsLoading.push(item);
     }
   },
-  [types.SET_COMPONENT_IDS](state, item) {
-    state.componentIds = item;
+  [types.SET_FULL_PATH](state, fullPath) {
+    state.fullPath = fullPath;
   },
 };

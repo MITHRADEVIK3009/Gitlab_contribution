@@ -1,7 +1,11 @@
 # frozen_string_literal: true
 
 module MergeRequests
+  # This is what is referred to elsewhere as the v2 approval rule.
+  # https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/rearchitect_approval_rules/
   class ApprovalRule < ApplicationRecord
+    include Gitlab::Utils::StrongMemoize
+
     self.table_name = 'merge_requests_approval_rules'
 
     # If we allow overriding in subgroups there can be multiple groups
@@ -34,6 +38,8 @@ module MergeRequests
     has_many :approval_rules_approver_groups
     has_many :approver_groups, through: :approval_rules_approver_groups, source: :group
 
+    has_many :group_users, -> { distinct }, through: :approver_groups, source: :users, disable_joins: true
+
     validate :ensure_single_sharding_key
 
     with_options validate: true do
@@ -41,7 +47,81 @@ module MergeRequests
       enum :origin, { group: 0, project: 1, merge_request: 2 }, prefix: :originates_from
     end
 
+    def self.declarative_policy_class
+      'ApprovalMergeRequestRulePolicy'
+    end
+
+    def scan_result_policy_read; end
+
+    def section; end
+
+    def security_orchestration_policy_configuration_id; end
+
+    # Eventually we will update callers to use approver_users, but for now
+    # this is simpler than introducing feature flag logic in all the caller
+    # locations.
+    def users
+      approver_users
+    end
+
+    def source_rule; end
+
+    def overridden?; end
+
+    def code_owner; end
+
+    def user_defined?
+      regular? || any_approver?
+    end
+
+    # Users who are eligible to approve, including specified group members.
+    # Excludes the author if 'self-approval' isn't explicitly
+    # enabled on project settings.
+    # @return [Array<User>]
+    def approvers
+      scope_or_array = filter_inactive_approvers(with_role_approvers)
+
+      return scope_or_array unless merge_request.author
+      return scope_or_array if project.merge_requests_author_approval?
+
+      if scope_or_array.respond_to?(:where)
+        scope_or_array.where.not(id: merge_request.author)
+      else
+        scope_or_array - [merge_request.author]
+      end
+    end
+    strong_memoize_attr :approvers
+
+    def from_scan_result_policy?
+      false
+    end
+
+    def report_type
+      nil
+    end
+
     private
+
+    def filter_inactive_approvers(approvers)
+      strong_memoize_with(:filter_inactive_approver, approvers) do
+        if approvers.respond_to?(:with_state)
+          approvers.with_state(:active)
+        else
+          approvers.select(&:active?)
+        end
+      end
+    end
+
+    # We are keeping the name like this to make it easier to identify where
+    # this came from in the v1 architecture, even though we don't have the role
+    # functionality brought over yet.
+    def with_role_approvers
+      if approver_users.loaded? && group_users.loaded?
+        approver_users | group_users
+      else
+        User.from_union([approver_users, group_users])
+      end
+    end
 
     def ensure_single_sharding_key
       return errors.add(:base, "Must have either `group_id` or `project_id`") if no_sharding_key?

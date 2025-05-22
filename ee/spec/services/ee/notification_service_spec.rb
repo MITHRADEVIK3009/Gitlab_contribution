@@ -361,27 +361,6 @@ RSpec.describe EE::NotificationService, :mailer, feature_category: :team_plannin
     end
   end
 
-  context 'mirror user changed' do
-    let(:mirror_user) { create(:user) }
-    let(:project) { create(:project, :mirror, mirror_user_id: mirror_user.id) }
-    let(:new_mirror_user) { project.team.owners.first }
-
-    it 'sends email' do
-      expect(Notify).to receive(:project_mirror_user_changed_email).with(new_mirror_user.id, mirror_user.name, project.id).and_call_original
-
-      subject.project_mirror_user_changed(new_mirror_user, mirror_user.name, project)
-    end
-
-    it_behaves_like 'project emails are disabled' do
-      let(:notification_target)  { project }
-      let(:notification_trigger) { subject.project_mirror_user_changed(new_mirror_user, mirror_user.name, project) }
-
-      around do |example|
-        perform_enqueued_jobs { example.run }
-      end
-    end
-  end
-
   describe 'issues' do
     let(:group) { create(:group) }
     let(:project) { create(:project, :public, namespace: group) }
@@ -1041,64 +1020,6 @@ RSpec.describe EE::NotificationService, :mailer, feature_category: :team_plannin
           expect(mailer).to receive(:deliver_later)
 
           execute
-        end
-      end
-    end
-  end
-
-  describe 'group scheduled for deletion' do
-    let_it_be(:user) { create(:user) }
-    let_it_be(:group) { create(:group) }
-
-    context 'when group emails are disabled' do
-      before do
-        allow(group).to receive(:emails_disabled?).and_return(true)
-      end
-
-      it 'does not send any emails' do
-        expect(Notify).not_to receive(:group_scheduled_for_deletion)
-
-        subject.group_scheduled_for_deletion(group)
-      end
-    end
-
-    context 'when group emails are enabled' do
-      before do
-        allow(group).to receive(:emails_disabled?).and_return(false)
-      end
-
-      context 'when user is owner' do
-        it 'sends email' do
-          group.add_owner(user)
-
-          expect(Notify).to receive(:group_scheduled_for_deletion).with(user.id, group.id).and_call_original
-
-          subject.group_scheduled_for_deletion(group)
-        end
-
-        context 'when owner is blocked' do
-          it 'does not send email' do
-            group.add_owner(user)
-            user.block!
-
-            expect(Notify).not_to receive(:group_scheduled_for_deletion)
-
-            subject.group_scheduled_for_deletion(group)
-          end
-        end
-      end
-
-      context 'when group has multiple owners' do
-        let_it_be(:another_user) { create(:user) }
-
-        it 'sends email to all owners' do
-          group.add_owner(user)
-          group.add_owner(another_user)
-
-          expect(Notify).to receive(:group_scheduled_for_deletion).with(user.id, group.id).and_call_original
-          expect(Notify).to receive(:group_scheduled_for_deletion).with(another_user.id, group.id).and_call_original
-
-          subject.group_scheduled_for_deletion(group)
         end
       end
     end

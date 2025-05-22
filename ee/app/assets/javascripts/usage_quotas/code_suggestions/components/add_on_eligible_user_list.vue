@@ -112,8 +112,7 @@ export default {
     },
     duoTier: {
       type: String,
-      required: false,
-      default: DUO_IDENTIFIERS[0],
+      required: true,
       validator: (val) => DUO_IDENTIFIERS.includes(val),
     },
   },
@@ -151,8 +150,7 @@ export default {
         reason: data.userActionAccess?.limitedAccessReason,
       }),
       error(error) {
-        this.handleError(ADD_ON_PURCHASE_FETCH_ERROR_CODE);
-        Sentry.captureException(error, { tags: { vue_component: this.$options.name } });
+        this.forwardException(Object.assign(error, { cause: ADD_ON_PURCHASE_FETCH_ERROR_CODE }));
       },
     },
   },
@@ -183,10 +181,24 @@ export default {
       return DUO_ADD_ONS[this.duoTier];
     },
     tableFieldsConfiguration() {
-      let fieldConfig = ['user', this.duoAddOn, 'emailWide', 'lastActivityTimeWide'];
+      let fieldConfig = [
+        'user',
+        // eslint-disable-next-line @gitlab/require-i18n-strings
+        `${this.duoAddOn}Wide`,
+        'emailWide',
+        'lastActivityTime',
+        'lastDuoActivityTime',
+      ];
 
       if (this.isFilteringEnabled && this.hasMaxRoleField) {
-        fieldConfig = ['user', this.duoAddOn, 'email', 'maxRole', 'lastActivityTime'];
+        fieldConfig = [
+          'user',
+          this.duoAddOn,
+          'email',
+          'maxRole',
+          'lastActivityTime',
+          'lastDuoActivityTime',
+        ];
       }
 
       if (this.isBulkAddOnAssignmentEnabled) {
@@ -238,20 +250,8 @@ export default {
 
       return this.$options.i18n.addSeatsText;
     },
-    errorAlertPrimaryButtonLink() {
-      return this.errorAlertPrimaryButtonText ? this.addDuoProHref : '';
-    },
     hideAddSeatsButton() {
       return !this.subscriptionPermissions?.canAddDuoProSeats && this.hasLimitedAccess;
-    },
-    errorAlertSecondaryButtonText() {
-      return this.showContactSalesButton ? this.$options.i18n.contactSalesText : '';
-    },
-    errorAlertSecondaryButtonLink() {
-      return this.showContactSalesButton ? this.$options.links.sales : '';
-    },
-    showContactSalesButton() {
-      return this.error !== ADD_ON_PURCHASE_FETCH_ERROR_CODE;
     },
     subscriptionPermissionsVariables() {
       return this.groupId
@@ -429,6 +429,11 @@ export default {
       this.isBulkActionInProgress = false;
       this.isConfirmationModalVisible = false;
     },
+    forwardException(error) {
+      this.$emit('error', error);
+
+      Sentry.captureException(error, { tags: { vue_component: this.$options.name } });
+    },
   },
 };
 </script>
@@ -443,10 +448,10 @@ export default {
       :error="error"
       :error-dictionary="$options.addOnErrorDictionary"
       :dismissible="true"
-      :primary-button-link="errorAlertPrimaryButtonLink"
+      :primary-button-link="addDuoProHref"
       :primary-button-text="errorAlertPrimaryButtonText"
-      :secondary-button-link="errorAlertSecondaryButtonLink"
-      :secondary-button-text="errorAlertSecondaryButtonText"
+      :secondary-button-link="$options.links.sales"
+      :secondary-button-text="$options.i18n.contactSalesText"
       @dismiss="error = undefined"
     />
     <gl-alert
@@ -560,6 +565,11 @@ export default {
       <template #cell(lastActivityTime)="data">
         <span data-testid="last-activity-on">
           {{ data.item.lastActivityOn ? data.item.lastActivityOn : __('Never') }}
+        </span>
+      </template>
+      <template #cell(lastDuoActivityTime)="{ item }">
+        <span data-testid="last-duo-activity-on">
+          {{ item.lastDuoActivityOn ? item.lastDuoActivityOn : __('Never') }}
         </span>
       </template>
     </gl-table>

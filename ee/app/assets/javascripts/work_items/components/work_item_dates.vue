@@ -2,12 +2,12 @@
 import { GlDatepicker, GlFormGroup, GlFormRadio } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { findStartAndDueDateWidget, newWorkItemId } from '~/work_items/utils';
-import { s__ } from '~/locale';
+import { s__, sprintf } from '~/locale';
 import Tracking from '~/tracking';
 import { formatDate, newDate, toISODateFormat } from '~/lib/utils/datetime_utility';
 import {
   I18N_WORK_ITEM_ERROR_UPDATING,
-  sprintfWorkItem,
+  NAME_TO_TEXT_LOWERCASE_MAP,
   TRACKING_CATEGORY_SHOW,
   WIDGET_TYPE_START_AND_DUE_DATE,
 } from '~/work_items/constants';
@@ -208,7 +208,9 @@ export default {
           }
         })
         .catch((error) => {
-          const message = sprintfWorkItem(I18N_WORK_ITEM_ERROR_UPDATING, this.workItemType);
+          const message = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+            workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+          });
           this.$emit('error', message);
           Sentry.captureException(error);
         })
@@ -268,7 +270,9 @@ export default {
           }
         })
         .catch((error) => {
-          const message = sprintfWorkItem(I18N_WORK_ITEM_ERROR_UPDATING, this.workItemType);
+          const message = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+            workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+          });
           this.$emit('error', message);
           Sentry.captureException(error);
         })
@@ -326,14 +330,14 @@ export default {
     <template #editing-content="{ stopEditing }">
       <div class="gl-flex gl-flex-wrap gl-gap-x-5 gl-gap-y-3 gl-pt-2 sm:gl-flex-row md:gl-flex-col">
         <gl-form-group
-          class="gl-m-0 gl-flex gl-items-center gl-gap-3"
+          class="work-item-date-input gl-m-0 gl-flex gl-items-center gl-gap-3"
           :label="s__('WorkItem|Start')"
           :label-for="$options.startDateInputId"
           label-class="!gl-font-normal !gl-pb-0 gl-min-w-7 sm:gl-min-w-fit md:gl-min-w-7 gl-break-words"
         >
           <gl-datepicker
             v-model="localStartDate"
-            class="gl-max-w-20"
+            class="work-item-datepicker gl-max-w-20"
             container="body"
             :disabled="isDatepickerDisabled"
             :input-id="$options.startDateInputId"
@@ -346,14 +350,14 @@ export default {
           />
         </gl-form-group>
         <gl-form-group
-          class="gl-m-0 gl-flex gl-items-center gl-gap-3"
+          class="work-item-date-input gl-m-0 gl-flex gl-items-center gl-gap-3"
           :label="s__('WorkItem|Due')"
           :label-for="$options.dueDateInputId"
           label-class="!gl-font-normal !gl-pb-0 gl-min-w-7 sm:gl-min-w-fit md:gl-min-w-7 gl-break-words"
         >
           <gl-datepicker
             v-model="localDueDate"
-            class="gl-max-w-20"
+            class="work-item-datepicker gl-max-w-20"
             container="body"
             :disabled="isDatepickerDisabled"
             :input-id="$options.dueDateInputId"

@@ -3,7 +3,7 @@
 RSpec.shared_examples 'migration backfills fields' do
   let(:migration) { described_class.new(version) }
   let(:klass) { objects.first.class }
-  let(:index_name) { klass.__elasticsearch__.index_name }
+  let(:index_name) { migration.index_name }
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
@@ -43,7 +43,7 @@ RSpec.shared_examples 'migration backfills fields' do
         # track calls are batched in groups of 100
         expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!)
           .once.and_call_original do |*tracked_refs|
-          expect(tracked_refs.count).to eq(3)
+          expect(tracked_refs.count).to eq(objects.size)
         end
 
         subject
@@ -73,7 +73,11 @@ RSpec.shared_examples 'migration backfills fields' do
       it 'processes in batches', :aggregate_failures do
         allow(migration).to receive_messages(batch_size: 2, update_batch_size: 1)
 
-        expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!).exactly(3).times.and_call_original
+        # the migration is run two times, so expect at most 4 calls to track!
+        expected_track_calls = [objects.size, 4].min
+
+        expect(::Elastic::ProcessInitialBookkeepingService)
+          .to receive(:track!).exactly(expected_track_calls).times.and_call_original
 
         # cannot use subject in spec because it is memoized
         migration.migrate
@@ -161,14 +165,15 @@ RSpec.shared_examples 'migration reindex based on schema_version' do
   let_it_be(:client) { Gitlab::Search::Client.new }
   let(:migration) { described_class.new(version) }
   let(:klass) { objects.first.class }
-  let(:index_name) { klass.__elasticsearch__.index_name }
+  let(:index_name) { migration.index_name }
+  let(:bookkeeping_service) { migration.send(:bookkeeping_service) }
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
     set_elasticsearch_migration_to(version, including: false)
 
     # ensure objects are indexed
-    objects
+    bookkeeping_service.track!(*objects)
 
     ensure_elasticsearch_index!
   end
@@ -191,7 +196,7 @@ RSpec.shared_examples 'migration reindex based on schema_version' do
 
     context 'when migration is already completed' do
       it 'does not modify data' do
-        expect(::Elastic::ProcessInitialBookkeepingService).not_to receive(:track!)
+        expect(bookkeeping_service).not_to receive(:track!)
 
         assert_objects_have_new_schema_version(objects)
 
@@ -211,7 +216,8 @@ RSpec.shared_examples 'migration reindex based on schema_version' do
         end
 
         it 'logs a message' do
-          expect(migration).to receive(:log_raise).with('migrate failed', error_class: StandardError, error_mesage: 'E')
+          expect(migration).to receive(:log_raise)
+            .with('migrate failed', error_class: StandardError, error_message: 'E')
           subject
         end
       end
@@ -229,9 +235,8 @@ RSpec.shared_examples 'migration reindex based on schema_version' do
       context 'when all documents needs to be updated' do
         it 'updates all documents' do
           # track calls are batched in groups of 100
-          expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!)
-            .once.and_call_original do |*tracked_refs|
-            expect(tracked_refs.count).to eq(3)
+          expect(bookkeeping_service).to receive(:track!).once.and_call_original do |*tracked_refs|
+            expect(tracked_refs.count).to eq(objects.size)
           end
 
           subject
@@ -253,7 +258,7 @@ RSpec.shared_examples 'migration reindex based on schema_version' do
         end
 
         it 'only updates documents whose schema_version is old', :aggregate_failures do
-          expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!)
+          expect(bookkeeping_service).to receive(:track!)
             .once.and_call_original do |*tracked_refs|
             expect(tracked_refs.count).to eq(1)
             ref = ::Search::Elastic::Reference.deserialize(tracked_refs.first)
@@ -273,7 +278,10 @@ RSpec.shared_examples 'migration reindex based on schema_version' do
       it 'processes in batches', :aggregate_failures do
         allow(migration).to receive_messages(batch_size: 2, update_batch_size: 1)
 
-        expect(::Elastic::ProcessInitialBookkeepingService).to receive(:track!).exactly(3).times.and_call_original
+        # the migration is run two times, so expect at most 4 calls to track!
+        expected_track_calls = [objects.size, 4].min
+
+        expect(bookkeeping_service).to receive(:track!).exactly(expected_track_calls).times.and_call_original
 
         # cannot use subject in spec because it is memoized
         migration.migrate
@@ -511,17 +519,28 @@ RSpec.shared_examples 'migration reindexes all data' do
   end
 
   describe 'QueryRecorder to check N+1' do
-    it 'avoids N+1 queries' do
-      allow(migration).to receive(:limit_per_iteration).and_return(1)
+    let(:factory_name) do
+      if defined?(factory_to_create_objects)
+        factory_to_create_objects
+      else
+        klass.name.downcase.to_sym
+      end
+    end
+
+    before do
+      klass.delete_all
+    end
+
+    it 'avoids N+1 queries', :use_sql_query_cache do
+      create_list(factory_name, 1)
+      ensure_elasticsearch_index!
 
       control = ActiveRecord::QueryRecorder.new(skip_cached: false) { migration.migrate }
 
-      if defined?(factory_to_create_objects)
-        create_list(factory_to_create_objects, objects.size)
-      else
-        create_list(klass.name.downcase.to_sym, objects.size)
-      end
+      klass.delete_all
+      migration.set_migration_state(migration.migration_state.keys.index_with { nil })
 
+      create_list(factory_name, 3)
       ensure_elasticsearch_index!
 
       expect { migration.migrate }.to issue_same_number_of_queries_as(control)
@@ -806,7 +825,9 @@ RSpec.shared_examples 'migration removes field' do
   let_it_be(:client) { ::Gitlab::Search::Client.new }
   let(:migration) { described_class.new(version) }
   let(:klass) { objects.first.class }
-  let(:index_name) { klass.__elasticsearch__.index_name }
+  let(:index_name) { migration.index_name }
+  let(:value) { 1 }
+  let(:mapping) { { type: type } }
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
@@ -824,12 +845,12 @@ RSpec.shared_examples 'migration removes field' do
   describe '#completed?' do
     context 'when field is present in the mapping' do
       before do
-        add_field_in_mapping!
+        add_field_in_mapping!(mapping)
       end
 
       context 'when some documents have the value for field set' do
         before do
-          add_field_value_to_documents!(3)
+          add_field_value_to_documents!(3, value)
         end
 
         it 'returns false' do
@@ -856,8 +877,8 @@ RSpec.shared_examples 'migration removes field' do
     let(:batch_size) { 2 }
 
     before do
-      add_field_in_mapping!
-      add_field_value_to_documents!(original_target_doc_count)
+      add_field_in_mapping!(mapping)
+      add_field_value_to_documents!(original_target_doc_count, value)
       allow(migration).to receive(:batch_size).and_return(batch_size)
     end
 
@@ -878,15 +899,15 @@ RSpec.shared_examples 'migration removes field' do
     end
   end
 
-  def add_field_in_mapping!
+  def add_field_in_mapping!(mapping)
     client.indices.put_mapping(index: index_name,
-      body: { properties: { "#{field}": { type: type } } }
+      body: { properties: { "#{field}": mapping } }
     )
   end
 
-  def add_field_value_to_documents!(count)
+  def add_field_value_to_documents!(count, value)
     client.update_by_query(index: index_name, refresh: true, body: {
-      script: { source: "ctx._source.#{field}=1" }, max_docs: count
+      script: { source: "ctx._source.#{field}=#{value}" }, max_docs: count
     })
   end
 

@@ -7,7 +7,7 @@ module Mutations
       class Delete < ::Mutations::BaseMutation
         graphql_name 'MemberRoleAdminDelete'
 
-        authorize :admin_member_role
+        authorize :delete_admin_role
 
         argument :id, ::Types::GlobalIDType[::MemberRole],
           required: true,
@@ -29,7 +29,7 @@ module Mutations
           response = ::MemberRoles::DeleteService.new(current_user).execute(member_role)
 
           {
-            member_role: response.payload[:member_role],
+            member_role: response.payload,
             errors: response.errors
           }
         end

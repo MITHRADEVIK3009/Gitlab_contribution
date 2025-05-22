@@ -31,17 +31,26 @@ module RemoteDevelopment
           internal_variables = [
 
             #-------------------------------------------------------------------
+            # The directory to which logs related to the creation and management of the workspace are written.
+            # For example, logs from the poststart events.
+            {
+              key: "GL_WORKSPACE_LOGS_DIR",
+              value: WORKSPACE_LOGS_DIR,
+              variable_type: ENVIRONMENT_TYPE,
+              workspace_id: workspace_id
+            },
+            #-------------------------------------------------------------------
             # The user's workspace-specific personal access token which is injected into the workspace, and used for
             # authentication. For example, in the credential.helper script below.
             {
-              key: File.basename(TOKEN_FILE),
+              key: TOKEN_FILE_NAME,
               value: personal_access_token_value,
               variable_type: FILE_TYPE,
               workspace_id: workspace_id
             },
             {
               key: "GL_TOKEN_FILE_PATH",
-              value: TOKEN_FILE,
+              value: TOKEN_FILE_PATH,
               variable_type: ENVIRONMENT_TYPE,
               workspace_id: workspace_id
             },
@@ -50,9 +59,10 @@ module RemoteDevelopment
             #-------------------------------------------------------------------
             # Standard git ENV vars which configure git on the workspace. See https://git-scm.com/docs/git-config
             {
+              # TODO: Move this entry to the scripts volume: https://gitlab.com/gitlab-org/gitlab/-/issues/539045
               # This script is set as the value of `credential.helper` below in `GIT_CONFIG_VALUE_0`
-              key: File.basename(GIT_CREDENTIAL_STORE_SCRIPT_FILE),
-              value: WORKSPACE_VARIABLES_GIT_CREDENTIAL_STORE_SCRIPT,
+              key: GIT_CREDENTIAL_STORE_SCRIPT_FILE_NAME,
+              value: GIT_CREDENTIAL_STORE_SCRIPT,
               variable_type: FILE_TYPE,
               workspace_id: workspace_id
             },
@@ -70,7 +80,7 @@ module RemoteDevelopment
             },
             {
               key: "GIT_CONFIG_VALUE_0",
-              value: GIT_CREDENTIAL_STORE_SCRIPT_FILE,
+              value: GIT_CREDENTIAL_STORE_SCRIPT_FILE_PATH,
               variable_type: ENVIRONMENT_TYPE,
               workspace_id: workspace_id
             },
@@ -146,7 +156,7 @@ module RemoteDevelopment
             },
             {
               key: "GITLAB_WORKFLOW_TOKEN_FILE",
-              value: TOKEN_FILE,
+              value: TOKEN_FILE_PATH,
               variable_type: ENVIRONMENT_TYPE,
               workspace_id: workspace_id
             }

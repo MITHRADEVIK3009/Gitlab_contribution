@@ -33,6 +33,12 @@ RSpec.describe Vulnerabilities::BulkDismissService, feature_category: :vulnerabi
     end
 
     context 'when the user is authorized' do
+      it_behaves_like 'sync vulnerabilities changes to ES' do
+        let(:expected_vulnerabilities) { vulnerability }
+
+        subject { service.execute }
+      end
+
       it 'dismisses each vulnerability', :freeze_time do
         service.execute
 
@@ -101,7 +107,7 @@ RSpec.describe Vulnerabilities::BulkDismissService, feature_category: :vulnerabi
 
       context 'when an error occurs' do
         before do
-          allow(Gitlab::Database::SecApplicationRecord).to receive(:transaction)
+          allow(SecApplicationRecord).to receive(:transaction)
                                                              .and_raise(ActiveRecord::RecordNotUnique)
         end
 

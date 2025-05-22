@@ -2,16 +2,17 @@
 
 require "spec_helper"
 
-# rubocop:disable RSpec/ MultipleMemoizedHelpers -- this is a complex model, it requires many helpers for thorough testing
 # noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
 RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :workspaces do
+  include_context "with constant modules"
+
   let(:workspaces_agent_config_enabled) { true }
   let(:workspaces_per_user_quota) { 10 }
   let(:workspaces_quota) { 10 }
   let(:dns_zone) { "workspace.me" }
-  let(:desired_state) { ::RemoteDevelopment::WorkspaceOperations::States::STOPPED }
-  let(:actual_state) { ::RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+  let(:desired_state) { states_module::STOPPED }
+  let(:actual_state) { states_module::STOPPED }
 
   let_it_be(:agent, reload: true) { create(:ee_cluster_agent) }
   let_it_be(:agent_config, reload: true) { create(:workspaces_agent_config, agent: agent) }
@@ -52,11 +53,15 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       it { is_expected.to have_many(:workspace_variables) }
     end
 
+    context "for has_one" do
+      it { is_expected.to have_one(:agentk_state) }
+    end
+
     context "for belongs_to" do
       it { is_expected.to belong_to(:user) }
       it { is_expected.to belong_to(:personal_access_token) }
 
-      it do
+      it 'has correct relation setup' do
         is_expected
           .to belong_to(:agent)
                 .class_name("Clusters::Agent")
@@ -77,7 +82,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
         expect(workspace.agent).to eq(agent)
         expect(workspace.personal_access_token).to eq(personal_access_token)
         expect(agent.unversioned_latest_workspaces_agent_config.workspaces.first).to eq(workspace)
-        expect(workspace.url_prefix).to eq("60001-#{workspace.name}")
+        expect(workspace.url_prefix).to eq("#{create_constants_module::WORKSPACE_EDITOR_PORT}-#{workspace.name}")
         expect(workspace.url_query_string).to eq("folder=dir%2Ffile")
       end
 
@@ -104,9 +109,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
 
       describe "when updating desired_state" do
         it "sets desired_state_updated_at" do
-          # rubocop:todo Layout/LineLength -- this line will not be too long once we rename RemoteDevelopment namespace to Workspaces
-          expect { workspace.update!(desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING) }.to change {
-            # rubocop:enable Layout/LineLength
+          expect { workspace.update!(desired_state: states_module::RUNNING) }.to change {
             workspace.desired_state_updated_at
           }
         end
@@ -114,9 +117,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
 
       describe "when updating actual_state" do
         it "sets desired_state_updated_at" do
-          # rubocop:todo Layout/LineLength -- this line will not be too long once we rename RemoteDevelopment namespace to Workspaces
-          expect { workspace.update!(actual_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING) }.to change {
-            # rubocop:enable Layout/LineLength
+          expect { workspace.update!(actual_state: states_module::RUNNING) }.to change {
             workspace.actual_state_updated_at
           }
         end
@@ -125,18 +126,14 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       describe "when updating a field other than desired_state" do
         it "does not set desired_state_updated_at" do
           workspace.save!
-          # rubocop:todo Layout/LineLength -- this line will not be too long once we rename RemoteDevelopment namespace to Workspaces
-          expect { workspace.update!(actual_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING) }.not_to change {
-            # rubocop:enable Layout/LineLength
+          expect { workspace.update!(actual_state: states_module::RUNNING) }.not_to change {
             workspace.desired_state_updated_at
           }
         end
 
         it "does not set actual_state_updated_at" do
           workspace.save!
-          # rubocop:todo Layout/LineLength -- this line will not be too long once we rename RemoteDevelopment namespace to Workspaces
-          expect { workspace.update!(actual_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING) }.not_to change {
-            # rubocop:enable Layout/LineLength
+          expect { workspace.update!(actual_state: states_module::RUNNING) }.not_to change {
             workspace.actual_state_updated_at
           }
         end
@@ -208,22 +205,6 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
     end
 
     context "on workspaces_agent_config_version" do
-      context "when version is nil" do
-        before do
-          workspace.save!
-          # noinspection RubyMismatchedArgumentType - intentional to test validation
-          workspace.workspaces_agent_config_version = nil
-        end
-
-        it "raises error message as expected" do
-          expect do
-            workspace.valid?
-          end.to raise_error(RuntimeError,
-            "#workspaces_agent_config cannot be called until #workspaces_agent_config_version is set. " \
-              "Call set_workspaces_agent_config_version first to automatically set it.")
-        end
-      end
-
       context "when version is greater than version range" do
         before do
           workspace.save!
@@ -255,12 +236,12 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
 
     context "on desired_state" do
       context "when desired_state is Terminated" do
-        let(:desired_state) { ::RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+        let(:desired_state) { states_module::TERMINATED }
 
         it "prevents changes to desired_state" do
           workspace.save!
-          updated = workspace.update(desired_state: ::RemoteDevelopment::WorkspaceOperations::States::STOPPED)
-          expect(updated).to eq(false)
+          updated = workspace.update(desired_state: states_module::STOPPED)
+          expect(updated).to be(false)
           expect(workspace).not_to be_valid
           expect(workspace.errors[:desired_state])
             .to include("is 'Terminated', and cannot be updated. Create a new workspace instead.")
@@ -276,7 +257,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       end
 
       describe "when quotas are not exceeded" do
-        shared_context "does not exceed per user quota" do
+        shared_context "and not exceeding per user quota" do
           let(:workspaces_per_user_quota) { 2 }
           let(:workspaces_count_for_current_user_and_agent) { 1 }
 
@@ -290,12 +271,12 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
           let(:workspaces_per_user_quota) { -1 }
           let(:workspaces_count_for_current_user_and_agent) { 99 }
 
-          it_behaves_like "does not exceed per user quota"
+          it_behaves_like "and not exceeding per user quota"
         end
       end
 
       context "when quotas are exceeded" do
-        shared_context "exceeds per user quota" do
+        shared_examples "exceeds per user quota" do
           it "adds per user quota exceeded error to base error" do
             workspace.validate
 
@@ -412,7 +393,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
             .to include(workspace)
 
           # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
-          expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to eq(true)
+          expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to be(true)
         end
       end
 
@@ -434,7 +415,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
               .to include(workspace)
 
             # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
-            expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to eq(true)
+            expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to be(true)
           end
         end
 
@@ -455,7 +436,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
               .not_to include(workspace)
 
             # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
-            expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to eq(false)
+            expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to be(false)
           end
         end
 
@@ -476,7 +457,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
               .not_to include(workspace)
 
             # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
-            expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to eq(false)
+            expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to be(false)
           end
         end
       end
@@ -512,7 +493,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
             # fixture sanity check
             expect(workspace.responded_to_agent_at).to be_nil
 
-            expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to eq(true)
+            expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to be(true)
           end
         end
 
@@ -534,7 +515,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
                 .to include(workspace)
 
               # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
-              expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to eq(true)
+              expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to be(true)
             end
           end
 
@@ -555,7 +536,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
                 .not_to include(workspace)
 
               # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
-              expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to eq(false)
+              expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to be(false)
             end
           end
 
@@ -576,43 +557,78 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
                 .not_to include(workspace)
 
               # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
-              expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to eq(false)
+              expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to be(false)
             end
           end
         end
       end
     end
 
+    describe "with_desired_state_or_actual_state_not_terminated" do
+      context "when desired_state is terminated but actual_state is not terminated" do
+        let(:desired_state) { states_module::TERMINATED }
+        let(:actual_state) { states_module::TERMINATING }
+
+        it "returns workspace" do
+          workspace.save!
+          expect(described_class.with_desired_state_or_actual_state_not_terminated)
+            .to include(workspace)
+        end
+      end
+
+      context "when both actual_state and desired_state are not terminated" do
+        let(:desired_state) { states_module::RUNNING }
+        let(:actual_state) { states_module::RUNNING }
+
+        it "returns workspace" do
+          workspace.save!
+          expect(described_class.with_desired_state_or_actual_state_not_terminated)
+            .to include(workspace)
+        end
+      end
+
+      context "when both actual_state and desired_state are terminated" do
+        let(:desired_state) { states_module::TERMINATED }
+        let(:actual_state) { states_module::TERMINATED }
+
+        it "does not returns workspace" do
+          workspace.save!
+          expect(described_class.with_desired_state_or_actual_state_not_terminated)
+            .not_to include(workspace)
+        end
+      end
+    end
+
     describe "with_desired_state_terminated_and_actual_state_not_terminated" do
       context "when workspace desired_state is not terminated" do
-        let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+        let(:desired_state) { states_module::STOPPED }
 
         context "when workspace actual_state is not terminated" do
-          let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+          let(:actual_state) { states_module::STOPPED }
 
           it "returns workspace" do
             workspace.save!
             expect(described_class.with_desired_state_terminated_and_actual_state_not_terminated)
-              .to_not include(workspace)
+              .not_to include(workspace)
           end
         end
 
         context "when workspace actual_state is terminated" do
-          let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+          let(:actual_state) { states_module::TERMINATED }
 
           it "returns workspace" do
             workspace.save!
             expect(described_class.with_desired_state_terminated_and_actual_state_not_terminated)
-              .to_not include(workspace)
+              .not_to include(workspace)
           end
         end
       end
 
       context "when workspace desired_state is terminated" do
-        let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+        let(:desired_state) { states_module::TERMINATED }
 
         context "when workspace actual_state is not terminated" do
-          let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+          let(:actual_state) { states_module::STOPPED }
 
           it "returns workspace" do
             workspace.save!
@@ -621,12 +637,12 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
         end
 
         context "when workspace actual_state is terminated" do
-          let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+          let(:actual_state) { states_module::TERMINATED }
 
           it "returns workspace" do
             workspace.save!
             expect(described_class.with_desired_state_terminated_and_actual_state_not_terminated)
-              .to_not include(workspace)
+              .not_to include(workspace)
           end
         end
       end
@@ -634,7 +650,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
 
     describe "desired_state_not_terminated" do
       context "when workspace desired_state is not terminated" do
-        let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+        let(:desired_state) { states_module::STOPPED }
 
         it "returns workspace" do
           workspace.save!
@@ -643,7 +659,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       end
 
       context "when workspace desired_state is terminated" do
-        let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+        let(:desired_state) { states_module::TERMINATED }
 
         it "returns workspace" do
           workspace.save!
@@ -654,7 +670,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
 
     describe "actual_state_not_terminated" do
       context "when workspace actual_state is not terminated" do
-        let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+        let(:actual_state) { states_module::STOPPED }
 
         it "returns workspace" do
           workspace.save!
@@ -663,7 +679,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       end
 
       context "when workspace actual_state is terminated" do
-        let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+        let(:actual_state) { states_module::TERMINATED }
 
         it "when workspace actual_state is terminated" do
           workspace.save!
@@ -674,20 +690,38 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
   end
 
   describe "methods" do
+    describe "#desired_state_running?" do
+      let(:desired_state) { states_module::RUNNING }
+
+      it "returns true if desired state is terminated" do
+        expect(workspace.desired_state_running?).to be true
+      end
+    end
+
+    describe "#desired_state_terminated?" do
+      let(:desired_state) { states_module::TERMINATED }
+
+      it "returns true if desired state is terminated" do
+        expect(workspace.desired_state_terminated?).to be true
+      end
+    end
+
     describe "#url" do
       before do
         workspace.send(:set_workspaces_agent_config_version)
       end
 
       it "returns calculated url" do
-        expect(workspace.url).to eq("https://60001-#{workspace.name}.#{dns_zone}/?folder=dir%2Ffile")
+        expect(workspace.url).to eq("https://#{create_constants_module::WORKSPACE_EDITOR_PORT}-#{workspace.name}." \
+          "#{dns_zone}/?folder=dir%2Ffile")
       end
     end
 
     describe "#devfile_web_url" do
       it "returns web url to devfile" do
         # noinspection HttpUrlsUsage - suppress RubyMine warning for insecure http link.
-        expect(workspace.devfile_web_url).to eq("http://#{Gitlab.config.gitlab.host}/#{workspace.project.path_with_namespace}/-/blob/main/.devfile.yaml")
+        expect(workspace.devfile_web_url)
+          .to eq("http://#{Gitlab.config.gitlab.host}/#{workspace.project.path_with_namespace}/-/blob/main/.devfile.yaml")
       end
 
       context "when devfile_path is nil" do
@@ -697,7 +731,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
         end
 
         it "returns nil as devfile_web_url" do
-          expect(workspace.devfile_web_url).to eq(nil)
+          expect(workspace.devfile_web_url).to be_nil
         end
       end
     end
@@ -711,31 +745,31 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       let_it_be(:workspace1) do
         create(
           :workspace, user: user1, agent: agent1,
-          desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING)
+          desired_state: states_module::RUNNING)
       end
 
       let_it_be(:workspace2) do
         create(
           :workspace, user: user2, agent: agent1,
-          desired_state: ::RemoteDevelopment::WorkspaceOperations::States::TERMINATED)
+          desired_state: states_module::TERMINATED)
       end
 
       let_it_be(:workspace3) do
         create(
           :workspace, user: user1, agent: agent1,
-          desired_state: ::RemoteDevelopment::WorkspaceOperations::States::STOPPED)
+          desired_state: states_module::STOPPED)
       end
 
       let_it_be(:workspace4) do
         create(
           :workspace, user: user2, agent: agent2,
-          desired_state: ::RemoteDevelopment::WorkspaceOperations::States::TERMINATED)
+          desired_state: states_module::TERMINATED)
       end
 
       let_it_be(:workspace5) do
         create(
           :workspace, user: user3, agent: agent2,
-          desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING)
+          desired_state: states_module::RUNNING)
       end
 
       it "returns the correct count for the current user and agent" do
@@ -751,23 +785,23 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       let_it_be(:agent1, reload: true) { create(:ee_cluster_agent, :with_existing_workspaces_agent_config) }
       let_it_be(:agent2, reload: true) { create(:ee_cluster_agent, :with_existing_workspaces_agent_config) }
       let_it_be(:workspace1) do
-        create(:workspace, agent: agent1, desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING)
+        create(:workspace, agent: agent1, desired_state: states_module::RUNNING)
       end
 
       let_it_be(:workspace2) do
-        create(:workspace, agent: agent1, desired_state: ::RemoteDevelopment::WorkspaceOperations::States::TERMINATED)
+        create(:workspace, agent: agent1, desired_state: states_module::TERMINATED)
       end
 
       let_it_be(:workspace3) do
-        create(:workspace, agent: agent1, desired_state: ::RemoteDevelopment::WorkspaceOperations::States::STOPPED)
+        create(:workspace, agent: agent1, desired_state: states_module::STOPPED)
       end
 
       let_it_be(:workspace4) do
-        create(:workspace, agent: agent2, desired_state: ::RemoteDevelopment::WorkspaceOperations::States::TERMINATED)
+        create(:workspace, agent: agent2, desired_state: states_module::TERMINATED)
       end
 
       let_it_be(:workspace5) do
-        create(:workspace, agent: agent2, desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING)
+        create(:workspace, agent: agent2, desired_state: states_module::RUNNING)
       end
 
       it "returns the correct count for the current agent" do
@@ -776,6 +810,50 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
         expect(workspace5.send(:workspaces_count_for_current_agent)).to eq(1)
       end
     end
+
+    describe "#workspaces_agent_config" do
+      context "when agent is nil" do
+        before do
+          workspace.agent = nil
+        end
+
+        it "raises error message as expected" do
+          expect do
+            workspace.workspaces_agent_config
+          end.to raise_error(RuntimeError,
+            "#workspaces_agent_config cannot be called until " \
+              "#agent and #agent.unversioned_latest_workspaces_agent_config are set.")
+        end
+      end
+
+      context "when agent.unversioned_latest_workspaces_agent_config is nil" do
+        before do
+          workspace.save!
+          allow(workspace.agent).to receive(:unversioned_latest_workspaces_agent_config).and_return(nil)
+        end
+
+        it "raises error message as expected" do
+          expect do
+            workspace.workspaces_agent_config
+          end.to raise_error(RuntimeError,
+            "#workspaces_agent_config cannot be called until " \
+              "#agent and #agent.unversioned_latest_workspaces_agent_config are set.")
+        end
+      end
+
+      context "when version is nil" do
+        before do
+          allow(workspace).to receive(:workspaces_agent_config_version).and_return(nil)
+        end
+
+        it "raises error message as expected" do
+          expect do
+            workspace.workspaces_agent_config
+          end.to raise_error(RuntimeError,
+            "#workspaces_agent_config cannot be called until #workspaces_agent_config_version is set. " \
+              "Call set_workspaces_agent_config_version first to automatically set it.")
+        end
+      end
+    end
   end
 end
-# rubocop:enable RSpec/ MultipleMemoizedHelpers

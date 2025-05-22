@@ -75,7 +75,7 @@ module EE
       has_many :compliance_framework_settings, class_name: 'ComplianceManagement::ComplianceFramework::ProjectSettings', inverse_of: :project
       has_many :compliance_management_frameworks, through: :compliance_framework_settings, source: 'compliance_management_framework'
       has_one :security_setting, class_name: 'ProjectSecuritySetting'
-      has_one :vulnerability_statistic, class_name: 'Vulnerabilities::Statistic'
+      has_one :vulnerability_statistic, class_name: 'Vulnerabilities::Statistic', foreign_key: :project_id, inverse_of: :project
       has_one :security_statistics, class_name: 'Security::ProjectStatistics'
 
       has_one :dependency_proxy_packages_setting, class_name: '::DependencyProxy::Packages::Setting', inverse_of: :project
@@ -116,7 +116,10 @@ module EE
       has_many :vulnerability_remediations, class_name: 'Vulnerabilities::Remediation', inverse_of: :project
       has_many :vulnerability_archives, class_name: 'Vulnerabilities::Archive'
 
+      has_many :analyzer_statuses, class_name: 'Security::AnalyzerProjectStatus', inverse_of: :project
+
       has_many :workspaces, class_name: 'RemoteDevelopment::Workspace', inverse_of: :project
+      has_many :workspace_agentk_states, class_name: 'RemoteDevelopment::WorkspaceAgentkState', inverse_of: :project
 
       has_many :dast_site_profiles
       has_many :dast_site_tokens
@@ -224,6 +227,8 @@ module EE
       has_many :v2_approval_rules, through: :v2_approval_rules_projects, class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
 
       has_many :member_approvals, through: :members_and_requesters, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval'
+
+      has_many :analyzer_statuses, class_name: 'Security::AnalyzerProjectStatus'
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
@@ -453,7 +458,6 @@ module EE
       end
 
       delegate :requirements_access_level, to: :project_feature, allow_nil: true
-      alias_attribute :compliance_pipeline_configuration_full_path, :pipeline_configuration_full_path
 
       delegate :prevent_merge_without_jira_issue,
         :prevent_merge_without_jira_issue=,
@@ -466,6 +470,8 @@ module EE
         :allow_pipeline_trigger_approve_deployment,
         :allow_pipeline_trigger_approve_deployment=,
         :product_analytics_instrumentation_key,
+        :auto_duo_code_review_enabled,
+        :auto_duo_code_review_enabled=,
         to: :project_setting
       with_options prefix: :delegated, to: :project_setting do
         delegate :require_reauthentication_to_approve=
@@ -511,6 +517,7 @@ module EE
           .order('project_compliance_framework_settings.created_at' => :asc)
           .pick(:pipeline_configuration_full_path)
       end
+      alias_method :compliance_pipeline_configuration_full_path, :pipeline_configuration_full_path
 
       def verification_state_object
         project_state
@@ -996,11 +1003,6 @@ module EE
       path_lock_finder.find(path, exact_match: exact_match, downstream: downstream)
     end
 
-    def import_url_updated?
-      # check if import_url has been updated and it's not just the first assignment
-      saved_change_to_import_url? && saved_changes['import_url'].first
-    end
-
     def username_only_import_url
       bare_url = read_attribute(:import_url)
       return bare_url unless ::Gitlab::UrlSanitizer.valid?(bare_url)
@@ -1140,36 +1142,6 @@ module EE
       return super if operation == GIT_LFS_DOWNLOAD_OPERATION # download always comes from secondary
 
       geo_primary_http_url_to_repo(self)
-    end
-
-    override :adjourned_deletion?
-    def adjourned_deletion?
-      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
-
-      adjourned_deletion_configured?
-    end
-
-    override :adjourned_deletion_configured?
-    def adjourned_deletion_configured?
-      return super unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-
-      ::Gitlab::CurrentSettings.deletion_adjourned_period > 0 && !personal?
-    end
-
-    override :marked_for_deletion?
-    def marked_for_deletion?
-      return super unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-
-      marked_for_deletion_at.present?
-    end
-
-    override :self_or_ancestor_marked_for_deletion
-    def self_or_ancestor_marked_for_deletion
-      return super unless feature_available?(:adjourned_deletion_for_projects_and_groups)
-      return self if marked_for_deletion?
-
-      ancestors(hierarchy_order: :asc)
-        .joins(:deletion_schedule).first
     end
 
     def disable_overriding_approvers_per_merge_request
@@ -1502,6 +1474,12 @@ module EE
       )
     end
     strong_memoize_attr :pages_domain_level_parallel_deployments_count
+
+    def vulnerability_archival_enabled?
+      ::Feature.enabled?(:vulnerability_archival, namespace) ||
+        ::Feature.enabled?(:vulnerability_archival, root_ancestor)
+    end
+    strong_memoize_attr :vulnerability_archival_enabled?
 
     private
 

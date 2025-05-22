@@ -8,12 +8,14 @@
 # only stores some important meta information to
 # calculate which report artifact to download and parse.
 module Security
-  class Finding < ::Gitlab::Database::SecApplicationRecord
+  class Finding < ::SecApplicationRecord
     extend SuppressCompositePrimaryKeyWarning
 
     include EachBatch
     include Presentable
     include PartitionedTable
+
+    ignore_column :project_fingerprint, remove_with: '18.0', remove_after: '2025-04-21'
 
     MAX_PARTITION_SIZE = 100.gigabytes
     ATTRIBUTES_DELEGATED_TO_FINDING_DATA = %i[name description solution location identifiers links false_positive?
@@ -54,7 +56,7 @@ module Security
       primary_key: 'uuid',
       foreign_key: 'finding_uuid'
 
-    enum severity: ::Enums::Vulnerability.severity_levels, _prefix: :severity
+    enum :severity, ::Enums::Vulnerability.severity_levels, prefix: :severity
 
     validates :uuid, presence: true
     validates :finding_data, json_schema: { filename: "security_finding_data" }

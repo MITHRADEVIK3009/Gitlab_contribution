@@ -248,7 +248,6 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
       end
 
       it_behaves_like 'an AI action'
-      it_behaves_like 'an AI action when feature flag disabled', :ai_duo_chat_switch
     end
 
     context 'when summarize_comments input is set' do
@@ -329,7 +328,6 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
       let(:expected_thread_id) { user.ai_conversation_threads.last.to_global_id }
 
       it_behaves_like 'an AI action'
-      it_behaves_like 'an AI action when feature flag disabled', :ai_duo_chat_switch
 
       it 'creates a thread' do
         resource.project.add_developer(user)
@@ -370,7 +368,6 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
       let(:expected_thread_id) { thread.to_global_id }
 
       it_behaves_like 'an AI action'
-      it_behaves_like 'an AI action when feature flag disabled', :ai_duo_chat_switch
 
       it 'does not create a thread' do
         resource.project.add_developer(user)
@@ -449,7 +446,6 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
       end
 
       it_behaves_like 'an AI action'
-      it_behaves_like 'an AI action when feature flag disabled', :ai_duo_chat_switch
     end
 
     context 'when explain_vulnerability input is set', :saas do
@@ -479,6 +475,91 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
       end
 
       it_behaves_like 'an AI action'
+    end
+
+    context 'when root_namespace_id is specified' do
+      let_it_be(:group) { create(:group) }
+
+      let(:input) { { chat: { resource_id: resource_id }, root_namespace_id: group.to_global_id } }
+
+      before_all do
+        resource.project.add_developer(user)
+        group.add_developer(user)
+      end
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability)
+          .to receive(:allowed?)
+          .with(user, :read_namespace, group)
+          .and_return(true)
+      end
+
+      it 'passes the root_namespace_id to the service' do
+        expect_next_instance_of(
+          Llm::ExecuteMethodService,
+          user,
+          resource,
+          :chat,
+          hash_including(root_namespace_id: kind_of(GlobalID))
+        ) do |svc|
+          expect(svc)
+            .to receive(:execute)
+            .and_return(ServiceResponse.success(
+              payload: {
+                ai_message: build(:ai_message, request_id: request_id)
+              }))
+        end
+
+        result = subject
+        expect(result[:errors]).to be_empty
+        expect(result[:request_id]).to eq(request_id)
+      end
+
+      context 'when resource is null' do
+        let(:resource_id) { nil }
+
+        it 'passes the root_namespace_id to the service' do
+          expect_next_instance_of(
+            Llm::ExecuteMethodService,
+            user,
+            nil,
+            :chat,
+            hash_including(root_namespace_id: kind_of(GlobalID))
+          ) do |svc|
+            expect(svc)
+              .to receive(:execute)
+              .and_return(ServiceResponse.success(
+                payload: {
+                  ai_message: build(:ai_message, request_id: request_id)
+                }))
+          end
+
+          result = subject
+          expect(result[:errors]).to be_empty
+          expect(result[:request_id]).to eq(request_id)
+        end
+      end
+
+      context 'when service returns an error' do
+        it 'returns the error message' do
+          expect_next_instance_of(
+            Llm::ExecuteMethodService,
+            user,
+            resource,
+            :chat,
+            hash_including(root_namespace_id: kind_of(GlobalID))
+          ) do |svc|
+            expect(svc)
+              .to receive(:execute)
+              .and_return(ServiceResponse.error(message: 'error'))
+          end
+
+          result = subject
+          expect(result[:errors]).to eq(['error'])
+          expect(result[:request_id]).to be_nil
+        end
+      end
     end
   end
 end

@@ -1,26 +1,15 @@
 import { GlEmptyState } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import createMockApollo from 'helpers/mock_apollo_helper';
-import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import EmptyStateWithAnyIssues from '~/issues/list/components/empty_state_with_any_issues.vue';
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
 import WorkItemsListApp from '~/work_items/pages/work_items_list_app.vue';
 import EEWorkItemsListApp from 'ee/work_items/pages/work_items_list_app.vue';
-import { CREATED_DESC } from '~/issues/list/constants';
-import {
-  WORK_ITEM_TYPE_ENUM_EPIC,
-  WORK_ITEM_TYPE_ENUM_ISSUE,
-  BASE_ALLOWED_CREATE_TYPES,
-} from '~/work_items/constants';
-import getWorkItemsQuery from '~/work_items/graphql/list/get_work_items.query.graphql';
-import workItemBulkUpdateMutation from '~/work_items/graphql/work_item_bulk_update.mutation.graphql';
-import workItemParent from 'ee/work_items/graphql/list/work_item_parent.query.graphql';
-import { groupWorkItemsQueryResponse } from 'jest/work_items/mock_data';
+import { WORK_ITEM_TYPE_NAME_EPIC } from '~/work_items/constants';
 import { describeSkipVue3, SkipReason } from 'helpers/vue3_conditional';
-import waitForPromises from 'helpers/wait_for_promises';
-import EpicsListBulkEditSidebar from 'ee/epics_list/components/epics_list_bulk_edit_sidebar.vue';
-import { workItemParent as workItemParentResponse } from '../../mock_data';
+import getWorkItemsForEpicsFullQuery from 'ee/work_items/graphql/list/get_work_items_for_epics_full.query.graphql';
+import getWorkItemsForEpicsSlimQuery from 'ee/work_items/graphql/list/get_work_items_for_epics_slim.query.graphql';
 
 const skipReason = new SkipReason({
   name: 'WorkItemsListApp EE component',
@@ -38,46 +27,25 @@ describeSkipVue3(skipReason, () => {
   const findListEmptyState = () => wrapper.findComponent(EmptyStateWithAnyIssues);
   const findPageEmptyState = () => wrapper.findComponent(GlEmptyState);
   const findWorkItemsListApp = () => wrapper.findComponent(WorkItemsListApp);
-  const findBulkEditStartButton = () => wrapper.findByTestId('bulk-edit-start-button');
-  const findBulkEditSidebar = () => wrapper.findComponent(EpicsListBulkEditSidebar);
 
   const baseProvide = {
     groupIssuesPath: 'groups/gitlab-org/-/issues',
     fullPath: 'gitlab-org',
   };
 
-  const extendedProvide = {
-    autocompleteAwardEmojisPath: '/emojis/please',
-    labelsManagePath: '/labels/please',
-    labelsFetchPath: '/labels/please',
-    initialSort: CREATED_DESC,
-    isGroup: true,
-    isSignedIn: true,
-    hasOkrsFeature: true,
-    hasQualityManagementFeature: true,
-    hasIssuableHealthStatusFeature: true,
-    hasIssueDateFilterFeature: false,
-  };
-
   const mountComponent = ({
     hasEpicsFeature = true,
-    showNewIssueLink = true,
-    canBulkEditEpics = true,
-    bulkUpdateMutationEnabled = true,
+    showNewWorkItem = true,
     isGroup = true,
-    workItemType = WORK_ITEM_TYPE_ENUM_EPIC,
+    workItemType = WORK_ITEM_TYPE_NAME_EPIC,
     props = {},
   } = {}) => {
     wrapper = shallowMountExtended(EEWorkItemsListApp, {
       provide: {
         hasEpicsFeature,
-        showNewIssueLink,
-        canBulkEditEpics,
+        showNewWorkItem,
         isGroup,
         workItemType,
-        glFeatures: {
-          bulkUpdateWorkItemsMutation: bulkUpdateMutationEnabled,
-        },
         ...baseProvide,
       },
       stubs: {
@@ -91,57 +59,18 @@ describeSkipVue3(skipReason, () => {
     });
   };
 
-  const getWorkitemsQueryHandler = jest.fn().mockResolvedValue(groupWorkItemsQueryResponse);
-  const workItemParentQueryHandler = jest.fn().mockResolvedValue(workItemParentResponse);
-  const workItemBulkUpdateHandler = jest.fn();
-
-  const deepMountComponent = async ({
-    hasEpicsFeature = true,
-    showNewIssueLink = true,
-    canBulkEditEpics = true,
-    bulkUpdateMutationEnabled = true,
-    workItemType = WORK_ITEM_TYPE_ENUM_EPIC,
-  } = {}) => {
-    wrapper = mountExtended(EEWorkItemsListApp, {
-      apolloProvider: createMockApollo([
-        [getWorkItemsQuery, getWorkitemsQueryHandler],
-        [workItemParent, workItemParentQueryHandler],
-        [workItemBulkUpdateMutation, workItemBulkUpdateHandler],
-      ]),
-      provide: {
-        hasEpicsFeature,
-        showNewIssueLink,
-        canBulkEditEpics,
-        workItemType,
-        glFeatures: {
-          bulkUpdateWorkItemsMutation: bulkUpdateMutationEnabled,
-          workItemClientsideBoards: false,
-        },
-        ...baseProvide,
-        ...extendedProvide,
-      },
-      stubs: {
-        IssuableItem: true,
-        IssueCardTimeInfo: true,
-        IssueHealthStatus: true,
-      },
-    });
-
-    await waitForPromises();
-  };
-
   describe('create-work-item modal', () => {
     describe.each`
-      hasEpicsFeature | showNewIssueLink | exists
-      ${false}        | ${false}         | ${false}
-      ${true}         | ${false}         | ${false}
-      ${false}        | ${true}          | ${false}
-      ${true}         | ${true}          | ${true}
+      hasEpicsFeature | showNewWorkItem | exists
+      ${false}        | ${false}        | ${false}
+      ${true}         | ${false}        | ${false}
+      ${false}        | ${true}         | ${false}
+      ${true}         | ${true}         | ${true}
     `(
-      'when hasEpicsFeature=$hasEpicsFeature and showNewIssueLink=$showNewIssueLink',
-      ({ hasEpicsFeature, showNewIssueLink, exists }) => {
+      'when hasEpicsFeature=$hasEpicsFeature and showNewWorkItem=$showNewWorkItem',
+      ({ hasEpicsFeature, showNewWorkItem, exists }) => {
         it(`${exists ? 'renders' : 'does not render'}`, () => {
-          mountComponent({ hasEpicsFeature, showNewIssueLink });
+          mountComponent({ hasEpicsFeature, showNewWorkItem });
 
           expect(findCreateWorkItemModal().exists()).toBe(exists);
         });
@@ -149,46 +78,12 @@ describeSkipVue3(skipReason, () => {
     );
 
     it('passes the right props to modal when hasEpicsFeature is true', () => {
-      mountComponent({ hasEpicsFeature: true, showNewIssueLink: true });
+      mountComponent({ hasEpicsFeature: true, showNewWorkItem: true });
 
       expect(findCreateWorkItemModal().exists()).toBe(true);
       expect(findCreateWorkItemModal().props()).toMatchObject({
         isGroup: true,
-        preselectedWorkItemType: WORK_ITEM_TYPE_ENUM_EPIC,
-      });
-    });
-
-    it('`alwaysShowWorkItemTypeSelect` props is `true` for project level', () => {
-      mountComponent({
-        hasEpicsFeature: true,
-        showNewIssueLink: true,
-        isGroup: false,
-        workItemType: WORK_ITEM_TYPE_ENUM_ISSUE,
-      });
-
-      expect(findCreateWorkItemModal().exists()).toBe(true);
-      expect(findCreateWorkItemModal().props()).toMatchObject({
-        isGroup: false,
-        alwaysShowWorkItemTypeSelect: true,
-        allowedWorkItemTypes: BASE_ALLOWED_CREATE_TYPES,
-        preselectedWorkItemType: WORK_ITEM_TYPE_ENUM_ISSUE,
-      });
-    });
-
-    it('`alwaysShowWorkItemTypeSelect` props is `false` when the workItemType is `Epic`', () => {
-      mountComponent({
-        hasEpicsFeature: true,
-        showNewIssueLink: true,
-        isGroup: true,
-        workItemType: WORK_ITEM_TYPE_ENUM_EPIC,
-      });
-
-      expect(findCreateWorkItemModal().exists()).toBe(true);
-      expect(findCreateWorkItemModal().props()).toMatchObject({
-        isGroup: true,
-        allowedWorkItemTypes: [],
-        alwaysShowWorkItemTypeSelect: false,
-        preselectedWorkItemType: WORK_ITEM_TYPE_ENUM_EPIC,
+        preselectedWorkItemType: WORK_ITEM_TYPE_NAME_EPIC,
       });
     });
 
@@ -244,74 +139,23 @@ describeSkipVue3(skipReason, () => {
     });
   });
 
-  describe('when bulk editing', () => {
-    it('does not show bulk edit toggle by default', () => {
-      mountComponent({ hasEpicsFeature: false, canBulkEditEpics: false });
-
-      expect(findBulkEditStartButton().exists()).toBe(false);
-      expect(findWorkItemsListApp().props('showBulkEditSidebar')).toBe(false);
-    });
-
-    it('does not show bulk edit toggle by if the gql mutation is disabled', () => {
-      mountComponent({
-        hasEpicsFeature: true,
-        canBulkEditEpics: true,
-        bulkUpdateMutationEnabled: false,
-      });
-
-      expect(findBulkEditStartButton().exists()).toBe(false);
-      expect(findWorkItemsListApp().props('showBulkEditSidebar')).toBe(false);
-    });
-
-    it('shows the bulk edit toggle when the work item type is epic and the correct features are enabled', () => {
-      mountComponent({ hasEpicsFeature: true, canBulkEditEpics: true });
-
-      expect(findBulkEditStartButton().exists()).toBe(true);
-    });
-
-    it('opens the bulk update sidebar when the toggle is clicked', async () => {
-      mountComponent({ hasEpicsFeature: true, canBulkEditEpics: true });
-
-      await findBulkEditStartButton().vm.$emit('click');
-
-      expect(findWorkItemsListApp().props('showBulkEditSidebar')).toBe(true);
-    });
-
-    it('triggers the bulk edit mutation when bulk edit is submitted', async () => {
-      await deepMountComponent({ hasEpicsFeature: true, canBulkEditEpics: true });
-
-      const issuableGids = ['gid://gitlab/WorkItem/1', 'gid://gitlab/WorkItem/2'];
-
-      findBulkEditSidebar().vm.$emit('bulk-update', {
-        issuable_gids: issuableGids,
-        add_label_ids: [1, 2, 3],
-        remove_label_ids: [4, 5, 6],
-      });
-
-      await waitForPromises();
-
-      expect(workItemBulkUpdateHandler).toHaveBeenCalledWith({
-        input: {
-          parentId: workItemParentResponse.data.namespace.id,
-          ids: issuableGids,
-          labelsWidget: {
-            addLabelIds: ['gid://gitlab/Label/1', 'gid://gitlab/Label/2', 'gid://gitlab/Label/3'],
-            removeLabelIds: [
-              'gid://gitlab/Label/4',
-              'gid://gitlab/Label/5',
-              'gid://gitlab/Label/6',
-            ],
-          },
-        },
-      });
-    });
-  });
-
   describe('when withTabs is false', () => {
     it('passes the correct props to WorkItemsListApp', () => {
       mountComponent({ props: { withTabs: false } });
 
       expect(findWorkItemsListApp().props('withTabs')).toBe(false);
     });
+  });
+
+  it('passes the eeEpicListFullQuery prop down to WorkItemsListApp', () => {
+    mountComponent();
+
+    expect(findWorkItemsListApp().props('eeEpicListFullQuery')).toBe(getWorkItemsForEpicsFullQuery);
+  });
+
+  it('passes the eeEpicListSlimQuery prop down to WorkItemsListApp', () => {
+    mountComponent();
+
+    expect(findWorkItemsListApp().props('eeEpicListSlimQuery')).toBe(getWorkItemsForEpicsSlimQuery);
   });
 });

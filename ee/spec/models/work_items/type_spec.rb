@@ -62,30 +62,20 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
           end
         end
 
-        context 'when work_items_alpha is enabled' do
+        context 'when work_item_epic_milestones is enabled' do
           it 'returns Milestone widget' do
             expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Milestone)
           end
         end
 
-        context 'when work_items_alpha is disabled' do
+        context 'when work_item_epic_milestones is disabled' do
           before do
-            stub_feature_flags(work_items_alpha: false)
+            stub_feature_flags(work_item_epic_milestones: false)
           end
 
           it 'does not return Milestone widget' do
             expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::Milestone)
           end
-        end
-      end
-
-      context 'when custom_fields_feature is disabled' do
-        before do
-          stub_feature_flags(custom_fields_feature: false)
-        end
-
-        it 'does not return custom fields widget' do
-          expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::CustomFields)
         end
       end
 
@@ -136,28 +126,20 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
         is_expected.to contain_exactly(*described_class.base_types.keys)
       end
 
-      context 'when create_group_level_work_items is disabled and work_item_epics is enabled' do
+      context 'when create_group_level_work_items is disabled' do
         before do
-          stub_feature_flags(create_group_level_work_items: false, work_item_epics: root_group)
+          stub_feature_flags(create_group_level_work_items: false)
         end
 
         it { is_expected.to contain_exactly('epic') }
       end
 
-      context 'when create_group_level_work_items is enabled and work_item_epics is disabled' do
+      context 'when create_group_level_work_items is enabled' do
         before do
-          stub_feature_flags(create_group_level_work_items: true, work_item_epics: false)
+          stub_feature_flags(create_group_level_work_items: true)
         end
 
-        it { is_expected.to contain_exactly(*described_class.base_types.keys.excluding('epic')) }
-      end
-
-      context 'when create_group_level_work_items is disabled and work_item_epics is disabled' do
-        before do
-          stub_feature_flags(create_group_level_work_items: false, work_item_epics: false)
-        end
-
-        it { is_expected.to be_empty }
+        it { is_expected.to contain_exactly(*described_class.base_types.keys).and include('epic') }
       end
     end
 
@@ -412,6 +394,72 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
       it_behaves_like 'allowed parent types' do
         let(:feature) { {} }
         let(:expected_parent_types) { supported_parent_types }
+      end
+    end
+  end
+
+  describe '#custom_status_enabled_for?' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:work_item_type) { create(:work_item_type, :task) }
+
+    subject { work_item_type.custom_status_enabled_for?(namespace.id) }
+
+    before do
+      stub_licensed_features(work_item_status: true)
+    end
+
+    context 'when custom status is enabled for the type in the namespace' do
+      before do
+        create(:work_item_type_custom_lifecycle,
+          work_item_type: work_item_type,
+          namespace: namespace
+        )
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when custom status is not enabled for the type in the namespace' do
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when namespace_id is nil' do
+      subject { work_item_type.custom_status_enabled_for?(nil) }
+
+      it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '#custom_lifecycle_for' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:work_item_type) { create(:work_item_type, :task) }
+
+    subject(:custom_lifecycle_result) { work_item_type.custom_lifecycle_for(namespace.id) }
+
+    before do
+      stub_licensed_features(work_item_status: true)
+    end
+
+    context 'when custom lifecycle exists for the type and namespace' do
+      it 'returns the lifecycle' do
+        type_custom_lifecycle = create(:work_item_type_custom_lifecycle, work_item_type: work_item_type,
+          namespace: namespace)
+
+        expect(custom_lifecycle_result).to eq(type_custom_lifecycle.lifecycle)
+      end
+    end
+
+    context 'when no custom lifecycle exists for the type and namespace' do
+      it 'returns nil' do
+        expect(custom_lifecycle_result).to be_nil
+      end
+    end
+
+    context 'when namespace_id is nil' do
+      subject(:custom_lifecycle_result) { work_item_type.custom_lifecycle_for(nil) }
+
+      it 'returns nil' do
+        expect(custom_lifecycle_result).to be_nil
       end
     end
   end

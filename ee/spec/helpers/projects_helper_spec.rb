@@ -399,12 +399,15 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       let(:scanner) { vulnerability.vulnerability_finding.scanner }
 
       let(:base_values) do
+        vulnerabilities_export = "/api/v4/security/projects/#{project.id}/vulnerability_exports"
+
         {
           has_vulnerabilities: 'true',
           has_jira_vulnerabilities_integration_enabled: 'true',
           project: { id: project.id, name: project.name },
           project_full_path: project.full_path,
-          vulnerabilities_export_endpoint: "/api/v4/security/projects/#{project.id}/vulnerability_exports",
+          vulnerabilities_export_endpoint: vulnerabilities_export,
+          vulnerabilities_pdf_export_endpoint: "#{vulnerabilities_export}?export_format=pdf",
           no_vulnerabilities_svg_path: start_with('/assets/illustrations/empty-state/empty-search-md-'),
           empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           operational_configuration_path: new_project_security_policy_path(project),
@@ -439,12 +442,18 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       context 'with related_url_root set' do
         let(:relative_url) { '/gitlab' }
         let(:expected_path) { "#{relative_url}/api/v4/security/projects/#{project.id}/vulnerability_exports" }
+        let(:expected_value) do
+          base_values.merge(
+            vulnerabilities_export_endpoint: expected_path,
+            vulnerabilities_pdf_export_endpoint: "#{expected_path}?export_format=pdf"
+          )
+        end
 
         before do
           stub_config_setting(relative_url_root: relative_url)
         end
 
-        it { is_expected.to match(base_values.merge(vulnerabilities_export_endpoint: expected_path)) }
+        it { is_expected.to match(expected_value) }
       end
 
       context 'without pipeline' do
@@ -535,34 +544,6 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         expected_value = user? && gitlab_com? && !security_dashboard_feature_available? && can_admin_namespace?
 
         expect(helper.show_discover_project_security?(project)).to eq(expected_value)
-      end
-    end
-  end
-
-  describe '#remove_project_message' do
-    subject(:message) { helper.remove_project_message(project) }
-
-    before do
-      allow(project).to receive(:adjourned_deletion?).and_return(enabled)
-    end
-
-    context 'when project has delayed deletion enabled' do
-      let(:enabled) { true }
-
-      specify do
-        deletion_date = helper.permanent_deletion_date_formatted(Date.current)
-
-        expect(message).to eq "Deleting a project places it into a read-only state until #{deletion_date}, " \
-          "at which point the project will be permanently deleted. Are you ABSOLUTELY sure?"
-      end
-    end
-
-    context 'when project has delayed deletion disabled' do
-      let(:enabled) { false }
-
-      specify do
-        expect(message).to eq "You are going to delete #{project.full_name}. Deleted projects CANNOT be " \
-          "restored! Are you ABSOLUTELY sure?"
       end
     end
   end
@@ -691,8 +672,24 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       end
     end
 
-    describe 'Secret Manager settings' do
+    describe 'Secrets Manager settings' do
       it { is_expected.to include(canManageSecretManager: false) }
+
+      context 'when feature is licensed' do
+        before do
+          stub_licensed_features(native_secrets_management: true)
+        end
+
+        it { is_expected.to include(isSecretsManagerAvailable: true) }
+      end
+
+      context 'when feature is not licenced' do
+        before do
+          stub_licensed_features(native_secrets_management: false)
+        end
+
+        it { is_expected.to include(isSecretsManagerAvailable: false) }
+      end
 
       context 'when ci_tanukey_ui feature flag is disabled' do
         before do
@@ -804,86 +801,6 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           empty_state_svg_path: '#empty_state_svg_path',
           add_framework_path: "#{edit_group_path(group)}#js-compliance-frameworks-settings"
         })
-      end
-    end
-  end
-
-  describe "#show_archived_project_banner?" do
-    shared_examples 'does not show the banner' do |pass_project: true|
-      it 'hides the archived project banner' do
-        expect(project.archived?).to be(false)
-        expect(helper.show_archived_project_banner?(pass_project ? project : nil)).to be(false)
-      end
-    end
-
-    context 'with no project' do
-      it_behaves_like 'does not show the banner', pass_project: false
-    end
-
-    context 'with unsaved project' do
-      let_it_be(:project) { build(:project) }
-
-      it_behaves_like 'does not show the banner'
-    end
-
-    context 'with the setting enabled' do
-      context 'with an active project' do
-        it_behaves_like 'does not show the banner'
-      end
-
-      context 'with an inactive project' do
-        before do
-          project.archived = true
-          project.save!
-        end
-
-        it 'shows the banner' do
-          expect(project.present?).to be(true)
-          expect(project.saved?).to be(true)
-          expect(project.archived?).to be(true)
-          expect(project.marked_for_deletion?).to be(false)
-          expect(helper.show_archived_project_banner?(project)).to be(true)
-          expect(helper.show_inactive_project_deletion_banner?(project)).to be(false)
-        end
-      end
-    end
-  end
-
-  describe "#show_pending_deletion_project_banner?" do
-    shared_examples 'does not show the banner' do |pass_project: true|
-      it 'hides the archived project banner' do
-        expect(project.marked_for_deletion_at.present?).to be(false)
-        expect(helper.show_pending_deletion_project_banner?(pass_project ? project : nil)).to be(false)
-      end
-    end
-
-    context 'with no project' do
-      it_behaves_like 'does not show the banner', pass_project: false
-    end
-
-    context 'with unsaved project' do
-      let_it_be(:project) { build(:project) }
-
-      it_behaves_like 'does not show the banner'
-    end
-
-    context 'with the setting enabled' do
-      context 'with an active project' do
-        it_behaves_like 'does not show the banner'
-      end
-
-      context 'with an project marked for deletion' do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-          project.update!(marked_for_deletion_at: Date.current)
-        end
-
-        it 'shows the banner' do
-          expect(project.present?).to be(true)
-          expect(project.saved?).to be(true)
-          expect(project.marked_for_deletion?).to be(true)
-          expect(helper.show_pending_deletion_project_banner?(project)).to be(true)
-        end
       end
     end
   end
@@ -1006,35 +923,6 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       end
 
       it { is_expected.to eq(outcome) }
-    end
-  end
-
-  describe '#home_panel_data_attributes' do
-    let_it_be(:user) { create(:user) }
-
-    before do
-      allow(helper).to receive_messages(current_user: user, groups_projects_more_actions_dropdown_data: nil,
-        fork_button_data_attributes: nil, notification_data_attributes: nil, star_count_data_attributes: {})
-    end
-
-    context "when project is not marked for deletion" do
-      before do
-        allow(project).to receive(:marked_for_deletion?).and_return(false)
-      end
-
-      subject { helper.home_panel_data_attributes }
-
-      it { is_expected.to include({ is_project_marked_for_deletion: "false" }) }
-    end
-
-    context "when project is marked for deletion" do
-      before do
-        allow(project).to receive(:marked_for_deletion?).and_return(true)
-      end
-
-      subject { helper.home_panel_data_attributes }
-
-      it { is_expected.to include({ is_project_marked_for_deletion: "true" }) }
     end
   end
 

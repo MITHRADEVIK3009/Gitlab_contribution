@@ -1,19 +1,23 @@
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import { sortBy } from 'lodash';
+import axios from '~/lib/utils/axios_utils';
 import * as actions from 'ee/dependencies/store/actions';
+import projectDependencies from 'ee/dependencies/graphql/project_dependencies.query.graphql';
+import groupDependencies from 'ee/dependencies/graphql/group_dependencies.query.graphql';
 import {
-  SORT_DESCENDING,
+  EXPORT_STARTED_MESSAGE,
+  FETCH_ERROR_MESSAGE,
   FETCH_EXPORT_ERROR_MESSAGE,
   LICENSES_FETCH_ERROR_MESSAGE,
+  SORT_DESCENDING,
   VULNERABILITIES_FETCH_ERROR_MESSAGE,
-  EXPORT_STARTED_MESSAGE,
 } from 'ee/dependencies/store/constants';
 import * as types from 'ee/dependencies/store/mutation_types';
 import getInitialState from 'ee/dependencies/store/state';
 import { TEST_HOST } from 'helpers/test_constants';
 import testAction from 'helpers/vuex_action_helper';
 import { createAlert, VARIANT_INFO } from '~/alert';
+import { graphQLClient } from 'ee/dependencies/store/utils';
 import download from '~/lib/utils/downloader';
 import {
   HTTP_STATUS_CREATED,
@@ -23,9 +27,19 @@ import {
 } from '~/lib/utils/http_status';
 
 import mockDependenciesResponse from './mock_dependencies.json';
+import mockGraphQLDependenciesResponse from './mock_graphql_dependencies.json';
 
 jest.mock('~/alert');
 jest.mock('~/lib/utils/downloader');
+jest.mock('ee/dependencies/store/utils', () => ({
+  graphQLClient: {
+    query: jest.fn(),
+  },
+  isValidResponse: jest.requireActual('ee/dependencies/store/utils').isValidResponse,
+}));
+jest.mock('~/graphql_shared/utils', () => ({
+  getIdFromGraphQLId: jest.fn(() => 'extracted-from-get-id-from-graphql-id-util'),
+}));
 
 describe('Dependencies actions', () => {
   const pageInfo = {
@@ -515,12 +529,7 @@ describe('Dependencies actions', () => {
             payload: field,
           },
         ],
-        [
-          {
-            type: 'fetchDependencies',
-            payload: { page: 1 },
-          },
-        ],
+        [],
       );
     });
   });
@@ -536,12 +545,7 @@ describe('Dependencies actions', () => {
             type: types.TOGGLE_SORT_ORDER,
           },
         ],
-        [
-          {
-            type: 'fetchDependencies',
-            payload: { page: 1 },
-          },
-        ],
+        [],
       ));
   });
 
@@ -820,6 +824,330 @@ describe('Dependencies actions', () => {
           message: VULNERABILITIES_FETCH_ERROR_MESSAGE,
         });
       });
+    });
+  });
+
+  describe('fetchDependenciesViaGraphQL', () => {
+    let state;
+
+    beforeEach(() => {
+      state = getInitialState();
+      state.fullPath = 'group/project';
+      graphQLClient.query.mockClear();
+      createAlert.mockClear();
+    });
+
+    describe('on success', () => {
+      const expectedDependencies =
+        mockGraphQLDependenciesResponse.data.namespace.dependencies.nodes.map((dependency) => ({
+          ...dependency,
+          occurrenceId: 'extracted-from-get-id-from-graphql-id-util',
+          componentId: 'extracted-from-get-id-from-graphql-id-util',
+          // Note: This will be mapped to an actual value, once the field has been added to the GraphQL query
+          // Related issue: https://gitlab.com/gitlab-org/gitlab/-/issues/532226
+          projectCount: 1,
+        }));
+
+      beforeEach(() => {
+        graphQLClient.query.mockResolvedValue(mockGraphQLDependenciesResponse);
+      });
+
+      describe('sorting', () => {
+        it.each`
+          sortField     | sortOrder | expectedEnum
+          ${'name'}     | ${'asc'}  | ${'NAME_ASC'}
+          ${'name'}     | ${'desc'} | ${'NAME_DESC'}
+          ${'packager'} | ${'asc'}  | ${'PACKAGER_ASC'}
+          ${'packager'} | ${'desc'} | ${'PACKAGER_DESC'}
+          ${'severity'} | ${'asc'}  | ${'SEVERITY_ASC'}
+          ${'severity'} | ${'desc'} | ${'SEVERITY_DESC'}
+          ${'license'}  | ${'asc'}  | ${'LICENSE_ASC'}
+          ${'license'}  | ${'desc'} | ${'LICENSE_DESC'}
+        `(
+          'includes sort parameter in GraphQL variables when sortField is "$sortField" and sortOrder is "$sortOrder"',
+          async ({ sortField, sortOrder, expectedEnum }) => {
+            state.sortField = sortField;
+            state.sortOrder = sortOrder;
+
+            await testAction(
+              actions.fetchDependenciesViaGraphQL,
+              undefined,
+              state,
+              [
+                {
+                  type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                  payload: {
+                    dependencies: expectedDependencies,
+                    pageInfo: mockGraphQLDependenciesResponse.data.namespace.dependencies.pageInfo,
+                  },
+                },
+              ],
+              [{ type: 'requestDependencies' }],
+            );
+
+            const expectedVariables = {
+              first: 20,
+              fullPath: state.fullPath,
+              sort: expectedEnum,
+            };
+
+            expect(graphQLClient.query).toHaveBeenCalledWith({
+              query: projectDependencies,
+              variables: expectedVariables,
+            });
+          },
+        );
+
+        it.each`
+          sortField    | sortOrder
+          ${undefined} | ${'asc'}
+          ${'name'}    | ${undefined}
+        `(
+          'does not include sort parameter in GraphQL variables when sortField or sortOrder is undefined',
+          async ({ sortField, sortOrder }) => {
+            state.sortField = sortField;
+            state.sortOrder = sortOrder;
+
+            await testAction(
+              actions.fetchDependenciesViaGraphQL,
+              undefined,
+              state,
+              [
+                {
+                  type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                  payload: {
+                    dependencies: expectedDependencies,
+                    pageInfo: mockGraphQLDependenciesResponse.data.namespace.dependencies.pageInfo,
+                  },
+                },
+              ],
+              [{ type: 'requestDependencies' }],
+            );
+
+            const expectedVariables = {
+              first: 20,
+              fullPath: state.fullPath,
+            };
+
+            expect(graphQLClient.query).toHaveBeenCalledWith({
+              query: projectDependencies,
+              variables: expectedVariables,
+            });
+          },
+        );
+      });
+
+      describe('filters', () => {
+        it.each`
+          scenario                                                                            | searchFilterParameters                               | expectedComponentNames
+          ${'includes componentNames as a query variable when present'}                       | ${{ component_names: ['component1', 'component2'] }} | ${['component1', 'component2']}
+          ${'does not include componentNames as a query variable when filter is empty'}       | ${{ component_names: [] }}                           | ${undefined}
+          ${'does not include componentNames as a query variable when filter is not present'} | ${{}}                                                | ${undefined}
+        `('$scenario', async ({ searchFilterParameters, expectedComponentNames }) => {
+          state.searchFilterParameters = searchFilterParameters;
+
+          await testAction(
+            actions.fetchDependenciesViaGraphQL,
+            undefined,
+            state,
+            [
+              {
+                type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                payload: {
+                  dependencies: expectedDependencies,
+                  pageInfo: mockGraphQLDependenciesResponse.data.namespace.dependencies.pageInfo,
+                },
+              },
+            ],
+            [{ type: 'requestDependencies' }],
+          );
+
+          const expectedVariables = {
+            query: projectDependencies,
+            variables: {
+              first: 20,
+              fullPath: state.fullPath,
+              ...(expectedComponentNames && { componentNames: expectedComponentNames }),
+            },
+          };
+
+          expect(graphQLClient.query).toHaveBeenCalledWith(expectedVariables);
+        });
+      });
+
+      describe('pagination', () => {
+        it('uses "first" query-parameter when no cursor is provided (initial page)', async () => {
+          await testAction(
+            actions.fetchDependenciesViaGraphQL,
+            undefined,
+            state,
+            [
+              {
+                type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                payload: {
+                  dependencies: expectedDependencies,
+                  pageInfo: mockGraphQLDependenciesResponse.data.namespace.dependencies.pageInfo,
+                },
+              },
+            ],
+            [{ type: 'requestDependencies' }],
+          );
+
+          expect(graphQLClient.query).toHaveBeenCalledWith({
+            query: projectDependencies,
+            variables: {
+              first: 20,
+              fullPath: state.fullPath,
+            },
+          });
+        });
+
+        it('uses the group query when namespaceType is "group"', async () => {
+          state.namespaceType = 'group';
+
+          await testAction(
+            actions.fetchDependenciesViaGraphQL,
+            undefined,
+            state,
+            [
+              {
+                type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                payload: {
+                  dependencies: expectedDependencies,
+                  pageInfo: mockGraphQLDependenciesResponse.data.namespace.dependencies.pageInfo,
+                },
+              },
+            ],
+            [{ type: 'requestDependencies' }],
+          );
+
+          expect(graphQLClient.query).toHaveBeenCalledWith({
+            query: groupDependencies,
+            variables: {
+              first: 20,
+              fullPath: state.fullPath,
+            },
+          });
+        });
+
+        it('uses "after" query-parameter for forward navigation', async () => {
+          const forwardCursor = 'eyJpZCI6IjQzIiwiX2tkIjoibiJ9';
+
+          await testAction(
+            actions.fetchDependenciesViaGraphQL,
+            { cursor: forwardCursor },
+            state,
+            [
+              {
+                type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                payload: {
+                  dependencies: expectedDependencies,
+                  pageInfo: mockGraphQLDependenciesResponse.data.namespace.dependencies.pageInfo,
+                },
+              },
+            ],
+            [{ type: 'requestDependencies' }],
+          );
+
+          expect(graphQLClient.query).toHaveBeenCalledWith({
+            query: projectDependencies,
+            variables: {
+              first: 20,
+              after: forwardCursor,
+              fullPath: state.fullPath,
+            },
+          });
+        });
+
+        it('uses "before" query-parameter for backward navigation', async () => {
+          const backwardCursor = 'eyJpZCI6IjQyIiwiX2tkIjoicCJ9';
+
+          state.pageInfo = {
+            startCursor: backwardCursor,
+            endCursor: 'eyJpZCI6IjYyIiwiX2tkIjoibiJ9',
+            hasNextPage: true,
+            hasPreviousPage: true,
+          };
+
+          await testAction(
+            actions.fetchDependenciesViaGraphQL,
+            { cursor: backwardCursor },
+            state,
+            [
+              {
+                type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                payload: {
+                  dependencies: expectedDependencies,
+                  pageInfo: mockGraphQLDependenciesResponse.data.namespace.dependencies.pageInfo,
+                },
+              },
+            ],
+            [{ type: 'requestDependencies' }],
+          );
+
+          expect(graphQLClient.query).toHaveBeenCalledWith({
+            query: projectDependencies,
+            variables: {
+              last: 20,
+              before: backwardCursor,
+              fullPath: state.fullPath,
+            },
+          });
+        });
+
+        it('uses "first" query-parameter with custom page size when provided', async () => {
+          const customPageSize = 50;
+
+          await testAction(
+            actions.fetchDependenciesViaGraphQL,
+            { pageSize: customPageSize },
+            state,
+            [
+              {
+                type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                payload: {
+                  dependencies: expectedDependencies,
+                  pageInfo: mockGraphQLDependenciesResponse.data.namespace.dependencies.pageInfo,
+                },
+              },
+            ],
+            [{ type: 'requestDependencies' }],
+          );
+
+          expect(graphQLClient.query).toHaveBeenCalledWith({
+            query: projectDependencies,
+            variables: {
+              first: customPageSize,
+              fullPath: state.fullPath,
+            },
+          });
+        });
+      });
+    });
+
+    describe('on error', () => {
+      it.each(['custom error message', undefined])(
+        'dispatches the receiveDependenciesError action and shows an alert',
+        async (errorMessage) => {
+          const error = new Error(errorMessage);
+          graphQLClient.query.mockRejectedValue(error);
+
+          expect(createAlert).not.toHaveBeenCalled();
+
+          await testAction(
+            actions.fetchDependenciesViaGraphQL,
+            undefined,
+            state,
+            [],
+            [{ type: 'requestDependencies' }, { type: 'receiveDependenciesError', payload: error }],
+          );
+
+          expect(createAlert).toHaveBeenCalledTimes(1);
+          expect(createAlert).toHaveBeenCalledWith({
+            message: errorMessage || FETCH_ERROR_MESSAGE,
+          });
+        },
+      );
     });
   });
 });

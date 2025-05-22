@@ -65,6 +65,8 @@ module API
       end
 
       namespace 'application' do
+        before { check_access! }
+
         resource :Users do
           before { check_instance_requirements! }
 
@@ -73,7 +75,6 @@ module API
           end
 
           get do
-            check_access!
             results = ScimFinder.new.search(params)
             response_page = scim_paginate(results)
 
@@ -94,7 +95,6 @@ module API
           end
 
           get ':id', requirements: USER_ID_REQUIREMENTS do
-            check_access!
             identity = ScimIdentity.with_extern_uid(params[:id]).first
             scim_not_found!(message: "Resource #{params[:id]} not found") unless identity
 
@@ -108,10 +108,9 @@ module API
           end
 
           post do
-            check_access!
             parser = ::EE::Gitlab::Scim::ParamsParser.new(params)
             result = ::EE::Gitlab::Scim::ProvisioningService.new(
-              parser.post_params.merge(organization_id: ::Current.organization&.id)
+              parser.post_params.merge(organization_id: ::Current.organization.id)
             ).execute
 
             case result.status
@@ -136,7 +135,6 @@ module API
           desc 'Updates a SCIM user'
 
           patch ':id', requirements: USER_ID_REQUIREMENTS do
-            check_access!
             identity = find_user_identity(params[:id])
             scim_not_found!(message: "Resource #{params[:id]} not found") unless identity
             updated = update_scim_user(identity)
@@ -153,7 +151,6 @@ module API
           desc 'Removes a SCIM user'
 
           delete ':id', requirements: USER_ID_REQUIREMENTS do
-            check_access!
             identity = find_user_identity(params[:id])
             scim_not_found!(message: "Resource #{params[:id]} not found") unless identity
             patch_deprovision(identity)
@@ -191,8 +188,6 @@ module API
             optional :externalId, type: String, desc: 'SCIM group ID'
           end
           post do
-            check_access!
-
             result = ::EE::Gitlab::Scim::GroupSyncProvisioningService.new(
               saml_group_name: params[:displayName],
               scim_group_uid: params[:externalId] || SecureRandom.uuid
@@ -215,8 +210,6 @@ module API
             requires :id, type: String, desc: 'The SCIM group ID'
           end
           get ':id' do
-            check_access!
-
             group_link = find_group_link(params[:id])
             present group_link, with: ::EE::API::Entities::Scim::Group
           end
@@ -224,9 +217,13 @@ module API
           desc 'Get SCIM groups' do
             success ::EE::API::Entities::Scim::Groups
           end
+          params do
+            optional :filter, type: String, desc: 'Filter string (e.g. displayName eq "Engineering")'
+            optional :count, type: Integer, desc: 'Number of results per page'
+            optional :startIndex, type: Integer, desc: 'Page offset'
+            optional :excludedAttributes, type: String, desc: 'Comma-separated list of attributes to exclude'
+          end
           get do
-            check_access!
-
             results = Authn::ScimGroupFinder.new.search(params)
             response_page = scim_paginate(results)
 
@@ -251,24 +248,42 @@ module API
             requires :schemas, type: Array, desc: 'SCIM schemas'
             requires :Operations, type: Array, desc: 'Operations to perform' do
               requires :op, type: String,
-                values: { value: ->(v) { %w[add].include?(v.to_s.downcase) } },
+                values: { value: ->(v) { %w[add remove].include?(v.to_s.downcase) } },
                 desc: 'Operation type'
               optional :path, type: String, desc: 'Path to modify'
               optional :value, types: [Array, String, Hash], desc: 'Value for the operation'
             end
           end
           patch ':id' do
-            check_access!
-
             saml_group_links = SamlGroupLink.by_scim_group_uid(params[:id])
-            scim_not_found!(message: "Group #{params[:id]} not found") if saml_group_links.empty?
+            scim_not_found!(message: "Group #{params[:id]} not found") unless saml_group_links.exists?
 
             ::EE::Gitlab::Scim::GroupSyncPatchService.new(
-              group_links: saml_group_links,
+              scim_group_uid: params[:id],
               operations: params[:Operations]
             ).execute
 
             no_content!
+          end
+
+          desc 'Replace a SCIM group'
+          params do
+            requires :id, type: String, desc: 'The SCIM group ID'
+            requires :schemas, type: Array, desc: 'SCIM schemas'
+            requires :displayName, type: String, desc: 'Group display name'
+            optional :members, type: Array, desc: 'Group members'
+          end
+          put ':id' do
+            saml_group_links = SamlGroupLink.by_scim_group_uid(params[:id])
+            scim_not_found!(message: "Group #{params[:id]} not found") unless saml_group_links.exists?
+
+            ::EE::Gitlab::Scim::GroupSyncPutService.new(
+              scim_group_uid: params[:id],
+              members: params[:members] || [],
+              display_name: params[:displayName]
+            ).execute
+
+            present saml_group_links.first, with: ::EE::API::Entities::Scim::Group, excluded_attributes: ['members']
           end
         end
       end

@@ -16,7 +16,16 @@ const defaultFields = [
   tableField({ key: 'status', label: s__('Runners|Status'), thClasses: ['gl-w-3/20'] }),
   tableField({ key: 'summary', label: s__('Runners|Runner configuration') }),
   tableField({ key: 'owner', label: s__('Runners|Owner'), thClasses: ['gl-w-4/20'] }),
-  tableField({ key: 'actions', label: __('Actions'), thClasses: ['md:gl-invisible', 'gl-w-3/20'] }),
+  tableField({
+    key: 'actions',
+    label: __('Actions'),
+    thClasses: [
+      'md:gl-invisible', // hides the "Actions" header in large viewports
+      'gl-w-4/20',
+      'lg:gl-w-3/20',
+    ],
+    tdClass: 'gl-text-right',
+  }),
 ];
 
 export default {
@@ -43,12 +52,21 @@ export default {
       },
     },
   },
-  inject: ['localMutations'],
+  inject: {
+    localMutations: {
+      default: null,
+    },
+  },
   props: {
     checkable: {
       type: Boolean,
       required: false,
       default: false,
+    },
+    fixed: {
+      type: Boolean,
+      required: false,
+      default: true,
     },
     loading: {
       type: Boolean,
@@ -124,10 +142,10 @@ export default {
       :items="runners"
       :fields="fields"
       :tbody-tr-attr="runnerTrAttr"
+      :fixed="fixed"
       data-testid="runner-list"
       stacked="md"
       primary-key="id"
-      fixed
     >
       <template #head(checkbox)>
         <runner-bulk-delete-checkbox :runners="runners" />

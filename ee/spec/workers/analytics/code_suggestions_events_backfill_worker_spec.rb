@@ -3,14 +3,14 @@
 require 'spec_helper'
 
 RSpec.describe Analytics::CodeSuggestionsEventsBackfillWorker, feature_category: :value_stream_management do
-  let_it_be(:organization) { create(:organization, :default) }
+  let_it_be(:user) { create(:user, :with_organization) }
 
   it_behaves_like 'common ai usage backfill worker', Ai::CodeSuggestionEvent do
     let!(:pg_events) do
       [
-        create(:ai_code_suggestion_event, timestamp: 1.day.ago),
-        create(:ai_code_suggestion_event, timestamp: 2.days.ago),
-        create(:ai_code_suggestion_event, timestamp: 3.days.ago)
+        create(:ai_code_suggestion_event, user: user, timestamp: 1.day.ago),
+        create(:ai_code_suggestion_event, user: user, timestamp: 2.days.ago),
+        create(:ai_code_suggestion_event, user: user, timestamp: 3.days.ago)
       ]
     end
 
@@ -30,7 +30,7 @@ RSpec.describe Analytics::CodeSuggestionsEventsBackfillWorker, feature_category:
     end
 
     let(:existing_ch_records) do
-      clickhouse_fixture(:code_suggestion_usages, [
+      clickhouse_fixture(:code_suggestion_events, [
         { user_id: pg_events.first.user.id, event: 2, timestamp: pg_events.first.timestamp }, # duplicate
         { user_id: pg_events.first.user.id, event: 2, timestamp: pg_events.first.timestamp - 10.days }
       ])

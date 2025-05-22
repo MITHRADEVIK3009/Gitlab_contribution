@@ -1,13 +1,14 @@
 <script>
-import { GlTruncate, GlTooltipDirective } from '@gitlab/ui';
+import { GlLink, GlTooltipDirective } from '@gitlab/ui';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import { s__, __, sprintf } from '~/locale';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { formatSelectOptionForCustomField, newWorkItemId } from '~/work_items/utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import {
   CUSTOM_FIELDS_TYPE_SINGLE_SELECT,
-  sprintfWorkItem,
   I18N_WORK_ITEM_ERROR_UPDATING,
+  NAME_TO_TEXT_LOWERCASE_MAP,
 } from '~/work_items/constants';
 import updateWorkItemCustomFieldsMutation from 'ee/work_items/graphql/update_work_item_custom_fields.mutation.graphql';
 import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
@@ -16,12 +17,13 @@ import customFieldSelectOptionsQuery from 'ee/work_items/graphql/work_item_custo
 
 export default {
   components: {
-    GlTruncate,
+    GlLink,
     WorkItemSidebarDropdownWidget,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  inject: ['issuesListPath'],
   props: {
     workItemId: {
       type: String,
@@ -40,21 +42,10 @@ export default {
     customField: {
       type: Object,
       required: true,
-      validator: (customField) => {
-        return (
-          customField.customField?.fieldType === CUSTOM_FIELDS_TYPE_SINGLE_SELECT &&
-          (customField.selectedOptions == null || Array.isArray(customField.selectedOptions))
-        );
-      },
     },
     fullPath: {
       type: String,
       required: true,
-    },
-    isGroup: {
-      type: Boolean,
-      required: false,
-      default: false,
     },
   },
   data() {
@@ -117,11 +108,6 @@ export default {
     },
     isLoadingOptionsList() {
       return this.$apollo.queries.selectOptions.loading;
-    },
-    groupPath() {
-      return this.isGroup
-        ? this.fullPath
-        : this.fullPath.substring(0, this.fullPath.lastIndexOf('/'));
     },
   },
   watch: {
@@ -204,7 +190,9 @@ export default {
             },
           })
           .catch((error) => {
-            const msg = sprintfWorkItem(I18N_WORK_ITEM_ERROR_UPDATING, this.workItemType);
+            const msg = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+              workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+            });
             this.$emit('error', msg);
             Sentry.captureException(error);
           })
@@ -236,7 +224,9 @@ export default {
           }
         })
         .catch((error) => {
-          const msg = sprintfWorkItem(I18N_WORK_ITEM_ERROR_UPDATING, this.workItemType);
+          const msg = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+            workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+          });
           this.$emit('error', msg);
           Sentry.captureException(error);
         })
@@ -244,6 +234,13 @@ export default {
           this.searchTerm = '';
           this.isUpdating = false;
         });
+    },
+    searchPath(optionId) {
+      const customFieldId = getIdFromGraphQLId(this.customFieldId);
+      const customFieldOptionId = getIdFromGraphQLId(optionId);
+
+      const query = `?custom-field[${customFieldId}]=${customFieldOptionId}`;
+      return `${this.issuesListPath}/${query}`;
     },
   },
 };
@@ -271,9 +268,15 @@ export default {
       <span class="gl-break-words">{{ item.text }}</span>
     </template>
     <template #readonly>
-      <span v-gl-tooltip :title="editingValueText">
-        <gl-truncate :text="editingValueText" data-testid="option-text" />
-      </span>
+      <gl-link
+        v-gl-tooltip
+        class="gl-truncate"
+        :href="searchPath(optionValue)"
+        :title="editingValueText"
+        data-testid="option-text"
+      >
+        {{ editingValueText }}
+      </gl-link>
     </template>
   </work-item-sidebar-dropdown-widget>
 </template>

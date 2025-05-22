@@ -35,7 +35,7 @@ module Search
     end
 
     def zoekt_filters
-      { language: params[:language], include_archived: params[:include_archived] }
+      params.slice(:language, :include_archived, :exclude_forks)
     end
 
     def zoekt_node_id
@@ -49,7 +49,7 @@ module Search
     end
 
     def zoekt_node_available_for_search?
-      ::Search::Zoekt::CircuitBreaker.new(*zoekt_nodes).operational?
+      zoekt_nodes.exists?
     end
 
     def skip_api?

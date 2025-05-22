@@ -22,11 +22,11 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
   it 'includes the ee specific fields' do
     expected_fields = %w[
       security_training_providers vulnerabilities vulnerability_scanners requirement_states_count
-      vulnerability_severities_count packages compliance_frameworks vulnerabilities_count_by_day
+      vulnerability_severities_count packages compliance_frameworks security_policies vulnerabilities_count_by_day
       security_dashboard_path iterations iteration_cadences repository_size_excess actual_repository_size_limit
       code_coverage_summary api_fuzzing_ci_configuration corpuses path_locks incident_management_escalation_policies
       incident_management_escalation_policy vulnerability_management_policies
-      scan_execution_policies pipeline_execution_policies approval_policies
+      scan_execution_policies pipeline_execution_policies pipeline_execution_schedule_policies approval_policies
       security_policy_project security_training_urls vulnerability_images only_allow_merge_if_all_status_checks_passed
       security_policy_project_linked_projects security_policy_project_linked_namespaces
       dependencies merge_requests_disable_committers_approval has_jira_vulnerability_issue_creation_enabled
@@ -36,7 +36,8 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
       merge_trains pending_member_approvals observability_logs_links observability_metrics_links
       observability_traces_links dependencies security_exclusions security_exclusion
       compliance_standards_adherence target_branch_rules duo_workflow_status_check component_usages
-      vulnerability_archives component_versions
+      vulnerability_archives component_versions vulnerability_statistic analyzer_statuses
+      compliance_requirement_statuses duo_agentic_chat_available
     ]
 
     expect(described_class).to include_graphql_fields(*expected_fields)
@@ -456,6 +457,97 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
     end
   end
 
+  describe 'analyzer_statuses' do
+    let_it_be(:project) { create(:project, :with_analyzer_statuses) }
+    let_it_be(:user) { create(:user) }
+
+    where(:user_role, :licensed_feature, :data_expected) do
+      :guest      | false | false
+      :guest      | true  | false
+      :developer  | false | false
+      :developer  | true  | false
+      :reporter   | false | false
+      :reporter   | true  | false
+      :maintainer | false | false
+      :maintainer | true  | true
+      :owner      | false | false
+      :owner      | true  | true
+    end
+
+    with_them do
+      let(:query) do
+        <<~GQL
+          query {
+            project(fullPath: "#{project.full_path}") {
+              analyzerStatuses {
+                status
+                analyzerType
+              }
+            }
+          }
+        GQL
+      end
+
+      before do
+        stub_licensed_features(security_inventory: licensed_feature)
+        project.add_role(user, user_role)
+      end
+
+      subject(:search_results) do
+        GitlabSchema.execute(query, context: { current_user: user }).as_json
+      end
+
+      it 'returns data only when expected' do
+        results = search_results.dig('data', 'project', 'analyzerStatuses')
+        expect(results.present?).to be(data_expected)
+      end
+    end
+  end
+
+  describe 'vulnerability_statistic' do
+    subject(:search_results) do
+      GitlabSchema.execute(query, context: { current_user: user }).as_json
+    end
+
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, :with_vulnerability_statistic, group: group) }
+    let_it_be(:user) { create(:user) }
+
+    let(:query) do
+      <<~GQL
+        query {
+          project(fullPath: "#{project.full_path}") {
+            vulnerabilityStatistic {
+              updatedAt
+            }
+          }
+        }
+      GQL
+    end
+
+    before do
+      group.add_maintainer(user)
+    end
+
+    context 'when feature is available' do
+      it 'returns data' do
+        stub_licensed_features(security_inventory: true)
+
+        results = search_results.dig('data', 'project', 'vulnerabilityStatistic')
+        expect(results.present?).to be(true)
+      end
+    end
+
+    context 'when feature is not available' do
+      it 'returns nil' do
+        stub_licensed_features(security_inventory: false)
+
+        results = search_results.dig('data', 'project', 'vulnerabilityStatistic')
+        expect(results).to be_nil
+      end
+    end
+  end
+
   describe 'push rules field' do
     subject { described_class.fields['pushRules'] }
 
@@ -850,6 +942,6 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
     it { is_expected.to have_non_null_graphql_type(Types::Sbom::ComponentVersionType.connection_type) }
     it { is_expected.to have_graphql_resolver(::Resolvers::Sbom::ComponentVersionResolver) }
 
-    it { is_expected.to include_graphql_arguments(:component_id) }
+    it { is_expected.to include_graphql_arguments(:component_name) }
   end
 end

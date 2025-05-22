@@ -32,6 +32,36 @@ RSpec.describe 'admin/users/_user_type.html.haml', feature_category: :user_manag
       expect(rendered).to have_selector '#js-user-type .gl-spinner-container.gl-mb-6.gl-inline-block'
       expect(rendered).to have_selector '.gl-spinner-md'
     end
+
+    context 'when user is assigned an admin role' do
+      let(:user_member_role) { build_stubbed(:user_member_role) }
+
+      before do
+        allow(user).to receive(:user_member_roles).and_return([user_member_role])
+        allow(user_member_role).to receive_messages(member_role_id: 12, ldap: true)
+
+        render
+      end
+
+      it 'renders frontend placeholder with admin role data' do
+        role_data = { id: user_member_role.member_role.id, name: user_member_role.member_role.name,
+                      ldap: user_member_role.ldap }
+
+        expect(rendered).to have_selector "#js-user-type[data-admin-role='#{role_data.to_json}']"
+      end
+    end
+
+    context 'when the user is not assigned an admin role' do
+      before do
+        allow(user).to receive(:user_member_roles).and_return([])
+
+        render
+      end
+
+      it 'renders frontend placeholder without admin role data' do
+        expect(rendered).not_to have_selector "#js-user-type[data-admin-role]"
+      end
+    end
   end
 
   context 'when :admin_custom_roles feature flag is disabled' do

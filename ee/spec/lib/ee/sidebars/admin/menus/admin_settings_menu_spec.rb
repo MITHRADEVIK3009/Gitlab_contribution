@@ -49,6 +49,26 @@ RSpec.describe Sidebars::Admin::Menus::AdminSettingsMenu, feature_category: :nav
       end
     end
 
+    describe 'Usage Quotas' do
+      let(:item_id) { :admin_usage_quotas }
+
+      context 'when the instance is a Dedicated instance' do
+        before do
+          stub_application_setting(gitlab_dedicated_instance: true)
+        end
+
+        it { is_expected.to be_present }
+
+        context 'when in SaaS mode', :saas do
+          before do
+            stub_application_setting(gitlab_dedicated_instance: false)
+          end
+
+          it { is_expected.not_to be_present }
+        end
+      end
+    end
+
     describe 'Service accounts menu', feature_category: :user_management do
       let(:item_id) { :service_accounts }
 
@@ -61,14 +81,6 @@ RSpec.describe Sidebars::Admin::Menus::AdminSettingsMenu, feature_category: :nav
         end
 
         it { is_expected.to be_present }
-
-        context 'when `service_accounts_crud` feature flag disabled' do
-          before do
-            stub_feature_flags(service_accounts_crud: false)
-          end
-
-          it { is_expected.not_to be_present }
-        end
 
         context 'when in SaaS mode', :saas do
           it { is_expected.not_to be_present }

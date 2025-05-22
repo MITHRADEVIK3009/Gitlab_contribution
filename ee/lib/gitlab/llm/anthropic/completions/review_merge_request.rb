@@ -11,19 +11,10 @@ module Gitlab
           PRIORITY_THRESHOLD = 3
 
           class << self
-            def review_queued_msg
-              s_("DuoCodeReview|I've received your Duo Code Review request, and will review your code shortly.")
-            end
-
             def resource_not_found_msg
               s_("DuoCodeReview|Can't access the merge request. When SAML single sign-on is enabled " \
                 "on a group or its parent, Duo Code Reviews can't be requested from the API. Request a " \
                 "review from the GitLab UI instead.")
-            end
-
-            def review_starting_msg
-              s_("DuoCodeReview|Hey :wave: I'm reviewing your merge request now. " \
-                "I will let you know when I'm finished.")
             end
 
             def nothing_to_review_msg
@@ -60,18 +51,18 @@ module Gitlab
             if merge_request.ai_reviewable_diff_files.blank?
               update_progress_note(self.class.nothing_to_review_msg)
             else
-              update_progress_note(self.class.review_starting_msg)
-
               perform_review
             end
 
           rescue StandardError => error
             Gitlab::ErrorTracking.track_exception(error)
 
-            update_progress_note(self.class.error_msg) if progress_note.present?
+            update_progress_note(self.class.error_msg, with_todo: true) if progress_note.present?
 
           ensure
             update_review_state('reviewed') if merge_request.present?
+
+            @progress_note&.destroy
           end
 
           private
@@ -81,21 +72,137 @@ module Gitlab
           def perform_review
             # Initialize ivar that will be populated as AI review diff hunks
             @draft_notes_by_priority = []
+
+            diff_files = merge_request.ai_reviewable_diff_files
+
+            if diff_files.blank?
+              update_progress_note(self.class.nothing_to_review_msg)
+
+              return
+            end
+
             mr_diff_refs = merge_request.diff_refs
 
-            merge_request.ai_reviewable_diff_files.each do |diff_file|
-              # NOTE: perhaps we should fall back to hunk when diff_file is too large?
-              # I'm just ignoring this for now
-              review_prompt = generate_review_prompt(diff_file, {})
+            if Feature.enabled?(:duo_code_review_multi_file, user)
+              process_all_files_together(diff_files, mr_diff_refs)
+            else
+              process_files_individually(diff_files, mr_diff_refs)
+            end
 
+            if @draft_notes_by_priority.empty?
+              update_progress_note(self.class.no_comment_msg, with_todo: true)
+            else
+              publish_draft_notes
+            end
+          end
+
+          def process_all_files_together(diff_files, mr_diff_refs)
+            diffs_and_paths = {}
+            files_content = {}
+
+            diff_files.each do |diff_file|
+              diffs_and_paths[diff_file.new_path] = diff_file.raw_diff
+              # Skip newly added files and deleted files since their full content is already in the diff
+              next if diff_file.new_file? || diff_file.deleted_file?
+              next unless include_file_content?
+
+              content = diff_file.old_blob&.data
+              files_content[diff_file.new_path] = content if content.present?
+            end
+
+            response = process_review_with_retry(diffs_and_paths, files_content)
+            return if note_not_required?(response)
+
+            parsed_body = ResponseBodyParser.new(response.response_body)
+            comments_by_file = parsed_body.comments.group_by(&:file)
+
+            log_comment_metrics(parsed_body.comments)
+
+            diff_files.each do |diff_file|
+              file_comments = comments_by_file[diff_file.new_path]
+              next if file_comments.blank?
+
+              process_comments(file_comments, diff_file, mr_diff_refs)
+            end
+          end
+
+          def process_files_individually(diff_files, mr_diff_refs)
+            diff_files.each do |diff_file|
+              single_file_diff = { diff_file.new_path => diff_file.raw_diff }
+              single_file_content = {}
+
+              if !diff_file.new_file? && include_file_content?
+                content = diff_file.old_blob&.data
+                single_file_content[diff_file.new_path] = content if content.present?
+              end
+
+              review_prompt = generate_review_prompt(single_file_diff, single_file_content)
               next unless review_prompt.present?
 
               response = review_response_for(review_prompt)
+              next if note_not_required?(response)
 
-              build_draft_notes(response, diff_file, mr_diff_refs)
+              parsed_body = ResponseBodyParser.new(response.response_body)
+              file_comments = parsed_body.comments.select { |comment| comment.file == diff_file.new_path }
+
+              process_comments(file_comments, diff_file, mr_diff_refs)
+            end
+          end
+
+          def process_review_with_retry(diffs_and_paths, files_content)
+            # First try with file content (if any)
+            if files_content.present?
+              prompt = generate_review_prompt(diffs_and_paths, files_content)
+              return unless prompt.present?
+
+              response = review_response_for(prompt)
+              unless response.errors.any?
+                log_llm_response_metrics(response.ai_response)
+                return response
+              end
+
+              if duo_code_review_logging_enabled?
+                Gitlab::AppLogger.info(
+                  message: "Review request failed with files content, retrying without file content",
+                  event: "review_merge_request_retry_without_content",
+                  merge_request_id: merge_request&.id,
+                  error: response.errors
+                )
+              end
             end
 
-            publish_draft_notes
+            # Retry without file content on failure or if no file content was provided
+            prompt = generate_review_prompt(diffs_and_paths, {})
+
+            response = review_response_for(prompt)
+            log_llm_response_metrics(response.ai_response)
+            response
+          end
+
+          def include_file_content?
+            Feature.enabled?(:duo_code_review_full_file, user)
+          end
+          strong_memoize_attr :include_file_content?
+
+          def duo_code_review_logging_enabled?
+            Feature.enabled?(:duo_code_review_response_logging, user)
+          end
+          strong_memoize_attr :duo_code_review_logging_enabled?
+
+          def process_comments(comments, diff_file, diff_refs)
+            comments.each do |comment|
+              # NOTE: LLM may return invalid line numbers sometimes so we should double check the existence of the line.
+              line = diff_file.diff_lines.find do |line|
+                line.old_line == comment.old_line && line.new_line == comment.new_line
+              end
+
+              next unless line.present?
+
+              draft_note_params = build_draft_note_params(comment.content, diff_file, line, diff_refs)
+              next unless draft_note_params.present?
+
+              @draft_notes_by_priority << [comment.priority, draft_note_params]
+            end
           end
 
           def ai_client
@@ -109,14 +216,21 @@ module Gitlab
           def review_bot
             Users::Internal.duo_code_review_bot
           end
+          strong_memoize_attr :review_bot
 
           def merge_request
             # Fallback is needed to handle review state change as much as possible
             resource || progress_note&.noteable
           end
 
-          def generate_review_prompt(diff_file, hunk)
-            ai_prompt_class.new(diff_file.new_path, diff_file.raw_diff, hunk[:text], user).to_prompt
+          def generate_review_prompt(diffs_and_paths, files_content)
+            ai_prompt_class.new(
+              mr_title: merge_request.title,
+              mr_description: merge_request.description,
+              diffs_and_paths: diffs_and_paths,
+              files_content: files_content,
+              user: user
+            ).to_prompt
           end
 
           def review_response_for(prompt)
@@ -133,31 +247,44 @@ module Gitlab
             ::Gitlab::Llm::Anthropic::ResponseModifiers::ReviewMergeRequest.new(response)
           end
 
-          def note_not_required?(response_modifier)
-            response_modifier.errors.any? || response_modifier.response_body.blank?
+          def log_llm_response_metrics(response)
+            return unless duo_code_review_logging_enabled?
+
+            input_tokens = response&.dig("usage", "input_tokens")
+            output_tokens = response&.dig("usage", "output_tokens")
+            total_tokens = input_tokens.to_i + output_tokens.to_i
+
+            Gitlab::AppLogger.info(
+              message: "LLM response metrics",
+              event: "review_merge_request_llm_response_received",
+              merge_request_id: merge_request&.id,
+              response_id: response&.[]("id"),
+              stop_reason: response&.[]("stop_reason"),
+              input_tokens: input_tokens,
+              output_tokens: output_tokens,
+              total_tokens: total_tokens,
+              error_message: response&.dig("error", "message")
+            )
           end
 
-          def build_draft_notes(response_modifier, diff_file, diff_refs)
-            return if note_not_required?(response_modifier)
+          def log_comment_metrics(comments)
+            return unless duo_code_review_logging_enabled?
 
-            parsed_body = ResponseBodyParser.new(response_modifier.response_body)
+            grouped_comments = comments.group_by(&:priority)
 
-            parsed_body.comments.each do |comment|
-              # NOTE: LLM may return invalid line numbers sometimes so we should double check the existence of the line.
-              line = diff_file.diff_lines.find do |line|
-                line.old_line == comment.old_line && line.new_line == comment.new_line
-              end
+            Gitlab::AppLogger.info(
+              message: "LLM response comments metrics",
+              event: "review_merge_request_llm_response_comments",
+              merge_request_id: merge_request&.id,
+              total_comments: comments.count,
+              p1_comments: grouped_comments[1]&.count || 0,
+              p2_comments: grouped_comments[2]&.count || 0,
+              p3_comments: grouped_comments[3]&.count || 0
+            )
+          end
 
-              next unless line.present?
-
-              draft_note_params = build_draft_note_params(comment.content, diff_file, line, diff_refs)
-              next unless draft_note_params.present?
-
-              @draft_notes_by_priority << [
-                comment.priority,
-                draft_note_params
-              ]
-            end
+          def note_not_required?(response_modifier)
+            response_modifier.errors.any? || response_modifier.response_body.blank?
           end
 
           def build_draft_note_params(comment, diff_file, line, diff_refs)
@@ -195,20 +322,22 @@ module Gitlab
           def create_progress_note
             return unless merge_request.present?
 
+            ::SystemNotes::MergeRequestsService.new(
+              noteable: merge_request,
+              container: merge_request.project,
+              author: review_bot
+            ).duo_code_review_started
+          end
+
+          def update_progress_note(note, with_todo: false)
+            todo_service.new_review(merge_request, review_bot) if with_todo
+
             ::Notes::CreateService.new(
               merge_request.project,
               review_bot,
               noteable: merge_request,
-              note: self.class.review_queued_msg
-            ).execute
-          end
-
-          def update_progress_note(note)
-            Notes::UpdateService.new(
-              progress_note.project,
-              review_bot,
               note: note
-            ).execute(progress_note)
+            ).execute
           end
 
           def find_progress_note
@@ -227,12 +356,15 @@ module Gitlab
 
           # rubocop: disable CodeReuse/ActiveRecord -- NOT a ActiveRecord object
           def trimmed_draft_note_params
-            # Filter out lower priority comments (< 3) and take only a limited
-            # number of reviews to minimize the review volume
-            @draft_notes_by_priority
-              .select { |note| note.first >= PRIORITY_THRESHOLD }
-              .take(DRAFT_NOTES_COUNT_LIMIT)
-              .map(&:last)
+            notes = @draft_notes_by_priority
+
+            unless Feature.enabled?(:duo_code_review_show_all_comments, user)
+              # Filter out lower priority comments (< 3) and take only a limited
+              # number of reviews to minimize the review volume
+              notes = notes.select { |note| note.first >= PRIORITY_THRESHOLD }
+            end
+
+            notes.take(DRAFT_NOTES_COUNT_LIMIT).map(&:last)
           end
           # rubocop: enable CodeReuse/ActiveRecord
 
@@ -244,12 +376,14 @@ module Gitlab
             end
 
             if draft_notes.empty?
-              update_progress_note(self.class.no_comment_msg)
+              update_progress_note(self.class.no_comment_msg, with_todo: true)
 
               return
             end
 
             DraftNote.bulk_insert!(draft_notes, batch_size: 20)
+
+            update_progress_note(summary_note(draft_notes))
 
             # We set `executing_user` as the user who executed the duo code
             # review action as we only want to publish duo code review bot's review
@@ -259,8 +393,6 @@ module Gitlab
                 merge_request,
                 review_bot
               ).execute(executing_user: user)
-
-            update_progress_note(summary_note(draft_notes))
           end
 
           def update_review_state_service
@@ -272,6 +404,11 @@ module Gitlab
           def update_review_state(state)
             update_review_state_service.execute(merge_request, state)
           end
+
+          def todo_service
+            TodoService.new
+          end
+          strong_memoize_attr :todo_service
         end
       end
     end

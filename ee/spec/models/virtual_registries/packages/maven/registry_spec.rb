@@ -8,22 +8,25 @@ RSpec.describe VirtualRegistries::Packages::Maven::Registry, type: :model, featu
   describe 'associations' do
     it { is_expected.to belong_to(:group) }
 
-    it 'has one registry upstream' do
-      is_expected.to have_one(:registry_upstream)
+    it 'has many registry upstream' do
+      is_expected.to have_many(:registry_upstreams)
         .class_name('VirtualRegistries::Packages::Maven::RegistryUpstream')
         .inverse_of(:registry)
     end
 
-    it 'has one upstream' do
-      is_expected.to have_one(:upstream)
-        .through(:registry_upstream)
+    it 'has many upstreams' do
+      is_expected.to have_many(:upstreams)
+        .through(:registry_upstreams)
         .class_name('VirtualRegistries::Packages::Maven::Upstream')
     end
   end
 
   describe 'validations' do
-    it { is_expected.to validate_uniqueness_of(:group) }
     it { is_expected.to validate_presence_of(:group) }
+    it { is_expected.to validate_presence_of(:name) }
+    it { is_expected.to validate_length_of(:name).is_at_most(255) }
+    it { is_expected.to validate_length_of(:description).is_at_most(1024) }
+    it { is_expected.to validate_uniqueness_of(:group_id).scoped_to(:name) }
   end
 
   describe '.for_group' do
@@ -36,20 +39,51 @@ RSpec.describe VirtualRegistries::Packages::Maven::Registry, type: :model, featu
     it { is_expected.to eq([registry]) }
   end
 
-  describe 'callbacks' do
-    describe '.destroy_upstream' do
-      let(:upstream) { build(:virtual_registries_packages_maven_upstream) }
+  describe 'upstreams ordering' do
+    let_it_be(:registry) { create(:virtual_registries_packages_maven_registry) }
 
-      before do
-        allow(registry).to receive(:upstream).and_return(upstream)
-        allow(upstream).to receive(:destroy!)
-      end
+    let_it_be(:upstream1) do
+      create(:virtual_registries_packages_maven_upstream, group: registry.group, registry: registry)
+    end
 
-      it 'destroys the upstream' do
-        registry.destroy!
+    let_it_be(:upstream2) do
+      create(:virtual_registries_packages_maven_upstream, group: registry.group, registry: registry)
+    end
 
-        expect(upstream).to have_received(:destroy!)
-      end
+    let_it_be(:upstream3) do
+      create(:virtual_registries_packages_maven_upstream, group: registry.group, registry: registry)
+    end
+
+    subject { registry.reload.upstreams.to_a }
+
+    it { is_expected.to eq([upstream1, upstream2, upstream3]) }
+  end
+
+  describe 'registry destruction' do
+    let_it_be(:upstream) { create(:virtual_registries_packages_maven_upstream) }
+
+    let(:registry) { upstream.registry }
+
+    subject(:destroy_registry) { registry.destroy! }
+
+    it 'deletes the upstream and the registry_upstream' do
+      expect { destroy_registry }.to change { described_class.count }.by(-1)
+        .and change { VirtualRegistries::Packages::Maven::Upstream.count }.by(-1)
+        .and change { VirtualRegistries::Packages::Maven::RegistryUpstream.count }.by(-1)
+    end
+  end
+
+  describe '#max_per_group' do
+    let(:registry_2) { build(:virtual_registries_packages_maven_registry, group: registry.group) }
+
+    before do
+      registry.save!
+      stub_const("#{described_class}::MAX_REGISTRY_COUNT", 1)
+    end
+
+    it 'does not allow more than one registry per group' do
+      expect(registry_2).to be_invalid
+        .and have_attributes(errors: hash_including(group: ['1 registries is the maximum allowed per group.']))
     end
   end
 end

@@ -48,7 +48,7 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
       )
     end
 
-    let(:desired_serializer_fields) { %i[metadata identifiers name issue_feedback merge_request_feedback project project_fingerprint scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links] }
+    let(:desired_serializer_fields) { %i[metadata identifiers name issue_feedback merge_request_feedback project scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links] }
 
     before do
       vulnerability_serializer_stub = instance_double("VulnerabilitySerializer")
@@ -274,6 +274,35 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         end
       end
     end
+
+    describe 'ai_resolution_enabled' do
+      subject(:ai_resolution_enabled) { vulnerability_details[:ai_resolution_enabled] }
+
+      context 'when vulnerability_read is present' do
+        let(:has_vulnerability_resolution) { true }
+
+        before do
+          vulnerability.vulnerability_read.update!(has_vulnerability_resolution: has_vulnerability_resolution)
+        end
+
+        it { is_expected.to be_truthy }
+
+        context 'when has_vulnerability_resolution is false' do
+          let(:has_vulnerability_resolution) { false }
+
+          it { is_expected.to be_falsey }
+        end
+      end
+
+      context 'when vulnerability_read is not present' do
+        before do
+          vulnerability.vulnerability_read.destroy!
+          vulnerability.reload
+        end
+
+        it { is_expected.to be_nil }
+      end
+    end
   end
 
   describe '#create_jira_issue_url_for' do
@@ -450,7 +479,6 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         name: finding.name,
         merge_request_feedback: anything,
         project: kind_of(Grape::Entity::Exposure::NestingExposure::OutputBuilder),
-        project_fingerprint: finding.project_fingerprint,
         remediations: finding.remediations,
         solution: kind_of(String),
         solution_html: match(%r{p data-sourcepos.*?\<\/p}),
@@ -469,7 +497,6 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         merge_request_links: kind_of(Array),
         ai_explanation_available: finding.ai_explanation_available?,
         ai_resolution_available: finding.ai_resolution_available?,
-        ai_resolution_enabled: finding.ai_resolution_enabled?,
         belongs_to_public_project: vulnerability.project.public?,
         cve_enrichment: {
           epss_score: cve_enrichment_object.epss_score,

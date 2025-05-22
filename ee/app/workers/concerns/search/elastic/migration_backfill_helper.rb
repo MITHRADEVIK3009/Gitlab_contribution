@@ -3,6 +3,8 @@
 module Search
   module Elastic
     module MigrationBackfillHelper
+      include Search::Elastic::IndexName
+
       UPDATE_BATCH_SIZE = 100
 
       def migrate
@@ -25,18 +27,12 @@ module Search
       def completed?
         doc_count = remaining_documents_count
 
-        log "Checking the number of documents without fields", field_names: field_names, remaining_count: doc_count
+        log "Checking the number of documents without fields", field_names: field_names, documents_remaining: doc_count
 
         doc_count == 0
       end
 
       private
-
-      def index_name
-        return self.class::DOCUMENT_TYPE.__elasticsearch__.index_name if self.class.const_defined?(:DOCUMENT_TYPE)
-
-        raise NotImplementedError
-      end
 
       def remaining_documents_count
         helper.refresh_index(index_name: index_name)
@@ -53,7 +49,7 @@ module Search
         results = client.search(index: index_name, body: query)
         count = results.dig('aggregations', 'documents', 'doc_count')
 
-        set_migration_state(remaining_count: count)
+        set_migration_state(documents_remaining: count)
 
         count
       end

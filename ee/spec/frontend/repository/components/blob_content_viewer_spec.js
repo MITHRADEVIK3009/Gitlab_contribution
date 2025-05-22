@@ -3,8 +3,8 @@ import Vue from 'vue';
 import Vuex from 'vuex';
 import VueRouter from 'vue-router';
 import VueApollo from 'vue-apollo';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import axios from '~/lib/utils/axios_utils';
 import AiGenie from 'ee_component/ai/components/ai_genie.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -14,9 +14,6 @@ import blobInfoQuery from 'shared_queries/repository/blob_info.query.graphql';
 import projectInfoQuery from 'ee/repository/queries/project_info.query.graphql';
 import { isLoggedIn } from '~/lib/utils/common_utils';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
-import highlightMixin from '~/repository/mixins/highlight_mixin';
-import getRefMixin from '~/repository/mixins/get_ref';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
   getProjectMockWithOverrides,
   projectMock,
@@ -30,7 +27,7 @@ import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completio
 
 jest.mock('~/lib/utils/common_utils');
 Vue.use(VueRouter);
-const router = new VueRouter();
+const router = new VueRouter({ mode: 'history' });
 const mockAxios = new MockAdapter(axios);
 
 let wrapper;
@@ -110,7 +107,6 @@ const createComponent = async (mockData = {}) => {
       ...propsMock,
       path,
     },
-    mixins: [getRefMixin, highlightMixin, glFeatureFlagMixin()],
     provide: {
       targetBranch: 'test',
       originalBranch: 'test',

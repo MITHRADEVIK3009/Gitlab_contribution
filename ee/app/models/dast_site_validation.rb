@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class DastSiteValidation < Gitlab::Database::SecApplicationRecord
+class DastSiteValidation < ::SecApplicationRecord
   HEADER = 'Gitlab-On-Demand-DAST'
 
   belongs_to :dast_site_token
@@ -23,7 +23,7 @@ class DastSiteValidation < Gitlab::Database::SecApplicationRecord
 
   before_create :set_normalized_url_base
 
-  enum validation_strategy: { text_file: 0, header: 1, meta_tag: 2 }
+  enum :validation_strategy, { text_file: 0, header: 1, meta_tag: 2 }
 
   delegate :project, :dast_site, to: :dast_site_token, allow_nil: true
 

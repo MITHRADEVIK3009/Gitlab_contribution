@@ -1,19 +1,19 @@
-import { GlFormRadioGroup, GlFormRadio } from '@gitlab/ui';
+import { GlFormRadioGroup, GlFormRadio, GlCard, GlSprintf } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import UserTypeSelector from '~/admin/users/components/user_type/user_type_selector.vue';
 import { stubComponent } from 'helpers/stub_component';
+import RegularAccessSummary from '~/admin/users/components/user_type/regular_access_summary.vue';
+import AdminAccessSummary from '~/admin/users/components/user_type/admin_access_summary.vue';
 
 describe('UserTypeSelector component', () => {
   let wrapper;
 
-  const createWrapper = ({
-    userType = 'regular',
-    isCurrentUser = false,
-    licenseAllowsAuditorUser = true,
-  } = {}) => {
+  const createWrapper = ({ userType = 'regular', isCurrentUser = false, scopedSlots } = {}) => {
     wrapper = shallowMountExtended(UserTypeSelector, {
-      propsData: { userType, isCurrentUser, licenseAllowsAuditorUser },
+      propsData: { userType, isCurrentUser },
+      scopedSlots,
       stubs: {
+        GlSprintf,
         GlFormRadio: stubComponent(GlFormRadio, {
           template: `<div>
                        <label><slot></slot></label>
@@ -27,6 +27,7 @@ describe('UserTypeSelector component', () => {
 
   const findRadioGroup = () => wrapper.findComponent(GlFormRadioGroup);
   const findRadioFor = (value) => wrapper.findByTestId(`user-type-${value}`);
+  const findSummaryCard = () => wrapper.findComponent(GlCard);
 
   describe('user type radio group', () => {
     beforeEach(() => createWrapper());
@@ -51,7 +52,6 @@ describe('UserTypeSelector component', () => {
     describe.each`
       userType     | text               | helpText
       ${'regular'} | ${'Regular'}       | ${'Access to their groups and projects.'}
-      ${'auditor'} | ${'Auditor'}       | ${'Read-only access to all groups and projects. No access to the Admin area by default.'}
       ${'admin'}   | ${'Administrator'} | ${'Full access to all groups, projects, users, features, and the Admin area.'}
     `('for $userType radio option', ({ userType, text, helpText }) => {
       it('sets the radio value', () => {
@@ -68,10 +68,55 @@ describe('UserTypeSelector component', () => {
     });
   });
 
+  describe('access summary card', () => {
+    it('shows access summary card', () => {
+      createWrapper();
+
+      expect(findSummaryCard().exists()).toBe(true);
+    });
+
+    it('shows description slot content', () => {
+      createWrapper({ scopedSlots: { description: '<template>description slot</template>' } });
+
+      expect(findSummaryCard().find('div').text()).toContain('description slot');
+    });
+
+    describe('when there is slot content for the access summary', () => {
+      beforeEach(() =>
+        createWrapper({ scopedSlots: { default: '<template>slot content</template>' } }),
+      );
+
+      it('shows slot content', () => {
+        expect(findSummaryCard().text()).toContain('slot content');
+      });
+
+      it('does not show access summaries', () => {
+        expect(wrapper.findComponent(RegularAccessSummary).exists()).toBe(false);
+        expect(wrapper.findComponent(AdminAccessSummary).exists()).toBe(false);
+      });
+    });
+  });
+
+  describe.each`
+    userType     | name               | findAccessSummary
+    ${'regular'} | ${'Regular'}       | ${() => wrapper.findComponent(RegularAccessSummary)}
+    ${'admin'}   | ${'Administrator'} | ${() => wrapper.findComponent(AdminAccessSummary)}
+  `('when $userType is selected', ({ userType, name, findAccessSummary }) => {
+    beforeEach(() => createWrapper({ userType }));
+
+    it('shows header in access summary card', () => {
+      expect(findSummaryCard().find('label').text()).toBe(`Access summary for ${name} user`);
+    });
+
+    it('shows the access summary', () => {
+      expect(findAccessSummary().exists()).toBe(true);
+    });
+  });
+
   describe('when user is current user', () => {
     beforeEach(() => createWrapper({ isCurrentUser: true }));
 
-    it.each(['regular', 'auditor', 'admin'])('disables the %s radio options', (userType) => {
+    it.each(['regular', 'admin'])('disables the %s radio options', (userType) => {
       expect(findRadioFor(userType).props('disabled')).toBe(true);
     });
 
@@ -79,14 +124,6 @@ describe('UserTypeSelector component', () => {
       expect(findRadioFor('admin').find('.help').text()).toBe(
         'Full access to all groups, projects, users, features, and the Admin area. You cannot remove your own administrator access.',
       );
-    });
-  });
-
-  describe('when license does not allow auditor user', () => {
-    it('does not show auditor radio', () => {
-      createWrapper({ licenseAllowsAuditorUser: false });
-
-      expect(findRadioFor('auditor').exists()).toBe(false);
     });
   });
 });

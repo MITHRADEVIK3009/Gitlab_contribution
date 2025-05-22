@@ -1,10 +1,13 @@
 import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 import { s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { parseBoolean, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-import { buildCycleAnalyticsInitialData } from 'ee/analytics/shared/utils';
-import createStore from '../store';
+import { defaultClient } from '~/analytics/shared/graphql/client';
+import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
 import VSASettingsApp from './components/app.vue';
+
+Vue.use(VueApollo);
 
 export default () => {
   const el = document.getElementById('js-vsa-settings-app');
@@ -14,13 +17,11 @@ export default () => {
     isEditPage,
     vsaPath,
     namespaceFullPath,
+    groupPath,
+    defaultStages: rawDefaultStages,
     stageEvents: rawStageEvents,
     valueStream: rawValueStream,
   } = el.dataset;
-  const initialData = buildCycleAnalyticsInitialData(el.dataset);
-  const store = createStore();
-
-  store.dispatch('initializeCycleAnalytics', initialData);
 
   let stageEvents = [];
   try {
@@ -46,20 +47,35 @@ export default () => {
     }
   }
 
+  let defaultStages = [];
+  if (rawDefaultStages) {
+    try {
+      defaultStages = JSON.parse(rawDefaultStages).map(({ name, ...rest }) => ({
+        ...convertObjectPropsToCamelCase(rest),
+        name: capitalizeFirstCharacter(name),
+      }));
+    } catch (e) {
+      createAlert({
+        message: s__('CycleAnalytics|Failed to parse default stages.'),
+      });
+      return false;
+    }
+  }
+
+  const apolloProvider = new VueApollo({ defaultClient });
+
   return new Vue({
     el,
-    store,
+    apolloProvider,
     provide: {
       vsaPath,
       namespaceFullPath,
+      groupPath,
       stageEvents,
       valueStream,
+      defaultStages,
+      isEditing: parseBoolean(isEditPage),
     },
-    render: (createElement) =>
-      createElement(VSASettingsApp, {
-        props: {
-          isEditing: parseBoolean(isEditPage),
-        },
-      }),
+    render: (createElement) => createElement(VSASettingsApp),
   });
 };

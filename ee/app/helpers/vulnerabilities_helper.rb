@@ -3,7 +3,7 @@
 module VulnerabilitiesHelper
   include ::API::Helpers::RelatedResourcesHelpers
 
-  FINDING_FIELDS = %i[metadata identifiers name issue_feedback merge_request_feedback project project_fingerprint scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links].freeze
+  FINDING_FIELDS = %i[metadata identifiers name issue_feedback merge_request_feedback project scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links].freeze
 
   def vulnerability_details_app_data(vulnerability, pipeline, project)
     {
@@ -139,7 +139,6 @@ module VulnerabilitiesHelper
     data[:solution_html] = markdown(vulnerability.present.solution)
     data[:ai_explanation_available] = finding.ai_explanation_available?
     data[:ai_resolution_available] = finding.ai_resolution_available?
-    data[:ai_resolution_enabled] = finding.ai_resolution_enabled?
     data[:belongs_to_public_project] = vulnerability.project.public?
     data[:cve_enrichment] = cve_enrichment(finding)
     data[:cvss] = cvss(finding)

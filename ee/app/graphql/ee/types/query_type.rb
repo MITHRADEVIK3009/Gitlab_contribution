@@ -5,13 +5,6 @@ module EE
     module QueryType
       extend ActiveSupport::Concern
       prepended do
-        field :add_on_purchase,
-          ::Types::GitlabSubscriptions::AddOnPurchaseType,
-          null: true,
-          description: 'Retrieve the active add-on purchase. ' \
-                       'This query can be used in GitLab SaaS and self-managed environments.',
-          deprecated: { reason: 'Use [addOnPurchases](#queryaddonpurchases) instead', milestone: '17.4' },
-          resolver: ::Resolvers::GitlabSubscriptions::AddOnPurchaseResolver
         field :add_on_purchases,
           [::Types::GitlabSubscriptions::AddOnPurchaseType],
           null: true,
@@ -63,7 +56,7 @@ module EE
           description: 'Fields related to the current license.'
         field :devops_adoption_enabled_namespaces,
           null: true,
-          description: 'Get configured DevOps adoption namespaces. **Status:** Beta. This endpoint is subject to ' \
+          description: 'Get configured DevOps adoption namespaces. **Status**: Beta. This endpoint is subject to ' \
                        'change without notice.',
           resolver: ::Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver
         field :epic_board_list, ::Types::Boards::EpicListType,
@@ -316,8 +309,7 @@ module EE
 
         field :custom_field, ::Types::Issuables::CustomFieldType,
           null: true,
-          description: 'Find a custom field by its ID. ' \
-            'Available only when feature flag `custom_fields_feature` is enabled.',
+          description: 'Find a custom field by its ID.',
           resolver: ::Resolvers::Issuables::CustomFieldResolver,
           experiment: { milestone: '17.10' }
 
@@ -326,6 +318,13 @@ module EE
           description: 'LDAP admin links. Available only for GitLab Self-Managed.',
           resolver: ::Resolvers::Authz::LdapAdminRoleLinksResolver,
           experiment: { milestone: '17.11' }
+
+        field :ai_model_selection_namespace_settings,
+          ::Types::Ai::ModelSelection::Namespaces::FeatureSettingType.connection_type,
+          null: true,
+          description: 'List of configurable AI features for namespace Model Selection.',
+          resolver: ::Resolvers::Ai::ModelSelection::Namespaces::FeatureSettingsResolver,
+          experiment: { milestone: '18.1' }
       end
 
       def vulnerability(id:)

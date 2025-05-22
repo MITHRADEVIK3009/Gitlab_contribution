@@ -35,19 +35,15 @@ describe('initProjectSecretsApp', () => {
     });
 
     it('injects breadcrumbs', () => {
-      expect(injectVueAppBreadcrumbs).toHaveBeenCalledWith(expect.any(Object), SecretsBreadcrumbs);
-    });
-  });
-
-  describe('on /-/settings/ci_cd', () => {
-    beforeEach(() => {
-      setWindowLocation(`${TEST_HOST}/path/to/project/-/settings/ci_cd`);
-      createAppRoot();
-      initProjectSecretsApp();
-    });
-
-    it('does not inject breadcrumbs', () => {
-      expect(injectVueAppBreadcrumbs).not.toHaveBeenCalled();
+      expect(injectVueAppBreadcrumbs).toHaveBeenCalledWith(
+        expect.any(Object),
+        SecretsBreadcrumbs,
+        null,
+        {},
+        {
+          singleNavOptIn: true,
+        },
+      );
     });
   });
 });

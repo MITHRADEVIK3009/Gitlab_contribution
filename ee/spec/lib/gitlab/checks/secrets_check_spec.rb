@@ -108,7 +108,12 @@ RSpec.describe Gitlab::Checks::SecretsCheck, feature_category: :secret_detection
               expect(::Gitlab::ErrorTracking).to receive(:track_exception).with(instance_of(::GRPC::InvalidArgument))
               expect(secret_detection_logger).to receive(:error)
                 .once
-                .with({ "message" => error_messages[:invalid_input_error], "class" => "Gitlab::Checks::SecretsCheck" })
+                .with(
+                  hash_including(
+                    "message" => error_messages[:invalid_input_error],
+                    "class" => "Gitlab::Checks::SecretPushProtection::ResponseHandler"
+                  )
+                )
 
               allow(secret_detection_logger).to receive(:info)
               expect { secrets_check.validate! }.not_to raise_error
@@ -117,77 +122,20 @@ RSpec.describe Gitlab::Checks::SecretsCheck, feature_category: :secret_detection
             context 'when the protocol is web' do
               subject(:secrets_check) { described_class.new(changes_access_web) }
 
-              context 'when secret_checks_enabled_for_web_requests ff is disabled' do
-                before do
-                  stub_feature_flags(secret_checks_enabled_for_web_requests: false)
-                end
-
-                it_behaves_like 'entire file scan passed'
-                it_behaves_like 'scan detected secrets'
-                it_behaves_like 'scan detected secrets but some errors occured'
-                it_behaves_like 'scan timed out'
-                it_behaves_like 'scan failed to initialize'
-                it_behaves_like 'scan failed with invalid input'
-                it_behaves_like 'scan skipped due to invalid status'
-                it_behaves_like 'scan skipped when a commit has special bypass flag'
-                it_behaves_like 'scan skipped when secret_push_protection.skip_all push option is passed'
-                it_behaves_like 'scan discarded secrets because they match exclusions'
-                it_behaves_like 'detects secrets with special characters in full files'
+              context 'when changes_access.gitaly_context enable_secrets_check is false' do
+                it_behaves_like 'skips the push check'
               end
 
-              context 'when secret_checks_enabled_for_web_requests ff is enabled' do
-                context 'when changes_access.gitaly_context enable_secrets_check is false' do
-                  it_behaves_like 'entire file scan passed'
-                  it_behaves_like 'scan detected secrets'
-                  it_behaves_like 'detects secrets with special characters in full files'
-                end
+              context 'when changes_access.gitaly_context enable_secrets_check is true' do
+                subject(:secrets_check) { described_class.new(changes_access_web_secrets_check_enabled) }
 
-                context 'when changes_access.gitaly_context enable_secrets_check is true' do
-                  subject(:secrets_check) { described_class.new(changes_access_web_secrets_check_enabled) }
-
-                  it_behaves_like 'diff scan passed'
-                  it_behaves_like 'scan detected secrets in diffs'
-                  it_behaves_like 'detects secrets with special characters in diffs'
-                end
+                it_behaves_like 'diff scan passed'
+                it_behaves_like 'scan detected secrets in diffs'
+                it_behaves_like 'detects secrets with special characters in diffs'
               end
             end
           end
         end
-      end
-    end
-  end
-
-  # Most of the shared examples exercise build_payload normally, but this tests it specifically for
-  # a situation where the data is not a valid utf8 string after being forced into one.
-  # Remove this if refactoring the shared exazmples makes this easier through testing public methods
-  describe '#build_payload' do
-    context 'when data has invalid encoding' do
-      let(:datum_id) { 'test-blob-id' }
-      let(:datum_offset) { 1 }
-      let(:original_encoding) { 'ASCII-8BIT' }
-
-      let(:data_content) { +'encoded string' }
-
-      let(:invalid_datum) do
-        {
-          id: datum_id,
-          data: data_content,
-          offset: datum_offset
-        }
-      end
-
-      it 'returns nil and logs a warning' do
-        expect(data_content).to receive(:encoding).and_return(original_encoding)
-        expect(data_content).to receive(:dup).and_return(data_content)
-        expect(data_content).to receive(:force_encoding).and_return(data_content)
-        expect(data_content).to receive(:valid_encoding?).and_return(false)
-
-        expect(secret_detection_logger).to receive(:warn)
-          .with({ "message" => format(log_messages[:invalid_encoding], { encoding: original_encoding }),
-            "class" => "Gitlab::Checks::SecretsCheck" })
-
-        result = secrets_check.send(:build_payload, invalid_datum)
-        expect(result).to be_nil
       end
     end
   end

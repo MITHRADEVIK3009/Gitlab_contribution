@@ -42,18 +42,11 @@ module EE
         private
 
         def insert_gitlab_duo_menu
-          return unless !gitlab_com_subscription? && License.current&.paid?
+          return unless License.current&.paid?
 
           insert_menu_after(
             ::Sidebars::Admin::Menus::SubscriptionMenu,
             ::Sidebars::Admin::Menus::DuoSettingsMenu.new(context)
-          )
-
-          return unless Ability.allowed?(context.current_user, :manage_self_hosted_models_settings)
-
-          insert_menu_after(
-            ::Sidebars::Admin::Menus::DuoSettingsMenu,
-            ::Sidebars::Admin::Menus::SelfHostedModelsMenu.new(context)
           )
         end
       end

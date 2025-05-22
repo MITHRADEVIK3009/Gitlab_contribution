@@ -55,12 +55,12 @@ class Gitlab::Seeder::AiUsageStats # rubocop:disable Style/ClassAndModuleChildre
 
       payload = {
         unique_tracking_id: 'FOO',
-        language: 'ruby',
         branch_name: 'main'
       }
 
       CS_EVENT_COUNT_SAMPLE.times do
         payload[:suggestion_size] = rand(100)
+        payload[:language] = %w[ruby js go].sample
 
         Ai::CodeSuggestionEvent.new(
           user: user,
@@ -91,7 +91,7 @@ class Gitlab::Seeder::AiUsageStats # rubocop:disable Style/ClassAndModuleChildre
           user: user,
           event: 'troubleshoot_job',
           job: project.builds.sample,
-          timestamp: rand(TIME_PERIOD_DAYS).days.ago).save!
+          timestamp: rand(TIME_PERIOD_DAYS).days.ago).tap(&:save!).tap(&:store_to_clickhouse)
       end
     end
   end

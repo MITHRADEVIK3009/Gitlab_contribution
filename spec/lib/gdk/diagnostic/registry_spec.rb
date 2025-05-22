@@ -8,6 +8,7 @@ RSpec.describe GDK::Diagnostic::Registry do
 
   before do
     allow(GDK.config).to receive_message_chain(:registry, :enabled?).and_return(enabled)
+    allow(GDK.config).to receive_message_chain(:registry, :database, :enabled?).and_return(enabled)
     allow(GDK.config).to receive_message_chain(:registry, :__registry_build_bin_path).and_return(registry_build_bin_path)
   end
 

@@ -10263,6 +10263,20 @@ paths:
           only on Premium and Ultimate tiers.
         type: string
         required: false
+      - in: query
+        name: latest_pipeline
+        description: Return artifacts latest pipeline when true, else find most recent
+          pipeline that includes the job
+        type: boolean
+        default: true
+        required: false
+      - in: query
+        name: successful_pipeline
+        description: Return artifacts only from successful pipelines when true, otherwise
+          consider all pipelines
+        type: boolean
+        default: true
+        required: false
       responses:
         '200':
           description: Download the artifacts archive from a job
@@ -10308,6 +10322,20 @@ paths:
         description: To be used with triggers for multi-project pipelines, available
           only on Premium and Ultimate tiers.
         type: string
+        required: false
+      - in: query
+        name: latest_pipeline
+        description: Return artifacts from latest pipeline when true, else find recent
+          pipeline that includes the job
+        type: boolean
+        default: true
+        required: false
+      - in: query
+        name: successful_pipeline
+        description: Return artifacts only from successful pipelines when true, otherwise
+          consider all pipelines
+        type: boolean
+        default: true
         required: false
       responses:
         '200':

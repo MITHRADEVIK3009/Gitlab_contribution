@@ -23,13 +23,26 @@ module Gitlab
 
               validations do
                 validates :config, presence: true
-                validates :config, type: String
+                validates :config, type: String,
+                  format: { with: /\A[^#]*(#[^#]*)?\z/, message: "must contain at most one '#'" }
               end
 
               def value
-                {
-                  secret_id: config
-                }
+                # expect to return 1 element for secret without field and 2 elements for secret with field
+                parts = config.split('#')
+
+                # input "/my/secret"
+                if parts.size == 1
+                  {
+                    secret_id: parts[0]
+                  }
+                # input "/my/secret#field"
+                else
+                  {
+                    secret_id: parts[0],
+                    field: parts[1]
+                  }
+                end
               end
             end
 

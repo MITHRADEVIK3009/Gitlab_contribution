@@ -60,6 +60,25 @@ RSpec.describe Gitlab::Ci::Config::Entry::AwsSecretsManager::Secret do
           end
         end
       end
+
+      context 'when config is a string with field' do
+        let(:config) { 'production/db/password#field' }
+
+        describe '#value' do
+          it 'returns AWS SecretsManager secret configuration' do
+            expect(entry.value).to eq({
+              secret_id: 'production/db/password',
+              field: 'field'
+            })
+          end
+        end
+
+        describe '#valid?' do
+          it 'is valid' do
+            expect(entry).to be_valid
+          end
+        end
+      end
     end
   end
 
@@ -71,6 +90,16 @@ RSpec.describe Gitlab::Ci::Config::Entry::AwsSecretsManager::Secret do
         it 'reports error' do
           expect(entry.errors)
             .to include 'hash strategy config contains unknown keys: foo'
+        end
+      end
+
+      context 'when config is a string and contains more than one #' do
+        let(:config) { 'production/db/password#field#foo' }
+
+        it 'reports error' do
+          puts entry.errors
+          expect(entry.errors)
+            .to include "string strategy config must contain at most one '#'"
         end
       end
 

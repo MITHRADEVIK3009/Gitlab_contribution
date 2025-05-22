@@ -126,6 +126,19 @@ RSpec.describe Gitlab::Ci::Config::Entry::AwsSecretsManager::Secret, feature_cat
       it { expect(entry).to be_valid }
     end
 
+    context 'when optional config is partially defined' do
+      let(:config) do
+        {
+          secret_id: 'name',
+          version_id: nil,
+          version_stage: nil,
+          region: 'us-west-2'
+        }
+      end
+
+      it { expect(entry).to be_valid }
+    end
+
     context 'when there is an unknown key present' do
       let(:config) { { foo: :bar } }
 

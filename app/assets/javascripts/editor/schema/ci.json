@@ -1032,7 +1032,7 @@
               "oneOf": [
                 {
                   "type": "string",
-                  "markdownDescription": "The secret to be fetched from AWS Secrets Manager (e.g. 'production/db/password'). [Learn More](https://docs.gitlab.com/ci/yaml/#secretsawsssmparameterstore)"
+                  "description": "The secret to be fetched from AWS Secrets Manager (e.g. 'production/db/password'). [Learn More](https://docs.gitlab.com/ci/yaml/#secretsawsssmparameterstore)"
                 },
                 {
                   "type": "object",
@@ -1040,31 +1040,31 @@
                   "properties": {
                     "secret_id": {
                       "type": "string",
-                      "markdownDescription": "The ARN or name of the secret to retrieve. To retrieve a secret from another account, you must use an ARN."
+                      "description": "The ARN or name of the secret to retrieve. To retrieve a secret from another account, you must use an ARN."
                     },
                     "version_id": {
                       "type": "string",
-                      "markdownDescription": "The unique identifier of the version of the secret to retrieve. If you include both this parameter and VersionStage, the two parameters must refer to the same secret version. If you don't specify either a VersionStage or VersionId, Secrets Manager returns the AWSCURRENT version."
+                      "description": "The unique identifier of the version of the secret to retrieve. If you include both this parameter and VersionStage, the two parameters must refer to the same secret version. If you don't specify either a VersionStage or VersionId, Secrets Manager returns the AWSCURRENT version."
                     },
                     "version_stage": {
                       "type": "string",
-                      "markdownDescription": "The staging label of the version of the secret to retrieve. If you include both this parameter and VersionStage, the two parameters must refer to the same secret version. If you don't specify either a VersionStage or VersionId, Secrets Manager returns the AWSCURRENT version."
+                      "description": "The staging label of the version of the secret to retrieve. If you include both this parameter and VersionStage, the two parameters must refer to the same secret version. If you don't specify either a VersionStage or VersionId, Secrets Manager returns the AWSCURRENT version."
                     },
                     "region": {
                       "type": "string",
-                      "markdownDescription": "The AWS region where the secret is stored. Use this to override the region for a specific secret. Defaults to AWS_REGION variable."
+                      "description": "The AWS region where the secret is stored. Use this to override the region for a specific secret. Defaults to AWS_REGION variable."
                     },
                     "role_arn": {
                       "type": "string",
-                      "markdownDescription": "The ARN of the IAM role to assume before retrieving the secret. Use this to override the ARN. Defaults to AWS_ROLE_ARN variable."
+                      "description": "The ARN of the IAM role to assume before retrieving the secret. Use this to override the ARN. Defaults to AWS_ROLE_ARN variable."
                     },
                     "role_session_name": {
                       "type": "string",
-                      "markdownDescription": "The name of the session to use when assuming the role. Use this to override the session name. Defaults to AWS_ROLE_SESSION_NAME variable."
+                      "description": "The name of the session to use when assuming the role. Use this to override the session name. Defaults to AWS_ROLE_SESSION_NAME variable."
                     },
                     "field": {
                       "type": "string",
-                      "markdownDescription": "The name of the field to retrieve from the secret. If not specified, the entire secret is retrieved."
+                      "description": "The name of the field to retrieve from the secret. If not specified, the entire secret is retrieved."
                     }
                   },
                   "required": [

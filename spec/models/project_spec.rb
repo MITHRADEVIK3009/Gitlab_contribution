@@ -3764,6 +3764,178 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     end
   end
 
+  describe '#latest_build_for_ref!' do
+    let(:project) { create(:project, :repository) }
+    let(:ref) { 'master' }
+    let(:job_name) { 'test_job' }
+
+    context 'when the job exists in the latest pipeline' do
+      let!(:pipeline) { create(:ci_pipeline, project: project, ref: ref) }
+      let!(:build) { create(:ci_build, pipeline: pipeline, name: job_name) }
+
+      it 'returns the job' do
+        expect(project.latest_build_for_ref!(job_name, ref)).to eq(build)
+      end
+    end
+
+    context 'when the job does not exist' do
+      it 'raises ActiveRecord::RecordNotFound' do
+        expect { project.latest_build_for_ref!(job_name, ref) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+    end
+  end
+
+  describe '#latest_successful_job_for_ref!' do
+    let(:project) { create(:project, :repository) }
+    let(:ref) { 'master' }
+    let(:job_name) { 'test_job' }
+
+    context 'when a successful job exists' do
+      let!(:pipeline) { create(:ci_pipeline, project: project, ref: ref) }
+      let!(:build) { create(:ci_build, :success, pipeline: pipeline, name: job_name) }
+
+      it 'returns the successful job' do
+        expect(project.latest_successful_job_for_ref!(job_name, ref)).to eq(build)
+      end
+    end
+
+    context 'when no successful job exists' do
+      it 'raises ActiveRecord::RecordNotFound' do
+        expect { project.latest_successful_job_for_ref!(job_name, ref) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+    end
+  end
+
+  describe '#latest_job_for_ref!' do
+    let(:project) { create(:project, :repository) }
+    let(:ref) { 'master' }
+    let(:job_name) { 'test_job' }
+
+    context 'when the job exists' do
+      let!(:pipeline) { create(:ci_pipeline, project: project, ref: ref) }
+      let!(:build) { create(:ci_build, pipeline: pipeline, name: job_name) }
+
+      it 'returns the job regardless of status' do
+        expect(project.latest_job_for_ref!(job_name, ref)).to eq(build)
+      end
+    end
+
+    context 'when the job does not exist' do
+      it 'raises ActiveRecord::RecordNotFound' do
+        expect { project.latest_job_for_ref!(job_name, ref) }.to raise_error(ActiveRecord::RecordNotFound)
+      end
+    end
+  end
+
+  describe '#find_latest_successful_build_for_ref_and_name' do
+    let(:project) { create(:project, :repository) }
+    let(:ref) { 'master' }
+    let(:job_name) { 'test_job' }
+
+    context 'when a successful build exists' do
+      let!(:pipeline) { create(:ci_pipeline, project: project, ref: ref) }
+      let!(:old_build) { create(:ci_build, :success, pipeline: pipeline, name: job_name, created_at: 2.days.ago) }
+      let!(:new_build) { create(:ci_build, :success, pipeline: pipeline, name: job_name, created_at: 1.day.ago) }
+
+      it 'returns the latest successful build' do
+        expect(project.find_latest_successful_build_for_ref_and_name(ref, job_name)).to eq(new_build)
+      end
+    end
+
+    context 'when no successful build exists' do
+      let!(:pipeline) { create(:ci_pipeline, project: project, ref: ref) }
+      let!(:failed_build) { create(:ci_build, :failed, pipeline: pipeline, name: job_name) }
+
+      it 'returns nil' do
+        expect(project.find_latest_successful_build_for_ref_and_name(ref, job_name)).to be_nil
+      end
+    end
+
+    context 'when no build exists' do
+      it 'returns nil' do
+        expect(project.find_latest_successful_build_for_ref_and_name(ref, job_name)).to be_nil
+      end
+    end
+  end
+
+  describe '#find_job_in_latest_pipeline' do
+    let(:project) { create(:project, :repository) }
+    let(:ref_name) { 'master' }
+    let(:job_name) { 'test_job' }
+
+    before do
+      allow(project).to receive(:instance_variable_get).with(:@ref_name).and_return(ref_name)
+    end
+
+    it 'returns a successful job from the latest pipeline' do
+      latest_pipeline = create(:ci_pipeline, project: project, ref: ref_name)
+      successful_job = create(:ci_build, :success, pipeline: latest_pipeline, name: job_name)
+
+      expect(project.find_job_in_latest_pipeline(job_name)).to eq(successful_job)
+    end
+
+    it 'returns nil when no successful job exists in the latest pipeline' do
+      latest_pipeline = create(:ci_pipeline, project: project, ref: ref_name)
+      create(:ci_build, :failed, pipeline: latest_pipeline, name: job_name)
+
+      expect(project.find_job_in_latest_pipeline(job_name)).to be_nil
+    end
+
+    it 'returns nil when no pipeline exists for the ref' do
+      expect(project.find_job_in_latest_pipeline(job_name)).to be_nil
+    end
+  end
+
+  describe '#find_latest_successful_job_in_successful_pipeline' do
+    let(:project) { create(:project, :repository) }
+    let(:ref_name) { 'master' }
+    let(:job_name) { 'test_job' }
+
+    before do
+      allow(project).to receive(:instance_variable_get).with(:@ref_name).and_return(ref_name)
+    end
+
+    it 'returns the job from the most recent successful pipeline' do
+      old_pipeline = create(:ci_pipeline, :success, project: project, ref: ref_name, created_at: 2.days.ago)
+      new_pipeline = create(:ci_pipeline, :success, project: project, ref: ref_name, created_at: 1.day.ago)
+      create(:ci_build, :success, pipeline: old_pipeline, name: job_name)
+      new_job = create(:ci_build, :success, pipeline: new_pipeline, name: job_name)
+
+      expect(project.find_latest_successful_job_in_successful_pipeline(job_name)).to eq(new_job)
+    end
+
+    it 'returns nil when no successful job exists in any successful pipeline' do
+      pipeline = create(:ci_pipeline, :success, project: project, ref: ref_name)
+      create(:ci_build, :failed, pipeline: pipeline, name: job_name)
+
+      expect(project.find_latest_successful_job_in_successful_pipeline(job_name)).to be_nil
+    end
+  end
+
+  describe '#find_latest_successful_job_regardless_of_pipeline' do
+    let(:project) { create(:project, :repository) }
+    let(:ref_name) { 'master' }
+    let(:job_name) { 'test_job' }
+
+    before do
+      allow(project).to receive(:instance_variable_get).with(:@ref_name).and_return(ref_name)
+    end
+
+    it 'returns the latest successful job regardless of pipeline status' do
+      failed_pipeline = create(:ci_pipeline, :failed, project: project, ref: ref_name)
+      successful_job = create(:ci_build, :success, pipeline: failed_pipeline, name: job_name)
+
+      expect(project.find_latest_successful_job_regardless_of_pipeline(job_name)).to eq(successful_job)
+    end
+
+    it 'returns nil when no successful job exists' do
+      failed_pipeline = create(:ci_pipeline, :failed, project: project, ref: ref_name)
+      create(:ci_build, :failed, pipeline: failed_pipeline, name: job_name)
+
+      expect(project.find_latest_successful_job_regardless_of_pipeline(job_name)).to be_nil
+    end
+  end
+
   describe '#latest_pipeline' do
     let_it_be(:project) { create(:project, :repository) }
 

@@ -30,6 +30,8 @@ module Ai
         return unless create_amazon_q_onboarding
 
         update_integration(params)
+
+        ::AppConfig::CascadeDuoFeaturesEnabledWorker.perform_async(application_settings.duo_features_enabled)
       end
 
       def create_amazon_q_onboarding

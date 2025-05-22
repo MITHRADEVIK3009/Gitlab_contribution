@@ -28,6 +28,8 @@ module Ai
         return unless application_settings.update(duo_availability: params[:availability])
 
         update_integration(params)
+
+        ::AppConfig::CascadeDuoFeaturesEnabledWorker.perform_async(application_settings.duo_features_enabled)
       end
     end
   end

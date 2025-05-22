@@ -149,18 +149,34 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
     before do
       allow(File).to receive(:exist?).with(env_file.to_s).and_return(true)
       allow(File).to receive(:read).with(env_file.to_s).and_return(existing_env_content)
-      allow(GDK::Output).to receive(:prompt).with('Enter your Anthropic API key').and_return('test_api_key')
+      allow(GDK::Output).to receive(:prompt).with('Enter your Anthropic API key').and_return('test_anthropic_api_key')
+      allow(GDK::Output).to receive(:prompt).with(
+        'Enter your Fireworks API key (currently shared for the team via 1Password)'
+      ).and_return('test_fireworks_api_key')
     end
 
     it 'updates existing ANTHROPIC_API_KEY if present' do
       allow(File).to receive(:read).with(env_file.to_s).and_return("ANTHROPIC_API_KEY=old_key\n")
-      expect(File).to receive(:write).with(env_file.to_s, "ANTHROPIC_API_KEY=test_api_key\n")
+      expect(File).to receive(:write).with(env_file.to_s, "ANTHROPIC_API_KEY=test_anthropic_api_key\n")
 
       task.execute
     end
 
     it 'appends ANTHROPIC_API_KEY if not present' do
-      expect(File).to receive(:write).with(env_file.to_s, "EXISTING_VAR=value\nANTHROPIC_API_KEY=test_api_key\n")
+      expect(File).to receive(:write).with(env_file.to_s, "EXISTING_VAR=value\nANTHROPIC_API_KEY=test_anthropic_api_key\n")
+
+      task.execute
+    end
+
+    it 'updates existing AIGW_MODEL_KEYS__FIREWORKS_API_KEY if present' do
+      allow(File).to receive(:read).with(env_file.to_s).and_return("AIGW_MODEL_KEYS__FIREWORKS_API_KEY=old_key\n")
+      expect(File).to receive(:write).with(env_file.to_s, "AIGW_MODEL_KEYS__FIREWORKS_API_KEY=test_fireworks_api_key\n")
+
+      task.execute
+    end
+
+    it 'appends AIGW_MODEL_KEYS__FIREWORKS_API_KEY if not present' do
+      expect(File).to receive(:write).with(env_file.to_s, "EXISTING_VAR=value\nAIGW_MODEL_KEYS__FIREWORKS_API_KEY=test_fireworks_api_key\n")
 
       task.execute
     end
@@ -168,7 +184,8 @@ RSpec.describe 'rake setup_ai_gateway', :hide_output do
     it 'handles frozen strings correctly' do
       frozen_content = "EXISTING_VAR=value\n"
       allow(File).to receive(:read).with(env_file.to_s).and_return(frozen_content)
-      expect(File).to receive(:write).with(env_file.to_s, "EXISTING_VAR=value\nANTHROPIC_API_KEY=test_api_key\n")
+      expect(File).to receive(:write).with(env_file.to_s, "EXISTING_VAR=value\nANTHROPIC_API_KEY=test_anthropic_api_key\n")
+      expect(File).to receive(:write).with(env_file.to_s, "EXISTING_VAR=value\nAIGW_MODEL_KEYS__FIREWORKS_API_KEY=test_fireworks_api_key\n")
 
       expect { task.execute }.not_to raise_error
     end

@@ -63,7 +63,12 @@ module GDK
 
         check_gem_version!
         validate_config! if klass.validate_config?
-        result = GDK::Telemetry.with_telemetry(name) { klass.new.run(argv) }
+        begin
+          result = GDK::Telemetry.with_telemetry(name) { klass.new.run(argv) }
+        rescue UserInteractionRequired => e
+          e.print!
+          exit 1
+        end
 
         exit result
       else

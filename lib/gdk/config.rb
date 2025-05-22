@@ -669,6 +669,7 @@ module GDK
         string(:gitlab_repo) { "git@gitlab.com:gitlab-org/gitlab.git" }
         hash_setting(:config, merge: true) do
           main_config = parent.config
+          topology_service_client = main_config.gitlab.cell.topology_service_client
 
           {
             'cells' => { 'enabled' => false },
@@ -680,15 +681,14 @@ module GDK
                 'id' => id,
                 'database' => {
                   'skip_sequence_alteration' => false
+                },
+                'topology_service_client' => {
+                  'enabled' => topology_service_client.enabled,
+                  'address' => topology_service_client.address,
+                  'ca_file' => topology_service_client.ca_file.to_s,
+                  'certificate_file' => topology_service_client.certificate_file.to_s,
+                  'private_key_file' => topology_service_client.private_key_file.to_s
                 }
-              },
-              # Enable client and use main cell's defaults
-              'topology_service' => {
-                'enabled' => main_config.gitlab.topology_service.enabled,
-                'address' => main_config.gitlab.topology_service.address,
-                'ca_file' => main_config.gitlab.topology_service.ca_file.to_s,
-                'certificate_file' => main_config.gitlab.topology_service.certificate_file.to_s,
-                'private_key_file' => main_config.gitlab.topology_service.private_key_file.to_s
               },
               'rails' => {
                 'hostname' => main_config.hostname,
@@ -1238,10 +1238,14 @@ module GDK
           # unique_cookie_key_postfix: Unique key postfix based on the root directory of GDK
           #    We enable it by default if all cells functionality is disabled.
           #    Therefore, excluding the primary cell, keeps it `false`.
-          bool(:unique_cookie_key_postfix) { !config.gitlab.topology_service.enabled? && !config.gitlab_topology_service.enabled }
+          bool(:unique_cookie_key_postfix) do
+            topology_service_client = config.gitlab.cell.topology_service_client
+            !topology_service_client.enabled? && !config.gitlab_topology_service.enabled
+          end
           string(:cookie_key) { "_gitlab_session" }
           string(:session_cookie_token_prefix) do
-            config.gitlab.topology_service.enabled? ? "cell-#{config.gitlab.cell.id}" : ""
+            topology_service_client = config.gitlab.cell.topology_service_client
+            topology_service_client.enabled? ? "cell-#{config.gitlab.cell.id}" : ''
           end
         end
 
@@ -1273,19 +1277,19 @@ module GDK
         array(:sidekiq_queues) { %w[cronjob] }
       end
 
-      settings :topology_service do
-        bool(:enabled) { config.gitlab_topology_service.enabled }
-        string(:address) { "#{config.hostname}:#{config.gitlab_topology_service.grpc_port}" }
-        path(:ca_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/ca-cert.pem") }
-        path(:private_key_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/client-key.pem") }
-        path(:certificate_file) { config.gdk_root.join("gitlab-topology-service/tmp/certs/client-cert.pem") }
-      end
-
       settings :cell do
         integer(:id) { CellManager::LEGACY_CELL_ID }
         integer(:__legacy_cell_sequence_maxval) { CellManager::LEGACY_CELL_SEQUENCE_MAXVAL }
         settings :database do
           bool(:skip_sequence_alteration) { true }
+        end
+
+        settings :topology_service_client do
+          bool(:enabled) { config.gitlab_topology_service.enabled }
+          string(:address) { "#{config.hostname}:#{config.gitlab_topology_service.grpc_port}" }
+          path(:ca_file) { config.gdk_root.join('gitlab-topology-service/tmp/certs/ca-cert.pem') }
+          path(:private_key_file) { config.gdk_root.join('gitlab-topology-service/tmp/certs/client-key.pem') }
+          path(:certificate_file) { config.gdk_root.join('gitlab-topology-service/tmp/certs/client-cert.pem') }
         end
       end
     end

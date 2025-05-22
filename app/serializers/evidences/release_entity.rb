@@ -9,6 +9,7 @@ module Evidences
     expose :created_at
     expose :project, using: Evidences::ProjectEntity
     expose :milestones, using: Evidences::MilestoneEntity
+    expose :packages, using: Evidences::PackageEntity, &:packages_by_version
   end
 end
 

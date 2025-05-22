@@ -401,14 +401,132 @@ RSpec.describe Release, feature_category: :release_orchestration do
     end
   end
 
+  describe '#packages' do
+    let_it_be(:package_release) { create(:release, project: project, tag: 'v1.0.0') }
+    let_it_be(:package_with_matching_tag) do
+      create(:package, project: project, name: 'test-package-1', version: '1.0.0', package_type: :generic)
+    end
+
+    let_it_be(:package_with_different_tag) do
+      create(:package, project: project, name: 'test-package-2', version: '2.0.0', package_type: :generic)
+    end
+
+    before do
+      package_with_matching_tag.tags.create!(name: package_release.tag)
+      package_with_different_tag.tags.create!(name: 'v2.0.0')
+    end
+
+    it 'returns packages with tags matching the release tag' do
+      result = package_release.packages
+      expect(result.map(&:id)).to contain_exactly(package_with_matching_tag.id)
+      expect(result.map(&:id)).not_to include(package_with_different_tag.id)
+    end
+
+    it 'delegates to project.packages.with_tag with the release tag' do
+      expect(project.packages).to receive(:with_tag).with(package_release.tag).and_call_original
+
+      package_release.packages
+    end
+
+    # Additional test 1: Test with multiple packages having the same tag
+    context 'when multiple packages have the same tag' do
+      let(:multi_package_release) { create(:release, project: project, tag: 'v4.0.0') }
+      let!(:package1) { create(:package, project: project, name: 'package1', version: '4.0.0', package_type: :generic) }
+      let!(:package2) { create(:package, project: project, name: 'package2', version: '4.0.0', package_type: :generic) }
+
+      before do
+        package1.tags.create!(name: multi_package_release.tag)
+        package2.tags.create!(name: multi_package_release.tag)
+      end
+
+      it 'returns all packages with the matching tag' do
+        result = multi_package_release.packages
+        expect(result.map(&:id)).to contain_exactly(package1.id, package2.id)
+      end
+    end
+  end
+
+  describe '#packages_by_version' do
+    let_it_be(:release_with_v) { create(:release, project: project, tag: 'v1.0.0') }
+    let_it_be(:release_without_v) { create(:release, project: project, tag: '2.0.0') }
+
+    let_it_be(:package_with_version_1) do
+      create(:package, project: project, name: 'version-package-1', version: '1.0.0', package_type: :generic)
+    end
+
+    let_it_be(:package_with_version_2) do
+      create(:package, project: project, name: 'version-package-2', version: '2.0.0', package_type: :generic)
+    end
+
+    let_it_be(:package_with_different_version) do
+      create(:package, project: project, name: 'version-package-3', version: '3.0.0', package_type: :generic)
+    end
+
+    context 'when tag starts with "v"' do
+      it 'returns packages with version matching the tag without the "v" prefix' do
+        result = release_with_v.packages_by_version
+        expect(result.map(&:id)).to contain_exactly(package_with_version_1.id)
+        expect(result.map(&:id)).not_to include(package_with_version_2.id, package_with_different_version.id)
+      end
+    end
+
+    context 'when tag does not start with "v"' do
+      it 'returns packages with version matching the tag' do
+        result = release_without_v.packages_by_version
+        expect(result.map(&:id)).to contain_exactly(package_with_version_2.id)
+        expect(result.map(&:id)).not_to include(package_with_version_1.id, package_with_different_version.id)
+      end
+    end
+
+    it 'returns distinct packages' do
+      # Create duplicate package with same version
+      duplicate_package = create(:package, project: project, name: 'duplicate-package', version: '1.0.0',
+        package_type: :generic)
+
+      expect(project.packages).to receive(:where).with(version: '1.0.0').and_call_original
+
+      result = release_with_v.packages_by_version
+
+      # Should return both packages with matching version
+      expect(result.map(&:id)).to include(package_with_version_1.id, duplicate_package.id)
+      expect(result.size).to eq(2)
+    end
+
+    # Additional test 2: Test with complex version strings like beta releases
+    context 'with complex version strings' do
+      let(:complex_release) { create(:release, project: project, tag: 'v1.2.3-beta.1') }
+      let!(:complex_package) do
+        create(:package, project: project, name: 'complex-package', version: '1.2.3-beta.1', package_type: :generic)
+      end
+
+      it 'handles complex version strings correctly' do
+        result = complex_release.packages_by_version
+        expect(result.map(&:id)).to contain_exactly(complex_package.id)
+      end
+    end
+
+    # Additional test 3: Test edge case with non-semantic version tags
+    context 'with non-semantic version tags' do
+      let(:edge_case_release) { create(:release, project: project, tag: 'release-1.0') }
+      let!(:edge_case_package) do
+        create(:package, project: project, name: 'edge-case-package', version: 'release-1.0', package_type: :generic)
+      end
+
+      it 'handles non-semantic version tags' do
+        result = edge_case_release.packages_by_version
+        expect(result.map(&:id)).to contain_exactly(edge_case_package.id)
+      end
+    end
+  end
+
   describe '#related_deployments' do
-    let_it_be(:release) { create(:release, project: project, tag: 'v1.0.0') }
-    let_it_be(:ref) { release.tag }
+    let_it_be(:deployment_release) { create(:release, project: project, tag: 'v1.0.0') }
+    let_it_be(:ref) { deployment_release.tag }
     let_it_be(:environment) { create(:environment, project: project) }
     let_it_be_with_reload(:deployment) { create(:deployment, environment: environment, ref: ref) }
 
     it 'returns deployments for the release tag in the available environments' do
-      expect(release.related_deployments).to contain_exactly(deployment)
+      expect(deployment_release.related_deployments).to contain_exactly(deployment)
     end
 
     context 'when environment is not available' do
@@ -417,7 +535,7 @@ RSpec.describe Release, feature_category: :release_orchestration do
       end
 
       it 'does not return deployments' do
-        expect(release.related_deployments).to be_empty
+        expect(deployment_release.related_deployments).to be_empty
       end
     end
 
@@ -425,7 +543,7 @@ RSpec.describe Release, feature_category: :release_orchestration do
       it 'does not return deployments' do
         deployment.update!(ref: 'other-tag')
 
-        expect(release.related_deployments).to be_empty
+        expect(deployment_release.related_deployments).to be_empty
       end
     end
   end

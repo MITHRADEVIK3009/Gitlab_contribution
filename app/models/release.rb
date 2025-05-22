@@ -25,6 +25,16 @@ class Release < ApplicationRecord
 
   accepts_nested_attributes_for :links, allow_destroy: true
 
+  def packages
+    project.packages.with_tag(tag)
+  end
+
+  def packages_by_version
+    version_pattern = tag.start_with?('v') ? tag[1..] : tag
+
+    project.packages.where(version: version_pattern).distinct
+  end
+
   before_create :set_released_at
   after_update :update_catalog_resource_version, if: -> { catalog_resource_version && saved_change_to_released_at? }
   after_destroy :update_catalog_resource, if: -> { project.catalog_resource }

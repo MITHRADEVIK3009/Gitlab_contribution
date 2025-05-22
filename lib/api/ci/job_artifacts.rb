@@ -37,6 +37,10 @@ module API
           optional :job_token, type: String,
             desc: 'To be used with triggers for multi-project pipelines, ' \
                   'available only on Premium and Ultimate tiers.'
+          optional :latest_pipeline, type: Boolean, default: true,
+            desc: 'Return artifacts latest pipeline when true, else find most recent pipeline that includes the job'
+          optional :successful_pipeline, type: Boolean, default: true,
+            desc: 'Return artifacts only from successful pipelines when true, otherwise consider all pipelines'
         end
         route_setting :authentication, job_token_allowed: true
         route_setting :authorization, job_token_policies: :read_jobs
@@ -45,7 +49,16 @@ module API
           requirements: { ref_name: /.+/ } do
           authorize_download_artifacts!
 
-          latest_build = user_project.latest_successful_build_for_ref!(params[:job], params[:ref_name])
+          latest_build = if params[:latest_pipeline] && params[:successful_pipeline]
+                           user_project.latest_successful_build_for_ref!(params[:job], params[:ref_name])
+                         elsif params[:latest_pipeline] && !params[:successful_pipeline]
+                           user_project.latest_build_for_ref!(params[:job], params[:ref_name])
+                         elsif !params[:latest_pipeline] && params[:successful_pipeline]
+                           user_project.latest_successful_job_for_ref!(params[:job], params[:ref_name])
+                         else
+                           user_project.latest_job_for_ref!(params[:job], params[:ref_name])
+                         end
+
           authorize_read_job_artifacts!(latest_build)
           audit_download(latest_build, latest_build.artifacts_file.filename)
           present_artifacts_file!(latest_build.artifacts_file)
@@ -68,6 +81,10 @@ module API
           optional :job_token, type: String,
             desc: 'To be used with triggers for multi-project pipelines, ' \
                   'available only on Premium and Ultimate tiers.'
+          optional :latest_pipeline, type: Boolean, default: true,
+            desc: 'Return artifacts from latest pipeline when true, else find recent pipeline that includes the job'
+          optional :successful_pipeline, type: Boolean, default: true,
+            desc: 'Return artifacts only from successful pipelines when true, otherwise consider all pipelines'
         end
         route_setting :authentication, job_token_allowed: true
         route_setting :authorization, job_token_policies: :read_jobs,
@@ -78,7 +95,16 @@ module API
           requirements: { ref_name: /.+/ } do
           authorize_download_artifacts!
 
-          build = user_project.latest_successful_build_for_ref!(params[:job], params[:ref_name])
+          build = if params[:latest_pipeline] && params[:successful_pipeline]
+                    user_project.latest_successful_build_for_ref!(params[:job], params[:ref_name])
+                  elsif params[:latest_pipeline] && !params[:successful_pipeline]
+                    user_project.latest_build_for_ref!(params[:job], params[:ref_name])
+                  elsif !params[:latest_pipeline] && params[:successful_pipeline]
+                    user_project.latest_successful_job_for_ref!(params[:job], params[:ref_name])
+                  else
+                    user_project.latest_job_for_ref!(params[:job], params[:ref_name])
+                  end
+
           authorize_read_job_artifacts!(build)
 
           path = Gitlab::Ci::Build::Artifacts::Path

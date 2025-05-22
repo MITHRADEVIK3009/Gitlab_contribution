@@ -257,6 +257,10 @@ module Ci
       def supported_keyset_orderings
         { id: [:desc] }
       end
+
+      def find_successful_build_by_name(pipeline, name)
+        pipeline.builds.success.find_by(name: name)
+      end
     end
 
     state_machine :status do

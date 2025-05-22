@@ -1514,6 +1514,35 @@ class Project < ApplicationRecord
     latest_successful_build_for_ref(job_name, ref) || raise(ActiveRecord::RecordNotFound, "Couldn't find job #{job_name}")
   end
 
+  def latest_build_for_ref!(job_name, ref)
+    pipeline = ci_pipelines.latest_pipeline_for_ref(ref)
+    return unless pipeline
+
+    pipeline.builds.find_by!(name: job_name)
+  end
+
+  # Find the latest successful job regardless of pipeline status
+  def latest_successful_job_for_ref!(job_name, ref)
+    builds.success.where(name: job_name)
+          .joins(:pipeline)
+          .where(ci_pipelines: { ref: ref, project_id: id })
+          .order('ci_pipelines.id DESC')
+          .first!
+  end
+
+  # Find the latest job regardless of status or pipeline status
+  def latest_job_for_ref!(job_name, ref)
+    builds.where(name: job_name)
+          .joins(:pipeline)
+          .where(ci_pipelines: { ref: ref, project_id: id })
+          .order('ci_pipelines.id DESC')
+          .first!
+  end
+
+  def find_latest_successful_build_for_ref_and_name(ref_name, job_name)
+    builds.success.for_ref(ref_name).with_name(job_name).order(id: :desc).first
+  end
+
   def latest_pipelines(ref: default_branch, sha: nil, limit: nil, source: nil)
     ref = ref.presence || default_branch
     sha ||= commit(ref)&.sha

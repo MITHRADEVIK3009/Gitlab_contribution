@@ -9,16 +9,19 @@ module Issues
     rate_limit key: :issues_create,
       opts: { scope: [:project, :current_user, :external_author] }
 
-    def initialize(container:, current_user: nil, params: {}, build_service: nil, perform_spam_check: true)
+    def initialize(
+      container:,
+      current_user: nil, params: {}, build_service: nil, perform_spam_check: true, perform_authorization: true)
       @extra_params = params.delete(:extra_params) || {}
       super(container: container, current_user: current_user, params: params)
       @perform_spam_check = perform_spam_check
+      @perform_authorization = perform_authorization
       @build_service = build_service ||
         BuildService.new(container: project, current_user: current_user, params: params)
     end
 
     def execute(skip_system_notes: false)
-      return error(_('Operation not allowed'), 403) unless @current_user.can?(authorization_action, container)
+      return error(_('Operation not allowed'), 403) unless user_authorizated?
 
       assign_description_from_template
       # We should not initialize the callback classes during the build service execution because these will be
@@ -109,7 +112,13 @@ module Issues
       :create_issue
     end
 
-    attr_reader :perform_spam_check, :extra_params
+    def user_authorizated?
+      return true unless perform_authorization
+
+      @current_user.can?(authorization_action, container)
+    end
+
+    attr_reader :perform_spam_check, :extra_params, :perform_authorization
 
     def create_timeline_event(issue)
       return unless issue.work_item_type&.incident?

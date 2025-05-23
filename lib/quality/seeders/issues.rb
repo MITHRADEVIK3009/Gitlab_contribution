@@ -20,6 +20,7 @@ module Quality
         created_at = backfill_weeks.to_i.weeks.ago
         team = project.team.users
         created_issues_count = 0
+        support_issue_added = false
 
         loop do
           rand(1..average_issues_per_week).times do
@@ -35,12 +36,14 @@ module Quality
             }.merge(additional_params)
 
             params[:closed_at] = params[:created_at] + rand(35).days if params[:state] == 'closed'
-            create_result = ::Issues::CreateService.new(container: project, current_user: team.sample, params: params, perform_spam_check: false).execute_without_rate_limiting
+            project_user = support_issue_added ? team.sample : support_bot_user
+            create_result = ::Issues::CreateService.new(container: project, current_user: project_user, params: params, perform_spam_check: false, perform_authorization: false).execute_without_rate_limiting
 
-            if create_result.success?
-              created_issues_count += 1
-              print '.' # rubocop:disable Rails/Output
-            end
+            next unless create_result.success?
+
+            created_issues_count += 1
+            support_issue_added = create_result.payload[:issue].from_service_desk?
+            print '.' # rubocop:disable Rails/Output
           end
 
           created_at += 1.week
@@ -94,6 +97,10 @@ module Quality
 
       def suffix
         @suffix ||= Time.now.to_i
+      end
+
+      def support_bot_user
+        @support_bot_user ||= Users::Internal.support_bot
       end
 
       def labels

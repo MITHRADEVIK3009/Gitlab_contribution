@@ -2999,7 +2999,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     end
 
     context 'when shared runners are disabled for project' do
-      let(:project) { build_stubbed(:project, shared_runners_enabled: false) }
+      let_it_be(:project) { build_stubbed(:project, shared_runners_enabled: false) }
 
       it "returns a empty list" do
         is_expected.to be_empty
@@ -3765,7 +3765,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   end
 
   describe '#latest_build_for_ref!' do
-    let(:project) { create(:project, :repository) }
+    let_it_be(:project) { create(:project, :repository) }
     let(:ref) { 'master' }
     let(:job_name) { 'test_job' }
 
@@ -3786,7 +3786,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   end
 
   describe '#latest_successful_job_for_ref!' do
-    let(:project) { create(:project, :repository) }
+    let_it_be(:project) { create(:project, :repository) }
     let(:ref) { 'master' }
     let(:job_name) { 'test_job' }
 
@@ -3807,7 +3807,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   end
 
   describe '#latest_job_for_ref!' do
-    let(:project) { create(:project, :repository) }
+    let_it_be(:project) { create(:project, :repository) }
     let(:ref) { 'master' }
     let(:job_name) { 'test_job' }
 
@@ -3828,7 +3828,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   end
 
   describe '#find_latest_successful_build_for_ref_and_name' do
-    let(:project) { create(:project, :repository) }
+    let_it_be(:project) { create(:project, :repository) }
     let(:ref) { 'master' }
     let(:job_name) { 'test_job' }
 
@@ -3859,7 +3859,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   end
 
   describe '#find_job_in_latest_pipeline' do
-    let(:project) { create(:project, :repository) }
+    let_it_be(:project) { create(:project, :repository) }
     let(:ref_name) { 'master' }
     let(:job_name) { 'test_job' }
 
@@ -3887,7 +3887,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   end
 
   describe '#find_latest_successful_job_in_successful_pipeline' do
-    let(:project) { create(:project, :repository) }
+    let_it_be(:project) { create(:project, :repository) }
     let(:ref_name) { 'master' }
     let(:job_name) { 'test_job' }
 

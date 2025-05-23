@@ -4,29 +4,15 @@ title: Duo Workflow
 
 ## Prerequisites
 
-1. Setup [AI Gateway](gitlab_ai_gateway.md).
-1. Install the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) and configure it with a suitable project:
+1. Setup [AI Gateway](gitlab_ai_gateway.md) locally.
+   1. When you run the setup script, ensure you select SaaS mode; Duo Workflow is only available for GitLab.com
+
+1. Create an Ultimate group and project with experimental features and GitLab Duo turned on by running the following [Rake task](https://docs.gitlab.com/ee/development/ai_features) in your GitLab repository directory:
 
    ```shell
-   gcloud auth application-default login
+   cd gitlab
+   GITLAB_SIMULATE_SAAS=1 bundle exec 'rake gitlab:duo:setup'
    ```
-
-1. Configure a [loopback interface](local_network.md#create-loopback-interface) to enable the executor to access services from Docker containers. The loopback adapter automatically becomes the host for the Duo Workflow Service.
-   - If you are using Colima, configure it to use your loopback IP address:
-
-       ```shell
-       colima stop
-       colima start --network-address=true --dns-host gdk.test=<LOOPBACK_IP_ADDRESS>
-       ```
-
-1. Create a project in a group with experimental features and GitLab Duo turned on:
-   1. Create or update a group by running the following [Rake task](https://docs.gitlab.com/ee/development/ai_features/#option-a-in-saas-gitlabcom-mode) in your GitLab repository directory:
-
-      ```shell
-      GITLAB_SIMULATE_SAAS=1 bundle exec 'rake gitlab:duo:setup[test-group-name]'
-      ```
-
-   1. Create a project in the group.
 
 ## Configure Duo Workflow components
 
@@ -40,12 +26,13 @@ title: Duo Workflow
 
    The source code of Duo Workflow Service is located at `<gdk-dir>/gitlab-ai-gateway/duo_workflow_service`.
 
-1. Configure VS Code to use Docker by following the instructions in the [Duo Workflow user documentation](https://docs.gitlab.com/ee/user/duo_workflow/index.html#install-docker-and-set-the-socket-file-path).
-1. Add a project to your VS Code workspace.
-   - The project should be in a group with experimental features and GitLab Duo turned on, as described in the Prerequisites section above.
-   - Make sure it is the only repository open in the Source Control panel.
-
-You can now [use Duo Workflow in VS Code](https://docs.gitlab.com/ee/user/duo_workflow/index.html#use-gitlab-duo-workflow-in-vs-code).
+1. Clone the Ultimate, Duo-enabled project in VS Code.
+   1. The project added by the `gitlab:duo:setup` script is located at `$GDK_BASE_URL/gitlab-duo/test`.
+   1. Tip 1: to avoid issues related to switching between GitLab.com and GDK
+      auth in VS Code, create a new [VS Code profile](https://code.visualstudio.com/docs/configure/profiles) and log into
+      the GitLab Workflow extension at the GDK URL in the new profile.
+   1. Tip 2: When you authenticate the GitLab extension in VS Code by running `>Gitlab: Authenticate` in the
+      [command palette](https://code.visualstudio.com/docs/getstarted/userinterface#:~:text=VS%20Code%20is%20equally%20accessible,for%20the%20most%20common%20operations.), the GDK URL automatically populates with `https`. If you aren't running GDK with SSL, select "Manually enter instance URL" and enter your GDK URL.
 
 ## Optional: Run a different branch of Duo Workflow Service
 

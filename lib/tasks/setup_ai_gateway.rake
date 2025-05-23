@@ -38,13 +38,15 @@ task :setup_ai_gateway do
   GDK.config.bury!('gitlab_ai_gateway.enabled', true)
   GDK.config.save_yaml!
 
-  GDK::Output.puts 'Updating GDK...'
-  success = GDK::Command::Update.new.run
-
-  unless success
-    GDK::Output.error("Updating GDK failed. Make sure `gdk update` command succeeds in your terminal.")
-    next
-  end
+  # TODO: un-comment this code once
+  # https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2675 is resolved
+  # GDK::Output.puts 'Updating GDK...'
+  # success = GDK::Command::Update.new.run
+  #
+  # unless success
+  #   GDK::Output.error("Updating GDK failed. Make sure `gdk update` command succeeds in your terminal.")
+  #   next
+  # end
 
   unless File.file?(AI_GATEWAY_ENV_FILE)
     GDK::Output.error("AI Gateway env file was not found at #{AI_GATEWAY_ENV_FILE}. Retrying `rake setup_ai_gateway` command might resolve the issue.")

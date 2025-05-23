@@ -335,6 +335,16 @@ Use the `gdk telemetry` command to enable and disable GDK telemetry. GDK telemet
 - Enabled anonymously.
 - Disabled.
 
+## Send custom telemetry
+
+```shell
+gdk send-telemetry <metric> <value>
+```
+
+Use the `gdk send-telemetry` command to send custom telemetry metrics from GDK or GitLab monolith to track custom performance metrics and events.
+
+**Prerequisites:** GDK telemetry must be enabled. Use `gdk telemetry` to configure telemetry settings.
+
 ## Truncate Legacy Tables
 
 To detect and truncate unnecessary data in the `ci` and `main` databases, run:

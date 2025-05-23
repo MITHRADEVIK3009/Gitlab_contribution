@@ -4,7 +4,6 @@ import { groupBy } from 'lodash';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import EmojiPicker from '~/emoji/components/picker.vue';
 import { __, sprintf } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { glEmojiTag } from '~/emoji';
 import { EMOJI_THUMBS_UP, EMOJI_THUMBS_DOWN } from '~/emoji/constants';
 
@@ -24,8 +23,12 @@ export default {
     GlTooltip: GlTooltipDirective,
     SafeHtml,
   },
-  mixins: [glFeatureFlagsMixin()],
   props: {
+    customEmojiPath: {
+      type: String,
+      required: false,
+      default: '',
+    },
     awards: {
       type: Array,
       required: true,
@@ -70,9 +73,6 @@ export default {
         ...(thumbsdown ? [this.createAwardList(EMOJI_THUMBS_DOWN, thumbsdown)] : []),
         ...Object.entries(rest).map(([name, list]) => this.createAwardList(name, list)),
       ];
-    },
-    isAuthoredByMe() {
-      return this.noteAuthorId === this.currentUserId;
     },
   },
   mounted() {
@@ -199,6 +199,7 @@ export default {
     <div v-if="canAwardEmoji" class="award-menu-holder gl-my-2">
       <emoji-picker
         :right="false"
+        :custom-emoji-path="customEmojiPath"
         data-testid="emoji-picker"
         @click="handleAward"
         @shown="setIsMenuOpen(true)"

@@ -8,6 +8,7 @@ module GitlabSubscriptions
     columns_changing_default :organization_id
 
     CLEANUP_DELAY_PERIOD = 14.days
+    NORMALIZED_ADD_ON_NAME = { 'code_suggestions' => 'duo_pro' }.freeze
 
     belongs_to :add_on, foreign_key: :subscription_add_on_id, inverse_of: :add_on_purchases
     belongs_to :namespace, optional: true
@@ -40,10 +41,30 @@ module GitlabSubscriptions
     scope :for_gitlab_duo_pro, -> { where(subscription_add_on_id: AddOn.code_suggestions.pick(:id)) }
     scope :for_product_analytics, -> { where(subscription_add_on_id: AddOn.product_analytics.pick(:id)) }
     scope :for_duo_enterprise, -> { where(subscription_add_on_id: AddOn.duo_enterprise.pick(:id)) }
+    scope :for_duo_amazon_q, -> { where(subscription_add_on_id: AddOn.duo_amazon_q.pick(:id)) }
+    scope :for_duo_core, -> { where(subscription_add_on_id: AddOn.duo_core.select(:id)) }
     # this executes 2 queries to the `AddOn` table, 1 for `code_suggestions` (duo pro), and 1 for `duo_enterprise`
     scope :for_duo_pro_or_duo_enterprise, -> { for_gitlab_duo_pro.or(for_duo_enterprise) }
     # this queries the `AddOn` table *once* for the duo add-ons (`code_suggestions` and `duo_enterprise`)
     scope :for_duo_add_ons, -> { where(subscription_add_on_id: AddOn.duo_add_ons.select(:id)) }
+    scope :for_active_add_ons, ->(add_on_names, resource: nil) do
+      scope = by_add_on_name(add_on_names).active
+
+      # On SM/Dedicated, we do not need to check namespace rules.
+      return scope.for_self_managed unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      # On gitlab.com, we support checking either via the user's billable group memberships,
+      # or via the group directly.
+      return scope.for_user(resource) if resource.is_a?(User)
+      return scope.by_namespace(resource.root_ancestor) if resource.is_a?(Group)
+
+      # Fall through to case that allows the caller to apply custom scopes.
+      scope
+    end
+    scope :for_seat_assignable_duo_add_ons, -> do
+      where(subscription_add_on_id: AddOn.seat_assignable_duo_add_ons.select(:id))
+    end
+    scope :for_duo_core_pro_or_enterprise, -> { for_duo_core.or(for_duo_pro_or_duo_enterprise) }
     scope :for_user, ->(user) { by_namespace(user.billable_gitlab_duo_pro_root_group_ids) }
     scope :assigned_to_user, ->(user) do
       active.joins(:assigned_users).merge(UserAddOnAssignment.by_user(user))
@@ -53,12 +74,12 @@ module GitlabSubscriptions
       # Fetches add_on_purchases whose assigned_users have not been refreshed in last 8 hours.
       # Used primarily by BulkRefreshUserAssignmentsWorker, which is scheduled every 4 hours
       # by ScheduleBulkRefreshUserAssignmentsWorker.
-      for_duo_add_ons
+      for_seat_assignable_duo_add_ons
         .where("last_assigned_users_refreshed_at < ? OR last_assigned_users_refreshed_at is NULL", 8.hours.ago)
         .limit(limit)
     end
 
-    delegate :name, to: :add_on, prefix: true, allow_nil: true
+    delegate :name, :seat_assignable?, to: :add_on, prefix: true
 
     def self.find_by_namespace_and_add_on(namespace, add_on)
       find_by(namespace: namespace, add_on: add_on)
@@ -78,12 +99,6 @@ module GitlabSubscriptions
 
     def self.uniq_namespace_ids
       pluck(:namespace_id).compact.uniq
-    end
-
-    def self.maximum_duo_seat_count(namespace_ids: [])
-      scope = active.for_duo_add_ons
-      scope = scope.by_namespace(namespace_ids) if namespace_ids.any?
-      scope.pluck(:quantity).max || 0
     end
 
     def already_assigned?(user)
@@ -129,6 +144,10 @@ module GitlabSubscriptions
 
     def lock_key_for_refreshing_user_assignments
       "#{self.class.name.underscore}:user_refresh:#{id}"
+    end
+
+    def normalized_add_on_name
+      NORMALIZED_ADD_ON_NAME[add_on_name] || add_on_name
     end
 
     private

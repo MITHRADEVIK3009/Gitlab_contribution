@@ -30,7 +30,7 @@ module EE
 
         # NOTE: This scope is meant to be used with scopes that leverage the most_active_runners method
         scope :order_most_active_desc, -> do
-          group(:id).reorder('COUNT(limited_builds.runner_id) DESC NULLS LAST', arel_table['id'].desc)
+          group(:id, :runner_type).reorder('COUNT(limited_builds.runner_id) DESC NULLS LAST', arel_table['id'].desc)
         end
 
         def self.any_shared_runners_with_enabled_cost_factor?(project)
@@ -59,10 +59,13 @@ module EE
       end
 
       # On a dedicated installation we use a table to track which runners are hosted at registration time
+      # TODO (issue#533869): after 18.0 this should change to
+      # return true if ::Gitlab::CurrentSettings.gitlab_dedicated_instance? &&
+      #   hosted_registration.present?
       override :dedicated_gitlab_hosted?
       def dedicated_gitlab_hosted?
         return true if ::Gitlab::CurrentSettings.gitlab_dedicated_instance? &&
-          hosted_registration.present?
+          creator&.admin_bot?
 
         super
       end

@@ -80,7 +80,7 @@ function section_end () {
 
 function rspec_section() {
   section_start "rspec" "RSpec" "false"
-  "$@"
+  run_with_custom_exit_code "$@"
   section_end "rspec"
 }
 
@@ -104,7 +104,8 @@ function bundle_install_script() {
   echo "${BUNDLE_WITHOUT}"
   bundle config
 
-  run_timed_command "bundle install ${BUNDLE_INSTALL_FLAGS} ${extra_install_args}"
+  # Call `eval` explicitly to run the shell functions stored inside BUNDLE_INSTALL_FLAGS
+  eval "bundle install ${BUNDLE_INSTALL_FLAGS} ${extra_install_args}"
 
   if [[ $(bundle info pg) ]]; then
     # Bundler will complain about replacing gems in world-writeable directories, so lock down access.
@@ -113,7 +114,7 @@ function bundle_install_script() {
     # When we test multiple versions of PG in the same pipeline, we have a single `setup-test-env`
     # job but the `pg` gem needs to be rebuilt since it includes extensions (https://guides.rubygems.org/gems-with-extensions).
     # Uncomment the following line if multiple versions of PG are tested in the same pipeline.
-    run_timed_command "bundle pristine pg"
+    bundle pristine pg
   fi
 
   section_end "bundle-install"
@@ -221,20 +222,20 @@ function setup_db() {
 }
 
 function install_gitlab_gem() {
-  run_timed_command "gem install httparty --no-document --version 0.20.0"
-  run_timed_command "gem install gitlab --no-document --version 4.19.0"
+  gem install httparty --no-document --version 0.20.0
+  gem install gitlab --no-document --version 4.19.0
 }
 
 function install_tff_gem() {
-  run_timed_command "gem install test_file_finder --no-document --version 0.3.1"
+  gem install test_file_finder --no-document --version 0.3.1
 }
 
 function install_activesupport_gem() {
-  run_timed_command "gem install activesupport --no-document --version 7.0.8.4"
+  gem install activesupport --no-document --version 7.0.8.4
 }
 
 function install_junit_merge_gem() {
-  run_timed_command "gem install junit_merge --no-document --version 0.1.2"
+  gem install junit_merge --no-document --version 0.1.2
 }
 
 function select_existing_files() {
@@ -371,7 +372,6 @@ function fail_pipeline_early() {
   fi
 }
 
-# We're inlining this function in `.gitlab/ci/test-on-omnibus/main.gitlab-ci.yml` so make sure to reflect any changes there
 function assets_image_tag() {
   local cache_assets_hash_file="cached-assets-hash.txt"
 
@@ -508,16 +508,14 @@ function log_disk_usage() {
 
   available_space=$(df -h | awk 'NR==2 {print $4}') # value at the 2nd row 4th column of the df -h output
 
+  section_start "log_disk_usage" "Disk usage detail"
+
   echo "*******************************************************"
   echo "This runner currently has ${available_space} free disk space."
   echo "*******************************************************"
 
-  section_start "log_disk_usage" "Disk usage detail" "true"
   echo -e "df -h"
   df -h
-
-  echo -e "du -h -d 1"
-  du -h -d 1
   section_end "log_disk_usage"
 
   if [[ "$exit_on_low_space" = "true" ]]; then
@@ -546,23 +544,29 @@ function log_disk_usage() {
 
 # all functions below are for customizing CI job exit code
 function run_with_custom_exit_code() {
-  set +e # temprorarily disable exit on error to prevent premature exit
+  "$@"
 
-  # runs command passed in as argument, save standard error and standard output
-  output=$("$@" 2>&1)
-  initial_exit_code=$?
+  # set -o pipefail # Take the exit status of the rightmost command that failed
+  # set +e          # temporarily disable exit on error to prevent premature exit
 
-  local trace_file="stdout_stderr_log.out"
+  # local trace_file="/tmp/stdout_stderr_log.out"
 
-  echo "$output" | tee "$trace_file"
+  # # Run the command and tee output to both the terminal and the file
+  # "$@" 2>&1 | tee "$trace_file"
+  # initial_exit_code=$?
 
-  find_custom_exit_code "$initial_exit_code" "$trace_file"
-  new_exit_code=$?
+  # echo "initial_exit_code: $initial_exit_code"
 
-  echo "new_exit_code=$new_exit_code"
-  set -e
+  # find_custom_exit_code "$initial_exit_code" "$trace_file"
+  # new_exit_code=$?
 
-  exit "$new_exit_code"
+  # echo "new_exit_code=$new_exit_code"
+
+  # # Restore shell default behavior
+  # set -e
+  # set +o pipefail
+
+  # exit "$new_exit_code"
 }
 
 function find_custom_exit_code() {
@@ -603,6 +607,9 @@ function find_custom_exit_code() {
     -e "500 Internal Server Error" \
     -e "Internal Server Error 500" \
     -e "502 Bad Gateway" \
+    -e "502 Server Error" \
+    -e "502 \"Bad Gateway\"" \
+    -e "status code: 502" \
     -e "503 Service Unavailable" "$trace_file"; then
     echoerr "Detected 5XX error. Changing exit code to 161."
     exit_code=161
@@ -643,6 +650,18 @@ function find_custom_exit_code() {
     exit_code=167
     alert_job_in_slack "$exit_code" "gitlab.com overload"
 
+  elif grep -i -q -e "GRPC::ResourceExhausted" "$trace_file"; then
+    echoerr "Detected GRPC::ResourceExhausted. Changing exit code to 168."
+    exit_code=168
+
+  elif grep -i -q -e "Gitlab::QueryLimiting::Transaction::ThresholdExceededError" "$trace_file"; then
+    echoerr "Detected Gitlab::QueryLimiting::Transaction::ThresholdExceededError. Changing exit code to 169."
+    exit_code=169
+
+  elif grep -i -q -e \
+    "is write protected within this Gitlab database" "$trace_file"; then
+    echoerr "Detected SQL table is write-protected error in job trace. Changing exit code to 170."
+    exit_code=170
   else
     echoinfo "not changing exit code"
   fi
@@ -698,4 +717,14 @@ JSON
   curl --silent -o /dev/null -X POST "${CI_SLACK_WEBHOOK_URL}" \
     -H 'Content-type: application/json' \
     -d "${json_payload}"
+}
+
+function execute_failure_analyzer() {
+  # IMPORTANT - If you want to change the "failure-analyzer" string,
+  # please also change the logic for the failure categories, as we rely on this marker.
+  #
+  # Class relying on the marker: tooling/lib/tooling/glci/failure_categories/download_job_trace.rb
+  section_start "failure-analyzer" "Report failure category"
+  $CI_PROJECT_DIR/tooling/lib/tooling/glci/failure_analyzer.rb $CI_JOB_ID || true
+  section_end "failure-analyzer"
 }

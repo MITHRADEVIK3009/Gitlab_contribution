@@ -45,7 +45,14 @@ module Gitlab
           end
 
           unless response.code == 200
-            response_message = ::Gitlab::Json.parse(response.body).dig("detail", 0, "msg") || 'Unknown error'
+
+            response_message = begin
+              ::Gitlab::Json.parse(response.body).dig("detail", 0, "msg")
+            rescue StandardError
+              'Unknown error. Make sure your self-hosted model is running ' \
+                'and that your AI Gateway URL is configured correctly.'
+            end
+
             return "AI Gateway returned code #{response.code}: #{response_message}"
           end
 
@@ -104,7 +111,8 @@ module Gitlab
         end
 
         def service
-          ::CloudConnector::AvailableServices.find_by_name(:code_suggestions)
+          service_name = ::Ai::Setting.self_hosted? ? :self_hosted_models : :code_suggestions
+          ::CloudConnector::AvailableServices.find_by_name(service_name)
         end
 
         def access_token
@@ -124,7 +132,7 @@ module Gitlab
             }
           }
 
-          CodeSuggestions::Tasks::CodeCompletion.new(unsafe_passthrough_params: inputs)
+          CodeSuggestions::Tasks::CodeCompletion.new(unsafe_passthrough_params: inputs, current_user: user)
         end
         strong_memoize_attr :task
 
@@ -135,7 +143,8 @@ module Gitlab
 
           AiGateway::SelfHostedModels::Tasks::ModelConfigCheck.new(
             unsafe_passthrough_params: inputs,
-            self_hosted_model: self_hosted_model
+            self_hosted_model: self_hosted_model,
+            current_user: user
           )
         end
       end

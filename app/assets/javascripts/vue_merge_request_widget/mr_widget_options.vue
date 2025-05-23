@@ -153,8 +153,6 @@ export default {
       service: store && this.createService(store),
       machineState: store?.machineValue || STATE_MACHINE.definition.initial,
       loading: true,
-      recomputeComponentName: 0,
-      issuableId: false,
       startingPollInterval: STATE_QUERY_POLLING_INTERVAL_DEFAULT,
       pollInterval: STATE_QUERY_POLLING_INTERVAL_DEFAULT,
     };
@@ -209,8 +207,13 @@ export default {
         this.mr.mergePipelinesEnabled && this.mr.sourceProjectId !== this.mr.targetProjectId,
       );
     },
+    showManageStorageDocsLink() {
+      return this.mr.mergeError?.includes(__('Your namespace storage is full'));
+    },
     mergeError() {
       let { mergeError } = this.mr;
+
+      if (this.showManageStorageDocsLink) return mergeError;
 
       if (mergeError && mergeError.slice(-1) === '.') {
         mergeError = mergeError.slice(0, -1);
@@ -525,7 +528,6 @@ export default {
     <mr-widget-migrate-jenkins
       v-if="showRenderMigrateFromJenkins"
       class="mr-widget-workflow"
-      :human-access="formattedHumanAccess"
       :path="mr.userCalloutsPath"
       :feature-id="mr.migrateJenkinsFeatureId"
       @dismiss="dismissMigrateFromJenkins"
@@ -546,7 +548,7 @@ export default {
           data-testid="merge-error"
           class="mr-widget-section gl-rounded-b-none gl-border-b-section"
         >
-          <span v-safe-html="mergeError"></span>
+          <span>{{ mergeError }}</span>
         </mr-widget-alert-message>
         <mr-widget-alert-message
           v-if="showMergePipelineForkWarning"

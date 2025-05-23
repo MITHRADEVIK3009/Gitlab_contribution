@@ -1,4 +1,5 @@
 import produce from 'immer';
+// legacy Queries 👇 this file should be deleted in https://gitlab.com/gitlab-org/gitlab/-/issues/523881
 import getExternalDestinationsQuery from './queries/get_external_destinations.query.graphql';
 import getInstanceExternalDestinationsQuery from './queries/get_instance_external_destinations.query.graphql';
 import gcpLoggingDestinationsQuery from './queries/get_google_cloud_logging_destinations.query.graphql';
@@ -57,7 +58,7 @@ export function addAuditEventsStreamingDestination({ store, fullPath, newDestina
   store.writeQuery({ query: getDestinationQuery, variables: { fullPath }, data });
 }
 
-export function removeAuditEventsStreamingDestination({ store, fullPath, destinationId }) {
+export function removeLegacyAuditEventsStreamingDestination({ store, fullPath, destinationId }) {
   const getDestinationQuery =
     fullPath === 'instance' ? getInstanceExternalDestinationsQuery : getExternalDestinationsQuery;
   const sourceData = store.readQuery({

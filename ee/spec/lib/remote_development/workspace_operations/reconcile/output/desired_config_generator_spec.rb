@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::DesiredConfigGenerator, :freeze_time, feature_category: :workspaces do
   include_context 'with remote development shared fixtures'
 
@@ -9,16 +10,21 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Desire
     let(:logger) { instance_double(Logger) }
     let(:user) { create(:user) }
     let_it_be(:agent, reload: true) { create(:ee_cluster_agent) }
-    let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
-    let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+    let(:desired_state) { states_module::RUNNING }
+    let(:actual_state) { states_module::STOPPED }
     let(:started) { true }
+    let(:desired_state_is_terminated) { false }
     let(:include_all_resources) { false }
+    let(:include_scripts_resources) { true }
+    let(:legacy_scripts_in_container_command) { false }
     let(:deployment_resource_version_from_agent) { workspace.deployment_resource_version }
     let(:network_policy_enabled) { true }
     let(:gitlab_workspaces_proxy_namespace) { 'gitlab-workspaces' }
     let(:max_resources_per_workspace) { {} }
     let(:default_resources_per_workspace_container) { {} }
     let(:image_pull_secrets) { [] }
+    let(:processed_devfile_yaml) { example_processed_devfile_yaml }
+    let(:shared_namespace) { "" }
     let(:workspaces_agent_config) do
       config = create(
         :workspaces_agent_config,
@@ -26,7 +32,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Desire
         image_pull_secrets: image_pull_secrets,
         default_resources_per_workspace_container: default_resources_per_workspace_container,
         max_resources_per_workspace: max_resources_per_workspace,
-        network_policy_enabled: network_policy_enabled
+        network_policy_enabled: network_policy_enabled,
+        shared_namespace: shared_namespace
       )
       agent.reload
       config
@@ -39,7 +46,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Desire
         agent: agent,
         user: user,
         desired_state: desired_state,
-        actual_state: actual_state
+        actual_state: actual_state,
+        processed_devfile: processed_devfile_yaml
       )
     end
 
@@ -47,21 +55,26 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Desire
       create_config_to_apply(
         workspace: workspace,
         started: started,
+        desired_state_is_terminated: desired_state_is_terminated,
         include_network_policy: workspace.workspaces_agent_config.network_policy_enabled,
         include_all_resources: include_all_resources,
-        egress_ip_rules: workspace.workspaces_agent_config.network_policy_egress,
+        include_scripts_resources: include_scripts_resources,
+        legacy_scripts_in_container_command: legacy_scripts_in_container_command,
+        egress_ip_rules: workspace.workspaces_agent_config.network_policy_egress.map(&:deep_symbolize_keys),
         max_resources_per_workspace: max_resources_per_workspace,
         default_resources_per_workspace_container: default_resources_per_workspace_container,
         allow_privilege_escalation: workspace.workspaces_agent_config.allow_privilege_escalation,
         use_kubernetes_user_namespaces: workspace.workspaces_agent_config.use_kubernetes_user_namespaces,
         default_runtime_class: workspace.workspaces_agent_config.default_runtime_class,
-        agent_labels: workspace.workspaces_agent_config.labels,
-        agent_annotations: workspace.workspaces_agent_config.annotations,
-        image_pull_secrets: image_pull_secrets
+        agent_labels: workspace.workspaces_agent_config.labels.deep_symbolize_keys,
+        agent_annotations: workspace.workspaces_agent_config.annotations.deep_symbolize_keys,
+        image_pull_secrets: image_pull_secrets.map(&:deep_symbolize_keys),
+        shared_namespace: shared_namespace
       )
     end
 
     subject(:workspace_resources) do
+      # noinspection RubyMismatchedArgumentType -- We are passing a test double
       described_class.generate_desired_config(
         workspace: workspace,
         include_all_resources: include_all_resources,
@@ -69,9 +82,46 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Desire
       )
     end
 
+    it "generates the expected config", :unlimited_max_formatted_output_length do
+      expect(workspace_resources).to eq(expected_config)
+    end
+
+    it "includes the workspace name in all resource names" do
+      resources_without_workspace_name_in_name = workspace_resources.reject do |resource|
+        resource[:metadata][:name].include?(workspace.name)
+      end
+
+      expect(resources_without_workspace_name_in_name).to be_empty
+    end
+
+    context 'when desired_state terminated' do
+      let(:desired_state_is_terminated) { true }
+      let(:desired_state) { states_module::TERMINATED }
+
+      it 'returns expected config with only inventory config maps', :unlimited_max_formatted_output_length do
+        actual = workspace_resources
+        expected = expected_config
+        expect(actual).to eq(expected)
+
+        workspace_resources.each do |resource|
+          resource => {
+            kind: "ConfigMap",
+            metadata: {
+              name: String => name
+            }
+          }
+
+          expect(name).to end_with("-inventory")
+          expect(resource).not_to have_key(:data)
+        end
+      end
+    end
+
     context 'when desired_state results in started=true' do
-      it 'returns expected config with the replicas set to one' do
-        expect(workspace_resources).to eq(expected_config)
+      it 'returns expected config with the replicas set to one', :unlimited_max_formatted_output_length do
+        actual = workspace_resources
+        expected = expected_config
+        expect(actual).to eq(expected)
         workspace_resources => [
           *_,
           {
@@ -88,7 +138,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Desire
     end
 
     context 'when desired_state results in started=false' do
-      let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+      let(:desired_state) { states_module::STOPPED }
       let(:started) { false }
 
       it 'returns expected config with the replicas set to zero' do
@@ -154,6 +204,32 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Desire
       end
     end
 
+    context 'when shared_namespace is not empty' do
+      let(:shared_namespace) { "secret-namespace" }
+      let(:expected_pod_selector_labels) do
+        { "workspaces.gitlab.com/id": workspace.id.to_s }
+      end
+
+      it 'returns expected config with no resource quota and explicit pod selector in network policy' do
+        expect(workspace_resources).to eq(expected_config)
+        resource_quota = workspace_resources.find { |resource| resource.fetch(:kind) == "ResourceQuota" }
+        expect(resource_quota).to be_nil
+        workspace_resources => [
+          *_,
+          {
+            kind: "NetworkPolicy",
+            spec: {
+              podSelector: {
+                matchLabels: pod_selector_labels,
+              }
+            }
+          },
+          *_
+        ]
+        expect(pod_selector_labels).to eq(expected_pod_selector_labels)
+      end
+    end
+
     context 'when include_all_resources is true' do
       let(:include_all_resources) { true }
 
@@ -166,6 +242,18 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Desire
           expect(workspace_resources).to eq(expected_config)
           resource_quota = workspace_resources.find { |resource| resource.fetch(:kind) == 'ResourceQuota' }
           expect(resource_quota).not_to be_nil
+        end
+      end
+
+      context "when postStart events are not present in devfile" do
+        let(:include_scripts_resources) { false }
+        let(:legacy_scripts_in_container_command) { true }
+        let(:processed_devfile_yaml) do
+          read_devfile_yaml("example.legacy-scripts-in-container-command-processed-devfile.yaml.erb")
+        end
+
+        it 'returns expected config without script resources' do
+          expect(workspace_resources).to eq(expected_config)
         end
       end
     end

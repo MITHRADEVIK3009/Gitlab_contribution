@@ -19,6 +19,52 @@ RSpec.describe Projects::RunnersController, feature_category: :fleet_visibility 
     sign_in(user)
   end
 
+  describe '#show' do
+    context 'when user is maintainer' do
+      before_all do
+        project.add_maintainer(user)
+      end
+
+      it 'renders show with 200 status code' do
+        get :show, params: params
+
+        expect(response).to have_gitlab_http_status(:ok)
+      end
+
+      context 'with an instance runner' do
+        let(:runner) { create(:ci_runner, :instance) }
+
+        it 'renders show with 200 status code' do
+          get :show, params: params
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+      end
+    end
+
+    context 'when user is not maintainer' do
+      before_all do
+        project.add_developer(user)
+      end
+
+      it 'renders a 404' do
+        get :show, params: params
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+
+      context 'with an instance runner' do
+        let(:runner) { create(:ci_runner, :instance) }
+
+        it 'renders a 404' do
+          get :show, params: params
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+    end
+  end
+
   describe '#new' do
     let(:params) do
       {
@@ -53,9 +99,15 @@ RSpec.describe Projects::RunnersController, feature_category: :fleet_visibility 
     end
   end
 
-  describe '#register' do
+  describe '#register', :freeze_time do
     subject(:register) do
       get :register, params: { namespace_id: project.namespace, project_id: project, id: new_runner }
+    end
+
+    let(:new_runner) do
+      create(
+        :ci_runner, :unregistered, *runner_traits, :project, projects: [project], registration_type: :authenticated_user
+      )
     end
 
     context 'when user is maintainer' do
@@ -64,9 +116,7 @@ RSpec.describe Projects::RunnersController, feature_category: :fleet_visibility 
       end
 
       context 'when runner can be registered after creation' do
-        let_it_be(:new_runner) do
-          create(:ci_runner, :project, projects: [project], registration_type: :authenticated_user)
-        end
+        let(:runner_traits) { [:created_before_registration_deadline] }
 
         it 'renders a :register template' do
           register
@@ -77,7 +127,7 @@ RSpec.describe Projects::RunnersController, feature_category: :fleet_visibility 
       end
 
       context 'when runner cannot be registered after creation' do
-        let_it_be(:new_runner) { runner }
+        let(:runner_traits) { [:created_after_registration_deadline] }
 
         it 'returns :not_found' do
           register
@@ -93,9 +143,7 @@ RSpec.describe Projects::RunnersController, feature_category: :fleet_visibility 
       end
 
       context 'when runner can be registered after creation' do
-        let_it_be(:new_runner) do
-          create(:ci_runner, :project, projects: [project], registration_type: :authenticated_user)
-        end
+        let(:runner_traits) { [:created_before_registration_deadline] }
 
         it 'returns :not_found' do
           register

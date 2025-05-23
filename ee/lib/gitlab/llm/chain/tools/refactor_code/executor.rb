@@ -51,6 +51,8 @@ module Gitlab
               )
             ].freeze
 
+            PROMPT_VERSION = '^1.0.0'
+
             SLASH_COMMANDS = {
               '/refactor' => {
                 description: 'Refactor the code',

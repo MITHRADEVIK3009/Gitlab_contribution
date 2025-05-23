@@ -1,6 +1,6 @@
-import Vue from 'vue';
+import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlAvatar, GlButton, GlLink } from '@gitlab/ui';
+import { GlAvatar, GlButton, GlLink, GlDaterangePicker } from '@gitlab/ui';
 import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
 import { createAlert } from '~/alert';
 import { confirmAction } from '~/lib/utils/confirm_via_gl_modal/confirm_via_gl_modal';
@@ -31,7 +31,7 @@ const mockRunnerUsage = [
       adminUrl: '/admin/runners/1',
       __typename: 'CiRunner',
     },
-    ciMinutesUsed: '111222333444555666777888999', // tests support for BigInt parsing
+    ciDuration: '111222333444555666777888999', // tests support for BigInt parsing
     __typename: 'CiRunnerUsage',
   },
   {
@@ -42,7 +42,7 @@ const mockRunnerUsage = [
       adminUrl: '/admin/runners/2',
       __typename: 'CiRunner',
     },
-    ciMinutesUsed: 2001,
+    ciDuration: 2001,
     __typename: 'CiRunnerUsage',
   },
   {
@@ -53,12 +53,12 @@ const mockRunnerUsage = [
       adminUrl: null,
       __typename: 'CiRunner',
     },
-    ciMinutesUsed: 2002,
+    ciDuration: 2002,
     __typename: 'CiRunnerUsage',
   },
   {
     runner: null,
-    ciMinutesUsed: 2003,
+    ciDuration: 2003,
     __typename: 'CiRunnerUsage',
   },
 ];
@@ -73,7 +73,7 @@ const mockRunnerUsageByProject = [
       webUrl: '/group1/project1',
       __typename: 'Project',
     },
-    ciMinutesUsed: 1002,
+    ciDuration: 1002,
     __typename: 'CiRunnerUsageByProject',
   },
   {
@@ -85,12 +85,12 @@ const mockRunnerUsageByProject = [
       webUrl: '/group1/project2',
       __typename: 'Project',
     },
-    ciMinutesUsed: 1001,
+    ciDuration: 1001,
     __typename: 'CiRunnerUsageByProject',
   },
   {
     project: null,
-    ciMinutesUsed: 1000,
+    ciDuration: 1000,
     __typename: 'CiRunnerUsageByProject',
   },
 ];
@@ -103,6 +103,7 @@ describe('RunnerUsage', () => {
   let runnerUsageByProjectHandler;
   let runnerUsageExportHandler;
 
+  const findDaterangePicker = () => wrapper.findComponent(GlDaterangePicker);
   const findButton = () => wrapper.findComponent(GlButton);
   const findTopRunnersTable = () => wrapper.findByTestId('top-runners-table');
   const findTopProjectsTable = () => wrapper.findByTestId('top-projects-table');
@@ -145,6 +146,18 @@ describe('RunnerUsage', () => {
     runnerUsageExportHandler = jest.fn();
   });
 
+  it('shows daterange picker', () => {
+    createWrapper();
+
+    expect(findDaterangePicker().props()).toMatchObject({
+      defaultEndDate: new Date('2020-06-30T00:00:00.000Z'),
+      defaultMaxDate: new Date('2020-07-06T00:00:00.000Z'),
+      defaultStartDate: new Date('2020-06-01T00:00:00.000Z'),
+      maxDateRange: 365,
+      tooltip: 'Date range limited to 365 days',
+    });
+  });
+
   describe('when showing data for instance runners', () => {
     beforeEach(async () => {
       createWrapper({ mountFn: mountExtended });
@@ -154,21 +167,53 @@ describe('RunnerUsage', () => {
     it('shows table fields', () => {
       expect(findTopProjectsTable().props('fields')).toMatchObject([
         { key: 'project', label: 'Top projects consuming runners' },
-        { key: 'ciMinutesUsed', label: 'Usage (min)' },
+        { key: 'ciDuration', label: 'Usage (min)' },
       ]);
 
       expect(findTopRunnersTable().props('fields')).toMatchObject([
         { key: 'runner', label: 'Most used instance runners' },
-        { key: 'ciMinutesUsed', label: 'Usage (min)' },
+        { key: 'ciDuration', label: 'Usage (min)' },
       ]);
     });
 
     it('fetches data', () => {
+      const expectedVariables = {
+        fromDate: '2020-06-01T00:00:00.000Z',
+        toDate: '2020-06-30T00:00:00.000Z',
+        runnerType: INSTANCE_TYPE,
+      };
+
       expect(runnerUsageByProjectHandler).toHaveBeenCalledTimes(1);
-      expect(runnerUsageByProjectHandler).toHaveBeenCalledWith({ runnerType: INSTANCE_TYPE });
+      expect(runnerUsageByProjectHandler).toHaveBeenCalledWith(expectedVariables);
 
       expect(runnerUsageHandler).toHaveBeenCalledTimes(1);
-      expect(runnerUsageHandler).toHaveBeenCalledWith({ runnerType: INSTANCE_TYPE });
+      expect(runnerUsageHandler).toHaveBeenCalledWith(expectedVariables);
+    });
+
+    it('fetches data on new date range input', async () => {
+      const updatedFromDate = '2020-06-15T00:00:00.000Z';
+      const updatedToDate = '2020-06-20T00:00:00.000Z';
+
+      findDaterangePicker().vm.$emit('input', {
+        startDate: new Date(updatedFromDate),
+        endDate: new Date(updatedToDate),
+      });
+
+      await nextTick();
+
+      expect(runnerUsageByProjectHandler).toHaveBeenCalledTimes(2);
+      expect(runnerUsageByProjectHandler).toHaveBeenLastCalledWith({
+        fromDate: updatedFromDate,
+        toDate: updatedToDate,
+        runnerType: INSTANCE_TYPE,
+      });
+
+      expect(runnerUsageHandler).toHaveBeenCalledTimes(2);
+      expect(runnerUsageHandler).toHaveBeenLastCalledWith({
+        fromDate: updatedFromDate,
+        toDate: updatedToDate,
+        runnerType: INSTANCE_TYPE,
+      });
     });
 
     it('shows top projects', () => {
@@ -227,27 +272,28 @@ describe('RunnerUsage', () => {
     it('shows table fields', () => {
       expect(findTopProjectsTable().props('fields')).toMatchObject([
         { key: 'project', label: 'Top projects consuming group runners' },
-        { key: 'ciMinutesUsed', label: 'Usage (min)' },
+        { key: 'ciDuration', label: 'Usage (min)' },
       ]);
 
       expect(findTopRunnersTable().props('fields')).toMatchObject([
         { key: 'runner', label: 'Most used group runners' },
-        { key: 'ciMinutesUsed', label: 'Usage (min)' },
+        { key: 'ciDuration', label: 'Usage (min)' },
       ]);
     });
 
     it('fetches data', () => {
-      expect(runnerUsageHandler).toHaveBeenCalledTimes(1);
-      expect(runnerUsageHandler).toHaveBeenCalledWith({
+      const expectedVariables = {
+        fromDate: '2020-06-01T00:00:00.000Z',
+        toDate: '2020-06-30T00:00:00.000Z',
         runnerType: GROUP_TYPE,
         fullPath: 'my-group',
-      });
+      };
+
+      expect(runnerUsageHandler).toHaveBeenCalledTimes(1);
+      expect(runnerUsageHandler).toHaveBeenCalledWith(expectedVariables);
 
       expect(runnerUsageByProjectHandler).toHaveBeenCalledTimes(1);
-      expect(runnerUsageByProjectHandler).toHaveBeenCalledWith({
-        runnerType: GROUP_TYPE,
-        fullPath: 'my-group',
-      });
+      expect(runnerUsageByProjectHandler).toHaveBeenCalledWith(expectedVariables);
     });
   });
 
@@ -266,11 +312,15 @@ describe('RunnerUsage', () => {
     createWrapper({ mountFn: mountExtended });
     await waitForPromises();
 
-    const [, projectRow] = findTopProjects().wrappers.map((w) => w.text());
-    expect(projectRow).toBe('Other projects -');
+    const projectData = findTopProjectsTable()
+      .findAll('td')
+      .wrappers.map((w) => w.text());
+    expect(projectData).toEqual(['Other projects', '-']);
 
-    const [, runnerRow] = findTopRunners().wrappers.map((w) => w.text());
-    expect(runnerRow).toBe('Other runners -');
+    const runnerData = findTopRunnersTable()
+      .findAll('td')
+      .wrappers.map((w) => w.text());
+    expect(runnerData).toEqual(['Other runners', '-']);
   });
 
   describe('CSV export', () => {
@@ -288,7 +338,11 @@ describe('RunnerUsage', () => {
       await clickButton();
 
       expect(runnerUsageExportHandler).toHaveBeenCalledWith({
-        input: { runnerType: INSTANCE_TYPE },
+        input: {
+          fromDate: '2020-06-01T00:00:00.000Z',
+          toDate: '2020-06-30T00:00:00.000Z',
+          runnerType: INSTANCE_TYPE,
+        },
       });
       expect(findButton().props('loading')).toBe(true);
     });
@@ -306,7 +360,12 @@ describe('RunnerUsage', () => {
       await clickButton();
 
       expect(runnerUsageExportHandler).toHaveBeenCalledWith({
-        input: { runnerType: 'GROUP_TYPE', fullPath: 'my-group' },
+        input: {
+          fromDate: '2020-06-01T00:00:00.000Z',
+          toDate: '2020-06-30T00:00:00.000Z',
+          runnerType: GROUP_TYPE,
+          fullPath: 'my-group',
+        },
       });
       expect(findButton().props('loading')).toBe(true);
     });

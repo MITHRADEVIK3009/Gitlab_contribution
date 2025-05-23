@@ -18,6 +18,8 @@ export default {
     GlLink,
     GlSprintf,
     GlButton,
+    AreaChart: () =>
+      import('ee/analytics/analytics_dashboards/components/visualizations/area_chart.vue'),
     LineChart: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/line_chart.vue'),
     ColumnChart: () =>
@@ -44,7 +46,6 @@ export default {
       import(
         'ee/analytics/analytics_dashboards/components/visualizations/contributions/contributions_pushes_chart.vue'
       ),
-
     ContributionsMergeRequestsChart: () =>
       import(
         'ee/analytics/analytics_dashboards/components/visualizations/contributions/contributions_merge_requests_chart.vue'
@@ -57,6 +58,12 @@ export default {
       import(
         'ee/analytics/analytics_dashboards/components/visualizations/contributions/contributions_by_user_table.vue'
       ),
+    NamespaceMetadata: () =>
+      import('ee/analytics/analytics_dashboards/components/visualizations/namespace_metadata.vue'),
+    MergeRequestsThroughputTable: () =>
+      import(
+        'ee/analytics/analytics_dashboards/components/visualizations/merge_requests/throughput_table.vue'
+      ),
   },
   inject: [
     'namespaceId',
@@ -66,6 +73,7 @@ export default {
     'rootNamespaceName',
     'rootNamespaceFullPath',
     'dataSourceClickhouse',
+    'overviewCountsAggregationEnabled',
   ],
   props: {
     visualization: {
@@ -137,9 +145,6 @@ export default {
     isErrorAlert() {
       return this.alertVariant === VARIANT_DANGER;
     },
-    showAlertPopover() {
-      return this.showAlertState && !this.dropdownOpen;
-    },
     showAlertState() {
       return Boolean(this.alertMessages.length > 0 || this.alertDescription.length);
     },
@@ -159,7 +164,7 @@ export default {
       });
     },
     visualizationOptions() {
-      return merge(this.visualization.options, this.visualizationOptionOverrides);
+      return merge({}, this.visualization.options, this.visualizationOptionOverrides);
     },
     aggregatedQueryOverrides() {
       return {
@@ -233,6 +238,7 @@ export default {
             this.visualizationOptionOverrides = visualizationOptionOverrides;
           },
           dataSourceClickhouse: this.dataSourceClickhouse,
+          overviewCountsAggregationEnabled: this.overviewCountsAggregationEnabled,
         });
 
         if (this.currentRequestNumber === requestNumber) {

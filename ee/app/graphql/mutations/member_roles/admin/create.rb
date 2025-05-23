@@ -6,7 +6,7 @@ module Mutations
       class Create < Base
         graphql_name 'MemberRoleAdminCreate'
 
-        authorize :admin_member_role
+        authorize :create_admin_role
 
         def resolve(**args)
           params = canonicalize_for_create(args)
@@ -15,7 +15,7 @@ module Mutations
           raise_resource_not_available_error! if response.error? && response.reason == :unauthorized
 
           {
-            member_role: response.payload[:member_role],
+            member_role: response.payload,
             errors: response.errors
           }
         end

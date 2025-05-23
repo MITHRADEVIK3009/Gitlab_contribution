@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# This concern provides shared functionality to the various approval rule models like
+# ApprovalProjectRule, ApprovalGroupRule, and ApprovalMergeRequestRule.
 module ApprovalRuleLike
   extend ActiveSupport::Concern
   include EachBatch
@@ -13,6 +15,7 @@ module ApprovalRuleLike
   NEWLY_DETECTED = 'newly_detected'
   NEW_NEEDS_TRIAGE = 'new_needs_triage'
   NEW_DISMISSED = 'new_dismissed'
+  NAME_LENGTH_LIMIT = 1024
 
   NEWLY_DETECTED_STATUSES = [NEW_NEEDS_TRIAGE, NEW_DISMISSED].freeze
   DEFAULT_VULNERABILITY_STATUSES = [NEW_NEEDS_TRIAGE, NEW_DISMISSED].freeze
@@ -37,7 +40,7 @@ module ApprovalRuleLike
 
     belongs_to :approval_policy_rule, class_name: 'Security::ApprovalPolicyRule', optional: true
 
-    enum report_type: {
+    enum :report_type, {
       vulnerability: 1, # To be removed after all MRs (related to https://gitlab.com/gitlab-org/gitlab/-/issues/356996) get merged
       license_scanning: 2,
       code_coverage: 3,
@@ -46,6 +49,7 @@ module ApprovalRuleLike
     }
 
     validates :name, presence: true
+    validates :name, length: { maximum: NAME_LENGTH_LIMIT }, if: -> { new_record? || name_changed? }
     validates :approvals_required, numericality: { less_than_or_equal_to: APPROVALS_REQUIRED_MAX, greater_than_or_equal_to: 0 }
     validates :report_type, presence: true, if: :report_approver?
 

@@ -75,6 +75,7 @@ describe('IssuableItem', () => {
   const findStatusEl = () => wrapper.findByTestId('issuable-status');
   const findRelationshipIcons = () => wrapper.findComponent(WorkItemRelationshipIcons);
   const findIssuableTitleLink = () => wrapper.findByTestId('issuable-title-link');
+  const findIssuableCardLinkOverlay = () => wrapper.findByTestId('issuable-card-link-overlay');
 
   describe('computed', () => {
     describe('author', () => {
@@ -774,6 +775,26 @@ describe('IssuableItem', () => {
 
       expect(findIssuablePrefetchTrigger().exists()).toBe(true);
     });
+
+    it('keeps card without link overlay when redirection is allowed and checkbox is hidden', () => {
+      wrapper = createComponent({
+        preventRedirect: false,
+        showCheckbox: false,
+      });
+
+      expect(findIssuableCardLinkOverlay().exists()).toBe(false);
+    });
+
+    it('wraps card with anchor element pointing to issuable URL when redirect is prevented and checkbox is hidden', () => {
+      wrapper = createComponent({
+        preventRedirect: true,
+        showCheckbox: false,
+      });
+
+      expect(findIssuableCardLinkOverlay().exists()).toBe(true);
+      expect(findIssuableCardLinkOverlay().element.tagName).toBe('A');
+      expect(findIssuableCardLinkOverlay().attributes('href')).toBe(mockIssuable.webUrl);
+    });
   });
 
   describe('when item is of unsupported work item type', () => {
@@ -781,18 +802,47 @@ describe('IssuableItem', () => {
 
     const testCases = [
       {
-        type: 'incident',
+        type: 'Work item incident',
         item: {
           ...mockIssuable,
           workItemType: { name: 'Incident' },
         },
       },
       {
-        type: 'Service Desk issue',
+        type: 'Work item Service Desk issue',
         item: {
           ...mockIssuable,
           workItemType: { name: 'Issue' },
           author: { username: 'support-bot' },
+        },
+      },
+      {
+        type: 'Work item test case',
+        item: {
+          ...mockIssuable,
+          workItemType: { name: 'Test Case' },
+        },
+      },
+      {
+        type: 'Legacy incident',
+        item: {
+          ...mockIssuable,
+          type: 'INCIDENT',
+        },
+      },
+      {
+        type: 'Legacy Service Desk issue',
+        item: {
+          ...mockIssuable,
+          type: 'ISSUE',
+          author: { username: 'support-bot' },
+        },
+      },
+      {
+        type: 'Legacy test case',
+        item: {
+          ...mockIssuable,
+          type: 'TEST_CASE',
         },
       },
     ];
@@ -813,18 +863,5 @@ describe('IssuableItem', () => {
         });
       });
     });
-  });
-
-  it('redirects to incident webUrl on row click when issuable item is not a work item', async () => {
-    wrapper = createComponent({
-      preventRedirect: true,
-      showCheckbox: false,
-      issuable: { ...mockIssuable, type: 'INCIDENT', namespace: { fullPath: 'gitlab-org/gitlab' } },
-    });
-
-    await findIssuableItemWrapper().trigger('click');
-
-    expect(wrapper.emitted('select-issuable')).not.toBeDefined();
-    expect(visitUrl).toHaveBeenCalledWith(mockIssuable.webUrl);
   });
 });

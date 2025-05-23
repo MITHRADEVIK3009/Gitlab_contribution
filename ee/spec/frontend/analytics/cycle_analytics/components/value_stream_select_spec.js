@@ -7,12 +7,7 @@ import { mockTracking, unmockTracking } from 'helpers/tracking_helper';
 import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
 import { createMockDirective } from 'helpers/vue_mock_directive';
 import { dismissGlobalAlertById } from '~/lib/utils/global_alerts';
-import {
-  valueStreams,
-  defaultStageConfig,
-  newValueStreamPath,
-  editValueStreamPath,
-} from '../mock_data';
+import { valueStreams, newValueStreamPath, editValueStreamPath } from '../mock_data';
 
 jest.mock('~/lib/utils/global_alerts', () => ({
   dismissGlobalAlertById: jest.fn(),
@@ -35,13 +30,10 @@ describe('ValueStreamSelect', () => {
   const fakeStore = ({ initialState = {} }) =>
     new Vuex.Store({
       state: {
-        isCreatingValueStream: false,
         isDeletingValueStream: false,
-        createValueStreamErrors: {},
         deleteValueStreamError: null,
         valueStreams: [],
         selectedValueStream: {},
-        defaultStageConfig,
         ...initialState,
       },
       actions: {

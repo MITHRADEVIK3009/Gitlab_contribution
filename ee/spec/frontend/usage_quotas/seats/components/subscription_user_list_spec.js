@@ -29,9 +29,11 @@ import RemoveBillableMemberModal from 'ee/usage_quotas/seats/components/remove_b
 import waitForPromises from 'helpers/wait_for_promises';
 import * as GroupsApi from 'ee/api/groups_api';
 import { createAlert } from '~/alert';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 
 jest.mock('~/alert');
 jest.mock('ee/api/groups_api');
+jest.mock('~/sentry/sentry_browser_wrapper');
 
 Vue.use(VueApollo);
 
@@ -52,19 +54,15 @@ describe('SubscriptionUserList', () => {
   useLocalStorageSpy();
   useFakeDate('2025-03-16T15:00:00.000Z');
 
+  /** @type {import('helpers/vue_test_utils_helper').ExtendedWrapper} */
   let wrapper;
+  /** @type { jest.Mock } */
+  let billableMembersMockHandler;
 
   const localStorageKey = `13-${DELETED_BILLABLE_MEMBERS_STORAGE_KEY_SUFFIX}`;
   const localStorageExpireKey = `13-${DELETED_BILLABLE_MEMBERS_EXPIRES_STORAGE_KEY_SUFFIX}`;
   const fiveMinutesBeforeNow = () => new Date().getTime() - FIVE_MINUTES_IN_MS;
   const fiveMinutesFromNow = () => new Date().getTime() + FIVE_MINUTES_IN_MS;
-
-  const billableMembersMockHandler = jest.fn().mockResolvedValue({
-    total: mockTableItems.length,
-    page: 1,
-    perPage: 5,
-    members: mockTableItems,
-  });
 
   const createComponent = ({ mountFn = shallowMount, provide = {}, props = {} } = {}) => {
     const resolvers = {
@@ -132,6 +130,15 @@ describe('SubscriptionUserList', () => {
     return tableWrapper.findAll('tbody tr').wrappers.map(serializeTableRow);
   };
 
+  beforeEach(() => {
+    billableMembersMockHandler = jest.fn().mockResolvedValue({
+      total: mockTableItems.length,
+      page: 1,
+      perPage: 5,
+      members: mockTableItems,
+    });
+  });
+
   afterEach(() => {
     localStorage.clear();
   });
@@ -180,6 +187,10 @@ describe('SubscriptionUserList', () => {
       });
     });
 
+    it('does not display the table in busy state', () => {
+      expect(findTable().attributes('busy')).toBeUndefined();
+    });
+
     it('pagination is rendered and passed correct values', () => {
       const pagination = findPagination();
 
@@ -206,33 +217,53 @@ describe('SubscriptionUserList', () => {
     describe('when removing a billable user', () => {
       const user = mockTableItems[0];
 
-      beforeEach(async () => {
-        GroupsApi.removeBillableMemberFromGroup.mockResolvedValue();
+      describe('when the request succeed', () => {
+        beforeEach(async () => {
+          GroupsApi.removeBillableMemberFromGroup.mockResolvedValue();
 
-        await createComponent({ provide: { namespaceId: 13 } });
-        // call removeBillableMember from the modal
-        await findRemoveBillableMemberModal().vm.$emit('removeBillableMember', user.id);
+          await createComponent({ provide: { namespaceId: 13 } });
+          // call removeBillableMember from the modal
+          await findRemoveBillableMemberModal().vm.$emit('removeBillableMember', user.id);
+        });
+
+        it('sets the local storage key for the member id', () => {
+          expect(localStorage.setItem).toHaveBeenCalledWith(localStorageKey, `[${user.id}]`);
+        });
+
+        it('sets the local storage key for expiration', () => {
+          expect(localStorage.setItem).toHaveBeenCalledWith(
+            localStorageExpireKey,
+            fiveMinutesFromNow(),
+          );
+        });
       });
 
-      it('sets the local storage key for the member id', () => {
-        expect(localStorage.setItem).toHaveBeenCalledWith(localStorageKey, `[${user.id}]`);
-      });
+      describe('when the request fails', () => {
+        beforeEach(async () => {
+          GroupsApi.removeBillableMemberFromGroup.mockRejectedValueOnce();
 
-      it('sets the local storage key for expiration', () => {
-        expect(localStorage.setItem).toHaveBeenCalledWith(
-          localStorageExpireKey,
-          fiveMinutesFromNow(),
-        );
+          await createComponent({ provide: { namespaceId: 13 } });
+        });
+
+        it('does not adds the memberId to local storage', async () => {
+          localStorage.clear();
+          // call removeBillableMember from the modal
+          await findRemoveBillableMemberModal().vm.$emit('removeBillableMember', user.id);
+          expect(localStorage.setItem).not.toHaveBeenCalled();
+        });
       });
 
       describe('when removing another member', () => {
-        beforeEach(() => findRemoveBillableMemberModal().vm.$emit('removeBillableMember', 13));
+        beforeEach(async () => {
+          GroupsApi.removeBillableMemberFromGroup.mockResolvedValue();
 
-        it('sets the local storage key for the member id', async () => {
-          // TODO: consider removing the next line
-          await nextTick();
+          await createComponent({ provide: { namespaceId: 13 } });
+          await findRemoveBillableMemberModal().vm.$emit('removeBillableMember', user.id);
+          await findRemoveBillableMemberModal().vm.$emit('removeBillableMember', 3);
+        });
 
-          expect(localStorage.setItem).toHaveBeenLastCalledWith(localStorageKey, `[${user.id},13]`);
+        it('sets the local storage key for the member id', () => {
+          expect(localStorage.setItem).toHaveBeenCalledWith(localStorageKey, `[${user.id},3]`);
         });
 
         it('sets the local storage key for expiration', () => {
@@ -439,34 +470,26 @@ describe('SubscriptionUserList', () => {
     });
   });
 
-  describe('Loading state', () => {
-    beforeEach(() => {
-      createComponent();
-    });
-
-    it('displays table in busy state', () => {
-      // the table is in busy state when $apollo.loading since we didn't wait for the promise to resolve
-      expect(findTable().attributes('busy')).toBe('true');
-    });
-
-    it('does not display the table in busy state after the query has loaded', async () => {
-      await waitForPromises();
-
-      expect(findTable().attributes('busy')).toBeUndefined();
-    });
-  });
-
   describe('search box', () => {
     beforeEach(() => {
       return createComponent();
     });
 
     it('input event changes search property', async () => {
-      expect(billableMembersMockHandler).toHaveBeenCalledTimes(2);
-
+      billableMembersMockHandler.mockClear();
       findSearchAndSortBar().vm.$emit('onFilter', 'search string');
       await nextTick();
-      expect(billableMembersMockHandler).toHaveBeenCalledTimes(3);
+      expect(billableMembersMockHandler).toHaveBeenCalledWith(
+        expect.any(Object),
+        {
+          namespaceId: 1,
+          page: 1,
+          search: 'search string',
+          sort: 'last_activity_on_desc',
+        },
+        expect.any(Object),
+        expect.any(Object),
+      );
     });
 
     it('contains the correct sort options', () => {
@@ -487,6 +510,30 @@ describe('SubscriptionUserList', () => {
           variant: 'success',
         });
       });
+    });
+  });
+
+  describe('Loading state', () => {
+    beforeEach(() => {
+      billableMembersMockHandler.mockImplementation(() => new Promise(() => {}));
+      createComponent();
+    });
+
+    it('displays table in busy state', () => {
+      expect(findTable().attributes('busy')).toBe('true');
+    });
+  });
+
+  describe('Error handling', () => {
+    const ERROR = new Error('error');
+
+    beforeEach(() => {
+      billableMembersMockHandler.mockRejectedValue(ERROR);
+      return createComponent();
+    });
+
+    it('logs the error to Sentry', () => {
+      expect(Sentry.captureException).toHaveBeenCalledWith(ERROR);
     });
   });
 });

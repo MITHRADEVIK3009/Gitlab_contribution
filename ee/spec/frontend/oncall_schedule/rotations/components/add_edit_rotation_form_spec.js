@@ -1,7 +1,7 @@
-import { GlDropdownItem, GlTokenSelector, GlFormGroup, GlToggle } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { GlTokenSelector, GlFormGroup, GlToggle } from '@gitlab/ui';
 import { cloneDeep, merge } from 'lodash';
 import { nextTick } from 'vue';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import AddEditRotationForm from 'ee/oncall_schedules/components/rotations/components/add_edit_rotation_form.vue';
 import { formEmptyState } from 'ee/oncall_schedules/components/rotations/components/add_edit_rotation_modal.vue';
 import { LENGTH_ENUM } from 'ee/oncall_schedules/constants';
@@ -15,7 +15,7 @@ describe('AddEditRotationForm', () => {
   let wrapper;
 
   const createComponent = ({ data = {}, props = {} } = {}) => {
-    wrapper = shallowMount(AddEditRotationForm, {
+    wrapper = shallowMountExtended(AddEditRotationForm, {
       data() {
         return {
           ...data,
@@ -42,20 +42,16 @@ describe('AddEditRotationForm', () => {
   };
 
   const findRotationLength = () => wrapper.find('[id="rotation-length"]');
-  const findRotationStartTime = () => wrapper.find('[data-testid="rotation-start-time"]');
-  const findRotationEndsContainer = () => wrapper.find('[data-testid="rotation-ends-on"]');
+  const findRotationStartTime = () => wrapper.findByTestId('rotation-start-time');
+  const findRotationEndTime = () => wrapper.findByTestId('rotation-end-time');
+  const findRotationEndsContainer = () => wrapper.findByTestId('rotation-ends-on');
   const findEndDateToggle = () => wrapper.findComponent(GlToggle);
-  const findRotationEndTime = () => wrapper.find('[data-testid="rotation-end-time"]');
   const findUserSelector = () => wrapper.findComponent(GlTokenSelector);
   const findRotationFormGroups = () => wrapper.findAllComponents(GlFormGroup);
-  const findStartsOnTimeOptions = () => findRotationStartTime().findAllComponents(GlDropdownItem);
-  const findEndsOnTimeOptions = () => findRotationEndTime().findAllComponents(GlDropdownItem);
-  const findRestrictedToToggle = () => wrapper.find('[data-testid="restricted-to-toggle"]');
-  const findRestrictedToContainer = () => wrapper.find('[data-testid="restricted-to-time"]');
-  const findRestrictedFromOptions = () =>
-    wrapper.find('[data-testid="restricted-from"]').findAllComponents(GlDropdownItem);
-  const findRestrictedToOptions = () =>
-    wrapper.find('[data-testid="restricted-to"]').findAllComponents(GlDropdownItem);
+  const findRestrictedToToggle = () => wrapper.findByTestId('restricted-to-toggle');
+  const findRestrictedToContainer = () => wrapper.findByTestId('restricted-to-time');
+  const findRestrictedFromListbox = () => wrapper.findByTestId('restricted-from');
+  const findRestrictedToListbox = () => wrapper.findByTestId('restricted-to');
 
   describe('Rotation form validation', () => {
     beforeEach(() => {
@@ -96,7 +92,7 @@ describe('AddEditRotationForm', () => {
     it('should emit an event with selected value on time selection', () => {
       const option = 3;
       createComponent();
-      findStartsOnTimeOptions().at(option).vm.$emit('click');
+      findRotationStartTime().vm.$emit('select', option);
       const emittedEvent = wrapper.emitted('update-rotation-form');
       expect(emittedEvent).toHaveLength(1);
       expect(emittedEvent[0][0]).toEqual({ type: 'startsAt.time', value: option });
@@ -118,7 +114,7 @@ describe('AddEditRotationForm', () => {
         },
       });
       await nextTick();
-      expect(findStartsOnTimeOptions().at(time).props('isChecked')).toBe(true);
+      expect(findRotationStartTime().props('selected')).toBe(time);
     });
   });
 
@@ -151,9 +147,9 @@ describe('AddEditRotationForm', () => {
     });
 
     it('should emit an event with selected value on time selection', () => {
-      createComponent({ props: { form: { isEndDateEnabled: true } } });
       const option = 3;
-      findEndsOnTimeOptions().at(option).vm.$emit('click');
+      createComponent({ props: { form: { isEndDateEnabled: true } } });
+      findRotationEndTime().vm.$emit('select', option);
       const emittedEvent = wrapper.emitted('update-rotation-form');
       expect(emittedEvent).toHaveLength(1);
       expect(emittedEvent[0][0]).toEqual({ type: 'endsAt.time', value: option });
@@ -178,9 +174,8 @@ describe('AddEditRotationForm', () => {
           },
         },
       });
-      findEndDateToggle().vm.$emit('change', true);
       await nextTick();
-      expect(findEndsOnTimeOptions().at(time).props('isChecked')).toBe(true);
+      expect(findRotationEndTime().props('selected')).toBe(time);
     });
   });
 
@@ -216,11 +211,10 @@ describe('AddEditRotationForm', () => {
     describe('when a rotation restriction is selected', () => {
       const timeFrom = 5;
       const timeTo = 22;
-
       it('should emit an event with selected value on restricted FROM time selection', () => {
         createComponent({ props: { form: { ...formEmptyState, isRestrictedToTime: true } } });
-        findRestrictedFromOptions().at(timeFrom).vm.$emit('click');
-        findRestrictedToOptions().at(timeTo).vm.$emit('click');
+        findRestrictedFromListbox().vm.$emit('select', timeFrom);
+        findRestrictedToListbox().vm.$emit('select', timeTo);
         const emittedEvent = wrapper.emitted('update-rotation-form');
         expect(emittedEvent).toHaveLength(2);
         expect(emittedEvent[0][0]).toEqual({ type: 'restrictedTo.startTime', value: timeFrom });
@@ -237,8 +231,8 @@ describe('AddEditRotationForm', () => {
             },
           },
         });
-        expect(findRestrictedFromOptions().at(timeFrom).props('isChecked')).toBe(true);
-        expect(findRestrictedToOptions().at(timeTo).props('isChecked')).toBe(true);
+        expect(findRestrictedFromListbox().props('selected')).toBe(timeFrom);
+        expect(findRestrictedToListbox().props('selected')).toBe(timeTo);
       });
     });
   });

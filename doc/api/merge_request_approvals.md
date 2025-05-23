@@ -83,6 +83,25 @@ does not match, the response code is `409`.
 }
 ```
 
+### Approvals for automated merge requests
+
+If you use the API to create and immediately approve a merge request, your automation
+might approve the merge request before the commit is fully processed. By default, adding
+a new commit to a merge request
+[resets any existing approvals](../user/project/merge_requests/approvals/settings.md#remove-all-approvals-when-commits-are-added-to-the-source-branch).
+When this happens, the **Activity** area of the merge request shows a sequence of
+messages like this:
+
+- `(botname)` approved this merge request 5 minutes ago
+- `(botname)` added 1 commit 5 minutes ago
+- `(botname)` reset approvals from `(botname)` by pushing to the branch 5 minutes ago
+
+To ensure automated approvals are not applied before commit processing is complete,
+your automation should add a wait (or `sleep`) function until:
+
+- The `detailed_merge_status` attribute is not in either the `checking` or `approvals_syncing` states.
+- The merge request diff contains a `patch_id_sha` that is not NULL.
+
 ## Unapprove merge request
 
 If you did approve a merge request, you can unapprove it using the following
@@ -505,7 +524,7 @@ Supported attributes:
 |-------------------------------------|-------------------|----------|-------------|
 | `id`                                | integer or string | Yes      | The ID or [URL-encoded path of a project](rest/_index.md#namespaced-paths). |
 | `approvals_required`                | integer           | Yes      | The number of required approvals for this rule. |
-| `name`                              | string            | Yes      | The name of the approval rule. |
+| `name`                              | string            | Yes      | The name of the approval rule. Limited to 1024 characters. |
 | `applies_to_all_protected_branches` | boolean           | No       | Whether to apply the rule to all protected branches. If set to `true`, ignores the value of `protected_branch_ids`. Default is `false`. [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/335316) in GitLab 15.3. |
 | `group_ids`                         | Array             | No       | The IDs of groups as approvers. |
 | `protected_branch_ids`              | Array             | No       | The IDs of protected branches to scope the rule by. To identify the ID, [use the API](protected_branches.md#list-protected-branches). |
@@ -635,7 +654,7 @@ PUT /projects/:id/approval_rules/:approval_rule_id
 {{< alert type="note" >}}
 
 Approvers and groups (except hidden groups not in the `users` or `groups`
-parameters) are **removed**. Hidden groups are private groups the user doesn't
+parameters) are removed. Hidden groups are private groups the user doesn't
 have permission to view. Hidden groups are not removed by default unless the
 `remove_hidden_groups` parameter is `true`. This ensures hidden groups are
 not removed unintentionally when a user updates an approval rule.
@@ -646,12 +665,12 @@ Supported attributes:
 
 | Attribute                           | Type              | Required | Description |
 |-------------------------------------|-------------------|----------|-------------|
-| `id`                                | integer or string | Yes      | The ID or [URL-encoded path of a project](rest/_index.md#namespaced-paths). |
-| `approvals_required`                | integer           | Yes      | The number of required approvals for this rule. |
 | `approval_rule_id`                  | integer           | Yes      | The ID of a approval rule. |
-| `name`                              | string            | Yes      | The name of the approval rule. |
+| `id`                                | integer or string | Yes      | The ID or [URL-encoded path of a project](rest/_index.md#namespaced-paths). |
 | `applies_to_all_protected_branches` | boolean           | No       | Whether to apply the rule to all protected branches. If set to `true`, it ignores the value of `protected_branch_ids`. [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/335316) in GitLab 15.3. |
+| `approvals_required`                | integer           | No       | The number of required approvals for this rule. |
 | `group_ids`                         | Array             | No       | The IDs of groups as approvers. |
+| `name`                              | string            | No       | The name of the approval rule. Limited to 1024 characters. |
 | `protected_branch_ids`              | Array             | No       | The IDs of protected branches to scope the rule by. To identify the ID, [use the API](protected_branches.md#list-protected-branches). |
 | `remove_hidden_groups`              | boolean           | No       | Whether to remove hidden groups from the approval rule. |
 | `user_ids`                          | Array             | No       | The IDs of users as approvers. If you provide both `user_ids` and `usernames`, it adds both lists of users. |
@@ -1101,7 +1120,7 @@ Supported attributes:
 | `id`                       | integer or string | Yes | The ID or [URL-encoded path of a project](rest/_index.md#namespaced-paths) |
 | `approvals_required`       | integer           | Yes | The number of required approvals for this rule.                              |
 | `merge_request_iid`        | integer           | Yes | The IID of the merge request.                                                |
-| `name`                     | string            | Yes | The name of the approval rule.                                               |
+| `name`                     | string            | Yes | The name of the approval rule. Limited to 1024 characters.                                               |
 | `approval_project_rule_id` | integer           | No | The ID of a project's approval rule.                                     |
 | `group_ids`                | Array             | No | The IDs of groups as approvers.                                              |
 | `user_ids`                 | Array             | No | The IDs of users as approvers. If you provide both `user_ids` and `usernames`, it adds both lists of users. |
@@ -1180,7 +1199,7 @@ To update merge request approval rules, use this endpoint:
 PUT /projects/:id/merge_requests/:merge_request_iid/approval_rules/:approval_rule_id
 ```
 
-This endpoint **removes** any approvers and groups not in the `users` or `groups` parameters.
+This endpoint removes any approvers and groups not in the `users` or `groups` parameters.
 
 You can't update `report_approver` or `code_owner` rules, as these rules are system-generated.
 
@@ -1193,7 +1212,7 @@ Supported attributes:
 | `merge_request_iid`    | integer           | Yes      | The IID of a merge request. |
 | `approvals_required`   | integer           | No       | The number of required approvals for this rule. |
 | `group_ids`            | Array             | No       | The IDs of groups as approvers. |
-| `name`                 | string            | No       | The name of the approval rule. |
+| `name`                 | string            | No       | The name of the approval rule. Limited to 1024 characters. |
 | `remove_hidden_groups` | boolean           | No       | Whether to remove hidden groups. |
 | `user_ids`             | Array             | No       | The IDs of users as approvers. If you provide both `user_ids` and `usernames`, it adds both lists of users. |
 | `usernames`            | string array      | No       | The usernames of approvers for this rule (same as `user_ids` but requires a list of usernames). If you provide both `user_ids` and `usernames`, it adds both lists of users. |
@@ -1389,7 +1408,7 @@ Supported attributes:
 |----------------------|-------------------|----------|-------------|
 | `id`                 | integer or string | Yes      | The ID or [URL-encoded path of a group](rest/_index.md#namespaced-paths). |
 | `approvals_required` | integer           | Yes      | The number of required approvals for this rule. |
-| `name`               | string            | Yes      | The name of the approval rule. |
+| `name`               | string            | Yes      | The name of the approval rule. Limited to 1024 characters. |
 | `group_ids`          | array             | No       | The IDs of groups as approvers. |
 | `rule_type`          | string            | No       | The rule type. `any_approver` is a pre-configured default rule with `approvals_required` at `0`. Other rules are `regular` (used for regular [merge request approval rules](../user/project/merge_requests/approvals/rules.md)) and `report_approver`. Don't use this field to build approval rules from the API. The `report_approver` field is used when GitLab creates an approval rule from configured and enabled [merge request approval policies](../user/application_security/policies/merge_request_approval_policies.md). |
 | `user_ids`           | array             | No       | The IDs of users as approvers. |
@@ -1469,7 +1488,7 @@ Supported attributes:
 | `id`                 | integer or string | Yes      | The ID or [URL-encoded path of a group](rest/_index.md#namespaced-paths). |
 | `approvals_required` | string            | No       | The number of required approvals for this rule. |
 | `group_ids`          | integer           | No       | The IDs of users as approvers. |
-| `name`               | string            | No       | The name of the approval rule. |
+| `name`               | string            | No       | The name of the approval rule. Limited to 1024 characters. |
 | `rule_type`          | array             | No       | The rule type. `any_approver` is a pre-configured default rule with `approvals_required` at `0`. Other rules are `regular` (used for regular [merge request approval rules](../user/project/merge_requests/approvals/rules.md)) and `report_approver`. Don't use this field to build approval rules from the API. The `report_approver` field is used when GitLab creates an approval rule from configured and enabled [merge request approval policies](../user/application_security/policies/merge_request_approval_policies.md). |
 | `user_ids`           | array             | No       | The IDs of groups as approvers. |
 

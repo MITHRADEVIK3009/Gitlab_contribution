@@ -37,6 +37,7 @@ module Admin
     feature_category :pages, [:lets_encrypt_terms_of_service]
     feature_category :observability, [:reset_error_tracking_access_token]
     feature_category :global_search, [:search]
+    feature_category :environment_management, [:usage_quotas]
 
     VALID_SETTING_PANELS = %w[general repository
       ci_cd reporting metrics_and_profiling
@@ -197,6 +198,7 @@ module Admin
         :lets_encrypt_notification_email,
         :lets_encrypt_terms_of_service_accepted,
         :domain_denylist_file,
+        :deletion_adjourned_period,
         :raw_blob_request_limit,
         :issues_create_limit,
         :notes_create_limit,

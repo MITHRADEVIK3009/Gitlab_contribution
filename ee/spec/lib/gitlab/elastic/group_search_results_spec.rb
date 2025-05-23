@@ -301,7 +301,10 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
         assert_named_queries(
           'work_item:match:search_terms',
           'filters:level:group:ancestry_filter:descendants',
-          'filters:non_confidential:groups'
+          'filters:confidentiality:groups:non_confidential:public',
+          'filters:confidentiality:groups:non_confidential:internal',
+          'filters:confidentiality:groups:non_confidential:private',
+          without: %w[filters:confidentiality:groups:confidential:private]
         )
       end
 
@@ -321,7 +324,10 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
           assert_named_queries(
             'work_item:match:search_terms',
             'filters:level:group:ancestry_filter:descendants',
-            'filters:non_confidential:groups'
+            'filters:confidentiality:groups:non_confidential:public',
+            'filters:confidentiality:groups:non_confidential:internal',
+            'filters:confidentiality:groups:non_confidential:private',
+            'filters:confidentiality:groups:confidential:private'
           )
         end
       end
@@ -440,10 +446,32 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
   end
 
   describe 'query performance' do
-    include_examples 'does not hit Elasticsearch twice for objects and counts',
-      %w[projects notes blobs wiki_blobs commits issues merge_requests epics milestones users]
-    include_examples 'does not load results for count only queries',
-      %w[projects notes blobs wiki_blobs commits issues merge_requests epics milestones users]
+    allowed_scopes = %w[projects notes blobs wiki_blobs commits issues merge_requests epics milestones users]
+    scopes_with_notes_query = %w[issues]
+
+    include_examples 'calls Elasticsearch the expected number of times', scopes: (allowed_scopes - scopes_with_notes_query), scopes_with_multiple: scopes_with_notes_query
+
+    context 'when search_work_item_queries_notes flag is false' do
+      before do
+        stub_feature_flags(search_work_item_queries_notes: false)
+      end
+
+      include_examples 'calls Elasticsearch the expected number of times', scopes: allowed_scopes, scopes_with_multiple: []
+    end
+
+    allowed_scopes_and_index_names = [
+      %W[projects #{Project.index_name}],
+      %W[notes #{Note.index_name}],
+      %W[blobs #{Repository.index_name}],
+      %W[wiki_blobs #{Wiki.index_name}],
+      %W[commits #{Elastic::Latest::CommitConfig.index_name}],
+      %W[issues #{::Search::Elastic::References::WorkItem.index}],
+      %W[merge_requests #{MergeRequest.index_name}],
+      %W[epics #{::Search::Elastic::References::WorkItem.index}],
+      %W[milestones #{Milestone.index_name}],
+      %W[users #{User.index_name}]
+    ]
+    include_examples 'does not load results for count only queries', allowed_scopes_and_index_names
   end
 
   describe '#scope_options' do

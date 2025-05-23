@@ -4,6 +4,8 @@ module Resolvers
   module Namespaces
     # rubocop:disable Graphql/ResolverType -- inherited from Resolvers::WorkItemsResolver
     class WorkItemsResolver < ::Resolvers::WorkItemsResolver
+      include TimeFrameArguments
+
       argument :include_ancestors, GraphQL::Types::Boolean,
         required: false,
         default_value: false,
@@ -21,6 +23,8 @@ module Resolvers
         experiment: { milestone: '17.5' }
 
       def ready?(**args)
+        validate_timeframe_limit!(args[:timeframe]) if args[:timeframe]
+
         super && resource_parent.namespace_work_items_enabled?
       end
 
@@ -30,7 +34,7 @@ module Resolvers
       def finder(args)
         ::WorkItems::WorkItemsFinder.new(
           current_user,
-          args.merge(group_id: resource_parent)
+          args.merge(group_id: resource_parent, **transform_timeframe_parameters(args))
         )
       end
     end

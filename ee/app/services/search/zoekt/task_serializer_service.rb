@@ -4,8 +4,11 @@ module Search
   module Zoekt
     class TaskSerializerService
       INDEXING_TIMEOUT_S = 1.5.hours.to_i
-
       attr_reader :task
+
+      def self.execute(...)
+        new(...).execute
+      end
 
       def initialize(task)
         @task = task
@@ -33,10 +36,6 @@ module Search
         end
       end
 
-      def self.execute(...)
-        new(...).execute
-      end
-
       private
 
       def index_repo_payload
@@ -52,7 +51,7 @@ module Search
           address = "unix:#{Rails.root.join(path)}"
         end
 
-        {
+        payload = {
           GitalyConnectionInfo: {
             Address: address,
             Token: connection_info['token'],
@@ -64,6 +63,8 @@ module Search
           FileSizeLimit: Gitlab::CurrentSettings.elasticsearch_indexed_file_size_limit_kb.kilobytes,
           Timeout: "#{INDEXING_TIMEOUT_S}s"
         }
+        payload[:Parallelism] = ::Gitlab::CurrentSettings.zoekt_indexing_parallelism
+        payload
       end
 
       def force_index_repo_payload

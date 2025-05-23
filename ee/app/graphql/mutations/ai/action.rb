@@ -28,6 +28,10 @@ module Mutations
         required: false,
         description: "Global ID of the project the user is acting on."
 
+      argument :root_namespace_id, ::Types::GlobalIDType[::Namespace],
+        required: false,
+        description: "Global ID of the top-level namespace the user is acting on."
+
       argument :conversation_type, Types::Ai::Conversations::Threads::ConversationTypeEnum,
         required: false,
         description: 'Conversation type of the thread.'
@@ -41,7 +45,7 @@ module Mutations
       field :errors, [GraphQL::Types::String],
         null: false,
         scopes: [:api, :ai_features],
-        description: 'Errors encountered during execution of the mutation.'
+        description: 'Errors encountered during the mutation.'
 
       field :request_id, GraphQL::Types::String,
         scopes: [:api, :ai_features],
@@ -134,7 +138,7 @@ module Mutations
 
         current_user.ai_conversation_threads.find(thread_id.model_id)
       rescue ActiveRecord::RecordNotFound
-        raise Gitlab::Graphql::Errors::ArgumentError, "Thread #{thread_id.model_id} is not found."
+        raise Gitlab::Graphql::Errors::ArgumentError, "Thread not found. It may have expired."
       end
 
       def create_thread(conversation_type)
@@ -174,15 +178,13 @@ module Mutations
 
       def extract_method_params!(attributes)
         options = attributes.extract!(:client_subscription_id, :platform_origin, :project_id,
-          :conversation_type, :thread_id)
+          :conversation_type, :thread_id, :root_namespace_id)
         methods = methods(attributes.transform_values(&:to_h))
 
         # At this point, we only have one method since we filtered it in `#ready?`
         # so we can safely get the first.
         method = methods.each_key.first
         method_arguments = options.merge(methods[method])
-
-        method_arguments.delete(:additional_context) if Feature.disabled?(:duo_additional_context, current_user)
 
         [method_arguments.delete(:resource_id), method, method_arguments]
       end

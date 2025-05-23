@@ -554,37 +554,6 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
       end
     end
 
-    describe 'project access requested' do
-      let(:project) do
-        create(:project, :public) do |project|
-          project.add_maintainer(project.first_owner)
-        end
-      end
-
-      let(:project_member) do
-        project.request_access(user)
-        project.requesters.find_by(user_id: user.id)
-      end
-
-      subject { described_class.member_access_requested_email('project', project_member.id, recipient.id) }
-
-      it_behaves_like 'an email sent from GitLab'
-      it_behaves_like 'it should not have Gmail Actions links'
-      it_behaves_like "a user cannot unsubscribe through footer link"
-      it_behaves_like 'appearance header and footer enabled'
-      it_behaves_like 'appearance header and footer not enabled'
-
-      it 'contains all the useful information' do
-        to_emails = subject.header[:to].addrs.map(&:address)
-        expect(to_emails).to eq([recipient.notification_email_or_default])
-
-        is_expected.to have_subject "Request to join the #{project.full_name} project"
-        is_expected.to have_body_text project.full_name
-        is_expected.to have_body_text project_project_members_url(project)
-        is_expected.to have_body_text project_member.human_access
-      end
-    end
-
     describe 'project access changed' do
       let(:owner) { create(:user, name: "Chang O'Keefe") }
       let(:project) { create(:project, :public, namespace: owner.namespace) }
@@ -710,6 +679,8 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
       end
 
       shared_examples 'a discussion note email' do |model|
+        let(:noteable_url_args) { {} }
+
         it_behaves_like 'it should have Gmail Actions links'
 
         # Two tests with flakiness:1 are coming from this test:
@@ -730,9 +701,15 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
 
         it 'contains an introduction' do
           issuable_url = "project_#{note.noteable_type.underscore}_url"
+          issuable_url = "project_wiki_url" if note.for_wiki_page?
           anchor = "note_#{note.id}"
 
-          is_expected.to have_body_text "started a new <a href=\"#{public_send(issuable_url, project, note.noteable, anchor: anchor)}\">discussion</a>"
+          is_expected.to have_body_text(
+            format(
+              "started a new <a href=\"%{url}\">discussion</a>",
+              url: public_send(issuable_url, project, note.noteable, anchor: anchor, **noteable_url_args)
+            )
+          )
         end
 
         context 'when a comment on an existing discussion' do
@@ -841,6 +818,44 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
 
         it 'contains a link to the issue note' do
           is_expected.to have_body_text note_on_issue_path
+        end
+      end
+
+      describe 'on a wiki_page' do
+        let(:wiki_page_meta) { create(:wiki_page_meta, canonical_slug: 'slug', container: project) }
+        let(:note) { create_note }
+
+        let(:note_on_wiki_path) { project_wiki_page_url(wiki_page_meta, anchor: "note_#{note.id}") }
+
+        def create_note
+          create(:discussion_note_on_wiki_page, noteable: wiki_page_meta, project: project, author: note_author)
+        end
+
+        before do
+          allow(note).to receive(:noteable).and_return(wiki_page_meta)
+        end
+
+        subject { described_class.note_wiki_page_email(recipient.id, note.id) }
+
+        it_behaves_like 'a discussion note email', :discussion_note_on_wiki_page do
+          let(:noteable_url_args) { { id: wiki_page_meta.canonical_slug } }
+        end
+
+        it_behaves_like 'an answer to an existing thread with reply-by-email enabled' do
+          let(:model) { wiki_page_meta }
+        end
+
+        it_behaves_like 'it should show Gmail Actions View Wiki link'
+        it_behaves_like 'an unsubscribeable thread'
+        it_behaves_like 'appearance header and footer enabled'
+        it_behaves_like 'appearance header and footer not enabled'
+
+        it 'has the correct subject' do
+          is_expected.to have_subject("Re: a-known-name | #{wiki_page_meta.title} (slug)")
+        end
+
+        it 'contains a link to the wiki page note' do
+          is_expected.to have_body_text note_on_wiki_path
         end
       end
     end
@@ -1554,34 +1569,6 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
   end
 
   context 'for a group' do
-    describe 'group access requested' do
-      let(:group) { create(:group, :public) }
-      let(:organization) { group.organization }
-      let(:group_member) do
-        group.request_access(user)
-        group.requesters.find_by(user_id: user.id)
-      end
-
-      subject { described_class.member_access_requested_email('group', group_member.id, recipient.id) }
-
-      it_behaves_like 'an email sent from GitLab'
-      it_behaves_like 'an email sent to a user'
-      it_behaves_like 'it should not have Gmail Actions links'
-      it_behaves_like "a user cannot unsubscribe through footer link"
-      it_behaves_like 'appearance header and footer enabled'
-      it_behaves_like 'appearance header and footer not enabled'
-
-      it 'contains all the useful information' do
-        to_emails = subject.header[:to].addrs.map(&:address)
-        expect(to_emails).to eq([recipient.notification_email_or_default])
-
-        is_expected.to have_subject "Request to join the #{group.name} group"
-        is_expected.to have_body_text group.name
-        is_expected.to have_body_text group_group_members_url(group)
-        is_expected.to have_body_text group_member.human_access
-      end
-    end
-
     describe 'group access changed' do
       let(:organization) { group.organization }
       let(:group_member) { create(:group_member, group: group, user: user) }
@@ -2210,6 +2197,56 @@ RSpec.describe Notify, feature_category: :code_review_workflow do
         is_expected.to have_subject "Re: #{project.name} | #{merge_request.title} (#{merge_request.to_reference})"
 
         is_expected.to have_body_text project_merge_request_path(project, merge_request)
+      end
+    end
+
+    context 'with internal notes' do
+      let!(:review) { create(:review, project: project, merge_request: merge_request) }
+      let!(:notes) { nil } # This was done to avoid the creation of notes defined in the parent context
+
+      before do
+        create(:note, :internal, note: 'Internal note 1', review: review, project: project, author: reviewer, noteable: merge_request)
+        create(:note, :internal, note: 'Internal note 2', review: review, project: project, author: reviewer, noteable: merge_request)
+      end
+
+      subject { described_class.new_review_email(recipient.id, review.id).text_part }
+
+      context 'when the review contains both public and internal notes' do
+        before do
+          create(:note, note: 'Public note 1', review: review, project: project, author: reviewer, noteable: merge_request)
+        end
+
+        context 'when the recipient can read internal notes' do
+          before do
+            project.add_maintainer(recipient)
+          end
+
+          it 'includes all notes', :aggregate_failures do
+            expect(subject).to have_body_text 'Internal note 1'
+            expect(subject).to have_body_text 'Internal note 2'
+            expect(subject).to have_body_text 'Public note 1'
+          end
+        end
+
+        context 'when the recipient cannot read internal notes' do
+          let(:recipient) { create(:user, guest_of: project) }
+
+          it 'does not include internal notes', :aggregate_failures do
+            expect(subject).not_to have_body_text 'Internal note 1'
+            expect(subject).not_to have_body_text 'Internal note 2'
+            expect(subject).to have_body_text 'Public note 1'
+          end
+        end
+      end
+
+      context 'when the review contains internal notes only' do
+        context 'when the recipient cannot read internal notes' do
+          let(:recipient) { create(:user, guest_of: project) }
+
+          it 'does not send an email' do
+            expect(subject).to be_nil
+          end
+        end
       end
     end
   end

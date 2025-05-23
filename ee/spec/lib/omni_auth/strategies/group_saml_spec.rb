@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe OmniAuth::Strategies::GroupSaml, type: :strategy do
+RSpec.describe OmniAuth::Strategies::GroupSaml, feature_category: :system_access, type: :strategy do
   include Gitlab::Routing
 
   let(:strategy) { [described_class, {}] }
@@ -37,6 +37,20 @@ RSpec.describe OmniAuth::Strategies::GroupSaml, type: :strategy do
       expect(check('/auth/group_saml/callback')).to be_falsey
       expect(check('/users/auth/saml/callback')).to be_falsey
       expect(check('/users/auth/group_saml/callback')).to be_falsey
+    end
+  end
+
+  describe 'callback_url option' do
+    let(:base_url) { 'https://example.com' }
+
+    it 'calls callback_url in the original strategy' do
+      strategy = described_class.new({})
+
+      allow(strategy).to receive(:full_host) { base_url }
+      allow(strategy).to receive(:callback_path).and_return('/v1/users/auth/group_saml/callback')
+      allow(strategy).to receive(:query_string).and_return("?group_path=#{group.name}")
+
+      expect(strategy.callback_url).to eq("#{base_url}/v1/users/auth/group_saml/callback?group_path=#{group.name}")
     end
   end
 

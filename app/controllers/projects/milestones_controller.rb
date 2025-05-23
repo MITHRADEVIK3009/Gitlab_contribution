@@ -19,6 +19,10 @@ class Projects::MilestonesController < Projects::ApplicationController
   # Allow to promote milestone
   before_action :authorize_promote_milestone!, only: :promote
 
+  before_action do
+    push_force_frontend_feature_flag(:work_item_epic_milestones, !!@project&.work_item_epic_milestones_feature_flag_enabled?)
+  end
+
   respond_to :html
 
   feature_category :team_planning
@@ -131,7 +135,8 @@ class Projects::MilestonesController < Projects::ApplicationController
   end
 
   def flash_notice_for(milestone, group)
-    ''.html_safe + "#{milestone.title} promoted to " + view_context.link_to('<u>group milestone</u>'.html_safe, group_milestone_path(group, milestone.iid)) + '.'
+    safe_link = view_context.link_to('<u>group milestone</u>'.html_safe, group_milestone_path(group, milestone.iid))
+    view_context.safe_join([ERB::Util.html_escape(milestone.title), " promoted to ", safe_link, "."])
   end
 
   def destroy

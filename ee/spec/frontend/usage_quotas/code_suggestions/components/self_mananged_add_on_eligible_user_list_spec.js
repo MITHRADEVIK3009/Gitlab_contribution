@@ -14,8 +14,7 @@ import {
 import {
   DUO_PRO,
   DUO_ENTERPRISE,
-  ADD_ON_CODE_SUGGESTIONS,
-  ADD_ON_DUO_ENTERPRISE,
+  DUO_AMAZON_Q,
   SORT_OPTIONS,
   DEFAULT_SORT_OPTION,
 } from 'ee/usage_quotas/code_suggestions/constants';
@@ -41,8 +40,9 @@ describe('Add On Eligible User List', () => {
   let enableAddOnUsersFiltering = false;
   let enableAddOnUsersPagesizeSelection = false;
 
-  const addOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/1';
+  const duoProAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/1';
   const duoEnterpriseAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/2';
+  const duoAmazonQAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3';
 
   const error = new Error('Error');
   const addOnEligibleUsersResponse = {
@@ -64,14 +64,19 @@ describe('Add On Eligible User List', () => {
   };
 
   const duoTier = DUO_PRO;
-  const defaultQueryVariables = {
-    addOnType: ADD_ON_CODE_SUGGESTIONS,
-    addOnPurchaseIds: [addOnPurchaseId],
+  const duoProDefaultQueryVariables = {
+    addOnType: DUO_PRO,
+    addOnPurchaseIds: [duoProAddOnPurchaseId],
     ...defaultPaginationParams,
   };
   const defaultDuoEnterpriseQueryVariables = {
-    addOnType: ADD_ON_DUO_ENTERPRISE,
+    addOnType: DUO_ENTERPRISE,
     addOnPurchaseIds: [duoEnterpriseAddOnPurchaseId],
+    ...defaultPaginationParams,
+  };
+  const defaultDuoAmazonQQueryVariables = {
+    addOnType: DUO_AMAZON_Q,
+    addOnPurchaseIds: [duoAmazonQAddOnPurchaseId],
     ...defaultPaginationParams,
   };
 
@@ -85,7 +90,7 @@ describe('Add On Eligible User List', () => {
     wrapper = shallowMountExtended(SelfManagedAddOnEligibleUserList, {
       apolloProvider: createMockApolloProvider(handler),
       propsData: {
-        addOnPurchaseId,
+        addOnPurchaseId: duoProAddOnPurchaseId,
         duoTier,
         ...props,
       },
@@ -112,7 +117,7 @@ describe('Add On Eligible User List', () => {
 
     it('displays add-on eligible user list', () => {
       const expectedProps = {
-        addOnPurchaseId,
+        addOnPurchaseId: duoProAddOnPurchaseId,
         duoTier: DUO_PRO,
         isLoading: false,
         pageInfo: pageInfoWithMorePages,
@@ -125,7 +130,7 @@ describe('Add On Eligible User List', () => {
     });
 
     it('calls addOnEligibleUsers query with appropriate params', () => {
-      expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith(defaultQueryVariables);
+      expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith(duoProDefaultQueryVariables);
     });
 
     describe('when enableAddOnUsersFiltering is enabled', () => {
@@ -162,7 +167,7 @@ describe('Add On Eligible User List', () => {
         await waitForPromises();
 
         expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-          ...defaultQueryVariables,
+          ...duoProDefaultQueryVariables,
           ...filterOptions,
         });
       });
@@ -182,6 +187,18 @@ describe('Add On Eligible User List', () => {
       });
     });
 
+    describe('with Duo with Amazon Q add-on tier', () => {
+      beforeEach(() => {
+        return createComponent({
+          props: { duoTier: DUO_AMAZON_Q, addOnPurchaseId: duoAmazonQAddOnPurchaseId },
+        });
+      });
+
+      it('calls addOnEligibleUsers query with appropriate params', () => {
+        expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith(defaultDuoAmazonQQueryVariables);
+      });
+    });
+
     describe('when there is an error fetching add on eligible users', () => {
       beforeEach(() => {
         return createComponent({ handler: addOnEligibleUsersErrorHandler });
@@ -189,7 +206,7 @@ describe('Add On Eligible User List', () => {
 
       it('displays add-on eligible user list', () => {
         const expectedProps = {
-          addOnPurchaseId,
+          addOnPurchaseId: duoProAddOnPurchaseId,
           duoTier: DUO_PRO,
           isLoading: false,
           pageInfo: undefined,
@@ -250,7 +267,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         after: endCursor,
       });
     });
@@ -260,7 +277,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         first: null,
         last: 20,
         before: startCursor,
@@ -276,7 +293,7 @@ describe('Add On Eligible User List', () => {
 
     it('fetches changed number of user items', async () => {
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         first: DEFAULT_PER_PAGE,
       });
 
@@ -285,7 +302,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         first: pageSize,
       });
     });
@@ -303,7 +320,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         ...filterOptions,
       });
     });
@@ -318,7 +335,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         sort: DEFAULT_SORT_OPTION,
       });
     });

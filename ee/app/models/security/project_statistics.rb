@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Security
-  class ProjectStatistics < Gitlab::Database::SecApplicationRecord
+  class ProjectStatistics < ::SecApplicationRecord
     self.primary_key = :project_id
     self.table_name = 'project_security_statistics'
 
@@ -17,15 +17,8 @@ module Security
       end
 
       def sum_vulnerability_count_for_group(group)
-        if Feature.enabled?(:sum_vulnerability_count_for_group_using_vulnerability_statistics, group)
-          project_ids = ::Vulnerabilities::Statistic.by_group(group).unarchived.select(:project_id)
-          return Security::ProjectStatistics.where(project_id: project_ids).sum(:vulnerability_count)
-        end
-
-        Security::ProjectStatistics
-          .where(project_id: group.all_project_ids)
-          .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/515040')
-          .sum(:vulnerability_count)
+        project_ids = ::Vulnerabilities::Statistic.by_group(group).unarchived.select(:project_id)
+        Security::ProjectStatistics.where(project_id: project_ids).sum(:vulnerability_count)
       end
     end
 

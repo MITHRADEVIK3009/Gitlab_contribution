@@ -44,6 +44,7 @@ class ProjectsController < Projects::ApplicationController
     push_frontend_feature_flag(:page_specific_styles, current_user)
     push_frontend_feature_flag(:blob_repository_vue_header_app, @project)
     push_frontend_feature_flag(:blob_overflow_menu, current_user)
+    push_frontend_feature_flag(:filter_blob_path, current_user)
     push_licensed_feature(:file_locks) if @project.present? && @project.licensed_feature_available?(:file_locks)
     push_frontend_feature_flag(:directory_code_dropdown_updates, current_user)
 
@@ -54,15 +55,13 @@ class ProjectsController < Projects::ApplicationController
     push_force_frontend_feature_flag(:work_items, !!@project&.work_items_feature_flag_enabled?)
     push_force_frontend_feature_flag(:work_items_beta, !!@project&.work_items_beta_feature_flag_enabled?)
     push_force_frontend_feature_flag(:work_items_alpha, !!@project&.work_items_alpha_feature_flag_enabled?)
-    # FF to enable setting to allow webhook execution on 30D and 60D notification delivery too
-    push_frontend_feature_flag(:extended_expiry_webhook_execution_setting, @project&.namespace)
   end
 
   layout :determine_layout
 
   feature_category :groups_and_projects, [
     :index, :show, :new, :create, :edit, :update, :transfer,
-    :destroy, :archive, :unarchive, :toggle_star, :activity
+    :destroy, :archive, :unarchive, :toggle_star, :activity, :restore
   ]
 
   feature_category :source_code_management, [:remove_fork, :housekeeping, :refs]
@@ -111,7 +110,7 @@ class ProjectsController < Projects::ApplicationController
     if @project.saved?
       redirect_to(
         project_path(@project, custom_import_params),
-        notice: _("Project '%{project_name}' was successfully created.") % { project_name: @project.name }
+        notice: safe_format(_("Project '%{project_name}' was successfully created."), project_name: @project.name)
       )
     else
       render 'new'
@@ -173,7 +172,7 @@ class ProjectsController < Projects::ApplicationController
     end
 
     if @project.pending_delete?
-      flash.now[:alert] = _("Project '%{project_name}' queued for deletion.") % { project_name: @project.name }
+      flash.now[:alert] = safe_format(_("Project '%{project_name}' queued for deletion."), project_name: @project.name)
     end
 
     @ref_type = 'heads'
@@ -195,12 +194,46 @@ class ProjectsController < Projects::ApplicationController
   def destroy
     return access_denied! unless can?(current_user, :remove_project, @project)
 
-    ::Projects::DestroyService.new(@project, current_user, {}).async_execute
-    flash[:toast] = format(_("Project '%{project_name}' is being deleted."), project_name: @project.full_name)
+    return destroy_immediately unless @project.adjourned_deletion_configured?
+    return destroy_immediately if @project.marked_for_deletion_at? && params[:permanently_delete].present?
 
-    redirect_to dashboard_projects_path, status: :found
-  rescue Projects::DestroyService::DestroyError => e
-    redirect_to edit_project_path(@project), status: :found, alert: e.message
+    result = ::Projects::MarkForDeletionService.new(@project, current_user, {}).execute
+
+    if result[:status] == :success
+      if @project.adjourned_deletion?
+        redirect_to project_path(@project), status: :found
+      else
+        # This is a free project, it will use delayed deletion but can only be restored by an admin.
+        flash[:toast] = format(
+          _("Deleting project '%{project_name}'. All data will be removed on %{date}."),
+          project_name: @project.full_name,
+          date: helpers.permanent_deletion_date_formatted(@project)
+        )
+        redirect_to dashboard_projects_path, status: :found
+      end
+    else
+      flash.now[:alert] = result[:message]
+
+      render_edit
+    end
+  end
+
+  def restore
+    return access_denied! unless can?(current_user, :remove_project, @project)
+
+    result = ::Projects::RestoreService.new(@project, current_user, {}).execute
+
+    if result[:status] == :success
+      flash[:notice] = format(
+        _("Project '%{project_name}' has been successfully restored."), project_name: @project.full_name
+      )
+
+      redirect_to(edit_project_path(@project))
+    else
+      flash.now[:alert] = result[:message]
+
+      render_edit
+    end
   end
 
   def new_issuable_address
@@ -374,6 +407,13 @@ class ProjectsController < Projects::ApplicationController
 
   private
 
+  def destroy_immediately
+    ::Projects::DestroyService.new(@project, current_user, {}).async_execute
+    flash[:toast] = safe_format(_("Project '%{project_name}' is being deleted."), project_name: @project.full_name)
+
+    redirect_to dashboard_projects_path, status: :found
+  end
+
   def refs_params
     params.permit(:search, :sort, :ref, find: [])
   end
@@ -468,13 +508,11 @@ class ProjectsController < Projects::ApplicationController
       mr_default_target_self
       warn_about_potentially_unwanted_characters
       enforce_auth_checks_on_uploads
+      merge_request_title_regex
       emails_enabled
     ]
 
-    if ::Feature.enabled?(:extended_expiry_webhook_execution_setting, @project&.namespace) &&
-        can?(current_user, :admin_project, project)
-      attributes << :extended_prat_expiry_webhooks_execute
-    end
+    attributes << :extended_prat_expiry_webhooks_execute if can?(current_user, :admin_project, project)
 
     attributes
   end
@@ -518,6 +556,7 @@ class ProjectsController < Projects::ApplicationController
       :service_desk_enabled,
       :merge_commit_template_or_default,
       :squash_commit_template_or_default,
+      :merge_request_title_regex,
       { project_setting_attributes: project_setting_attributes,
         project_feature_attributes: project_feature_attributes }
     ]

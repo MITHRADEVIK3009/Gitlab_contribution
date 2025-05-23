@@ -19,7 +19,18 @@ module Ai
       validate :validate_options
       validates_uniqueness_of :active, conditions: -> { where(active: true) }, if: :active
 
-      scope :active, -> { where(active: true) }
+      def self.active
+        where(active: true).first
+      end
+
+      def activate!
+        return true if active?
+
+        self.class.transaction do
+          self.class.active&.update!(active: false)
+          update!(active: true)
+        end
+      end
 
       private
 

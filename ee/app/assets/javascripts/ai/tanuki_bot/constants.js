@@ -29,3 +29,4 @@ export const TANUKI_BOT_TRACKING_EVENT_NAME = 'ask_gitlab_chat';
 export const TANUKI_BOT_FEEDBACK_ISSUE_URL = 'https://gitlab.com/gitlab-org/gitlab/-/issues/408527';
 
 export const WIDTH_OFFSET = 10;
+export const MULTI_THREADED_CONVERSATION_TYPE = 'DUO_CHAT';

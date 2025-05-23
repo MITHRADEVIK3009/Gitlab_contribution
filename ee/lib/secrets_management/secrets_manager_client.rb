@@ -6,9 +6,13 @@ module SecretsManagement
 
     SERVER_VERSION_FILE = 'GITLAB_OPENBAO_VERSION'
     KV_VALUE_FIELD = 'value'
+    TOKEN_HEADER = 'X-Vault-Token'
+    DEFAULT_JWT_ROLE = 'app'
+    GITLAB_JWT_AUTH_PATH = 'gitlab_rails_jwt'
 
     ApiError = Class.new(StandardError)
     ConnectionError = Class.new(StandardError)
+    AuthenticationError = Class.new(StandardError)
     Configuration = Struct.new(:host, :base_path)
 
     def self.configuration
@@ -22,6 +26,12 @@ module SecretsManagement
     def self.expected_server_version
       path = Rails.root.join(SERVER_VERSION_FILE)
       path.read.chomp
+    end
+
+    def initialize(jwt:, role: DEFAULT_JWT_ROLE)
+      @jwt = jwt
+      @role = role
+      authenticate!
     end
 
     def enable_auth_engine(mount_path, type, allow_existing: false)
@@ -46,12 +56,11 @@ module SecretsManagement
     end
 
     def list_secrets(mount_path, secret_path)
-      result = make_request(:list, "#{mount_path}/metadata/#{secret_path}", {}, optional: true)
+      result = make_request(:list, "#{mount_path}/detailed-metadata/#{secret_path}", {}, optional: true)
       return [] unless result
 
-      # This N+1 query is temporary until https://github.com/openbao/openbao/pull/766 is merged.
       result["data"]["keys"].filter_map do |key|
-        metadata = read_secret_metadata(mount_path, "#{secret_path}/#{key}")
+        metadata = result["data"]["key_info"][key]
         next unless metadata
 
         secret_data = { "key" => key, "metadata" => metadata }
@@ -64,6 +73,24 @@ module SecretsManagement
       end
     end
 
+    def list_project_policies(project_id: nil)
+      result = make_request(:list, "sys/policies/acl/project_#{project_id}/users", {}, optional: true)
+      return [] unless result
+
+      result["data"]["keys"].filter_map do |key|
+        metadata = get_policy(key)
+        next unless metadata
+
+        policy_data = { "key" => key, "metadata" => metadata }
+
+        if block_given?
+          yield(policy_data)
+        else
+          policy_data
+        end
+      end
+    end
+
     def read_secret_metadata(mount_path, secret_path)
       result = make_request(:get, "#{mount_path}/metadata/#{secret_path}", {}, optional: true)
       return unless result
@@ -71,28 +98,25 @@ module SecretsManagement
       result["data"]
     end
 
-    def update_kv_secret(mount_path, secret_path, value, custom_metadata = {})
-      result = make_request(
-        :post,
-        "#{mount_path}/data/#{secret_path}",
-        {
-          data: { KV_VALUE_FIELD => value },
-          options: {
-            cas: 0
-          }
-        }
-      )
-
-      return result unless custom_metadata&.any?
-
-      # NOTE: This is only temporary. Once OpenBao has the endpoint for
-      # creating a secret and its metadata in one transaction, we will
-      # use that instead.
+    def update_kv_secret_metadata(mount_path, secret_path, custom_metadata)
       make_request(
         :post,
         "#{mount_path}/metadata/#{secret_path}",
         {
           custom_metadata: custom_metadata
+        }
+      )
+    end
+
+    def update_kv_secret(mount_path, secret_path, value, version: nil)
+      options = { cas: version } if version
+
+      make_request(
+        :post,
+        "#{mount_path}/data/#{secret_path}",
+        {
+          data: { KV_VALUE_FIELD => value },
+          options: options
         }
       )
     end
@@ -151,6 +175,29 @@ module SecretsManagement
 
     private
 
+    attr_reader :jwt, :auth_token, :role
+
+    def authenticate!
+      result = jwt_login
+
+      @auth_token = result.dig('auth', 'client_token')
+
+      raise AuthenticationError, 'No token received from OpenBao' unless auth_token
+    rescue ConnectionError, ApiError => e
+      raise AuthenticationError, "Failed to authenticate with OpenBao: #{e}"
+    end
+
+    def jwt_login
+      params = { jwt: jwt }
+      params[:role] = role if role.present?
+
+      make_request(
+        :post,
+        "auth/#{GITLAB_JWT_AUTH_PATH}/login",
+        params
+      )
+    end
+
     # save_raw_policy and read_raw_policy handle raw (direct API responses)
     # and the get_policy/set_policy forms should be preferred as they return
     # typed (JSON-able) policies. The risk with these endpoints is that
@@ -172,12 +219,16 @@ module SecretsManagement
     end
 
     def connection
-      Faraday.new(url: URI.join(configuration.host, configuration.base_path)) do |f|
-        f.request :json
-        f.response :json
+      # We memoize by auth_token so that we support both unauthenticated and authenticated requests
+      strong_memoize_with(:connection, auth_token) do
+        Faraday.new(url: URI.join(configuration.host, configuration.base_path)) do |f|
+          f.request :json
+          f.response :json
+
+          f.headers[TOKEN_HEADER] = auth_token if auth_token.present?
+        end
       end
     end
-    strong_memoize_attr(:connection)
 
     def make_request(method, url, params = {}, optional: false)
       response = case method

@@ -1,7 +1,6 @@
 <script>
 import { GlButton, GlTooltipDirective } from '@gitlab/ui';
 import TooltipOnTruncate from '~/vue_shared/components/tooltip_on_truncate/tooltip_on_truncate.vue';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import DastSiteValidationBadge from 'ee/security_configuration/dast_profiles/components/dast_site_validation_badge.vue';
 import DastSiteValidationModal from 'ee/security_configuration/dast_site_validation/components/dast_site_validation_modal.vue';
 import {
@@ -10,7 +9,6 @@ import {
   DAST_SITE_VALIDATION_POLLING_INTERVAL,
   DAST_SITE_VALIDATION_ALLOWED_TIMELINE_IN_MINUTES,
 } from 'ee/security_configuration/dast_site_validation/constants';
-import DAST_VARIABLES from 'ee/security_configuration/dast_profiles/dast_variables';
 import {
   EXCLUDED_URLS_SEPARATOR,
   TARGET_TYPES,
@@ -25,7 +23,7 @@ import { getTimeDifferenceMinutes } from 'ee/security_configuration/utils';
 import DastProfileSummaryCard from './dast_profile_summary_card.vue';
 import SummaryCell from './summary_cell.vue';
 
-const { NONE, PENDING, INPROGRESS, FAILED, PASSED } = DAST_SITE_VALIDATION_STATUS;
+const { NONE, PENDING, INPROGRESS, FAILED } = DAST_SITE_VALIDATION_STATUS;
 
 export default {
   SITE_TYPE,
@@ -71,8 +69,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [glFeatureFlagsMixin()],
-  inject: ['projectPath'],
+  inject: ['projectPath', 'additionalVariableOptions'],
   props: {
     profile: {
       type: Object,
@@ -125,11 +122,6 @@ export default {
     isTargetAPI() {
       return this.profile.targetType === TARGET_TYPES.API.value;
     },
-    isProfileValidated() {
-      return this.profile.validationStatus === PASSED
-        ? s__('DastProfiles|Validated')
-        : s__('DastProfiles|Not Validated');
-    },
     selectedScanMethod() {
       return SCAN_METHODS[this.profile.scanMethod];
     },
@@ -180,7 +172,7 @@ export default {
       return validationStatus;
     },
     getVariableName(variable) {
-      return DAST_VARIABLES[variable]?.name || variable;
+      return this.additionalVariableOptions[variable]?.name || variable;
     },
     isPendingValidation(status) {
       return [PENDING, INPROGRESS].includes(status);
@@ -198,7 +190,7 @@ export default {
     </template>
     <template #summary>
       <summary-cell
-        :class="{ 'gl-text-red-500': hasConflict }"
+        :class="{ 'gl-text-danger': hasConflict }"
         :label="i18n.targetUrl"
         :value="profile.targetUrl"
       />

@@ -19,40 +19,134 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
   end
 
   describe 'default values' do
-    it { expect(setting.receptive_cluster_agents_enabled).to be false }
-    it { expect(setting.security_approval_policies_limit).to eq(5) }
-    it { expect(setting.use_clickhouse_for_analytics).to be false }
-    it { expect(setting.zoekt_auto_delete_lost_nodes).to be true }
-    it { expect(setting.zoekt_auto_index_root_namespace).to be false }
-    it { expect(setting.zoekt_cpu_to_tasks_ratio).to eq(1.0) }
-    it { expect(setting.zoekt_rollout_batch_size).to eq(32) }
-    it { expect(setting.zoekt_indexing_enabled).to be false }
-    it { expect(setting.zoekt_indexing_paused).to be false }
-    it { expect(setting.zoekt_search_enabled).to be false }
-    it { expect(setting.scan_execution_policies_action_limit).to be(10) }
-    it { expect(setting.allow_all_integrations).to be true }
-    it { expect(setting.allowed_integrations).to eq([]) }
-    it { expect(setting.seat_control).to eq(0) }
-    it { expect(setting.soft_phone_verification_transactions_daily_limit).to eq(16000) }
-    it { expect(setting.phone_verification_enabled).to be true }
-    it { expect(setting.credit_card_verification_enabled).to be true }
-    it { expect(setting.arkose_labs_enabled).to be true }
-    it { expect(setting.arkose_labs_data_exchange_enabled).to be true }
-    it { expect(setting.ci_requires_identity_verification_on_free_plan).to be true }
-    it { expect(setting.secret_detection_service_url).to eq('') }
-    it { expect(setting.secret_detection_service_auth_token).to be_nil }
-    it { expect(setting.unverified_account_group_creation_limit).to eq(2) }
-    it { expect(setting.hard_phone_verification_transactions_daily_limit).to eq(20000) }
-    it { expect(setting.telesign_intelligence_enabled).to be true }
-    it { expect(setting.fetch_observability_alerts_from_cloud).to be true }
-    it { expect(setting.global_search_code_enabled).to be(true) }
-    it { expect(setting.global_search_commits_enabled).to be(true) }
-    it { expect(setting.global_search_epics_enabled).to be(true) }
-    it { expect(setting.global_search_issues_enabled).to be(true) }
-    it { expect(setting.global_search_merge_requests_enabled).to be(true) }
-    it { expect(setting.global_search_snippet_titles_enabled).to be(true) }
-    it { expect(setting.global_search_users_enabled).to be(true) }
-    it { expect(setting.global_search_wiki_enabled).to be(true) }
+    context 'with ELASTIC_URL environment variable set' do
+      let(:elastic_url) { 'http://elastic:12345' }
+
+      before do
+        stub_env('ELASTIC_URL', elastic_url)
+      end
+
+      it { expect(setting.elasticsearch_url).to eq([URI.parse(elastic_url)]) }
+    end
+
+    it 'has correct default values' do
+      is_expected.to have_attributes(
+        allow_all_integrations: true,
+        allow_group_owners_to_manage_ldap: true,
+        allowed_integrations: [],
+        anonymous_searches_allowed: true,
+        arkose_labs_data_exchange_enabled: true,
+        arkose_labs_enabled: true,
+        auto_ban_user_on_excessive_projects_download: false,
+        automatic_purchased_storage_allocation: false,
+        ci_requires_identity_verification_on_free_plan: true,
+        credit_card_verification_enabled: true,
+        cube_api_base_url: nil,
+        cube_api_key: nil,
+        custom_project_templates_group_id: nil,
+        dashboard_limit: 0,
+        dashboard_limit_enabled: false,
+        default_project_deletion_protection: false,
+        disable_invite_members: false,
+        disable_personal_access_tokens: false,
+        disabled_direct_code_suggestions: false,
+        duo_chat_expiration_column: 'last_updated_at',
+        duo_chat_expiration_days: 30,
+        duo_workflow_oauth_application_id: nil,
+        elastic_migration_worker_enabled: true,
+        elasticsearch_analyzers_kuromoji_enabled: false,
+        elasticsearch_analyzers_kuromoji_search: false,
+        elasticsearch_analyzers_smartcn_enabled: false,
+        elasticsearch_analyzers_smartcn_search: false,
+        elasticsearch_aws: false,
+        elasticsearch_aws_access_key: nil,
+        elasticsearch_aws_region: 'us-east-1',
+        elasticsearch_aws_role_arn: nil,
+        elasticsearch_aws_secret_access_key: nil,
+        elasticsearch_client_request_timeout: 0,
+        elasticsearch_indexed_field_length_limit: 0,
+        elasticsearch_indexed_file_size_limit_kb: 1024,
+        elasticsearch_indexing: false,
+        elasticsearch_limit_indexing: false,
+        elasticsearch_max_bulk_concurrency: 10,
+        elasticsearch_max_bulk_size_mb: 10,
+        elasticsearch_max_code_indexing_concurrency: 30,
+        elasticsearch_password: nil,
+        elasticsearch_pause_indexing: false,
+        elasticsearch_requeue_workers: false,
+        elasticsearch_retry_on_failure: 0,
+        elasticsearch_search: false,
+        elasticsearch_username: nil,
+        elasticsearch_worker_number_of_shards: 2,
+        email_additional_text: nil,
+        enforce_namespace_storage_limit: false,
+        fetch_observability_alerts_from_cloud: true,
+        future_subscriptions: [],
+        geo_node_allowed_ips: '0.0.0.0/0, ::/0',
+        git_rate_limit_users_alertlist: [],
+        git_rate_limit_users_allowlist: [],
+        git_two_factor_session_expiry: 15,
+        global_search_block_anonymous_searches_enabled: false,
+        global_search_code_enabled: true,
+        global_search_commits_enabled: true,
+        global_search_epics_enabled: true,
+        global_search_issues_enabled: true,
+        global_search_limited_indexing_enabled: false,
+        global_search_merge_requests_enabled: true,
+        global_search_snippet_titles_enabled: true,
+        global_search_users_enabled: true,
+        global_search_wiki_enabled: true,
+        globally_allowed_ips: '',
+        hard_phone_verification_transactions_daily_limit: 20_000,
+        instance_level_ai_beta_features_enabled: false,
+        license_usage_data_exported: false,
+        lock_memberships_to_ldap: false,
+        lock_memberships_to_saml: false,
+        maintenance_mode: false,
+        max_number_of_repository_downloads: 0,
+        max_number_of_repository_downloads_within_time_period: 0,
+        max_personal_access_token_lifetime: nil,
+        max_ssh_key_lifetime: nil,
+        mirror_capacity_threshold: Settings.gitlab['mirror_capacity_threshold'],
+        mirror_max_capacity: Settings.gitlab['mirror_max_capacity'],
+        mirror_max_delay: Settings.gitlab['mirror_max_delay'],
+        phone_verification_enabled: true,
+        pipeline_execution_policies_per_configuration_limit: 5,
+        product_analytics_configurator_connection_string: nil,
+        product_analytics_data_collector_host: nil,
+        product_analytics_enabled: false,
+        receptive_cluster_agents_enabled: false,
+        repository_size_limit: 0,
+        scan_execution_policies_action_limit: 0,
+        scan_execution_policies_schedule_limit: 0,
+        seat_control: 0,
+        secret_detection_revocation_token_types_url: nil,
+        secret_detection_service_auth_token: nil,
+        secret_detection_service_url: '',
+        secret_detection_token_revocation_enabled: false,
+        secret_detection_token_revocation_token: nil,
+        secret_detection_token_revocation_url: nil,
+        security_approval_policies_limit: 5,
+        soft_phone_verification_transactions_daily_limit: 16_000,
+        telesign_intelligence_enabled: true,
+        unverified_account_group_creation_limit: 2,
+        virtual_registries_endpoints_api_limit: 1000,
+        zoekt_auto_index_root_namespace: false,
+        zoekt_cache_response: true,
+        zoekt_cpu_to_tasks_ratio: 1.0,
+        zoekt_indexing_enabled: false,
+        zoekt_indexing_parallelism: 1,
+        zoekt_indexing_paused: false,
+        zoekt_rollout_batch_size: 32,
+        zoekt_rollout_retry_interval: Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL,
+        zoekt_lost_node_threshold: Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD,
+        zoekt_search_enabled: false
+      )
+    end
+  end
+
+  describe 'associations' do
+    it { is_expected.to belong_to(:file_template_project).class_name('Project') }
   end
 
   describe 'validations' do
@@ -145,6 +239,41 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
                          .only_integer
                          .is_greater_than_or_equal_to(5)
                          .is_less_than_or_equal_to(::Security::ScanResultPolicy::POLICIES_LIMIT)
+      end
+
+      it 'validates scan_execution_policies_action_limit' do
+        is_expected.to validate_numericality_of(:scan_execution_policies_action_limit)
+                         .only_integer
+                         .is_greater_than_or_equal_to(0)
+                         .is_less_than_or_equal_to(20)
+      end
+
+      it 'validates scan_execution_policies_schedule_limit' do
+        is_expected.to validate_numericality_of(:scan_execution_policies_schedule_limit)
+                         .only_integer
+                         .is_greater_than_or_equal_to(0)
+                         .is_less_than_or_equal_to(20)
+      end
+    end
+
+    describe 'identity_verification_settings' do
+      %i[
+        soft_phone_verification_transactions_daily_limit
+        hard_phone_verification_transactions_daily_limit
+        unverified_account_group_creation_limit
+      ].each do |field|
+        it_behaves_like 'validates jsonb integer field', field, :identity_verification_settings
+      end
+
+      %i[
+        phone_verification_enabled
+        ci_requires_identity_verification_on_free_plan
+        telesign_intelligence_enabled
+        credit_card_verification_enabled
+        arkose_labs_enabled
+        arkose_labs_data_exchange_enabled
+      ].each do |field|
+        it_behaves_like 'validates jsonb boolean field', field, :identity_verification_settings
       end
     end
 
@@ -304,11 +433,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           is_expected.to validate_numericality_of(:max_ssh_key_lifetime)
             .is_greater_than(0).is_less_than_or_equal_to(400).allow_nil
         end
-
-        it 'validates deletion_adjourned_period' do
-          is_expected.to validate_numericality_of(:deletion_adjourned_period)
-            .is_greater_than(0).is_less_than_or_equal_to(90)
-        end
       end
 
       context 'when extended lifetime is not selected' do
@@ -319,11 +443,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         it 'validates max_ssh_key_lifetime' do
           is_expected.to validate_numericality_of(:max_ssh_key_lifetime)
             .is_greater_than(0).is_less_than_or_equal_to(365).allow_nil
-        end
-
-        it 'validates deletion_adjourned_period' do
-          is_expected.to validate_numericality_of(:deletion_adjourned_period)
-            .is_greater_than(0).is_less_than_or_equal_to(90)
         end
       end
     end
@@ -361,6 +480,23 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.to allow_value("http://test.com").for(:secret_detection_token_revocation_url) }
       it { is_expected.to allow_value("AKVD34#$%56").for(:secret_detection_token_revocation_token) }
       it { is_expected.to allow_value("http://test.com").for(:secret_detection_revocation_token_types_url) }
+    end
+
+    describe 'when validating duo_chat settings' do
+      it 'allows valid duo_chat_expiration_column' do
+        setting.duo_chat_expiration_column = 'last_updated_at'
+        expect(setting).to be_valid
+      end
+
+      it 'disallows invalid duo_chat_expiration_column' do
+        setting.duo_chat_expiration_column = 'invalid_column'
+        expect(setting).not_to be_valid
+        expect(setting.errors.where(:duo_chat_expiration_column, :inclusion).present?).to be(true)
+      end
+
+      it 'uses the default value from jsonb_accessor' do
+        expect(setting.duo_chat_expiration_column).to eq('last_updated_at')
+      end
     end
 
     describe '#duo_availability' do
@@ -413,87 +549,30 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    describe '#enabled_expanded_logging' do
-      before do
-        stub_feature_flags(expanded_ai_logging: feature_flag_status)
+    describe '#duo_never_on?' do
+      it 'returns true when duo_availability is "never_on"' do
+        setting.duo_availability = "never_on"
+        expect(setting.duo_never_on?).to be true
       end
 
-      context 'when feature flag is enabled' do
-        let(:feature_flag_status) { true }
-
-        it 'returns true' do
-          expect(setting.enabled_expanded_logging).to be true
-        end
+      it 'returns false when duo_availability is "default_on"' do
+        setting.duo_availability = "default_on"
+        expect(setting.duo_never_on?).to be false
       end
 
-      context 'when feature flag is disabled' do
-        let(:feature_flag_status) { false }
-
-        it 'returns false' do
-          expect(setting.enabled_expanded_logging).to be false
-        end
+      it 'returns false when duo_availability is "default_off"' do
+        setting.duo_availability = "default_off"
+        expect(setting.duo_never_on?).to be false
       end
     end
 
-    describe 'expanded_ai_logging=' do
-      let(:feature_flag_value) { ::Feature.enabled?(:expanded_ai_logging, nil) }
+    describe '#enabled_expanded_logging' do
+      it "updates ::Ai::Settings.instance.enabled_instance_verbose_ai_logs" do
+        ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: false)
 
-      before do
-        stub_feature_flags(expanded_ai_logging: feature_flag_status)
-      end
-
-      shared_examples 'nothing changes' do
-        it 'leaves feature flag value unchanged' do
-          expect(::Feature).not_to receive(:enable)
-          expect(::Feature).not_to receive(:disable)
-          setting.enabled_expanded_logging = feature_flag_change
-
-          expect(feature_flag_value).to be feature_flag_status
-        end
-      end
-
-      context 'when the new value matches current state' do
-        context 'when value is true' do
-          let(:feature_flag_status) { true }
-          let(:feature_flag_change) { true }
-
-          it_behaves_like 'nothing changes'
-        end
-
-        context 'when value is false' do
-          let(:feature_flag_status) { false }
-          let(:feature_flag_change) { false }
-
-          it_behaves_like 'nothing changes'
-        end
-      end
-
-      context 'when the feature flag and the change value are different' do
-        before do
-          stub_feature_flags(expanded_ai_logging: feature_flag_status)
-        end
-
-        context 'when the change value is false' do
-          let(:feature_flag_status) { true }
-          let(:feature_flag_change) { false }
-
-          it 'leaves feature flag value unchanged' do
-            expect(::Feature).to receive(:disable).with(:expanded_ai_logging).and_call_original
-
-            setting.enabled_expanded_logging = feature_flag_change
-          end
-        end
-
-        context 'when the change value is true' do
-          let(:feature_flag_status) { false }
-          let(:feature_flag_change) { true }
-
-          it 'leaves feature flag value unchanged' do
-            expect(::Feature).to receive(:enable).with(:expanded_ai_logging).and_call_original
-
-            setting.enabled_expanded_logging = feature_flag_change
-          end
-        end
+        expect { setting.enabled_expanded_logging = true }
+          .to change { ::Ai::Setting.instance.enabled_instance_verbose_ai_logs }
+          .from(false).to(true)
       end
     end
 
@@ -846,6 +925,47 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         it 'allows setting a new allowed integration' do
           setting.allowed_integrations = ['asana']
           expect(setting).to be_valid
+        end
+      end
+    end
+
+    context 'for non-null integer attributes starting from 0' do
+      where(:attribute) do
+        %i[
+          virtual_registries_endpoints_api_limit
+        ]
+      end
+
+      with_them do
+        it { is_expected.to validate_numericality_of(attribute).only_integer.is_greater_than_or_equal_to(0) }
+        it { is_expected.not_to allow_value(nil).for(attribute) }
+      end
+    end
+
+    describe 'zoekt_rollout_retry_interval' do
+      where(:zoekt_rollout_retry_interval, :is_valid) do
+        '1m'  | true
+        '2h'  | true
+        '30d' | true
+        '0'   | true
+        '00'  | false
+        '30D' | false
+        '5x'  | false
+        '5mm' | false
+        '5md' | false
+        '0m'  | false
+        '01d' | false
+        '5'   | false
+        'm'   | false
+        '1m ' | false
+        ' 1m' | false
+      end
+
+      with_them do
+        specify do
+          setting.zoekt_rollout_retry_interval = zoekt_rollout_retry_interval
+
+          expect(setting.valid?).to eq(is_valid)
         end
       end
     end
@@ -1304,7 +1424,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       indexing: [true, false],
       searching: [true, false],
       limiting: [true, false],
-      advanced_global_search_for_limited_indexing:
+      global_search_limited_indexing_enabled:
       [true, false]
     )
 
@@ -1329,13 +1449,13 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           elasticsearch_limit_indexing: limiting
         )
 
-        stub_feature_flags(advanced_global_search_for_limited_indexing: advanced_global_search_for_limited_indexing)
+        stub_ee_application_setting(global_search_limited_indexing_enabled: global_search_limited_indexing_enabled)
       end
 
       context 'for global scope' do
         let(:scope) { nil }
 
-        it { is_expected.to eq(indexing && searching && (!limiting || advanced_global_search_for_limited_indexing)) }
+        it { is_expected.to eq(indexing && searching && (!limiting || global_search_limited_indexing_enabled)) }
       end
 
       context 'for namespace (in scope)' do
@@ -1636,6 +1756,30 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
 
     context 'when personal access tokens are enabled' do
       it { is_expected.to be false }
+    end
+  end
+
+  describe 'ClickHouseForAnalyticsEnabledEvent publishing' do
+    it 'publishes the event when use_clickhouse_for_analytics is changed to enabled', :freeze_time do
+      setting.update!(use_clickhouse_for_analytics: false)
+      expect do
+        setting.update!(use_clickhouse_for_analytics: true)
+      end.to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
+                     .with(enabled_at: Time.current.iso8601)
+    end
+
+    it 'does not publish the event when use_clickhouse_for_analytics is changed to disabled' do
+      setting.update!(use_clickhouse_for_analytics: true)
+      expect do
+        setting.update!(use_clickhouse_for_analytics: false)
+      end.not_to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
+    end
+
+    it 'does not publish the event when use_clickhouse_for_analytics is not changed' do
+      setting.update!(use_clickhouse_for_analytics: true)
+      expect do
+        setting.update!(use_clickhouse_for_analytics: true)
+      end.not_to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
     end
   end
 end

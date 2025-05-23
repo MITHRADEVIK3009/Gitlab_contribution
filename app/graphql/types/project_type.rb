@@ -4,6 +4,8 @@ module Types
   class ProjectType < BaseObject
     graphql_name 'Project'
 
+    include ::NamespacesHelper
+
     connection_type_class Types::CountableConnectionType
 
     authorize :read_project
@@ -11,6 +13,7 @@ module Types
     expose_permissions Types::PermissionTypes::Project
 
     implements Types::TodoableInterface
+    implements ::Types::Projects::ProjectInterface
 
     field :id, GraphQL::Types::ID,
       null: false,
@@ -40,6 +43,17 @@ module Types
         description: 'ID of the pipeline creation request.'
     end
 
+    field :ci_pipeline_creation_inputs, [Types::Ci::Inputs::SpecType],
+      authorize: :create_pipeline,
+      null: true,
+      calls_gitaly: true,
+      experiment: { milestone: '17.10' },
+      description: 'Inputs to create a pipeline.' do
+      argument :ref, GraphQL::Types::String,
+        required: true,
+        description: 'Ref where to create the pipeline.'
+    end
+
     field :full_path, GraphQL::Types::ID,
       null: false,
       description: 'Full path of the project.'
@@ -64,11 +78,11 @@ module Types
 
     field :name, GraphQL::Types::String,
       null: false,
-      description: 'Name of the project (without namespace).'
+      description: 'Name of the project without the namespace.'
 
     field :name_with_namespace, GraphQL::Types::String,
       null: false,
-      description: 'Full name of the project with its namespace.'
+      description: 'Name of the project including the namespace.'
 
     field :description, GraphQL::Types::String,
       null: true,
@@ -122,6 +136,22 @@ module Types
       null: true,
       description: 'Indicates the archived status of the project.'
 
+    field :marked_for_deletion_on, ::Types::TimeType,
+      null: true,
+      description: 'Date when project was scheduled to be deleted.',
+      experiment: { milestone: '16.10' }
+
+    field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
+      null: false,
+      description: 'Indicates if delayed project deletion is enabled.',
+      method: :adjourned_deletion?,
+      experiment: { milestone: '16.11' }
+
+    field :permanent_deletion_date, GraphQL::Types::String,
+      null: true,
+      description: 'Date when project will be deleted if delayed project deletion is enabled.',
+      experiment: { milestone: '16.11' }
+
     field :visibility, GraphQL::Types::String,
       null: true,
       description: 'Visibility of the project.'
@@ -132,7 +162,7 @@ module Types
 
     field :max_access_level, Types::AccessLevelType,
       null: false,
-      description: 'The maximum access level of the current user in the project.'
+      description: 'Maximum access level of the current user in the project.'
 
     field :merge_requests_ff_only_enabled, GraphQL::Types::Boolean,
       null: true,
@@ -154,7 +184,7 @@ module Types
     field :avatar_url, GraphQL::Types::String,
       null: true,
       calls_gitaly: true,
-      description: 'URL to avatar image file of the project.'
+      description: 'Avatar URL of the project.'
 
     field :jobs_enabled, GraphQL::Types::Boolean,
       null: true,
@@ -543,8 +573,7 @@ module Types
       Types::ContainerRegistry::Protection::TagRuleType.connection_type,
       null: true,
       experiment: { milestone: '17.8' },
-      description: 'Container repository tag protection rules for the project. ' \
-        'Returns an empty array if the `container_registry_protected_tags` feature flag is disabled.'
+      description: 'Container repository tag protection rules for the project.'
 
     field :container_repositories, Types::ContainerRegistry::ContainerRepositoryType.connection_type,
       null: true,
@@ -557,7 +586,7 @@ module Types
 
     field :label, Types::LabelType,
       null: true,
-      description: 'Label available on this project.' do
+      description: 'Label available on the project.' do
       argument :title, GraphQL::Types::String,
         required: true,
         description: 'Title of the label.'
@@ -644,6 +673,10 @@ module Types
       null: true,
       description: 'Template used to create squash commit message in merge requests.'
 
+    field :merge_request_title_regex, GraphQL::Types::String,
+      null: true,
+      description: 'Regex used to validate the title of merge requests.'
+
     field :labels, Types::LabelType.connection_type,
       null: true,
       description: 'Labels available on this project.',
@@ -668,6 +701,11 @@ module Types
       authorize: :read_code,
       resolver: Resolvers::Projects::ForkDetailsResolver,
       description: 'Details of the fork project compared to its upstream project.'
+
+    field :forked_from, Types::ProjectType,
+      null: true,
+      description: 'Project the project was forked from.',
+      method: :forked_from_project
 
     field :branch_rules, Types::Projects::BranchRuleType.connection_type,
       null: true,
@@ -761,7 +799,7 @@ module Types
 
     field :protectable_branches,
       [GraphQL::Types::String],
-      description: 'List of unprotected branches, ignoring any wildcard branch rules',
+      description: 'List of unprotected branches, ignoring any wildcard branch rules.',
       null: true,
       calls_gitaly: true,
       experiment: { milestone: '16.9' },
@@ -781,17 +819,13 @@ module Types
       authorize: :admin_project do
         argument :title_query, GraphQL::Types::String,
           required: false,
-          description: 'Term by which to search deploy key titles'
+          description: 'Term by which to search deploy key titles.'
       end
 
     field :pages_deployments, Types::PagesDeploymentType.connection_type, null: true,
       resolver: Resolvers::PagesDeploymentsResolver,
       connection: true,
       description: "List of the project's Pages Deployments."
-
-    field :allowed_custom_statuses, Types::WorkItems::Widgets::CustomStatusType.connection_type,
-      null: true, description: 'Allowed custom statuses for the project.',
-      experiment: { milestone: '17.8' }, resolver: Resolvers::WorkItems::Widgets::CustomStatusResolver
 
     field :pages_force_https, GraphQL::Types::Boolean,
       null: false,
@@ -838,12 +872,21 @@ module Types
       end
     end
 
+    def container_protection_tag_rules
+      rules = object.container_registry_protection_tag_rules
+
+      return rules.mutable unless Feature.enabled?(:container_registry_immutable_tags, object)
+
+      # mutable tag rules come first before immutable
+      rules.mutable + rules.immutable
+    end
+
     {
       issues: "Issues are",
       merge_requests: "Merge requests are",
       wiki: 'Wikis are',
       snippets: 'Snippets are',
-      container_registry: 'Container Registry is'
+      container_registry: 'Container registry is'
     }.each do |feature, name_string|
       field "#{feature}_enabled", GraphQL::Types::Boolean, null: true,
         description: "Indicates if #{name_string} enabled for the current user"
@@ -867,10 +910,6 @@ module Types
     end
 
     markdown_field :description_html, null: true
-
-    def avatar_url
-      object.avatar_url(only_path: false)
-    end
 
     def jobs_enabled
       object.feature_available?(:builds, context[:current_user])
@@ -912,6 +951,17 @@ module Types
 
     def container_repositories_count
       project.container_repositories.size
+    end
+
+    def ci_pipeline_creation_inputs(ref:)
+      response = ::Ci::PipelineCreation::FindPipelineInputsService.new(
+        current_user: context[:current_user],
+        project: object,
+        ref: ref).execute
+
+      raise Gitlab::Graphql::Errors::ArgumentError, response.message if response.error?
+
+      response.payload[:inputs].all_inputs
     end
 
     def ci_config_variables(ref:)
@@ -997,10 +1047,18 @@ module Types
       )
     end
 
-    def container_protection_tag_rules
-      return [] unless Feature.enabled?(:container_registry_protected_tags, object)
+    def marked_for_deletion_on
+      ## marked_for_deletion_at is deprecated in our v5 REST API in favor of marked_for_deletion_on
+      ## https://docs.gitlab.com/ee/api/projects.html#removals-in-api-v5
+      return unless project.adjourned_deletion?
 
-      object.container_registry_protection_tag_rules
+      project.marked_for_deletion_at
+    end
+
+    def permanent_deletion_date
+      return unless project.adjourned_deletion_configured?
+
+      permanent_deletion_date_formatted
     end
 
     private

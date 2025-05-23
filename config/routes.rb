@@ -182,7 +182,7 @@ InitializerConnections.raise_if_new_database_connection do
         draw :phone_verification
         draw :arkose
 
-        scope '/push_from_secondary/:geo_node_id' do
+        scope '/from_secondary/:geo_node_id' do
           draw :git_http
         end
       end
@@ -244,6 +244,10 @@ InitializerConnections.raise_if_new_database_connection do
       get '/external_redirect' => 'external_redirect/external_redirect#index'
 
       post '/collect_events', to: 'event_forward/event_forward#forward', as: :event_forwarding
+
+      if Gitlab::Utils.to_boolean(ENV['COVERBAND_ENABLED'], default: false)
+        mount Coverband::Reporters::Web.new, at: '/coverage'
+      end
     end
     # End of the /-/ scope.
 
@@ -271,6 +275,7 @@ InitializerConnections.raise_if_new_database_connection do
           get :cluster_status, format: :json
           delete :clear_cache
           post :migrate
+          put :update_migration
         end
       end
     end
@@ -340,6 +345,8 @@ InitializerConnections.raise_if_new_database_connection do
     end
 
     root to: "root#index"
+
+    get '/-/u/:id' => 'users/redirect#redirect_from_id'
 
     get '*unmatched_route', to: 'application#route_not_found', format: false
 

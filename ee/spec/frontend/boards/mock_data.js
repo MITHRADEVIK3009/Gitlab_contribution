@@ -33,6 +33,7 @@ import {
   TOKEN_TITLE_ITERATION,
   TOKEN_TITLE_WEIGHT,
 } from 'ee/vue_shared/components/filtered_search_bar/constants';
+import CustomFieldToken from 'ee/vue_shared/components/filtered_search_bar/tokens/custom_field_token.vue';
 import EpicToken from 'ee/vue_shared/components/filtered_search_bar/tokens/epic_token.vue';
 import IterationToken from 'ee/vue_shared/components/filtered_search_bar/tokens/iteration_token.vue';
 import ReleaseToken from '~/vue_shared/components/filtered_search_bar/tokens/release_token.vue';
@@ -280,6 +281,7 @@ export const rawIssue = {
   blockedByCount: 0,
   healthStatus: null,
   iteration: null,
+  status: null,
   labels: {
     nodes: [
       {
@@ -295,6 +297,17 @@ export const rawIssue = {
   },
   epic: {
     id: 'gid://gitlab/Epic/41',
+  },
+  linkedWorkItems: {
+    __typename: 'LinkedWorkItemTypeConnection',
+    nodes: [
+      {
+        linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+        linkType: 'blocks',
+        workItemState: 'OPEN',
+        __typename: 'LinkedWorkItemType',
+      },
+    ],
   },
   __typename: 'Issue',
 };
@@ -319,6 +332,17 @@ export const mockIssue = {
     iid: 2,
     group: { fullPath: mockIssueGroupPath },
   },
+  linkedWorkItems: {
+    __typename: 'LinkedWorkItemTypeConnection',
+    nodes: [
+      {
+        linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+        linkType: 'blocks',
+        workItemState: 'OPEN',
+        __typename: 'LinkedWorkItemType',
+      },
+    ],
+  },
 };
 
 export const mockIssue2 = {
@@ -338,6 +362,17 @@ export const mockIssue2 = {
     iid: 1,
     group: { fullPath: 'gitlab-org' },
   },
+  linkedWorkItems: {
+    __typename: 'LinkedWorkItemTypeConnection',
+    nodes: [
+      {
+        linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+        linkType: 'blocks',
+        workItemState: 'OPEN',
+        __typename: 'LinkedWorkItemType',
+      },
+    ],
+  },
 };
 
 export const mockIssue3 = {
@@ -353,6 +388,17 @@ export const mockIssue3 = {
   assignees: mockAssignees,
   labels,
   epic: null,
+  linkedWorkItems: {
+    __typename: 'LinkedWorkItemTypeConnection',
+    nodes: [
+      {
+        linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+        linkType: 'blocks',
+        workItemState: 'OPEN',
+        __typename: 'LinkedWorkItemType',
+      },
+    ],
+  },
 };
 
 export const mockIssue4 = {
@@ -368,6 +414,17 @@ export const mockIssue4 = {
   assignees: mockAssignees,
   labels,
   epic: null,
+  linkedWorkItems: {
+    __typename: 'LinkedWorkItemTypeConnection',
+    nodes: [
+      {
+        linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+        linkType: 'blocks',
+        workItemState: 'OPEN',
+        __typename: 'LinkedWorkItemType',
+      },
+    ],
+  },
 };
 
 export const mockIssues = [mockIssue, mockIssue2];
@@ -459,6 +516,17 @@ export const rawEpic = {
   },
   issues: [rawIssue],
   labels: [],
+  linkedWorkItems: {
+    __typename: 'LinkedWorkItemTypeConnection',
+    nodes: [
+      {
+        linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+        linkType: 'blocks',
+        workItemState: 'OPEN',
+        __typename: 'LinkedWorkItemType',
+      },
+    ],
+  },
   __typename: 'Epic',
 };
 
@@ -489,6 +557,17 @@ export const mockEpic = {
   },
   issues: [mockIssue],
   labels: [],
+  linkedWorkItems: {
+    __typename: 'LinkedWorkItemTypeConnection',
+    nodes: [
+      {
+        linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+        linkType: 'blocks',
+        workItemState: 'OPEN',
+        __typename: 'LinkedWorkItemType',
+      },
+    ],
+  },
 };
 
 export const mockEpics = [
@@ -513,6 +592,17 @@ export const mockEpics = [
     userPreferences: {
       collapsed: false,
     },
+    linkedWorkItems: {
+      __typename: 'LinkedWorkItemTypeConnection',
+      nodes: [
+        {
+          linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+          linkType: 'blocks',
+          workItemState: 'OPEN',
+          __typename: 'LinkedWorkItemType',
+        },
+      ],
+    },
   },
   {
     id: 'gid://gitlab/Epic/40',
@@ -531,6 +621,17 @@ export const mockEpics = [
     labels: [],
     userPreferences: {
       collapsed: false,
+    },
+    linkedWorkItems: {
+      __typename: 'LinkedWorkItemTypeConnection',
+      nodes: [
+        {
+          linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+          linkType: 'blocks',
+          workItemState: 'OPEN',
+          __typename: 'LinkedWorkItemType',
+        },
+      ],
     },
   },
   {
@@ -551,6 +652,17 @@ export const mockEpics = [
     userPreferences: {
       collapsed: false,
     },
+    linkedWorkItems: {
+      __typename: 'LinkedWorkItemTypeConnection',
+      nodes: [
+        {
+          linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+          linkType: 'blocks',
+          workItemState: 'OPEN',
+          __typename: 'LinkedWorkItemType',
+        },
+      ],
+    },
   },
   {
     id: 'gid://gitlab/Epic/38',
@@ -570,6 +682,17 @@ export const mockEpics = [
     userPreferences: {
       collapsed: false,
     },
+    linkedWorkItems: {
+      __typename: 'LinkedWorkItemTypeConnection',
+      nodes: [
+        {
+          linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+          linkType: 'blocks',
+          workItemState: 'OPEN',
+          __typename: 'LinkedWorkItemType',
+        },
+      ],
+    },
   },
   {
     id: 'gid://gitlab/Epic/37',
@@ -588,6 +711,17 @@ export const mockEpics = [
     labels: [],
     userPreferences: {
       collapsed: false,
+    },
+    linkedWorkItems: {
+      __typename: 'LinkedWorkItemTypeConnection',
+      nodes: [
+        {
+          linkId: 'gid://gitlab/WorkItems::RelatedWorkItemLink/103',
+          linkType: 'blocks',
+          workItemState: 'OPEN',
+          __typename: 'LinkedWorkItemType',
+        },
+      ],
     },
   },
 ];
@@ -672,7 +806,7 @@ export const mockGroupsResponse = (subGroups = [mockGroup1, mockGroup2]) => ({
   },
 });
 
-export const mockTokens = (fetchLabels, fetchIterations) => [
+export const mockTokens = ({ fetchLabels, fetchIterations, hasCustomFieldsFeature }) => [
   {
     icon: 'user',
     title: TOKEN_TITLE_ASSIGNEE,
@@ -793,6 +927,30 @@ export const mockTokens = (fetchLabels, fetchIterations) => [
     token: HealthToken,
     unique: false,
   },
+  ...(hasCustomFieldsFeature
+    ? [
+        {
+          type: 'custom-field[12345]',
+          title: 'A multi select thing',
+          icon: 'multiple-choice',
+          field: {
+            fieldType: 'MULTI_SELECT',
+            id: 'gid://gitlab/CustomField/12345',
+            name: 'A multi select thing',
+            workItemTypes: [
+              {
+                id: 'gid://gitlab/WorkItemTypes/1',
+                name: 'Issue',
+              },
+            ],
+          },
+          fullPath: 'gitlab-org',
+          token: CustomFieldToken,
+          operators: OPERATORS_IS,
+          unique: true,
+        },
+      ]
+    : []),
 ];
 
 export const mockEpicSwimlanesResponse = ({ hasNextPage = false, epics = mockEpics } = {}) => ({

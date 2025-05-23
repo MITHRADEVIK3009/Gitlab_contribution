@@ -3,14 +3,16 @@
 require 'spec_helper'
 require_relative "../../support/helpers/remote_development/integration_spec_helpers"
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature_category: :workspaces do
   include RemoteDevelopment::IntegrationSpecHelpers
+
+  include_context "with constant modules"
 
   include_context 'with remote development shared fixtures'
   include_context 'file upload requests helpers'
   include_context 'with kubernetes agent service'
 
-  let(:states) { RemoteDevelopment::WorkspaceOperations::States }
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group, name: 'test-group', developers: user, owners: user) }
   let_it_be(:devfile_path) { '.devfile.yaml' }
@@ -34,14 +36,18 @@ RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature
   let(:workspaces_group_settings_path) { "/groups/#{group.name}/-/settings/workspaces" }
 
   # @param [String] state
+  # @return [void]
   def expect_workspace_state_indicator(state)
     indicator = find_by_testid('workspace-state-indicator')
 
     expect(indicator).to have_text(state)
+
+    nil
   end
 
   # @param [String] agent_name
   # @param [String] group_name
+  # @return [void]
   def do_create_mapping(agent_name:, group_name:)
     workspaces_group_settings_path = "/groups/#{group_name}/-/settings/workspaces"
     gitlab_badge_selector = '.gl-badge-content'
@@ -57,8 +63,20 @@ RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature
       click_button 'Allow'
       wait_for_requests
     end
-    click_button 'Allow agent'
+
+    begin
+      allow_agent_button = find('button', text: 'Allow agent', visible: true, wait: 2)
+    rescue Capybara::ElementNotFound
+      # Work around for bug when sometimes the button is not visible when test is run in local development, as part of a
+      # suite. See https://gitlab.com/gitlab-org/gitlab/-/issues/536663 for follow-up investigation of root cause.
+      allow_agent_button = find('button', text: 'Allow agent', visible: false)
+    end
+
+    allow_agent_button.click
+
     expect(page).to have_selector(gitlab_badge_selector, text: 'Allowed')
+
+    nil
   end
 
   # @param [Hash] params
@@ -165,14 +183,20 @@ RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature
       simulate_first_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states_module::CREATION_REQUESTED,
         **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO RUNNING ACTUAL_STATE
-      simulate_second_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_second_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        actual_state: states_module::RUNNING,
+        **additional_args_for_expected_config_to_apply
+      )
 
       # ASSERT WORKSPACE SHOWS RUNNING STATE IN UI AND UPDATES URL
-      expect_workspace_state_indicator(states::RUNNING)
+      expect_workspace_state_indicator(states_module::RUNNING)
       expect(find_open_workspace_button).to have_text('Open workspace')
       expect(find_open_workspace_button[:href]).to eq(workspace.url)
 
@@ -188,24 +212,35 @@ RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature
       simulate_third_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states_module::RUNNING,
         **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO STOPPING ACTUAL_STATE
-      simulate_fourth_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_fourth_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        actual_state: states_module::STOPPING,
+        **additional_args_for_expected_config_to_apply
+      )
 
       # ASSERT WORKSPACE SHOWS STOPPING STATE IN UI
-      expect_workspace_state_indicator(states::STOPPING)
+      expect_workspace_state_indicator(states_module::STOPPING)
 
       # ASSERT ACTION BUTTONS ARE CORRECT FOR STOPPING STATE
       click_button 'Actions'
       expect(page).to have_button('Terminate')
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO STOPPED ACTUAL_STATE
-      simulate_fifth_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_fifth_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        actual_state: states_module::STOPPED,
+        **additional_args_for_expected_config_to_apply
+      )
 
       # ASSERT WORKSPACE SHOWS STOPPED STATE IN UI
-      expect_workspace_state_indicator(states::STOPPED)
+      expect_workspace_state_indicator(states_module::STOPPED)
 
       # ASSERT ACTION BUTTONS ARE CORRECT FOR STOPPED STATE
       expect(page).to have_button('Start')
@@ -218,6 +253,7 @@ RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature
       simulate_seventh_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states_module::STOPPED,
         **additional_args_for_expected_config_to_apply
       )
 
@@ -228,6 +264,7 @@ RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature
       simulate_eighth_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states_module::STOPPED,
         **additional_args_for_expected_config_to_apply
       )
 
@@ -235,54 +272,73 @@ RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature
       simulate_ninth_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states_module::RUNNING,
         # TRAVEL FORWARD IN TIME MAX_ACTIVE_HOURS_BEFORE_STOP HOURS
-        time_to_travel_after_poll: workspace.workspaces_agent_config.max_active_hours_before_stop.hours
+        time_to_travel_after_poll: workspace.workspaces_agent_config.max_active_hours_before_stop.hours,
+        **additional_args_for_expected_config_to_apply
       )
 
       # ASSERT WORKSPACE SHOWS RUNNING STATE IN UI AND UPDATES URL
-      expect_workspace_state_indicator(states::RUNNING)
+      expect_workspace_state_indicator(states_module::RUNNING)
 
       # SIMULATE RECONCILE RESPONSE TO AGENTK UPDATING WORKSPACE TO STOPPED DESIRED_STATE
       simulate_tenth_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states_module::RUNNING,
         **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO STOPPING ACTUAL_STATE
-      simulate_eleventh_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_eleventh_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        actual_state: states_module::STOPPING,
+        **additional_args_for_expected_config_to_apply
+      )
 
       # ASSERT WORKSPACE SHOWS STOPPING STATE IN UI
-      expect_workspace_state_indicator(states::STOPPING)
+      expect_workspace_state_indicator(states_module::STOPPING)
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO STOPPED ACTUAL_STATE
       simulate_twelfth_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states_module::STOPPED,
         # TRAVEL FORWARD IN TIME MAX_STOPPED_HOURS_BEFORE_TERMINATION HOURS
-        time_to_travel_after_poll: workspace.workspaces_agent_config.max_stopped_hours_before_termination.hours
+        time_to_travel_after_poll: workspace.workspaces_agent_config.max_stopped_hours_before_termination.hours,
+        **additional_args_for_expected_config_to_apply
       )
 
       # ASSERT WORKSPACE SHOWS STOPPED STATE IN UI
-      expect_workspace_state_indicator(states::STOPPED)
+      expect_workspace_state_indicator(states_module::STOPPED)
 
       # SIMULATE RECONCILE RESPONSE TO AGENTK UPDATING WORKSPACE TO TERMINATED DESIRED_STATE
       simulate_thirteenth_poll(
         workspace: workspace.reload,
         agent_token: agent_token,
+        actual_state: states_module::TERMINATED,
         **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO TERMINATING ACTUAL_STATE
-      simulate_fourteenth_poll(workspace: workspace.reload,
-        agent_token: agent_token
+      simulate_fourteenth_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        actual_state: states_module::TERMINATING,
+        **additional_args_for_expected_config_to_apply
       )
 
       # SIMULATE RECONCILE REQUEST FROM AGENTK UPDATING WORKSPACE TO TERMINATED ACTUAL_STATE
-      simulate_fifteenth_poll(workspace: workspace.reload, agent_token: agent_token)
+      simulate_fifteenth_poll(
+        workspace: workspace.reload,
+        agent_token: agent_token,
+        **additional_args_for_expected_config_to_apply
+      )
     end
   end
 
+  # @return [Object]
   def find_open_workspace_button
     page.first('[data-testid="workspace-open-button"]', minimum: 0)
   end

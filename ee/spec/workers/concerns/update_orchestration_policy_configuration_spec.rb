@@ -36,7 +36,9 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
   end
 
   describe '.update_policy_configuration' do
-    subject(:execute) { worker.update_policy_configuration(configuration) }
+    let(:force_resync) { false }
+
+    subject(:execute) { worker.update_policy_configuration(configuration, force_resync) }
 
     context 'when policy is valid' do
       let(:rules) do
@@ -45,6 +47,7 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
 
       let(:active_policies) do
         {
+          experiments: policy_experiments,
           scan_execution_policy: [
             {
               name: 'Scheduled DAST 1',
@@ -68,18 +71,17 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
         }
       end
 
-      it 'updates configuration.configured_at to the current time', :freeze_time do
-        expect { execute }.to change { configuration.reload.configured_at }.from(nil).to(Time.current)
+      let(:policy_experiments) do
+        {
+          'test_feature' => {
+            'enabled' => true,
+            'configuration' => { 'option' => 'value' }
+          }
+        }
       end
 
-      it 'executes ComplianceFrameworks::SyncService' do
-        expect_next_instance_of(
-          Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService, configuration
-        ) do |service|
-          expect(service).to receive(:execute).with(no_args)
-        end
-
-        execute
+      it 'updates configuration.configured_at to the current time', :freeze_time do
+        expect { execute }.to change { configuration.reload.configured_at }.from(nil).to(Time.current)
       end
 
       it 'executes ProcessRuleService for each policy' do
@@ -102,6 +104,20 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
         execute
       end
 
+      it 'persists experiments from policy' do
+        expect { execute }.to change { configuration.reload.experiments }.from({}).to(policy_experiments)
+      end
+
+      context 'when policy has no experiments' do
+        let(:policy_experiments) { nil }
+
+        it 'does not invoke Security::SecurityOrchestrationPolicies::UpdateExperimentsService' do
+          expect(Security::SecurityOrchestrationPolicies::UpdateExperimentsService).not_to receive(:new)
+
+          execute
+        end
+      end
+
       describe "policy persistence" do
         let(:persistence_worker) { Security::PersistSecurityPoliciesWorker }
 
@@ -112,7 +128,7 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
             end
 
             it 'does not persist policies' do
-              expect(persistence_worker).not_to receive(:perform_async).with(configuration.id)
+              expect(persistence_worker).not_to receive(:perform_async).with(configuration.id, { force_resync: false })
 
               execute
             end
@@ -127,6 +143,16 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
             it 'updates configuration.configured_at to the current time', :freeze_time do
               expect { execute }.to change { configuration.reload.configured_at }.from(nil).to(Time.current)
             end
+
+            context 'when force_resync is true' do
+              let(:force_resync) { true }
+
+              it 'persists policies' do
+                expect(persistence_worker).to receive(:perform_async).with(configuration.id, { force_resync: true })
+
+                execute
+              end
+            end
           end
 
           context 'when policies_changed? is true' do
@@ -135,7 +161,7 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
             end
 
             it 'persists policies' do
-              expect(persistence_worker).to receive(:perform_async).with(configuration.id)
+              expect(persistence_worker).to receive(:perform_async).with(configuration.id, { force_resync: false })
 
               execute
             end
@@ -201,7 +227,6 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
 
       it 'does not execute process for any policy' do
         expect(Security::SecurityOrchestrationPolicies::ProcessRuleService).not_to receive(:new)
-        expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService).not_to receive(:new)
 
         expect { execute }.to change(Security::OrchestrationPolicyRuleSchedule, :count).by(-1)
         expect(configuration.reload.configured_at).to be_like_time(Time.current)

@@ -1,14 +1,16 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Statistic < Gitlab::Database::SecApplicationRecord
+  class Statistic < ::SecApplicationRecord
     include EachBatch
+
     self.table_name = 'vulnerability_statistics'
 
-    belongs_to :project, optional: false
+    belongs_to :project, optional: false, inverse_of: :vulnerability_statistic
+
     belongs_to :pipeline, class_name: 'Ci::Pipeline', foreign_key: :latest_pipeline_id
 
-    enum letter_grade: { a: 0, b: 1, c: 2, d: 3, f: 4 }
+    enum :letter_grade, { a: 0, b: 1, c: 2, d: 3, f: 4 }
 
     validates :total, numericality: { greater_than_or_equal_to: 0 }
     validates :critical, numericality: { greater_than_or_equal_to: 0 }
@@ -105,14 +107,13 @@ module Vulnerabilities
 
       def upsert_latest_pipeline_id_sql(pipeline)
         project = pipeline.project
-        traversal_ids_sql = "'{#{project.namespace.traversal_ids.join(', ')}}'"
 
         format(
           UPSERT_LATEST_PIPELINE_ID_SQL_TEMPLATE,
           table_name: table_name,
           project_id: project.id,
           archived: project.archived,
-          traversal_ids: traversal_ids_sql,
+          traversal_ids: "'{#{project.namespace.traversal_ids_as_sql}}'",
           latest_pipeline_id: pipeline.id,
           letter_grade: letter_grades[:a]
         )

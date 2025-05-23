@@ -612,10 +612,6 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         json_response
       end
 
-      before do
-        stub_feature_flags(block_seat_overages: false)
-      end
-
       context 'for regular user' do
         let(:user) { create(:user) }
 
@@ -638,7 +634,6 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
 
       context 'when block seat overages is enabled and there are no seats left in the group' do
         before do
-          stub_feature_flags(block_seat_overages: true)
           group.namespace_settings.update!(seat_control: :block_overages)
 
           create(:gitlab_subscription, :premium, namespace: group, seats: 1)
@@ -976,10 +971,6 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         post api(url, owner), params: { user_id: user.id, access_level: Gitlab::Access::GUEST }
         expect(response).to have_gitlab_http_status(:created)
         json_response
-      end
-
-      before do
-        stub_feature_flags(block_seat_overages: false)
       end
 
       context 'for regular user' do
@@ -2016,7 +2007,14 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         end
       end
 
-      context 'when the current user does not have the :admin_group_member ability' do
+      context 'when the current user does not have the `activate_group_member` ability' do
+        before do
+          stub_licensed_features(custom_roles: true)
+
+          member_role = create(:member_role, :guest, :admin_group_member, namespace: group)
+          create(:group_member, :guest, group: group, user: not_an_owner, member_role: member_role)
+        end
+
         it 'returns a bad request response' do
           put api(url, not_an_owner)
 
@@ -2078,10 +2076,17 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
       end
     end
 
-    describe 'PUT /groups/:id/members/approve_all' do
+    describe 'POST /groups/:id/members/approve_all' do
       let(:url) { "/groups/#{group.id}/members/approve_all" }
 
       context 'when the current user is not authorized' do
+        before do
+          stub_licensed_features(custom_roles: true)
+
+          member_role = create(:member_role, :guest, :admin_group_member, namespace: group)
+          create(:group_member, :guest, group: group, user: not_an_owner, member_role: member_role)
+        end
+
         it 'returns a bad request response' do
           post api(url, not_an_owner)
 
@@ -2295,7 +2300,7 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
 
     RSpec.shared_examples 'creates multiple memberships' do
       before do
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(106)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(110)
       end
 
       it do
@@ -2342,7 +2347,7 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         it 'queues users memberships for admin approval' do
           expect { post_request }.not_to change { ::Member.count }
 
-          expect(::Members::MemberApproval.count).to eq(2)
+          expect(::GitlabSubscriptions::MemberManagement::MemberApproval.count).to eq(2)
 
           expect(response).to have_gitlab_http_status(:created)
           expect(json_response).to eq({
@@ -2381,7 +2386,7 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         it 'queues user membership for admin approval' do
           expect { post_request }.not_to change { ::Member.count }
 
-          expect(::Members::MemberApproval.count).to eq(1)
+          expect(::GitlabSubscriptions::MemberManagement::MemberApproval.count).to eq(1)
 
           expect(response).to have_gitlab_http_status(:accepted)
           expect(json_response).to eq({

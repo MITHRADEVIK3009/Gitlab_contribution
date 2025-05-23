@@ -12,14 +12,24 @@ title: REST API resources
 
 {{< /details >}}
 
-The GitLab REST API provides HTTP endpoints to control and interact
-with GitLab resources and features programmatically.
+The GitLab REST API gives you programmatic control over GitLab resources.
+Build integrations with your existing tools, automate repetitive tasks, and extract data for custom reports.
+Access and manipulate projects, groups, issues, and merge requests without using the web interface.
+
+Use the REST API to:
+
+- Automate project creation and user management.
+- Trigger CI/CD pipelines from external systems.
+- Extract issue and merge request data for custom dashboards.
+- Integrate GitLab with third-party applications.
+- Implement custom workflows across multiple repositories.
+
 The REST API resources are organized into:
 
-- [Project endpoints](#project-resources)
-- [Group endpoints](#group-resources)
-- [Standalone endpoints](#standalone-resources)
-- [Template endpoints](#template-resources)
+- [Project resources](#project-resources)
+- [Group resources](#group-resources)
+- [Standalone resources](#standalone-resources)
+- [Template resources](#template-resources)
 
 ## Project resources
 
@@ -36,7 +46,8 @@ The following API resources are available in the project context:
 | [Container repository protection rules](container_repository_protection_rules.md)  | `/projects/:id/registry/protection/repository/rules` |
 | [Custom attributes](custom_attributes.md)                                      | `/projects/:id/custom_attributes` (also available for groups and users) |
 | [Composer distributions](packages/composer.md)                                 | `/projects/:id/packages/composer` (also available for groups) |
-| [Conan distributions](packages/conan.md)                                       | `/projects/:id/packages/conan` (also available standalone) |
+| [Conan v1 distributions](packages/conan_v1.md)                                       | `/projects/:id/packages/conan` (also available standalone) |
+| [Conan v2 distributions](packages/conan_v2.md)                                       | `/projects/:id/packages/conan` (also available standalone) |
 | [Debian distributions](packages/debian_project_distributions.md)               | `/projects/:id/debian_distributions` (also available for groups) |
 | [Debian packages](packages/debian.md)                                          | `/projects/:id/packages/debian` (also available for groups) |
 | [Dependencies](dependencies.md)                                                | `/projects/:id/dependencies` |
@@ -94,7 +105,7 @@ The following API resources are available in the project context:
 | [Project-level variables](project_level_variables.md)                          | `/projects/:id/variables` |
 | [Projects](projects.md) including setting Webhooks                             | `/projects`, `/projects/:id/hooks` (also available for users) |
 | [Protected branches](protected_branches.md)                                    | `/projects/:id/protected_branches` |
-| [Protected container registry](project_container_registry_protection_rules.md) | `/projects/:id/registry/protection/rules` |
+| [Protected container registry](container_repository_protection_rules.md)       | `/projects/:id/registry/protection/rules` |
 | [Protected environments](protected_environments.md)                            | `/projects/:id/protected_environments` |
 | [Protected packages](project_packages_protection_rules.md)                     | `/projects/:id/packages/protection/rules` |
 | [Protected tags](protected_tags.md)                                            | `/projects/:id/protected_tags` |

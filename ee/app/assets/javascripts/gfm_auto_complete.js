@@ -28,34 +28,35 @@ const VULNERABILITIES_ALIAS = 'vulnerabilities';
 export const Q_ISSUE_SUB_COMMANDS = {
   dev: {
     header: s__('AmazonQ|dev'),
-    description: s__('AmazonQ|Create a merge request to incorporate Amazon Q suggestions (Beta)'),
+    description: s__('AmazonQ|Create a merge request to incorporate Amazon Q suggestions'),
   },
   transform: {
     header: s__('AmazonQ|transform'),
-    description: s__('AmazonQ|Upgrade Java Maven application to Java 17 (Beta)'),
+    description: s__('AmazonQ|Upgrade Java Maven application to Java 17'),
   },
 };
 
 export const Q_MERGE_REQUEST_SUB_COMMANDS = {
   dev: {
     header: s__('AmazonQ|dev'),
-    description: s__('AmazonQ|Apply changes to this merge request based on the comments (Beta)'),
-  },
-  fix: {
-    header: s__('AmazonQ|fix'),
-    description: s__('AmazonQ|Create fixes for review findings (Beta)'),
+    description: s__('AmazonQ|Apply changes to this merge request based on the comments'),
   },
   review: {
     header: s__('AmazonQ|review'),
-    description: s__('AmazonQ|Review merge request for code quality and security issues (Beta)'),
+    description: s__('AmazonQ|Review merge request for code quality and security issues'),
+  },
+  test: {
+    header: s__('AmazonQ|test'),
+    description: s__('AmazonQ|Create unit tests for this merge request'),
   },
 };
 
-export const Q_MERGE_REQUEST_CAN_SUGGEST_SUB_COMMANDS = {
+export const Q_MERGE_REQUEST_DIFF_SUB_COMMANDS = {
+  ...Q_MERGE_REQUEST_SUB_COMMANDS,
   test: {
     header: s__('AmazonQ|test'),
     description: s__(
-      'AmazonQ|Create unit tests for selected lines of code in Java or Python files (Beta)',
+      'AmazonQ|Create unit tests for selected lines of code in Java or Python files',
     ),
   },
 };
@@ -63,11 +64,10 @@ export const Q_MERGE_REQUEST_CAN_SUGGEST_SUB_COMMANDS = {
 const getQSubCommands = ($input) => {
   if ($input.data('noteableType') === MERGE_REQUEST_NOTEABLE_TYPE) {
     const canSuggest = $input.data('canSuggest');
-
-    return {
-      ...Q_MERGE_REQUEST_SUB_COMMANDS,
-      ...(canSuggest ? Q_MERGE_REQUEST_CAN_SUGGEST_SUB_COMMANDS : {}),
-    };
+    if (canSuggest) {
+      return Q_MERGE_REQUEST_DIFF_SUB_COMMANDS;
+    }
+    return Q_MERGE_REQUEST_SUB_COMMANDS;
   }
 
   return Q_ISSUE_SUB_COMMANDS;

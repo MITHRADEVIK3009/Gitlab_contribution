@@ -6,10 +6,11 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
   # Ultimate license is needed for service account creation available set check
   let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
   # Default organization needed for creating new users
-  let_it_be(:default_organization) { create(:organization, :default) }
+  let_it_be(:organization) { create(:organization) }
   let_it_be(:active_token) { create(:service_access_token, :active, token: JWT.encode({ sub: 'abc123' }, '')) }
+  let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q) }
 
-  let(:admin) { create(:admin) }
+  let(:admin) { create(:admin, organizations: [organization]) }
   let(:amazon_q_ready) { false }
   let(:connected) { true }
 
@@ -103,7 +104,15 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
   describe 'POST #create' do
     using RSpec::Parameterized::TableSyntax
 
-    let(:params) { { role_arn: 'a', availability: 'default_off' } }
+    let(:params) do
+      {
+        role_arn: 'a',
+        availability: 'default_off',
+        auto_review_enabled: 'false',
+        organization_id: organization.id
+      }
+    end
+
     let(:perform_request) { post admin_ai_amazon_q_settings_path, params: params }
 
     it_behaves_like 'returns 404 when feature is unavailable'
@@ -125,7 +134,7 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
 
         perform_request
 
-        expect(response).to redirect_to(admin_ai_amazon_q_settings_path)
+        expect(response).to redirect_to(edit_admin_application_settings_integration_path(:amazon_q))
       end
     end
 
@@ -138,7 +147,7 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
         perform_request
 
         expect(flash[:alert]).to be_nil
-        expect(response).to redirect_to(admin_ai_amazon_q_settings_path)
+        expect(response).to redirect_to(edit_admin_application_settings_integration_path(:amazon_q))
       end
     end
   end

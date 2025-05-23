@@ -1,5 +1,5 @@
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import axios from '~/lib/utils/axios_utils';
 import { OVERVIEW_STAGE_CONFIG } from 'ee/analytics/cycle_analytics/constants';
 import * as actions from 'ee/analytics/cycle_analytics/store/actions/stages';
 import * as getters from 'ee/analytics/cycle_analytics/store/getters';
@@ -390,8 +390,8 @@ describe('Value Stream Analytics actions / stages', () => {
     });
   });
 
-  describe('fetchGroupStagesAndEvents', () => {
-    const { stages: groupStages, events } = customizableStagesAndEvents;
+  describe('fetchGroupStages', () => {
+    const { stages: groupStages } = customizableStagesAndEvents;
 
     beforeEach(() => {
       state = { ...state, ...mockGetters };
@@ -401,15 +401,8 @@ describe('Value Stream Analytics actions / stages', () => {
 
     it(`commits ${types.RECEIVE_STAGE_DATA_SUCCESS} with received data and headers on success`, () => {
       return testAction({
-        action: actions.fetchGroupStagesAndEvents,
+        action: actions.fetchGroupStages,
         state,
-        expectedMutations: [
-          { type: types.SET_STAGE_EVENTS, payload: [] },
-          {
-            type: types.SET_STAGE_EVENTS,
-            payload: events,
-          },
-        ],
         expectedActions: [
           { type: 'requestGroupStages' },
           { type: 'receiveGroupStagesSuccess', payload: groupStages },
@@ -425,9 +418,8 @@ describe('Value Stream Analytics actions / stages', () => {
 
       it('dispatches receiveGroupStagesError on error', () => {
         return testAction({
-          action: actions.fetchGroupStagesAndEvents,
+          action: actions.fetchGroupStages,
           state,
-          expectedMutations: [{ type: types.SET_STAGE_EVENTS, payload: [] }],
           expectedActions: [
             { type: 'requestGroupStages' },
             {

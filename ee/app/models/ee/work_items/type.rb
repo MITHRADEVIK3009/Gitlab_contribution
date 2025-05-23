@@ -11,14 +11,16 @@ module EE
         iterations: ::WorkItems::Widgets::Iteration,
         issue_weights: ::WorkItems::Widgets::Weight,
         requirements: [
-          ::WorkItems::Widgets::Status,
+          ::WorkItems::Widgets::VerificationStatus,
           ::WorkItems::Widgets::RequirementLegacy,
           ::WorkItems::Widgets::TestReports
         ],
         issuable_health_status: ::WorkItems::Widgets::HealthStatus,
         okrs: ::WorkItems::Widgets::Progress,
         epic_colors: ::WorkItems::Widgets::Color,
-        custom_fields: ::WorkItems::Widgets::CustomFields
+        custom_fields: ::WorkItems::Widgets::CustomFields,
+        security_dashboard: ::WorkItems::Widgets::Vulnerabilities,
+        work_item_status: ::WorkItems::Widgets::Status
       }.freeze
 
       LICENSED_TYPES = { epic: :epics, objective: :okrs, key_result: :okrs, requirement: :requirements }.freeze
@@ -35,10 +37,7 @@ module EE
         def allowed_group_level_types(resource_parent)
           allowed_types = super
 
-          if ::Feature.enabled?(:work_item_epics, resource_parent.root_ancestor, type: :beta) &&
-              resource_parent.licensed_feature_available?(:epics)
-            allowed_types << 'epic'
-          end
+          allowed_types << 'epic' if resource_parent.licensed_feature_available?(:epics)
 
           allowed_types
         end
@@ -53,19 +52,51 @@ module EE
             unavailable_widgets << ::WorkItems::Widgets::Assignees
           end
 
-          if epic? && !resource_parent.try(:work_items_alpha_feature_flag_enabled?)
+          if epic? && !resource_parent.try(:work_item_epic_milestones_feature_flag_enabled?)
             unavailable_widgets << ::WorkItems::Widgets::Milestone
           end
 
-          if ::Feature.disabled?(:custom_fields_feature, resource_parent.root_ancestor)
-            unavailable_widgets << ::WorkItems::Widgets::CustomFields
+          unless resource_parent.root_ancestor.try(:work_item_status_feature_available?)
+            unavailable_widgets << ::WorkItems::Widgets::Status
           end
 
           super.reject { |widget_def| unavailable_widgets.include?(widget_def.widget_class) }
         end
       end
 
+      def status_lifecycle_for(namespace_id)
+        custom_lifecycle_for(namespace_id) || system_defined_lifecycle
+      end
+
+      def custom_status_enabled_for?(namespace_id)
+        return false unless namespace_id
+
+        ::WorkItems::TypeCustomLifecycle.exists?(
+          work_item_type_id: id,
+          namespace_id: namespace_id
+        )
+      end
+
+      def custom_lifecycle_for(namespace_id)
+        return unless namespace_id
+
+        lifecycle = ::WorkItems::TypeCustomLifecycle.find_by(
+          work_item_type_id: id,
+          namespace_id: namespace_id
+        )&.lifecycle
+
+        return unless lifecycle
+
+        ::WorkItems::Statuses::Custom::Lifecycle
+          .includes(lifecycle_statuses: :status)
+          .find_by(id: lifecycle.id)
+      end
+
       private
+
+      def system_defined_lifecycle
+        ::WorkItems::Statuses::SystemDefined::Lifecycle.of_work_item_base_type(base_type.to_sym)
+      end
 
       def unlicensed_widget_classes(resource_parent)
         LICENSED_WIDGETS.flat_map do |licensed_feature, widget_class|

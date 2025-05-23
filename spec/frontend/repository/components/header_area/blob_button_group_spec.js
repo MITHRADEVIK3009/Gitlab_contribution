@@ -1,3 +1,4 @@
+import { nextTick } from 'vue';
 import { GlDisclosureDropdownItem } from '@gitlab/ui';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import { stubComponent } from 'helpers/stub_component';
@@ -11,14 +12,14 @@ jest.mock('~/lib/utils/common_utils', () => ({
 }));
 
 const DEFAULT_PROPS = {
-  projectPath: 'some/project/path',
   isUsingLfs: true,
   userPermissions: { pushCode: true, createMergeRequestIn: true, forkProject: true },
   currentRef: refMock,
+  isReplaceDisabled: false,
 };
 
 const DEFAULT_INJECT = {
-  targetBranch: 'master',
+  selectedBranch: 'root-main-patch-07420',
   originalBranch: 'master',
   blobInfo: blobControlsDataMock.repository.blobs.nodes[0],
 };
@@ -63,11 +64,9 @@ describe('BlobButtonGroup component', () => {
   it('renders component', () => {
     expect(wrapper.props()).toMatchObject({
       isUsingLfs: true,
-      projectPath: 'some/project/path',
       userPermissions: { pushCode: true, createMergeRequestIn: true, forkProject: true },
       currentRef: 'default-ref',
-      isLoading: false,
-      pathLocks: { nodes: [] },
+      isReplaceDisabled: false,
     });
   });
 
@@ -100,24 +99,33 @@ describe('BlobButtonGroup component', () => {
       it('does not trigger the UploadBlobModal from the replace item', () => {
         findReplaceItem().vm.$emit('action');
 
-        expect(findReplaceItem().props('item')).toMatchObject({
-          extraAttrs: { disabled: true },
-        });
-
         expect(showUploadBlobModalMock).not.toHaveBeenCalled();
-        expect(wrapper.emitted().fork).toHaveLength(1);
       });
+
+      it('emits showForkSuggestion from the replace item', async () => {
+        findReplaceItem().vm.$emit('action');
+        await nextTick();
+
+        expect(wrapper.emitted('showForkSuggestion')).toEqual([[]]);
+      });
+    });
+  });
+
+  it('should not disable replace button', () => {
+    expect(findReplaceItem().props('item')).toMatchObject({
+      extraAttrs: { disabled: false },
     });
   });
 
   it('renders UploadBlobModal', () => {
     expect(findUploadBlobModal().props()).toMatchObject({
       commitMessage: 'Replace file.js',
-      targetBranch: 'master',
+      targetBranch: 'root-main-patch-07420',
       originalBranch: 'master',
       canPushCode: true,
       path: 'some/file.js',
       replacePath: 'some/replace/file.js',
     });
+    expect(wrapper.emitted('showForkSuggestion')).toBeUndefined();
   });
 });

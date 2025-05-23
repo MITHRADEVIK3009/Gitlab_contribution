@@ -103,6 +103,11 @@ module QA
               end
               raise QA::Page::Base::ElementNotFound, "Vulnerability page not loaded" unless vuln_report_page_exists?
             end
+
+            def has_sent_via_email_alert?
+              wait_for_requests
+              page.has_content?("Report export in progress. After the report is generated, an email will be sent with the download link.")
+            end
           end
         end
       end

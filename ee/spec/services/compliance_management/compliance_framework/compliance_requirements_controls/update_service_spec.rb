@@ -9,7 +9,9 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
     create(:compliance_requirement, framework: create(:compliance_framework, namespace: namespace))
   end
 
-  let_it_be(:control) { create(:compliance_requirements_control, compliance_requirement: requirement) }
+  let_it_be(:control) do
+    create(:compliance_requirements_control, :minimum_approvals_required_2, compliance_requirement: requirement)
+  end
 
   let_it_be(:owner) { create(:user, owner_of: namespace) }
   let_it_be(:maintainer) { create(:user) }
@@ -17,14 +19,14 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
   let_it_be(:control_expression) do
     {
       operator: "=",
-      field: "project_visibility",
-      value: 'private'
+      field: "project_visibility_not_internal",
+      value: true
     }.to_json
   end
 
   let_it_be(:old_control_expression) do
     {
-      operator: "=",
+      operator: ">=",
       field: "minimum_approvals_required",
       value: 2
     }.to_json
@@ -97,20 +99,17 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
             expression: control_expression
           }
 
-          result = service.execute
+          service.execute
 
           old_values.each do |attribute, old_value|
-            expected_event_hash = {
-              name: 'updated_compliance_requirement_control',
-              author: owner,
-              scope: control.namespace,
-              target: result.payload[:control],
-              message: "Changed compliance requirement control's #{attribute} " \
-                "from '#{old_value}' to '#{new_values[attribute]}'"
-            }
-
             expect(::Gitlab::Audit::Auditor).to have_received(:audit).with(
-              expected_event_hash
+              hash_including(
+                name: 'updated_compliance_requirement_control',
+                author: owner,
+                scope: control.namespace,
+                message: "Changed compliance requirement control's #{attribute} " \
+                  "from '#{old_value}' to '#{new_values[attribute]}'"
+              )
             )
           end
         end

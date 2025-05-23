@@ -8,7 +8,13 @@ module Mutations
 
         include Gitlab::Utils::UsageData
 
-        authorize :admin_remote_development_cluster_agent_mapping
+        authorize :admin_namespace_cluster_agent_mapping
+
+        field :namespace_cluster_agent_mapping,
+          ::Types::RemoteDevelopment::NamespaceClusterAgentMappingType,
+          null: true,
+          experiment: { milestone: '17.10' },
+          description: 'Created namespace cluster agent mapping.'
 
         argument :cluster_agent_id,
           ::Types::GlobalIDType[::Clusters::Agent],
@@ -20,14 +26,20 @@ module Mutations
           required: true,
           description: 'GlobalID of the namespace to be associated with the cluster agent.'
 
+        # @param [Hash] args
+        # @return [Hash]
         def resolve(args)
           unless License.feature_available?(:remote_development)
             raise_resource_not_available_error!("'remote_development' licensed feature is not available")
           end
 
+          # Authorize the user on the Group as the subject for the ability
           namespace_id = args.delete(:namespace_id)
           namespace = authorized_find!(id: namespace_id)
 
+          # Authorize the user on the Agent(which delegates to the Project) as the subject for the ability,
+          # this second call is needed as the agent might not be in the same namespace that
+          # we previously authorized against.
           cluster_agent_id = args.delete(:cluster_agent_id)
           cluster_agent = authorized_find!(id: cluster_agent_id)
 
@@ -39,16 +51,13 @@ module Mutations
 
           response = ::RemoteDevelopment::CommonService.execute(
             domain_main_class: ::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Create::Main,
-            domain_main_class_args: domain_main_class_args,
-            auth_ability: :admin_remote_development_cluster_agent_mapping,
-            auth_subject: cluster_agent,
-            current_user: current_user
+            domain_main_class_args: domain_main_class_args
           )
 
           response_object = response.success? ? response.payload[:namespace_cluster_agent_mapping] : nil
 
           {
-            workspace: response_object,
+            namespace_cluster_agent_mapping: response_object,
             errors: response.errors
           }
         end

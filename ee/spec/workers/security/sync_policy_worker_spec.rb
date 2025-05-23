@@ -83,7 +83,23 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
     end
 
     it 'calls Security::SyncProjectPolicyWorker' do
-      expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).with(project.id, policy.id, {})
+      expect(::Security::SyncProjectPolicyWorker)
+        .to receive(:bulk_perform_async_with_contexts)
+        .with(
+          [project.id],
+          arguments_proc: kind_of(Proc),
+          context_proc: kind_of(Proc)
+        )
+
+      handle_event
+    end
+
+    it 'calls ComplianceFrameworks::SyncService' do
+      expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService)
+        .to receive(:new)
+        .with(security_policy: policy, policy_diff: nil)
+        .and_return(instance_double(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService,
+          execute: true))
 
       handle_event
     end
@@ -94,7 +110,7 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
       end
 
       it 'does not call Security::SyncProjectPolicyWorker' do
-        expect(::Security::SyncProjectPolicyWorker).not_to receive(:perform_async)
+        expect(::Security::SyncProjectPolicyWorker).not_to receive(:bulk_perform_async_with_contexts)
 
         handle_event
       end
@@ -111,8 +127,13 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
       let_it_be(:policy) { create(:security_policy, security_orchestration_policy_configuration: policy_configuration) }
 
       it 'calls Security::SyncProjectPolicyWorker' do
-        expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).once.with(project1.id, policy.id, {})
-        expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).once.with(project2.id, policy.id, {})
+        expect(::Security::SyncProjectPolicyWorker)
+          .to receive(:bulk_perform_async_with_contexts)
+          .with(
+            [project1.id, project2.id],
+            arguments_proc: kind_of(Proc),
+            context_proc: kind_of(Proc)
+          )
 
         handle_event
       end
@@ -139,8 +160,13 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
     end
 
     it 'calls Security::SyncProjectPolicyWorker' do
-      expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).with(project.id, policy.id,
-        event_payload.deep_stringify_keys)
+      expect(::Security::SyncProjectPolicyWorker)
+        .to receive(:bulk_perform_async_with_contexts)
+        .with(
+          [project.id],
+          arguments_proc: kind_of(Proc),
+          context_proc: kind_of(Proc)
+        )
 
       handle_event
     end
@@ -156,10 +182,13 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
       let_it_be(:policy) { create(:security_policy, security_orchestration_policy_configuration: policy_configuration) }
 
       it 'calls Security::SyncProjectPolicyWorker' do
-        expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).once.with(project1.id, policy.id,
-          event_payload.deep_stringify_keys)
-        expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).once.with(project2.id, policy.id,
-          event_payload.deep_stringify_keys)
+        expect(::Security::SyncProjectPolicyWorker)
+          .to receive(:bulk_perform_async_with_contexts)
+          .with(
+            [project1.id, project2.id],
+            arguments_proc: kind_of(Proc),
+            context_proc: kind_of(Proc)
+          )
 
         handle_event
       end
@@ -178,8 +207,65 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
       end
 
       it 'calls Security::SyncProjectPolicyWorker' do
-        expect(::Security::SyncProjectPolicyWorker).to receive(:perform_async).with(project.id, policy.id,
-          event_payload.deep_stringify_keys)
+        expect(::Security::SyncProjectPolicyWorker)
+          .to receive(:bulk_perform_async_with_contexts)
+          .with(
+            [project.id],
+            arguments_proc: kind_of(Proc),
+            context_proc: kind_of(Proc)
+          )
+
+        handle_event
+      end
+    end
+
+    context 'when policy scope changed' do
+      let(:event_payload) do
+        {
+          security_policy_id: policy.id,
+          diff: { policy_scope: { from: {}, to: { projects: { excluding: [{ id: project.id }] } } } },
+          rules_diff: { created: [], updated: [], deleted: [] }
+        }
+      end
+
+      it 'calls Security::SyncProjectPolicyWorker' do
+        expect(::Security::SyncProjectPolicyWorker)
+          .to receive(:bulk_perform_async_with_contexts)
+          .with(
+            [project.id],
+            arguments_proc: kind_of(Proc),
+            context_proc: kind_of(Proc)
+          )
+
+        handle_event
+      end
+
+      it 'calls ComplianceFrameworks::SyncService with policy_diff' do
+        expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService)
+          .to receive(:new)
+          .with(
+            security_policy: policy,
+            policy_diff: kind_of(Security::SecurityOrchestrationPolicies::PolicyDiff::Diff)
+          )
+          .and_return(instance_double(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService,
+            execute: true))
+
+        handle_event
+      end
+    end
+
+    context 'when policy_scope does not change' do
+      let(:event_payload) do
+        {
+          security_policy_id: policy.id,
+          diff: { name: { from: 'Old', to: 'new' } },
+          rules_diff: { created: [], updated: [], deleted: [] }
+        }
+      end
+
+      it 'does not call ComplianceFrameworks::SyncService' do
+        expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService)
+          .not_to receive(:new)
 
         handle_event
       end
@@ -195,7 +281,7 @@ RSpec.describe ::Security::SyncPolicyWorker, feature_category: :security_policy_
       end
 
       it 'does not call Security::SyncProjectPolicyWorker' do
-        expect(::Security::SyncProjectPolicyWorker).not_to receive(:perform_async)
+        expect(::Security::SyncProjectPolicyWorker).not_to receive(:bulk_perform_async_with_contexts)
 
         handle_event
       end

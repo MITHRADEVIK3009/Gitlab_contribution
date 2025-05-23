@@ -8,7 +8,8 @@ module RemoteDevelopment
       # @param [Hash] context
       # @return [Gitlab::Fp::Result]
       def self.update(context)
-        context => { agent: Clusters::Agent => agent, config: Hash => config }
+        context => { agent: Clusters::Agent => agent, config: Hash => raw_config_from_params }
+        config = raw_config_from_params.deep_symbolize_keys
         config_from_agent_config_file = config[:remote_development]
 
         unless config_from_agent_config_file
@@ -76,7 +77,8 @@ module RemoteDevelopment
             :network_policy_enabled,
             :use_kubernetes_user_namespaces,
             :workspaces_per_user_quota,
-            :workspaces_quota
+            :workspaces_quota,
+            :shared_namespace
           ]
         )
         values = agent_config_settings.merge(normalized_config_from_file)
@@ -114,7 +116,8 @@ module RemoteDevelopment
           project_id: agent_model.project_id,
           use_kubernetes_user_namespaces: values[:use_kubernetes_user_namespaces],
           workspaces_per_user_quota: values[:workspaces_per_user_quota],
-          workspaces_quota: values[:workspaces_quota]
+          workspaces_quota: values[:workspaces_quota],
+          shared_namespace: values[:shared_namespace]
         })
       end
 

@@ -526,7 +526,7 @@ RSpec.describe Groups::UpdateService, '#execute', feature_category: :groups_and_
 
   context 'updating user cap params' do
     let_it_be(:user) { create(:user) }
-    let_it_be(:group) do
+    let_it_be_with_refind(:group) do
       create(:group, :public,
         namespace_settings: create(:namespace_settings, seat_control: :user_cap, new_user_signups_cap: 1))
     end
@@ -566,6 +566,16 @@ RSpec.describe Groups::UpdateService, '#execute', feature_category: :groups_and_
         update_cap
 
         expect(member.reload).to be_awaiting
+      end
+    end
+
+    context 'when switching to block seat overages', :sidekiq_inline do
+      let(:attrs) { { seat_control: :block_overages, new_user_signups_cap: nil } }
+
+      it 'removes all pending members' do
+        update_cap
+
+        expect(group.members.map(&:user_id)).to eq([user.id])
       end
     end
   end
@@ -640,6 +650,9 @@ RSpec.describe Groups::UpdateService, '#execute', feature_category: :groups_and_
   end
 
   context 'when updating duo_availability' do
+    let_it_be(:group) { create(:group, :public) }
+    let_it_be_with_refind(:integration) { create(:amazon_q_integration, instance: false, group: group) }
+
     using RSpec::Parameterized::TableSyntax
 
     where(:duo_availability, :amazon_q_connected, :expected_result) do
@@ -666,6 +679,40 @@ RSpec.describe Groups::UpdateService, '#execute', feature_category: :groups_and_
         end
 
         update_group(group, user, params)
+      end
+    end
+
+    context 'when updating Amazon Q auto_review_enabled' do
+      let(:params) { { duo_availability: 'default_on', amazon_q_auto_review_enabled: true } }
+
+      it 'does not change Amazon Q integration' do
+        expect(PropagateIntegrationWorker).not_to receive(:perform_async)
+        expect { update_group(group, user, params) }.not_to change {
+          group.amazon_q_integration.reload.auto_review_enabled
+        }
+      end
+
+      context 'when Amazon Q is connected' do
+        before do
+          allow(::Ai::AmazonQ).to receive(:connected?).and_return(true)
+        end
+
+        it 'changes Amazon Q integration values' do
+          expect(PropagateIntegrationWorker).to receive(:perform_async).with(integration.id)
+          expect { update_group(group, user, params) }.to change {
+            group.amazon_q_integration.reload.auto_review_enabled
+          }.from(false).to(true)
+        end
+
+        context 'when amazon_q_auto_review_enabled is nil' do
+          let(:params) { { duo_availability: 'default_on', amazon_q_auto_review_enabled: nil } }
+
+          it 'does not update auto_review_enabled setting' do
+            expect { update_group(group, user, params) }.not_to change {
+              group.amazon_q_integration.reload.auto_review_enabled
+            }
+          end
+        end
       end
     end
   end
@@ -712,6 +759,83 @@ RSpec.describe Groups::UpdateService, '#execute', feature_category: :groups_and_
         expect do
           update_group(group, user, params)
         end.not_to publish_event(::NamespaceSettings::AiRelatedSettingsChangedEvent)
+      end
+    end
+  end
+
+  context 'remove_dormant_members feature handling' do
+    shared_examples 'does not schedule worker' do |worker|
+      it "does not schedule #{worker} worker" do
+        expect(worker).not_to receive(:perform_with_capacity)
+
+        update_group(group.reload, user, params)
+      end
+    end
+
+    context 'when remove_dormant_members feature changes' do
+      context 'when remove_dormant_members feature is initially disabled and is enabled in the params' do
+        let(:params) { { remove_dormant_members: true } }
+        let(:worker) { Namespaces::RemoveDormantMembersWorker }
+
+        it 'schedules Namespaces::RemoveDormantMembersWorker workers' do
+          expect(worker).to receive(:perform_with_capacity).once
+
+          update_group(group, user, params)
+        end
+      end
+
+      context 'when remove_dormant_members feature is initially disabled and the update to enable it fails' do
+        let(:params) { { remove_dormant_members: true } }
+
+        before do
+          allow(group).to receive(:save).and_return(false)
+        end
+
+        it_behaves_like 'does not schedule worker', Namespaces::RemoveDormantMembersWorker
+      end
+
+      context 'when remove_dormant_members feature is initially enabled and is disabled in the params' do
+        let(:params) { { remove_dormant_members: false } }
+
+        before do
+          group.namespace_settings.update!(remove_dormant_members: true)
+        end
+
+        it_behaves_like 'does not schedule worker', Namespaces::RemoveDormantMembersWorker
+      end
+    end
+
+    context 'when remove_dormant_members feature does not change' do
+      context 'when remove_dormant_members setting is disabled and a value of false is passed for it in the params' do
+        let(:params) { { remove_dormant_members: false } }
+
+        it_behaves_like 'does not schedule worker', Namespaces::RemoveDormantMembersWorker
+      end
+
+      context 'when remove_dormant_members feature is initially disabled and another group setting is changed' do
+        let(:params) { { experiment_features_enabled: true } }
+
+        it_behaves_like 'does not schedule worker', Namespaces::RemoveDormantMembersWorker
+      end
+
+      context 'when remove_dormant_members feature is already enabled and another group setting is changed' do
+        let(:params) { { experiment_features_enabled: true } }
+
+        before do
+          group.namespace_settings.update!(remove_dormant_members: true)
+        end
+
+        it_behaves_like 'does not schedule worker', Namespaces::RemoveDormantMembersWorker
+      end
+
+      context 'when the remove_dormant_members feature is already enabled and its param has a value of true' do
+        let(:params) { { remove_dormant_members: true } }
+
+        before do
+          group.namespace_settings.update!(remove_dormant_members: true)
+        end
+
+        it_behaves_like 'does not schedule worker', Namespaces::RemoveDormantMembersWorker
       end
     end
   end

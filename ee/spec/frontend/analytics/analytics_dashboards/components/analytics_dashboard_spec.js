@@ -49,7 +49,10 @@ import {
 } from 'jest/vue_shared/components/customizable_dashboard/mock_data';
 import { stubComponent } from 'helpers/stub_component';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
-import UrlSync, { HISTORY_REPLACE_UPDATE_METHOD } from '~/vue_shared/components/url_sync.vue';
+import UrlSync, {
+  HISTORY_REPLACE_UPDATE_METHOD,
+  URL_SET_PARAMS_STRATEGY,
+} from '~/vue_shared/components/url_sync.vue';
 import FilteredSearchFilter from 'ee/analytics/analytics_dashboards/components/filters/filtered_search_filter.vue';
 import {
   TEST_CUSTOM_DASHBOARDS_GROUP,
@@ -67,7 +70,7 @@ import {
   TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
   TEST_CUSTOM_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
   TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE,
-  getGraphQLDashboard,
+  getGraphQLDashboardWithPanels,
   mockDateRangeFilterChangePayload,
   mockFilteredSearchChangePayload,
 } from '../mock_data';
@@ -203,6 +206,7 @@ describe('AnalyticsDashboard', () => {
         FilteredSearchFilter,
         RouterLink: true,
         RouterView: true,
+        ProjectsFilter,
         CustomizableDashboard: stubComponent(CustomizableDashboard, {
           methods: {
             ...stubMockMethods,
@@ -227,16 +231,18 @@ describe('AnalyticsDashboard', () => {
         isGroup: false,
         isProject: true,
         overviewCountsAggregationEnabled: true,
+        customizableDashboardsAvailable: true,
         ...provide,
       },
     });
   };
 
-  const setupDashboard = (dashboardResponse, slug = '') => {
+  const setupDashboard = (dashboardResponse, slug = '', provide = {}) => {
     mockDashboardResponse(dashboardResponse);
     mockAvailableVisualizationsResponse(TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE);
     createWrapper({
       routeSlug: slug,
+      provide,
     });
 
     return waitForPromises();
@@ -576,18 +582,25 @@ describe('AnalyticsDashboard', () => {
 
   describe('editingEnabled', () => {
     describe.each`
-      userDefined | slug                             | editingEnabled
-      ${true}     | ${'some_dashboard'}              | ${true}
-      ${false}    | ${'some_dashboard'}              | ${false}
-      ${true}     | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}
-      ${false}    | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}
+      userDefined | slug                             | customizableDashboardsAvailable | editingEnabled
+      ${true}     | ${'some_dashboard'}              | ${true}                         | ${true}
+      ${false}    | ${'some_dashboard'}              | ${true}                         | ${false}
+      ${true}     | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${true}                         | ${false}
+      ${false}    | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${true}                         | ${false}
+      ${true}     | ${'some_dashboard'}              | ${false}                        | ${false}
+      ${false}    | ${'some_dashboard'}              | ${false}                        | ${false}
+      ${true}     | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}                        | ${false}
+      ${false}    | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}                        | ${false}
     `(
-      'when userDefined is $userDefined, slug is $slug',
-      ({ userDefined, slug, editingEnabled }) => {
+      'when userDefined is $userDefined, customizableDashboardsAvailable is $customizableDashboardsAvailable, slug is $slug',
+      ({ userDefined, slug, customizableDashboardsAvailable, editingEnabled }) => {
         beforeEach(async () => {
           setupDashboard(
-            createDashboardGraphqlSuccessResponse(getGraphQLDashboard({ userDefined, slug })),
+            createDashboardGraphqlSuccessResponse(
+              getGraphQLDashboardWithPanels({ userDefined, slug }),
+            ),
             slug,
+            { customizableDashboardsAvailable },
           );
 
           await waitForPromises();
@@ -851,7 +864,9 @@ describe('AnalyticsDashboard', () => {
   `('when a dashboard is userDefined=$userDefined is viewed', ({ userDefined, event, title }) => {
     beforeEach(() => {
       setupDashboard(
-        createDashboardGraphqlSuccessResponse(getGraphQLDashboard({ userDefined, title })),
+        createDashboardGraphqlSuccessResponse(
+          getGraphQLDashboardWithPanels({ userDefined, title }),
+        ),
       );
 
       return waitForPromises();
@@ -891,7 +906,9 @@ describe('AnalyticsDashboard', () => {
       'when the dashboard slug is "$slug" and userDefined is $userDefined then the banner is $showsBanner',
       async ({ slug, userDefined, showsBanner }) => {
         setupDashboard(
-          createDashboardGraphqlSuccessResponse(getGraphQLDashboard({ slug, userDefined })),
+          createDashboardGraphqlSuccessResponse(
+            getGraphQLDashboardWithPanels({ slug, userDefined }),
+          ),
         );
 
         await waitForPromises();
@@ -907,7 +924,7 @@ describe('AnalyticsDashboard', () => {
 
     const setupGroupDashboardWithFilters = (filters) => {
       setupDashboard(
-        createGroupDashboardGraphqlSuccessResponse(getGraphQLDashboard({ filters })),
+        createGroupDashboardGraphqlSuccessResponse(getGraphQLDashboardWithPanels({ filters })),
         'test-dashboard-with-filters',
       );
 
@@ -924,7 +941,7 @@ describe('AnalyticsDashboard', () => {
 
     const setupDashboardWithFilters = (filters) => {
       setupDashboard(
-        createDashboardGraphqlSuccessResponse(getGraphQLDashboard({ filters })),
+        createDashboardGraphqlSuccessResponse(getGraphQLDashboardWithPanels({ filters })),
         'test-dashboard-with-filters',
       );
       createWrapper({});
@@ -939,6 +956,7 @@ describe('AnalyticsDashboard', () => {
       it('synchronizes the filters with the URL', () => {
         expect(findUrlSync().props()).toMatchObject({
           historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+          urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
           query: filtersToQueryParams(defaultFilters),
         });
       });
@@ -991,10 +1009,7 @@ describe('AnalyticsDashboard', () => {
     });
 
     describe('projects  filter', () => {
-      // In Vue3 this is kebabbed, in Vue2 it is not :( https://gitlab.com/gitlab-org/gitlab/-/issues/509355
-      const findDropdownGroupNamespace = () =>
-        findProjectsFilter().attributes('group-namespace') ||
-        findProjectsFilter().attributes('groupnamespace');
+      const findDropdownGroupNamespace = () => findProjectsFilter().props('groupNamespace');
 
       describe('when dashboard is group-level', () => {
         beforeEach(async () => {
@@ -1006,20 +1021,36 @@ describe('AnalyticsDashboard', () => {
           expect(findDropdownGroupNamespace()).toBe(TEST_CUSTOM_DASHBOARDS_GROUP.fullPath);
         });
 
+        it('synchronizes the filters with the URL', () => {
+          expect(findUrlSync().props()).toMatchObject({
+            historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+            urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
+            query: filtersToQueryParams(defaultFilters),
+          });
+        });
+
         describe('on project selection', () => {
+          const selectedProject = {
+            id: 'gid://test-project',
+            name: 'test-project',
+            fullPath: 'test/project',
+          };
+
           beforeEach(async () => {
-            await findProjectsFilter().vm.$emit('projectSelected', {
-              projectNamespace: 'test-project',
-              projectId: 123,
+            await findProjectsFilter().vm.$emit('projectSelected', selectedProject);
+          });
+
+          it('synchronizes the filters with the URL', () => {
+            expect(findUrlSync().props()).toMatchObject({
+              historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+              urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
+              query: filtersToQueryParams({ projectFullPath: selectedProject.fullPath }),
             });
           });
 
           it('updates the slot filters', () => {
             expect(findAllPanels().at(0).props('filters')).toMatchObject({
-              project: {
-                projectNamespace: 'test-project',
-                projectId: 123,
-              },
+              projectFullPath: selectedProject.fullPath,
             });
           });
         });
@@ -1036,6 +1067,10 @@ describe('AnalyticsDashboard', () => {
     });
 
     describe('date range filter', () => {
+      const defaultDateRangeFilters = buildDefaultDashboardFilters('', {
+        dateRange: { enabled: true },
+      });
+
       beforeEach(async () => {
         await setupDashboardWithFilters({ dateRange: { enabled: true } });
       });
@@ -1043,15 +1078,16 @@ describe('AnalyticsDashboard', () => {
       it('synchronizes the filters with the URL', () => {
         expect(findUrlSync().props()).toMatchObject({
           historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
-          query: filtersToQueryParams(defaultFilters),
+          urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
+          query: filtersToQueryParams(defaultDateRangeFilters),
         });
       });
 
       it('shows the date range filter and passes the default options and filters', () => {
         expect(findDateRangeFilter().props()).toMatchObject({
-          startDate: defaultFilters.startDate,
-          endDate: defaultFilters.endDate,
-          defaultOption: defaultFilters.dateRangeOption,
+          startDate: defaultDateRangeFilters.startDate,
+          endDate: defaultDateRangeFilters.endDate,
+          defaultOption: defaultDateRangeFilters.dateRangeOption,
           dateRangeLimit: 0,
         });
       });
@@ -1092,9 +1128,9 @@ describe('AnalyticsDashboard', () => {
 
       it('sets the panel filters', () => {
         expect(findAllPanels().at(0).props('filters')).toMatchObject({
-          dateRangeOption: defaultFilters.dateRangeOption,
-          startDate: defaultFilters.startDate,
-          endDate: defaultFilters.endDate,
+          dateRangeOption: defaultDateRangeFilters.dateRangeOption,
+          startDate: defaultDateRangeFilters.startDate,
+          endDate: defaultDateRangeFilters.endDate,
         });
       });
 
@@ -1113,6 +1149,7 @@ describe('AnalyticsDashboard', () => {
         it('synchronizes the updated filters with the URL', () => {
           expect(findUrlSync().props()).toMatchObject({
             historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+            urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
             query: filtersToQueryParams(mockDateRangeFilterChangePayload),
           });
         });
@@ -1124,8 +1161,18 @@ describe('AnalyticsDashboard', () => {
         await setupDashboardWithFilters({ filteredSearch: { enabled: true } });
       });
 
+      it('synchronizes the filters with the URL', () => {
+        expect(findUrlSync().props()).toMatchObject({
+          historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+          urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
+          query: filtersToQueryParams(defaultFilters),
+        });
+      });
+
       it('shows the filtered search filter', () => {
-        expect(findFilteredSearchFilter().exists()).toBe(true);
+        expect(findFilteredSearchFilter().props()).toMatchObject({
+          initialFilterValue: defaultFilters.searchFilters,
+        });
       });
 
       it('sets the filtered search options when they are present', async () => {
@@ -1150,6 +1197,20 @@ describe('AnalyticsDashboard', () => {
           expect(findAllPanels().at(0).props('filters')).toMatchObject({
             searchFilters: mockFilteredSearchChangePayload,
           });
+        });
+
+        it('synchronizes the updated filters with the URL', () => {
+          expect(findUrlSync().props()).toMatchObject({
+            historyUpdateMethod: HISTORY_REPLACE_UPDATE_METHOD,
+            urlParamsUpdateStrategy: URL_SET_PARAMS_STRATEGY,
+            query: filtersToQueryParams({ searchFilters: mockFilteredSearchChangePayload }),
+          });
+        });
+
+        it(`updates the search filter's initial value with the updated filters`, () => {
+          expect(findFilteredSearchFilter().props('initialFilterValue')).toEqual(
+            mockFilteredSearchChangePayload,
+          );
         });
       });
     });
@@ -1315,8 +1376,8 @@ describe('AnalyticsDashboard', () => {
       mockDashboardResponse(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
     });
 
-    const setupWithConfirmation = async (confirmMock) => {
-      createWrapper({ stubMockMethods: { confirmDiscardIfChanged: confirmMock } });
+    const setupWithConfirmation = async (confirmMock, provide = {}) => {
+      createWrapper({ stubMockMethods: { confirmDiscardIfChanged: confirmMock }, provide });
 
       await waitForPromises();
 
@@ -1341,6 +1402,19 @@ describe('AnalyticsDashboard', () => {
 
       expect(confirmMock).toHaveBeenCalledTimes(1);
       expect(nextMock).not.toHaveBeenCalled();
+    });
+
+    describe('when customizableDashboardsAvailable is false', () => {
+      it.each([true, false])(
+        'routes to the next page when confirmed changes is %s',
+        async (confirmed) => {
+          const confirmMock = jest.fn().mockResolvedValue(confirmed);
+
+          await setupWithConfirmation(confirmMock, { customizableDashboardsAvailable: false });
+
+          expect(nextMock).toHaveBeenCalled();
+        },
+      );
     });
   });
 

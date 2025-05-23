@@ -42,6 +42,7 @@ RSpec.describe Sbom::Exporters::DependencyListService, feature_category: :depend
           'location' => {
             'blob_path' =>
               "/#{project.full_path}/-/blob/#{occurrence.commit_sha}/#{occurrence.input_file_path}",
+            'dependency_paths' => [],
             'path' => occurrence.input_file_path,
             'top_level' => false,
             'ancestors' => occurrence.ancestors
@@ -68,7 +69,8 @@ RSpec.describe Sbom::Exporters::DependencyListService, feature_category: :depend
 
         create(:sbom_occurrence, :with_vulnerabilities, :mit, project: project)
 
-        expect { render }.not_to exceed_query_limit(control)
+        # Control order plus 3 as we wrap query in fast timeout
+        expect { render }.not_to exceed_query_limit(control).with_threshold(3)
       end
     end
   end

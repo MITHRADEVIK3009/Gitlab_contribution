@@ -3,11 +3,20 @@
 module Search
   module Zoekt
     class Cache
+      extend NumbersHelper
+
       MAX_PAGES = 10
       EXPIRES_IN = 5.minutes
 
       attr_reader :current_user, :query, :project_ids, :per_page, :current_page, :max_per_page, :search_mode,
         :multi_match
+
+      def self.humanize_expires_in
+        parts = EXPIRES_IN.parts
+        unit = parts.each_key.first
+        number = parts.each_value.first
+        "#{number_in_words(number)} #{unit}"
+      end
 
       def initialize(
         query, current_user:, project_ids:, per_page:, page:, max_per_page:, search_mode:,
@@ -23,9 +32,9 @@ module Search
       end
 
       def enabled?
-        return false unless valid_arguments?
+        return false unless Gitlab::CurrentSettings.zoekt_cache_response?
 
-        Feature.enabled?(:zoekt_cache_search_responses, current_user, type: :ops)
+        project_ids.is_a?(Array) && project_ids.present? && per_page <= max_per_page
       end
 
       def fetch
@@ -49,10 +58,6 @@ module Search
       end
 
       private
-
-      def valid_arguments?
-        project_ids.is_a?(Array) && project_ids.present? && per_page <= max_per_page
-      end
 
       def with_redis(&block)
         Gitlab::Redis::Cache.with(&block) # rubocop:disable CodeReuse/ActiveRecord -- this has nothing to do with AR

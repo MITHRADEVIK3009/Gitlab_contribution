@@ -47,14 +47,6 @@ RSpec.describe Groups::Settings::ServiceAccountsController, feature_category: :u
         it_behaves_like 'page is found'
       end
 
-      context 'when `service_accounts_crud` feature flag is disabled' do
-        before do
-          stub_feature_flags(service_accounts_crud: false)
-        end
-
-        it_behaves_like 'page is not found'
-      end
-
       context 'when accessing a subgroup' do
         let_it_be(:group) { create(:group, parent: group) }
 
@@ -128,6 +120,10 @@ RSpec.describe Groups::Settings::ServiceAccountsController, feature_category: :u
 
   describe 'GET #index' do
     subject(:get_method) { get(group_settings_service_accounts_path(group)) }
+
+    before do
+      stub_ee_application_setting(allow_top_level_group_owners_to_create_service_accounts: true)
+    end
 
     it_behaves_like 'access control', [:default_roles_assignees]
   end

@@ -182,7 +182,7 @@ Using phpenv also allows you to configure the PHP environment with:
 phpenv config-add my_config.ini
 ```
 
-**Important note:** It seems `phpenv/phpenv`
+**Important note**: It seems `phpenv/phpenv`
  [is abandoned](https://github.com/phpenv/phpenv/issues/57). There is a fork
  at [`madumlao/phpenv`](https://github.com/madumlao/phpenv) that tries to bring
  the project back to life. [`CHH/phpenv`](https://github.com/CHH/phpenv) also
@@ -192,7 +192,7 @@ phpenv config-add my_config.ini
 
 ### Install custom extensions
 
-Since this is a pretty bare installation of the PHP environment, you may need
+Because this is a pretty bare installation of the PHP environment, you may need
 some extensions that are not currently present on the build machine.
 
 To install additional extensions, execute:
@@ -257,19 +257,6 @@ a `service`.
 
 This functionality is covered in [the CI services](../services/_index.md)
 documentation.
-
-## Testing things locally
-
-With GitLab Runner 1.0 you can also test any changes locally. From your
-terminal execute:
-
-```shell
-# Check using docker executor
-gitlab-runner exec docker test:app
-
-# Check using shell executor
-gitlab-runner exec shell test:app
-```
 
 ## Example project
 

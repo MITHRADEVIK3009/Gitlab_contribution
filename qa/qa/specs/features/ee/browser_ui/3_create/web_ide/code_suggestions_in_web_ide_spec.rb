@@ -2,7 +2,7 @@
 
 module QA
   # This test requires several feature flags, user settings, and instance configuration.
-  # See https://docs.gitlab.com/ee/development/code_suggestions/#code-suggestions-development-setup
+  # See https://docs.gitlab.com/ee/development/ai_features/code_suggestions/#code-suggestions-development-setup
   RSpec.describe 'Create', product_group: :code_creation do
     describe 'Code Suggestions in Web IDE' do
       include_context "Web IDE test prep"
@@ -73,7 +73,11 @@ module QA
       end
 
       context 'on GitLab.com', :smoke, :external_ai_provider,
-        only: { pipeline: %i[staging staging-canary canary production] } do
+        only: { pipeline: %i[staging staging-canary canary production] },
+        quarantine: {
+          issue: 'https://gitlab.com/gitlab-org/gitlab-vscode-extension/-/issues/1948',
+          type: :bug
+        } do
         it_behaves_like 'a code generation suggestion',
           'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/425756'
 

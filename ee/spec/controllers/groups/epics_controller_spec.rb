@@ -129,6 +129,12 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
           expect(response).to render_template 'groups/work_items/show'
         end
 
+        it 'sets the page title to New epic' do
+          get :new, params: { group_id: group }
+
+          expect(assigns(:page_title)).to eq(['New epic'])
+        end
+
         context 'when work_item_epics is disabled' do
           before do
             stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
@@ -137,7 +143,7 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
           it 'renders template' do
             get :new, params: { group_id: group }
 
-            expect(response).to render_template 'groups/epics/new'
+            expect(response).to render_template 'groups/work_items/show'
           end
         end
       end
@@ -194,12 +200,6 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
 
                 expect(response.media_type).to eq 'text/html'
                 expect(response).to render_template expected_template
-              end
-
-              it 'renders legacy template when forcing it' do
-                get :show, params: { group_id: group, id: epic.to_param, force_legacy_view: true }
-
-                expect(response).to render_template 'groups/epics/show'
               end
             end
           end
@@ -432,7 +432,7 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
               message: 'Application_Rate_Limiter_Request',
               env: :issues_create_request_limit,
               remote_ip: '0.0.0.0',
-              request_method: 'POST',
+              method: 'POST',
               path: group_epics_path(group),
               user_id: user.id,
               username: user.username

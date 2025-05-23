@@ -3,7 +3,11 @@ import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
 import { convertObjectPropsToCamelCase, parseBoolean } from '~/lib/utils/common_utils';
 import SecurityPoliciesListApp from './components/policies/app.vue';
-import { DEFAULT_ASSIGNED_POLICY_PROJECT, MAX_SCAN_EXECUTION_ACTION_COUNT } from './constants';
+import {
+  DEFAULT_ASSIGNED_POLICY_PROJECT,
+  MAX_SCAN_EXECUTION_ACTION_COUNT,
+  MAX_SCAN_EXECUTION_POLICY_SCHEDULED_RULES_COUNT,
+} from './constants';
 
 Vue.use(VueApollo);
 
@@ -25,11 +29,13 @@ export default (el, namespaceType) => {
     disableScanPolicyUpdate,
     emptyFilterSvgPath,
     emptyListSvgPath,
+    enabledExperiments,
     documentationPath,
     newPolicyPath,
     namespacePath,
     rootNamespacePath,
     maxScanExecutionPolicyActions,
+    maxScanExecutionPolicySchedules,
   } = el.dataset;
 
   let parsedAssignedPolicyProject;
@@ -45,6 +51,13 @@ export default (el, namespaceType) => {
     ? MAX_SCAN_EXECUTION_ACTION_COUNT
     : count;
 
+  const parsedMaxScanExecutionPolicySchedules = parseInt(maxScanExecutionPolicySchedules, 10);
+  const sanitizedMaxScanExecutionPolicySchedules = Number.isNaN(
+    parsedMaxScanExecutionPolicySchedules,
+  )
+    ? MAX_SCAN_EXECUTION_POLICY_SCHEDULED_RULES_COUNT
+    : parsedMaxScanExecutionPolicySchedules;
+
   return new Vue({
     apolloProvider,
     el,
@@ -57,10 +70,12 @@ export default (el, namespaceType) => {
       newPolicyPath,
       emptyFilterSvgPath,
       emptyListSvgPath,
+      enabledExperiments,
       namespacePath,
       namespaceType,
       rootNamespacePath,
       maxScanExecutionPolicyActions: parsedMaxScanExecutionPolicyActions,
+      maxScanExecutionPolicySchedules: sanitizedMaxScanExecutionPolicySchedules,
     },
     render(createElement) {
       return createElement(SecurityPoliciesListApp);

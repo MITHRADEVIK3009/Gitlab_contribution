@@ -24,10 +24,17 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
       vsd_dora_metrics_table
       vsd_lifecycle_metrics_table
       vsd_security_metrics_table
+      namespace_metadata
+      issues_count
+      merge_requests_count
+      pipelines_count
     ]
   end
 
-  let(:group_only_visualizations) { %w[dora_performers_score dora_projects_comparison] }
+  let(:group_only_visualizations) do
+    %w[dora_performers_score dora_projects_comparison groups_count users_count projects_count]
+  end
+
   let(:group_vsd_available_visualizations) do
     [].concat(group_only_visualizations, project_vsd_available_visualizations)
   end
@@ -57,12 +64,21 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
     ]
   end
 
+  let(:mr_analytics_available_visualizations) do
+    %w[
+      mean_time_to_merge
+      merge_requests_over_time
+      merge_requests_throughput_table
+    ]
+  end
+
   before do
     allow(Gitlab::CurrentSettings).to receive(:product_analytics_enabled?).and_return(true)
     stub_licensed_features(
       product_analytics: true,
       project_level_analytics_dashboard: true,
-      group_level_analytics_dashboard: true
+      group_level_analytics_dashboard: true,
+      project_merge_request_analytics: true
     )
     project.project_setting.update!(product_analytics_instrumentation_key: "key")
     allow_next_instance_of(::ProductAnalytics::CubeDataQueryService) do |instance|
@@ -73,6 +89,9 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
 
     allow(Ability).to receive(:allowed?)
                   .with(user, :read_dora4_analytics, anything)
+                  .and_return(false)
+    allow(Ability).to receive(:allowed?)
+                  .with(user, :read_project_merge_request_analytics, anything)
                   .and_return(false)
   end
 
@@ -109,6 +128,18 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
     end
   end
 
+  shared_examples_for 'shows Merge request analytics visualizations when available' do
+    before do
+      allow(Ability).to receive(:allowed?)
+                    .with(user, :read_project_merge_request_analytics, anything)
+                    .and_return(true)
+    end
+
+    it 'includes built in visualizations for Merge request analytics dashboard' do
+      expect(subject.map(&:slug)).to include(*mr_analytics_available_visualizations)
+    end
+  end
+
   describe '#slug' do
     subject { described_class.for(container: project, user: user) }
 
@@ -140,7 +171,7 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
         expect(subject.map { |v| v.config['type'] }).to include('BarChart', 'LineChart')
       end
 
-      it 'returns the available project vsd visualizations' do
+      it 'returns the available project visualizations' do
         expect(subject.map(&:slug)).to include(*project_vsd_available_visualizations)
 
         expect(subject.map(&:slug)).not_to include(*group_only_visualizations)
@@ -185,7 +216,8 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
         end
 
         it 'returns all visualizations stored in the project but no built in product analytics visualizations' do
-          available_visualizations_count = num_custom_visualizations + project_vsd_available_visualizations.length
+          available_visualizations_count = num_custom_visualizations +
+            project_vsd_available_visualizations.length
 
           expect(subject.count).to eq(available_visualizations_count)
           expect(subject.map { |v| v.config['type'] }).to include('BarChart', 'LineChart')
@@ -193,6 +225,7 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
       end
 
       it_behaves_like 'shows AI impact visualizations when available'
+      it_behaves_like 'shows Merge request analytics visualizations when available'
     end
 
     context 'when resource_parent is a group' do
@@ -215,16 +248,6 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
 
         it 'does not include built in visualizations for VSD' do
           expect(subject.map(&:slug)).to be_empty
-        end
-      end
-
-      context 'when the VSD dashboard editor feature is disabled' do
-        before do
-          stub_feature_flags(vsd_visualizations_in_analytics_dashboard_editor: false)
-        end
-
-        it 'does not include built in visualizations for VSD' do
-          expect(subject.map(&:slug)).not_to match_array(group_vsd_available_visualizations)
         end
       end
 
@@ -282,6 +305,7 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
         merge_requests
         issues
         contributions_by_user
+        namespace_metadata
       ]
     end
 
@@ -318,7 +342,7 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
   describe '.value_stream_dashboard_visualizations' do
     subject { described_class.value_stream_dashboard_visualizations }
 
-    num_builtin_visualizations = 7
+    num_builtin_visualizations = 14
 
     it 'returns the value stream dashboard builtin visualizations' do
       expect(subject.count).to eq(num_builtin_visualizations)
@@ -332,6 +356,14 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
 
     it 'returns the dora metrics dashboard builtin visualizations' do
       expect(subject.count).to eq(num_builtin_visualizations)
+    end
+  end
+
+  describe '.merge_requests_visualizations' do
+    subject { described_class.merge_requests_visualizations }
+
+    it 'returns the merge request analytics dashboard builtin visualizations' do
+      expect(subject.count).to eq(3)
     end
   end
 
@@ -402,10 +434,11 @@ RSpec.describe ProductAnalytics::Visualization, feature_category: :product_analy
     it 'captures the error' do
       vis = (subject.select { |v| v.slug == 'example_invalid_custom_visualization' }).first
       expected = ["property '/type' is not one of: " \
-                  "[\"LineChart\", \"ColumnChart\", \"DataTable\", \"SingleStat\", " \
+                  "[\"AreaChart\", \"LineChart\", \"ColumnChart\", \"DataTable\", \"SingleStat\", " \
                   "\"DORAChart\", \"UsageOverview\", \"DoraPerformersScore\", \"DoraProjectsComparison\", " \
                   "\"AiImpactTable\", \"ContributionsByUserTable\", \"ContributionsPushesChart\", " \
-                  "\"ContributionsIssuesChart\", \"ContributionsMergeRequestsChart\"]"]
+                  "\"ContributionsIssuesChart\", \"ContributionsMergeRequestsChart\", \"NamespaceMetadata\", " \
+                  "\"MergeRequestsThroughputTable\"]"]
       expect(vis&.errors).to match_array(expected)
     end
   end

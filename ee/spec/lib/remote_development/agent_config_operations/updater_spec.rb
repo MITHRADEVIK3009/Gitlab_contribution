@@ -2,7 +2,8 @@
 
 require 'spec_helper'
 
-# rubocop:disable RSpec/MultipleMemoizedHelpers -- Can we have less?
+# rubocop:disable RSpec/MultipleMemoizedHelpers -- Can we have fewer?
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_category: :workspaces do
   include ResultMatchers
 
@@ -54,6 +55,9 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
   let(:labels) { {} }
   let(:image_pull_secrets) { [] }
 
+  let(:saved_shared_namespace) { "" }
+  let(:shared_namespace) { nil }
+
   let_it_be(:agent, refind: true) { create(:cluster_agent) }
 
   let(:dns_zone_in_config) { dns_zone }
@@ -62,7 +66,9 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
     remote_development_config = {
       'dns_zone' => dns_zone_in_config
     }
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['enabled'] = enabled if enabled_present
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['network_policy'] = network_policy if network_policy_present
 
     remote_development_config['gitlab_workspaces_proxy'] =
@@ -76,6 +82,7 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
     remote_development_config['max_resources_per_workspace'] = max_resources_per_workspace
 
     if max_active_hours_before_stop_present
+      # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
       remote_development_config['max_active_hours_before_stop'] = max_active_hours_before_stop
     end
 
@@ -88,11 +95,15 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
       remote_development_config['workspaces_per_user_quota'] = quota
     end
 
+    remote_development_config['shared_namespace'] = shared_namespace if shared_namespace
+
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['allow_privilege_escalation'] = allow_privilege_escalation if allow_privilege_escalation
     remote_development_config['use_kubernetes_user_namespaces'] = use_kubernetes_user_namespaces
     remote_development_config['default_runtime_class'] = default_runtime_class
     remote_development_config['annotations'] = annotations
     remote_development_config['labels'] = labels
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['image_pull_secrets'] = image_pull_secrets
 
     {
@@ -142,6 +153,7 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
         expect(config_instance.workspaces_per_user_quota).to eq(saved_quota)
         expect(config_instance.workspaces_quota).to eq(saved_quota)
         expect(config_instance.image_pull_secrets).to eq(image_pull_secrets)
+        expect(config_instance.shared_namespace).to eq(saved_shared_namespace)
 
         expect(result)
           .to be_ok_result(RemoteDevelopment::Messages::AgentConfigUpdateSuccessful.new(
@@ -209,6 +221,20 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
 
             it_behaves_like 'successful update'
           end
+        end
+
+        context 'when shared_namespace is not explicitly specified in the config passed' do
+          let(:shared_namespace) { nil }
+          let(:saved_shared_namespace) { "" }
+
+          it_behaves_like 'successful update'
+        end
+
+        context 'when shared_namespace key is explicitly specified in the config passed' do
+          let(:shared_namespace) { "my-shared-namespace" }
+          let(:saved_shared_namespace) { "my-shared-namespace" }
+
+          it_behaves_like 'successful update'
         end
 
         context 'when gitlab_workspaces_proxy is present in the config passed' do

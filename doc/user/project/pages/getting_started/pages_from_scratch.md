@@ -42,19 +42,19 @@ Create three files in the root (top-level) directory:
 - `.gitlab-ci.yml`: A YAML file that contains the commands you want to run.
   For now, leave the file's contents blank.
 
-- `index.html`: An HTML file you can populate with whatever HTML content
+- `index.html`: A non-empty HTML file you can populate with whatever HTML content
   you'd like, for example:
 
-   ```html
-   <html>
-   <head>
-     <title>Home</title>
-   </head>
-   <body>
-     <h1>Hello World!</h1>
-   </body>
-   </html>
-   ```
+  ```html
+  <html>
+  <head>
+    <title>Home</title>
+  </head>
+  <body>
+    <h1>Hello World!</h1>
+  </body>
+  </html>
+  ```
 
 - [`Gemfile`](https://bundler.io/gemfile.html): A file that describes dependencies for Ruby programs.
 
@@ -120,7 +120,7 @@ This setting tells the runner you want the job to deploy your website
 with GitLab Pages:
 
 ```yaml
-deploy-pages:
+create-pages:
   script:
     - gem install bundler
     - bundle install
@@ -139,7 +139,7 @@ Jekyll uses a destination flag (`-d`) to specify an output directory for the bui
 Add the destination to your `.gitlab-ci.yml` file:
 
 ```yaml
-deploy-pages:
+create-pages:
   script:
     - gem install bundler
     - bundle install
@@ -149,20 +149,25 @@ deploy-pages:
 
 ## Specify the `public` directory for artifacts
 
-Now that Jekyll has output the files to the `public` directory,
-the runner needs to know where to get them. The artifacts are stored
-in the `public` directory:
+{{< history >}}
+
+- Automatically appending `pages.publish` path to `artifacts:paths` [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/428018) in GitLab 17.10 for Pages jobs only.
+
+{{< /history >}}
+
+Now that Jekyll has output the files to the `public` directory, the runner needs to know where
+to get them. In GitLab 17.10 and later, for Pages jobs only, the `public` directory is
+appended automatically to [`artifacts:paths`](../../../../ci/yaml/_index.md#artifactspaths)
+when the [`pages.publish`](../../../../ci/yaml/_index.md#pagespublish) path
+is not explicitly specified:
 
 ```yaml
-deploy-pages:
+create-pages:
   script:
     - gem install bundler
     - bundle install
     - bundle exec jekyll build -d public
-  pages: true  # specifies that this is a Pages job
-  artifacts:
-    paths:
-      - public
+  pages: true  # specifies that this is a Pages job and publishes the default public directory
 ```
 
 Your `.gitlab-ci.yml` file should now look like this:
@@ -171,15 +176,12 @@ Your `.gitlab-ci.yml` file should now look like this:
 default:
   image: ruby:3.2
 
-deploy-pages:
+create-pages:
   script:
     - gem install bundler
     - bundle install
     - bundle exec jekyll build -d public
-  pages: true  # specifies that this is a Pages job
-  artifacts:
-    paths:
-      - public
+  pages: true  # specifies that this is a Pages job and publishes the default public directory
 ```
 
 ## Deploy and view your website
@@ -219,15 +221,12 @@ workflow:
   rules:
     - if: $CI_COMMIT_BRANCH
 
-deploy-pages:
+create-pages:
   script:
     - gem install bundler
     - bundle install
     - bundle exec jekyll build -d public
-  pages: true  # specifies that this is a Pages job
-  artifacts:
-    paths:
-      - public
+  pages: true  # specifies that this is a Pages job and publishes the default public directory
 ```
 
 Then configure the pipeline to run the job for the
@@ -241,15 +240,12 @@ workflow:
   rules:
     - if: $CI_COMMIT_BRANCH
 
-deploy-pages:
+create-pages:
   script:
     - gem install bundler
     - bundle install
     - bundle exec jekyll build -d public
-  pages: true  # specifies that this is a Pages job
-  artifacts:
-    paths:
-      - public
+  pages: true  # specifies that this is a Pages job and publishes the default public directory
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 ```
@@ -274,16 +270,13 @@ workflow:
   rules:
     - if: $CI_COMMIT_BRANCH
 
-deploy-pages:
+create-pages:
   stage: deploy
   script:
     - gem install bundler
     - bundle install
     - bundle exec jekyll build -d public
-  pages: true  # specifies that this is a Pages job
-  artifacts:
-    paths:
-      - public
+  pages: true  # specifies that this is a Pages job and publishes the default public directory
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
   environment: production
@@ -300,16 +293,13 @@ workflow:
   rules:
     - if: $CI_COMMIT_BRANCH
 
-deploy-pages:
+create-pages:
   stage: deploy
   script:
     - gem install bundler
     - bundle install
     - bundle exec jekyll build -d public
-  pages: true  # specifies that this is a Pages job
-  artifacts:
-    paths:
-      - public
+  pages: true  # specifies that this is a Pages job and publishes the default public directory
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
   environment: production
@@ -357,14 +347,11 @@ workflow:
   rules:
     - if: $CI_COMMIT_BRANCH
 
-deploy-pages:
+create-pages:
   stage: deploy
   script:
     - bundle exec jekyll build -d public
-  pages: true  # specifies that this is a Pages job
-  artifacts:
-    paths:
-      - public
+  pages: true  # specifies that this is a Pages job and publishes the default public directory
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
   environment: production
@@ -403,14 +390,11 @@ workflow:
     - if: $CI_COMMIT_BRANCH
 
 
-deploy-pages:
+create-pages:
   stage: deploy
   script:
     - bundle exec jekyll build -d public
-  pages: true  # specifies that this is a Pages job
-  artifacts:
-    paths:
-      - public
+  pages: true  # specifies that this is a Pages job and publishes the default public directory
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
   environment: production

@@ -1,7 +1,7 @@
-import { GlDisclosureDropdown, GlModal, GlToggle, GlDisclosureDropdownItem } from '@gitlab/ui';
+import { GlDisclosureDropdown, GlModal, GlDisclosureDropdownItem, GlLoadingIcon } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import namespaceWorkItemTypesQueryResponse from 'test_fixtures/graphql/work_items/namespace_work_item_types.query.graphql.json';
+import namespaceWorkItemTypesQueryResponse from 'test_fixtures/graphql/work_items/project_namespace_work_item_types.query.graphql.json';
 
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { stubComponent } from 'helpers/stub_component';
@@ -19,23 +19,11 @@ import WorkItemChangeTypeModal from 'ee_else_ce/work_items/components/work_item_
 import MoveWorkItemModal from '~/work_items/components/move_work_item_modal.vue';
 import {
   STATE_OPEN,
-  TEST_ID_CONFIDENTIALITY_TOGGLE_ACTION,
-  TEST_ID_COPY_CREATE_NOTE_EMAIL_ACTION,
-  TEST_ID_COPY_REFERENCE_ACTION,
-  TEST_ID_DELETE_ACTION,
-  TEST_ID_LOCK_ACTION,
-  TEST_ID_NOTIFICATIONS_TOGGLE_FORM,
-  TEST_ID_PROMOTE_ACTION,
-  TEST_ID_CHANGE_TYPE_ACTION,
-  TEST_ID_TOGGLE_ACTION,
-  TEST_ID_REPORT_ABUSE,
-  TEST_ID_NEW_RELATED_WORK_ITEM,
-  WORK_ITEM_TYPE_VALUE_INCIDENT,
-  WORK_ITEM_TYPE_VALUE_ISSUE,
-  WORK_ITEM_TYPE_VALUE_KEY_RESULT,
-  WORK_ITEM_TYPE_VALUE_OBJECTIVE,
-  WORK_ITEM_TYPE_VALUE_TASK,
-  TEST_ID_MOVE_ACTION,
+  WORK_ITEM_TYPE_NAME_INCIDENT,
+  WORK_ITEM_TYPE_NAME_ISSUE,
+  WORK_ITEM_TYPE_NAME_KEY_RESULT,
+  WORK_ITEM_TYPE_NAME_OBJECTIVE,
+  WORK_ITEM_TYPE_NAME_TASK,
 } from '~/work_items/constants';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
 import updateWorkItemNotificationsMutation from '~/work_items/graphql/update_work_item_notifications.mutation.graphql';
@@ -44,10 +32,10 @@ import convertWorkItemMutation from '~/work_items/graphql/work_item_convert.muta
 
 import {
   convertWorkItemMutationResponse,
-  convertWorkItemMutationErrorResponse,
   updateWorkItemMutationResponse,
   updateWorkItemNotificationsMutationResponse,
-} from '../mock_data';
+  convertWorkItemMutationErrorResponse,
+} from 'ee_else_ce_jest/work_items/mock_data';
 
 jest.mock('~/lib/utils/common_utils');
 jest.mock('~/vue_shared/plugins/global_toast');
@@ -63,38 +51,47 @@ describe('WorkItemActions component', () => {
 
   const findModal = () => wrapper.findComponent(GlModal);
   const findConfidentialityToggleButton = () =>
-    wrapper.findByTestId(TEST_ID_CONFIDENTIALITY_TOGGLE_ACTION);
-  const findLockDiscussionButton = () => wrapper.findByTestId(TEST_ID_LOCK_ACTION);
-  const findDeleteButton = () => wrapper.findByTestId(TEST_ID_DELETE_ACTION);
-  const findPromoteButton = () => wrapper.findByTestId(TEST_ID_PROMOTE_ACTION);
-  const findCopyReferenceButton = () => wrapper.findByTestId(TEST_ID_COPY_REFERENCE_ACTION);
+    wrapper.findByTestId('confidentiality-toggle-action');
+  const findLockDiscussionButton = () => wrapper.findByTestId('lock-action');
+  const findDeleteButton = () => wrapper.findByTestId('delete-action');
+  const findPromoteButton = () => wrapper.findByTestId('promote-action');
+  const findCopyReferenceButton = () => wrapper.findByTestId('copy-reference-action');
   const findWorkItemToggleOption = () => wrapper.findComponent(WorkItemStateToggle);
-  const findCopyCreateNoteEmailButton = () =>
-    wrapper.findByTestId(TEST_ID_COPY_CREATE_NOTE_EMAIL_ACTION);
-  const findReportAbuseButton = () => wrapper.findByTestId(TEST_ID_REPORT_ABUSE);
+  const findCopyCreateNoteEmailButton = () => wrapper.findByTestId('copy-create-note-email-action');
+  const findReportAbuseButton = () => wrapper.findByTestId('report-abuse-action');
   const findSubmitAsSpamItem = () => wrapper.findByTestId('submit-as-spam-item');
-  const findNewRelatedItemButton = () => wrapper.findByTestId(TEST_ID_NEW_RELATED_WORK_ITEM);
-  const findChangeTypeButton = () => wrapper.findByTestId(TEST_ID_CHANGE_TYPE_ACTION);
+  const findNewRelatedItemButton = () => wrapper.findByTestId('new-related-work-item');
+  const findChangeTypeButton = () => wrapper.findByTestId('change-type-action');
+  const findTruncationToggle = () => wrapper.findByTestId('truncation-toggle-action');
+  const findSidebarToggle = () => wrapper.findByTestId('sidebar-toggle-action');
   const findReportAbuseModal = () => wrapper.findComponent(WorkItemAbuseModal);
   const findCreateWorkItemModal = () => wrapper.findComponent(CreateWorkItemModal);
   const findWorkItemChangeTypeModal = () => wrapper.findComponent(WorkItemChangeTypeModal);
   const findMoreDropdown = () => wrapper.findByTestId('work-item-actions-dropdown');
   const findMoreDropdownTooltip = () => getBinding(findMoreDropdown().element, 'gl-tooltip');
-  const findDropdownItems = () => wrapper.findAll('[data-testid="work-item-actions-dropdown"] > *');
+  const findDropdownItems = () =>
+    wrapper.findAll(
+      '[data-testid="work-item-actions-dropdown"] > *, [data-testid="work-item-actions-dropdown"] .gl-new-dropdown-item',
+    );
+
   const findDropdownItemsActual = () =>
     findDropdownItems().wrappers.map((x) => {
       if (x.element.tagName === 'GL-DROPDOWN-DIVIDER-STUB') {
         return { divider: true };
       }
 
+      if (x.element.tagName === 'GL-DISCLOSURE-DROPDOWN-GROUP-STUB') {
+        return { group: true };
+      }
       return {
         testId: x.attributes('data-testid'),
         text: x.text(),
       };
     });
-  const findNotificationsToggle = () => wrapper.findComponent(GlToggle);
-  const findMoveButton = () => wrapper.findByTestId(TEST_ID_MOVE_ACTION);
+  const findNotificationsToggle = () => wrapper.findByTestId('notifications-toggle-form');
+  const findMoveButton = () => wrapper.findByTestId('move-action');
   const findMoveModal = () => wrapper.findComponent(MoveWorkItemModal);
+  const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
 
   const modalShowSpy = jest.fn();
   const $toast = {
@@ -134,7 +131,7 @@ describe('WorkItemActions component', () => {
     isGroup = false,
     isParentConfidential = false,
     okrsMvc = false,
-    subscribed = false,
+    subscribedToNotifications = false,
     convertWorkItemMutationHandler = convertWorkItemMutationSuccessHandler,
     notificationsMutationHandler,
     lockDiscussionMutationHandler = lockDiscussionMutationResolver,
@@ -146,7 +143,9 @@ describe('WorkItemActions component', () => {
     canCreateRelatedItem = true,
     workItemsBeta = true,
     parentId = null,
-    workItemsAlpha = true,
+    projectId = 'gid://gitlab/Project/1',
+    namespaceFullName = 'GitLab.org / GitLab Test',
+    updateInProgress = false,
   } = {}) => {
     wrapper = shallowMountExtended(WorkItemActions, {
       isLoggedIn: isLoggedIn(),
@@ -173,7 +172,7 @@ describe('WorkItemActions component', () => {
         canMove,
         isConfidential,
         isDiscussionLocked,
-        subscribed,
+        subscribedToNotifications,
         isParentConfidential,
         workItemType,
         workItemReference,
@@ -182,7 +181,11 @@ describe('WorkItemActions component', () => {
         hasChildren,
         canCreateRelatedItem,
         parentId,
-        projectId: 'gid://gitlab/Project/1',
+        projectId,
+        namespaceFullName,
+        showSidebar: true,
+        truncationEnabled: true,
+        updateInProgress,
       },
       mocks: {
         $toast,
@@ -191,7 +194,6 @@ describe('WorkItemActions component', () => {
         glFeatures: {
           okrsMvc,
           workItemsBeta,
-          workItemsAlpha,
         },
         hasOkrsFeature,
       },
@@ -233,50 +235,50 @@ describe('WorkItemActions component', () => {
 
     expect(findDropdownItemsActual()).toEqual([
       {
-        testId: TEST_ID_NOTIFICATIONS_TOGGLE_FORM,
-        text: '',
+        testId: 'notifications-toggle-form',
+        text: 'Notifications',
       },
       {
         divider: true,
       },
       {
-        testId: TEST_ID_TOGGLE_ACTION,
+        testId: 'state-toggle-action',
         text: '',
       },
       {
-        testId: TEST_ID_NEW_RELATED_WORK_ITEM,
+        testId: 'new-related-work-item',
         text: 'New related item',
       },
 
       {
-        testId: TEST_ID_CHANGE_TYPE_ACTION,
+        testId: 'change-type-action',
         text: 'Change type',
       },
       {
-        testId: TEST_ID_MOVE_ACTION,
+        testId: 'move-action',
         text: 'Move',
       },
       {
-        testId: TEST_ID_LOCK_ACTION,
+        testId: 'lock-action',
         text: 'Lock discussion',
       },
       {
-        testId: TEST_ID_CONFIDENTIALITY_TOGGLE_ACTION,
+        testId: 'confidentiality-toggle-action',
         text: 'Turn on confidentiality',
       },
       {
-        testId: TEST_ID_COPY_REFERENCE_ACTION,
+        testId: 'copy-reference-action',
         text: 'Copy reference',
       },
       {
-        testId: TEST_ID_COPY_CREATE_NOTE_EMAIL_ACTION,
+        testId: 'copy-create-note-email-action',
         text: 'Copy issue email address',
       },
       {
         divider: true,
       },
       {
-        testId: TEST_ID_REPORT_ABUSE,
+        testId: 'report-abuse-action',
         text: 'Report abuse',
       },
       {
@@ -284,8 +286,19 @@ describe('WorkItemActions component', () => {
         text: 'Submit as spam',
       },
       {
-        testId: TEST_ID_DELETE_ACTION,
+        testId: 'delete-action',
         text: 'Delete issue',
+      },
+      {
+        group: true,
+      },
+      {
+        testId: 'truncation-toggle-action',
+        text: 'Truncate descriptions',
+      },
+      {
+        testId: 'sidebar-toggle-action',
+        text: 'Hide sidebar',
       },
     ]);
   });
@@ -296,7 +309,7 @@ describe('WorkItemActions component', () => {
     expect(findDropdownItemsActual()).toEqual(
       expect.arrayContaining([
         {
-          testId: TEST_ID_NEW_RELATED_WORK_ITEM,
+          testId: 'new-related-work-item',
           text: 'New related epic',
         },
       ]),
@@ -372,12 +385,14 @@ describe('WorkItemActions component', () => {
       },
     );
 
-    it('emits `toggleWorkItemConfidentiality` event when clicked', () => {
+    it('emits `toggleWorkItemConfidentiality` event when clicked', async () => {
       createComponent();
 
       findConfidentialityToggleButton().vm.$emit('action');
 
       expect(wrapper.emitted('toggleWorkItemConfidentiality')[0]).toEqual([true]);
+
+      await nextTick();
       expect(toast).toHaveBeenCalledWith('Confidentiality turned on.');
     });
 
@@ -391,6 +406,12 @@ describe('WorkItemActions component', () => {
       expect(findConfidentialityToggleButton().props('item')).toMatchObject({
         extraAttrs: { disabled: true },
       });
+    });
+
+    it('shows loading icon badge when the work item is confidential', () => {
+      createComponent({ updateInProgress: true });
+
+      expect(findLoadingIcon().exists()).toBe(true);
     });
   });
 
@@ -449,8 +470,8 @@ describe('WorkItemActions component', () => {
 
     it.each`
       scenario        | subscribedToNotifications | notificationsMutationHandler     | subscribed | toastMessage
-      ${'turned off'} | ${false}                  | ${toggleNotificationsOffHandler} | ${false}   | ${'Notifications turned off.'}
-      ${'turned on'}  | ${true}                   | ${toggleNotificationsOnHandler}  | ${true}    | ${'Notifications turned on.'}
+      ${'turned off'} | ${true}                   | ${toggleNotificationsOffHandler} | ${false}   | ${'Notifications turned off.'}
+      ${'turned on'}  | ${false}                  | ${toggleNotificationsOnHandler}  | ${true}    | ${'Notifications turned on.'}
     `(
       'calls mutation and displays toast when notification toggle is $scenario',
       async ({
@@ -459,9 +480,9 @@ describe('WorkItemActions component', () => {
         subscribed,
         toastMessage,
       }) => {
-        createComponent({ notificationsMutationHandler });
+        createComponent({ notificationsMutationHandler, subscribedToNotifications });
 
-        findNotificationsToggle().vm.$emit('change', subscribedToNotifications);
+        findNotificationsToggle().vm.$emit('action', !subscribedToNotifications);
         await waitForPromises();
 
         expect(notificationsMutationHandler).toHaveBeenCalledWith({
@@ -477,7 +498,7 @@ describe('WorkItemActions component', () => {
     it('emits error when the update notification mutation fails', async () => {
       createComponent({ notificationsMutationHandler: toggleNotificationsFailureHandler });
 
-      findNotificationsToggle().vm.$emit('change', false);
+      findNotificationsToggle().vm.$emit('action', false);
       await waitForPromises();
 
       expect(wrapper.emitted('error')).toEqual([['Failed to subscribe']]);
@@ -615,9 +636,9 @@ describe('WorkItemActions component', () => {
         createComponent({ hasOkrsFeature: false, okrsMvc: false });
 
         expect(findCreateWorkItemModal().props('allowedWorkItemTypes')).toEqual([
-          WORK_ITEM_TYPE_VALUE_INCIDENT,
-          WORK_ITEM_TYPE_VALUE_ISSUE,
-          WORK_ITEM_TYPE_VALUE_TASK,
+          WORK_ITEM_TYPE_NAME_INCIDENT,
+          WORK_ITEM_TYPE_NAME_ISSUE,
+          WORK_ITEM_TYPE_NAME_TASK,
         ]);
       });
     });
@@ -627,11 +648,11 @@ describe('WorkItemActions component', () => {
         createComponent({ hasOkrsFeature: true, okrsMvc: true });
 
         expect(findCreateWorkItemModal().props('allowedWorkItemTypes')).toEqual([
-          WORK_ITEM_TYPE_VALUE_INCIDENT,
-          WORK_ITEM_TYPE_VALUE_ISSUE,
-          WORK_ITEM_TYPE_VALUE_TASK,
-          WORK_ITEM_TYPE_VALUE_KEY_RESULT,
-          WORK_ITEM_TYPE_VALUE_OBJECTIVE,
+          WORK_ITEM_TYPE_NAME_INCIDENT,
+          WORK_ITEM_TYPE_NAME_ISSUE,
+          WORK_ITEM_TYPE_NAME_TASK,
+          WORK_ITEM_TYPE_NAME_KEY_RESULT,
+          WORK_ITEM_TYPE_NAME_OBJECTIVE,
         ]);
       });
     });
@@ -658,6 +679,7 @@ describe('WorkItemActions component', () => {
     it('passes related item data to create work item modal', () => {
       createComponent();
 
+      expect(findCreateWorkItemModal().props('namespaceFullName')).toBe('GitLab.org / GitLab Test');
       expect(findCreateWorkItemModal().props('relatedItem')).toEqual({
         id: 'gid://gitlab/WorkItem/1',
         reference: 'gitlab-org/gitlab-test#1',
@@ -729,9 +751,9 @@ describe('WorkItemActions component', () => {
   });
 
   describe('move issue button', () => {
-    it('shows move button when workItemType is issue and `moveWorkItem` is true', async () => {
+    it('shows move button when workItemType is issue and `canMove` is true', async () => {
       createComponent({
-        workItemType: WORK_ITEM_TYPE_VALUE_ISSUE,
+        workItemType: WORK_ITEM_TYPE_NAME_ISSUE,
       });
       await waitForPromises();
 
@@ -740,7 +762,7 @@ describe('WorkItemActions component', () => {
 
     it('renders with text "Move"', async () => {
       createComponent({
-        workItemType: WORK_ITEM_TYPE_VALUE_ISSUE,
+        workItemType: WORK_ITEM_TYPE_NAME_ISSUE,
       });
 
       await waitForPromises();
@@ -750,7 +772,7 @@ describe('WorkItemActions component', () => {
 
     it('hides move button when `canMove` is false', async () => {
       createComponent({
-        workItemType: WORK_ITEM_TYPE_VALUE_ISSUE,
+        workItemType: WORK_ITEM_TYPE_NAME_ISSUE,
         canMove: false,
       });
       await waitForPromises();
@@ -758,20 +780,9 @@ describe('WorkItemActions component', () => {
       expect(findMoveButton().exists()).toBe(false);
     });
 
-    it('hides move button when `workItemsAlpha` is disabled', async () => {
-      createComponent({
-        workItemType: WORK_ITEM_TYPE_VALUE_ISSUE,
-        workItemsAlpha: false,
-      });
-
-      await waitForPromises();
-
-      expect(findMoveButton().exists()).toBe(false);
-    });
-
     it('hides move button when workItemType is not issue', async () => {
       createComponent({
-        workItemType: WORK_ITEM_TYPE_VALUE_TASK,
+        workItemType: WORK_ITEM_TYPE_NAME_TASK,
       });
 
       await waitForPromises();
@@ -781,9 +792,20 @@ describe('WorkItemActions component', () => {
   });
 
   describe('move modal', () => {
+    it('does not render move modal when there is no projectId', async () => {
+      createComponent({
+        workItemType: WORK_ITEM_TYPE_NAME_ISSUE,
+        projectId: null,
+      });
+
+      await waitForPromises();
+
+      expect(findMoveModal().exists()).toBe(false);
+    });
+
     it('renders move modal when move button is clicked', async () => {
       createComponent({
-        workItemType: WORK_ITEM_TYPE_VALUE_ISSUE,
+        workItemType: WORK_ITEM_TYPE_NAME_ISSUE,
       });
 
       await waitForPromises();
@@ -797,7 +819,7 @@ describe('WorkItemActions component', () => {
 
     it('passes correct props to move modal', async () => {
       createComponent({
-        workItemType: WORK_ITEM_TYPE_VALUE_ISSUE,
+        workItemType: WORK_ITEM_TYPE_NAME_ISSUE,
       });
 
       await waitForPromises();
@@ -815,7 +837,7 @@ describe('WorkItemActions component', () => {
 
     it('closes modal when hideModal event is emitted', async () => {
       createComponent({
-        workItemType: WORK_ITEM_TYPE_VALUE_ISSUE,
+        workItemType: WORK_ITEM_TYPE_NAME_ISSUE,
       });
 
       await waitForPromises();
@@ -827,6 +849,26 @@ describe('WorkItemActions component', () => {
       await nextTick();
 
       expect(findMoveModal().props('visible')).toBe(false);
+    });
+  });
+  describe('view options', () => {
+    it('toggles truncation enabled', () => {
+      createComponent({ workItemType: 'Task' });
+
+      expect(findTruncationToggle().exists()).toBe(true);
+
+      findTruncationToggle().vm.$emit('action');
+
+      expect(wrapper.emitted('toggleTruncationEnabled')).toEqual([[]]);
+    });
+
+    it('toggles sidebar visibility', () => {
+      createComponent({ workItemType: 'Task' });
+
+      expect(findSidebarToggle().exists()).toBe(true);
+
+      findSidebarToggle().vm.$emit('action');
+      expect(wrapper.emitted('toggleSidebar')).toEqual([[]]);
     });
   });
 });

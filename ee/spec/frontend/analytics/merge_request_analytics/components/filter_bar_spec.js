@@ -1,9 +1,9 @@
 import { shallowMount } from '@vue/test-utils';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import Vue, { nextTick } from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import axios from '~/lib/utils/axios_utils';
 import FilterBar from 'ee/analytics/merge_request_analytics/components/filter_bar.vue';
 import storeConfig from 'ee/analytics/merge_request_analytics/store';
 import { MAX_LABEL_SUGGESTIONS } from 'ee/analytics/merge_request_analytics/constants';
@@ -288,11 +288,11 @@ describe('Filter bar', () => {
     'with a $stateKey updates the $paramKey url parameter',
     ({ stateKey, payload, paramKey, value }) => {
       beforeEach(() => {
-        commonUtils.historyPushState = jest.fn();
-        urlUtils.mergeUrlParams = jest.fn();
+        jest.spyOn(urlUtils, 'mergeUrlParams').mockImplementation();
+        jest.spyOn(commonUtils, 'historyPushState').mockImplementation();
 
         mock = new MockAdapter(axios);
-        wrapper = createComponent(storeConfig);
+        wrapper = createComponent(storeConfig());
 
         wrapper.vm.$store.dispatch('filters/setFilters', {
           ...initialFilterBarState,

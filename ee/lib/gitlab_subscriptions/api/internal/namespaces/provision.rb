@@ -19,7 +19,7 @@ module GitlabSubscriptions
                 end
 
                 helpers do
-                  params :main_plan do
+                  params :base_product do
                     optional :plan_code, type: String, desc: 'The plan code for subscription'
                     optional :start_date, type: Date, desc: 'Start date of subscription'
                     optional :end_date, type: Date, desc: 'End date of subscription'
@@ -48,11 +48,12 @@ module GitlabSubscriptions
                       values: { value: ->(v) { v >= 0 }, message: 'Must be a non-negative integer if provided' }
                     optional :purchase_xid, type: String, desc: 'Add-on purchase identifier'
                     optional :trial, type: Boolean, default: false, desc: 'Whether Add-on purchase is a trial'
+                    optional :new_subscription, type: Boolean, desc: 'Whether add-on purchase is for a new subscription'
                   end
                 end
 
                 desc 'Provision a namespace' do
-                  detail 'Complete provisioning of a namespace with main plan, add-on purchases,' \
+                  detail 'Complete provisioning of a namespace with base product, add-on purchases,' \
                     'compute minutes, and storage'
                   success Entities::Internal::Namespace
                   failure [
@@ -64,8 +65,8 @@ module GitlabSubscriptions
                 end
                 params do
                   requires :provision, type: Hash do
-                    optional :main_plan, type: Hash do
-                      use :main_plan
+                    optional :base_product, type: Hash do
+                      use :base_product
                     end
                     optional :compute_minutes, type: Hash do
                       use :compute_minutes
@@ -74,6 +75,9 @@ module GitlabSubscriptions
                       use :storage
                     end
                     optional :add_on_purchases, type: Hash do
+                      optional :duo_core, type: Array do
+                        use :add_on
+                      end
                       optional :duo_pro, type: Array do
                         use :add_on
                       end

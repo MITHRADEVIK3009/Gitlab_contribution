@@ -14,20 +14,21 @@ module WebHooks
     included do
       include Sortable
       include WebHooks::AutoDisabling
+      include Gitlab::EncryptedAttribute
 
       attr_encrypted :token,
         mode: :per_attribute_iv,
         algorithm: 'aes-256-gcm',
-        key: Settings.attr_encrypted_db_key_base_32
+        key: :db_key_base_32
 
       attr_encrypted :url,
         mode: :per_attribute_iv,
         algorithm: 'aes-256-gcm',
-        key: Settings.attr_encrypted_db_key_base_32
+        key: :db_key_base_32
 
       attr_encrypted :url_variables,
         mode: :per_attribute_iv,
-        key: Settings.attr_encrypted_db_key_base_32,
+        key: :db_key_base_32,
         algorithm: 'aes-256-gcm',
         marshal: true,
         marshaler: ::Gitlab::Json,
@@ -36,7 +37,7 @@ module WebHooks
 
       attr_encrypted :custom_headers,
         mode: :per_attribute_iv,
-        key: Settings.attr_encrypted_db_key_base_32,
+        key: :db_key_base_32,
         algorithm: 'aes-256-gcm',
         marshal: true,
         marshaler: ::Gitlab::Json,
@@ -65,6 +66,8 @@ module WebHooks
       validates :interpolated_url, public_url: true, if: ->(hook) { hook.url_variables? && hook.errors.empty? }
       validates :custom_headers, json_schema: { filename: 'web_hooks_custom_headers' }
       validates :custom_webhook_template, length: { maximum: 4096 }
+      validates :name, length: { maximum: 255 }
+      validates :description, length: { maximum: 2048 }
 
       enum :branch_filter_strategy, {
         wildcard: 0,
@@ -87,7 +90,7 @@ module WebHooks
       end
 
       def help_path
-        'user/project/integrations/webhooks'
+        Gitlab::Routing.url_helpers.help_page_path('user/project/integrations/webhooks.md')
       end
 
       # @return [Boolean] Whether or not the WebHook is currently throttled.
@@ -166,11 +169,21 @@ module WebHooks
       end
 
       def decrypt_url_was
-        self.class.decrypt_url(encrypted_url_was, iv: Base64.decode64(encrypted_url_iv_was))
+        options = {
+          key: dynamic_encryption_key_for_operation(attr_encrypted_encrypted_attributes[:url][:key]),
+          iv: Base64.decode64(encrypted_url_iv_was)
+        }
+
+        self.class.attr_encrypted_decrypt(:url, encrypted_url_was, options)
       end
 
       def url_variables_were
-        self.class.decrypt_url_variables(encrypted_url_variables_was, iv: encrypted_url_variables_iv_was)
+        options = {
+          key: dynamic_encryption_key_for_operation(attr_encrypted_encrypted_attributes[:url_variables][:key]),
+          iv: encrypted_url_variables_iv_was
+        }
+
+        self.class.attr_encrypted_decrypt(:url_variables, encrypted_url_variables_was, options)
       end
 
       def initialize_url_variables

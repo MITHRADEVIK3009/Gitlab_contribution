@@ -6,7 +6,7 @@ module QA
       module Group
         module Settings
           class UsageQuotas < QA::Page::Base
-            view 'app/assets/javascripts/usage_quotas/storage/tab_metadata.js' do
+            view 'app/assets/javascripts/usage_quotas/storage/utils.js' do
               element 'storage-tab'
             end
 
@@ -14,7 +14,7 @@ module QA
               element 'namespace-usage-total-content'
             end
 
-            view 'app/views/groups/usage_quotas/index.html.haml' do
+            view 'app/views/groups/usage_quotas/root.html.haml' do
               element 'group-usage-message-content'
             end
 

@@ -13,7 +13,14 @@ RSpec.describe ::Gitlab::Llm::Chain::Tools::EmbeddingsCompletion, feature_catego
   let(:ai_gateway_request) { ::Gitlab::Llm::Chain::Requests::AiGateway.new(user) }
   let(:attrs) { search_documents.pluck(:id).map { |x| "CNT-IDX-#{x}" }.join(", ") }
   let(:completion_response) { { 'response' => "#{answer} ATTRS: #{attrs}" } }
-  let(:model) { ::Gitlab::Llm::Anthropic::Client::CLAUDE_3_5_SONNET }
+  let(:model) { ::Gitlab::Llm::Anthropic::Client::CLAUDE_3_7_SONNET }
+  let(:inputs) do
+    {
+      question: question,
+      content_id: Gitlab::Llm::Anthropic::Templates::TanukiBot::CONTENT_ID_FIELD,
+      documents: search_documents
+    }
+  end
 
   describe '#execute' do
     subject(:execute) { instance.execute }
@@ -34,7 +41,8 @@ RSpec.describe ::Gitlab::Llm::Chain::Tools::EmbeddingsCompletion, feature_catego
     it 'executes calls and returns ResponseModifier' do
       expect(ai_gateway_request).to receive(:request)
         .with({ prompt: instance_of(Array),
-          options: { model: model, max_tokens: 256 } })
+          options: { inputs: inputs, model: model, max_tokens: 256,
+                     use_ai_gateway_agent_prompt: true } }, unit_primitive: :documentation_search)
         .once.and_return(completion_response)
 
       expect(execute).to be_an_instance_of(::Gitlab::Llm::Anthropic::ResponseModifiers::TanukiBot)
@@ -45,8 +53,9 @@ RSpec.describe ::Gitlab::Llm::Chain::Tools::EmbeddingsCompletion, feature_catego
 
       expect(ai_gateway_request)
         .to receive(:request)
-        .with({ prompt: instance_of(Array), options:
-          { model: model, max_tokens: 256 } })
+        .with({ prompt: instance_of(Array),
+          options: { inputs: inputs, model: model, max_tokens: 256,
+                     use_ai_gateway_agent_prompt: true } }, unit_primitive: :documentation_search)
         .once
         .and_yield(answer)
         .and_return(completion_response)

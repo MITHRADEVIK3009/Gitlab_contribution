@@ -50,28 +50,16 @@ RSpec.describe Security::UnassignRedundantPolicyConfigurationsWorker, :sidekiq_i
       create(:project_member, user: security_policy_bot, project: project)
     end
 
-    it 'does not unassign top-level group' do
-      expect { execute }.not_to change {
-        Security::OrchestrationPolicyConfiguration.exists?(policy_configuration_a.id)
-      }.from(true)
-    end
-
-    it 'unassigns projects and groups with redundant policy projects' do
-      execute
-
-      [policy_configuration_b, policy_configuration_c].each do |config|
-        expect(Security::OrchestrationPolicyConfiguration.exists?(config.id)).to be(false)
+    it 'delegates the unassign to Security::Orchestration::UnassignService' do
+      [subgroup_b, project].each do |container|
+        expect_next_instance_of(::Security::Orchestration::UnassignService,
+          container: container,
+          current_user: user) do |service|
+          expect(service).to receive(:execute).with(delete_bot: false).once.and_call_original
+        end
       end
-    end
 
-    it 'does not unassign unrelated projects' do
-      expect { execute }.not_to change {
-        Security::OrchestrationPolicyConfiguration.exists?(other_policy_configuration.id)
-      }.from(true)
-    end
-
-    it 'keeps bot users' do
-      expect { execute }.not_to change { project.security_policy_bot }.from(security_policy_bot)
+      execute
     end
   end
 

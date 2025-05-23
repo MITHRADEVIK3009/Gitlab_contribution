@@ -48,6 +48,13 @@ module ProductAnalytics
       usage_overview
       dora_performers_score
       dora_projects_comparison
+      namespace_metadata
+      groups_count
+      users_count
+      projects_count
+      issues_count
+      merge_requests_count
+      pipelines_count
     ].freeze
 
     AI_IMPACT_DASHBOARD_PATH = 'ee/lib/gitlab/analytics/ai_impact_dashboard/visualizations'
@@ -72,6 +79,16 @@ module ProductAnalytics
     VISUALIZATIONS_FOR_GROUP_ONLY = %w[
       dora_performers_score
       dora_projects_comparison
+      groups_count
+      users_count
+      projects_count
+    ].freeze
+
+    MERGE_REQUESTS_VISUALIZATIONS_PATH = 'ee/lib/gitlab/analytics/merge_requests/visualizations'
+    MERGE_REQUESTS_VISUALIZATIONS = %w[
+      mean_time_to_merge
+      merge_requests_over_time
+      merge_requests_throughput_table
     ].freeze
 
     def self.for(container:, user:)
@@ -169,6 +186,10 @@ module ProductAnalytics
       unsafe_load_builtin_visualizations(DORA_METRICS_VISUALIZATIONS, DORA_METRICS_VISUALIZATIONS_PATH, is_project)
     end
 
+    def self.merge_requests_visualizations
+      unsafe_load_builtin_visualizations(MERGE_REQUESTS_VISUALIZATIONS, MERGE_REQUESTS_VISUALIZATIONS_PATH, true)
+    end
+
     def self.builtin_visualizations(container, user)
       is_project = container.is_a?(Project)
 
@@ -178,15 +199,19 @@ module ProductAnalytics
         visualizations << product_analytics_visualizations(is_project)
       end
 
-      visualizations << value_stream_dashboard_visualizations(is_project) if container.vsd_dashboard_editor_enabled?
+      if container.value_streams_dashboard_available?
+        visualizations << value_stream_dashboard_visualizations(is_project)
+      end
 
-      if container.vsd_dashboard_editor_enabled? && container.dora_metrics_dashboard_enabled?(user)
+      if container.value_streams_dashboard_available? && container.dora_metrics_dashboard_enabled?(user)
         visualizations << dora_metrics_visualizations(is_project)
       end
 
       if container.ai_impact_dashboard_available_for?(user)
         visualizations << ai_impact_dashboard_visualizations(is_project)
       end
+
+      visualizations << merge_requests_visualizations if container.merge_request_analytics_enabled?(user)
 
       visualizations.flatten
     end
@@ -203,6 +228,8 @@ module ProductAnalytics
           CONTRIBUTIONS_DASHBOARD_PATH
         elsif DORA_METRICS_VISUALIZATIONS.include?(data)
           DORA_METRICS_VISUALIZATIONS_PATH
+        elsif MERGE_REQUESTS_VISUALIZATIONS.include?(data)
+          MERGE_REQUESTS_VISUALIZATIONS_PATH
         else
           PRODUCT_ANALYTICS_PATH
         end

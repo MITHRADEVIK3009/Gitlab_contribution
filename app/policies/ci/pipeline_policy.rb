@@ -2,7 +2,7 @@
 
 module Ci
   class PipelinePolicy < BasePolicy
-    delegate { @subject.project }
+    delegate(:project) { @subject.project }
 
     condition(:protected_ref) { ref_protected?(@user, @subject.project, @subject.tag?, @subject.ref) }
 
@@ -41,9 +41,13 @@ module Ci
       prevent :read_pipeline
     end
 
-    rule { archived | protected_ref }.policy do
+    rule { protected_ref }.policy do
       prevent :update_pipeline
       prevent :cancel_pipeline
+    end
+
+    rule { archived }.policy do
+      prevent :update_pipeline
     end
 
     rule { can?(:public_access) & branch_allows_collaboration }.policy do
@@ -57,6 +61,10 @@ module Ci
 
     rule { can?(:update_pipeline) & triggerer_of_pipeline }.policy do
       enable :read_pipeline_variable
+    end
+
+    rule { can?(:read_pipeline) }.policy do
+      enable :read_pipeline_metadata
     end
 
     rule { project_allows_read_dependency }.policy do

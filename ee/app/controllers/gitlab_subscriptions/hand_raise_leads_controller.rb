@@ -34,7 +34,7 @@ module GitlabSubscriptions
         work_email: current_user.email,
         uid: current_user.id,
         provider: 'gitlab',
-        setup_for_company: current_user.setup_for_company,
+        setup_for_company: current_user.onboarding_status_setup_for_company,
         existing_plan: namespace.actual_plan_name,
         glm_source: 'gitlab.com'
       }
@@ -42,7 +42,7 @@ module GitlabSubscriptions
 
     def base_params
       params.permit(
-        :first_name, :last_name, :company_name, :company_size, :phone_number, :country,
+        :first_name, :last_name, :company_name, :phone_number, :country,
         :state, :namespace_id, :comment, :glm_content, :product_interaction
       )
     end

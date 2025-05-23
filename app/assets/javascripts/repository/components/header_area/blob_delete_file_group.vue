@@ -2,7 +2,7 @@
 import { GlDisclosureDropdownGroup, GlDisclosureDropdownItem } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
 import { sprintf, __ } from '~/locale';
-import { isLoggedIn } from '~/lib/utils/common_utils';
+import { showForkSuggestion } from '~/repository/utils/fork_suggestion_utils';
 import DeleteBlobModal from '~/repository/components/delete_blob_modal.vue';
 import { DEFAULT_BLOB_INFO } from '~/repository/constants';
 
@@ -13,7 +13,7 @@ export default {
     DeleteBlobModal,
   },
   inject: {
-    targetBranch: {
+    selectedBranch: {
       default: '',
     },
     originalBranch: {
@@ -42,11 +42,11 @@ export default {
       type: Object,
       required: true,
     },
-  },
-  data() {
-    return {
-      isLoggedIn: isLoggedIn(),
-    };
+    disabled: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   computed: {
     deleteFileItem() {
@@ -54,8 +54,7 @@ export default {
         text: __('Delete'),
         extraAttrs: {
           'data-testid': 'delete',
-          // a temporary solution before resolving https://gitlab.com/gitlab-org/gitlab/-/issues/450774#note_2319974833
-          disabled: this.showForkSuggestion,
+          disabled: this.disabled,
         },
       };
     },
@@ -65,25 +64,18 @@ export default {
     deleteModalCommitMessage() {
       return sprintf(__('Delete %{name}'), { name: this.blobInfo.name });
     },
-    canFork() {
-      const { createMergeRequestIn, forkProject } = this.userPermissions;
-
-      return this.isLoggedIn && !this.isUsingLfs && createMergeRequestIn && forkProject;
-    },
-    showSingleFileEditorForkSuggestion() {
-      return this.canFork && !this.blobInfo.canModifyBlob;
-    },
-    showWebIdeForkSuggestion() {
-      return this.canFork && !this.blobInfo.canModifyBlobWithWebIde;
-    },
-    showForkSuggestion() {
-      return this.showSingleFileEditorForkSuggestion || this.showWebIdeForkSuggestion;
+    shouldShowForkSuggestion() {
+      return showForkSuggestion(this.userPermissions, this.isUsingLfs, this.blobInfo);
     },
   },
   methods: {
     showModal() {
-      if (this.showForkSuggestion) {
-        this.$emit('fork', 'view');
+      if (this.disabled) {
+        return;
+      }
+
+      if (this.shouldShowForkSuggestion) {
+        this.$emit('showForkSuggestion');
         return;
       }
 
@@ -101,7 +93,7 @@ export default {
       :delete-path="blobInfo.webPath"
       :modal-id="deleteModalId"
       :commit-message="deleteModalCommitMessage"
-      :target-branch="targetBranch || currentRef"
+      :target-branch="selectedBranch || currentRef"
       :original-branch="originalBranch || currentRef"
       :can-push-code="userPermissions.pushCode"
       :can-push-to-branch="blobInfo.canCurrentUserPushToBranch"

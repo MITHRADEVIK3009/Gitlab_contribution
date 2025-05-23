@@ -9,6 +9,7 @@ module Gitlab
           DEFAULT_PREFIX = 'rf-'
           DEFAULT_RUNNER_COUNT = 40
           DEFAULT_JOB_COUNT = DEFAULT_RUNNER_COUNT * 10
+          NO_ORGANIZATION_ERROR = "No organization found. Ensure user has an organization or pass an organization_id"
 
           TAG_LIST = %w[gitlab-org docker ruby 2gb mysql linux shared shell deploy hhvm windows build postgres ios stage
             android stz front back review-apps pc java scraper test kubernetes staging no-priority osx php nodejs
@@ -56,9 +57,11 @@ module Gitlab
             @user = User.find_by_username(username)
             @registration_prefix = options[:registration_prefix] || DEFAULT_PREFIX
             @runner_count = options[:runner_count] || DEFAULT_RUNNER_COUNT
-            @organization = nil
+            @organization_id = options[:organization_id] || @user.organizations.first&.id
             @groups = {}
             @projects = {}
+
+            raise NO_ORGANIZATION_ERROR unless @organization_id
           end
 
           # seed returns an array of hashes of projects to its assigned runners
@@ -72,7 +75,6 @@ module Gitlab
               runner_count: @runner_count
             )
 
-            @organization = create_organization
             groups_and_projects = create_groups_and_projects
             runner_ids = create_runners(groups_and_projects)
 
@@ -113,23 +115,9 @@ module Gitlab
             true
           end
 
-          def create_organization
-            args = {
-              name: 'GitLab',
-              path: 'gitlab'
-            }
-
-            organization = ::Organizations::Organization.find_by_path(args[:path])
-
-            return organization if organization
-
-            logger.info(message: 'Creating organization', **args)
-            execute_service!(::Organizations::CreateService.new(current_user: @user, params: args), :organization)
-          end
-
           def create_groups_and_projects
-            root_group_1 = ensure_group(name: 'top-level group 1', organization_id: @organization.id)
-            root_group_2 = ensure_group(name: 'top-level group 2', organization_id: @organization.id)
+            root_group_1 = ensure_group(name: 'top-level group 1', organization_id: @organization_id)
+            root_group_2 = ensure_group(name: 'top-level group 2', organization_id: @organization_id)
             group_1_1 = ensure_group(name: 'group 1.1', parent_id: root_group_1.id)
             group_1_1_1 = ensure_group(name: 'group 1.1.1', parent_id: group_1_1.id)
             group_1_1_2 = ensure_group(name: 'group 1.1.2', parent_id: group_1_1.id)
@@ -142,12 +130,12 @@ module Gitlab
               group_1_1_1: group_1_1_1,
               group_1_1_2: group_1_1_2,
               project_1_1_1_1: ensure_project(
-                name: 'project 1.1.1.1', namespace_id: group_1_1_1.id, organization_id: @organization.id),
+                name: 'project 1.1.1.1', namespace_id: group_1_1_1.id, organization_id: @organization_id),
               project_1_1_2_1: ensure_project(
-                name: 'project 1.1.2.1', namespace_id: group_1_1_2.id, organization_id: @organization.id),
+                name: 'project 1.1.2.1', namespace_id: group_1_1_2.id, organization_id: @organization_id),
               group_2_1: group_2_1,
               project_2_1_1: ensure_project(
-                name: 'project 2.1.1', namespace_id: group_2_1.id, organization_id: @organization.id)
+                name: 'project 2.1.1', namespace_id: group_2_1.id, organization_id: @organization_id)
             }
           end
 

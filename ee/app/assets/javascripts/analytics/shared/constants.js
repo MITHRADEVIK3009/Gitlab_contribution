@@ -51,6 +51,13 @@ export const DEFAULT_NULL_SERIES_OPTIONS = {
   },
 };
 
+export const NULL_SERIES_ID = 'nullSeries';
+
+export const AREA_CHART_SERIES_OPTIONS = {
+  areaStyle: { opacity: defaultAreaOpacity },
+  type: 'line',
+};
+
 export const BASE_FORECAST_SERIES_OPTIONS = {
   lineStyle: { type: 'dashed', color: DATA_VIZ_BLUE_500 },
   areaStyle: { opacity: defaultAreaOpacity, color: GRAY_50 },
@@ -69,4 +76,9 @@ export const CONTRIBUTIONS_METRICS = {
   MERGE_REQUESTS: 'merge_requests',
   ISSUES: 'issues',
   CONTRIBUTIONS_BY_USER: 'contributions_by_user',
+};
+
+export const DEFAULT_RENAMED_FILTER_KEYS = {
+  assigneeUsername: 'assigneeUsernames',
+  'not[assigneeUsername]': 'not[assigneeUsernames]',
 };

@@ -2,21 +2,36 @@
 
 module SecretsManagement
   class DeleteProjectSecretService < BaseService
-    include Gitlab::Utils::StrongMemoize
+    include SecretsManagerClientHelpers
+    include SecretCiPoliciesRefresherHelper
 
     def execute(name)
-      project_secret = ProjectSecret.from_name(project, name)
-      return project_secret_not_found_error unless project_secret
+      return inactive_response unless secrets_manager&.active?
 
-      project_secret.delete
+      read_service = ReadProjectSecretService.new(project, current_user)
+      read_result = read_service.execute(name)
+
+      return read_result unless read_result.success?
+
+      project_secret = read_result.payload[:project_secret]
+
+      # Delete the secret
+      secrets_manager_client.delete_kv_secret(
+        secrets_manager.ci_secrets_mount_path,
+        secrets_manager.ci_data_path(name)
+      )
+
+      refresh_secret_ci_policies(project_secret, delete: true)
 
       ServiceResponse.success(payload: { project_secret: project_secret })
     end
 
     private
 
-    def project_secret_not_found_error
-      ServiceResponse.error(message: 'Project secret does not exist.', reason: :not_found)
+    delegate :secrets_manager, to: :project
+
+    def inactive_response
+      ServiceResponse.error(message: 'Project secrets manager is not active')
     end
   end
 end

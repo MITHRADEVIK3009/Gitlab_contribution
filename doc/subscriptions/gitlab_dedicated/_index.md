@@ -6,6 +6,13 @@ description: Available features and benefits.
 title: GitLab Dedicated
 ---
 
+{{< details >}}
+
+- Tier: Ultimate
+- Offering: GitLab Dedicated
+
+{{< /details >}}
+
 GitLab Dedicated is a single-tenant SaaS solution that is:
 
 - Fully isolated.
@@ -54,7 +61,7 @@ Data is encrypted at rest and in transit using the latest encryption standards.
 
 Optionally, you can use your own AWS Key Management Service (KMS) encryption key for data at rest. This option gives you full control over the data you store in GitLab.
 
-For more information, see [Encrypted data at rest (BYOK)](../../administration/dedicated/create_instance.md#encrypted-data-at-rest-byok).
+For more information, see [encrypted data at rest (BYOK)](../../administration/dedicated/encryption.md#encrypted-data-at-rest).
 
 #### Email service
 
@@ -72,9 +79,9 @@ You can view compliance and certification details, and download compliance artif
 
 GitLab Dedicated implements strict access controls to protect your environment:
 
-- Follows the [principle of least privilege](https://handbook.gitlab.com/handbook/security/access-management-policy/#principle-of-least-privilege).
+- Follows the principle of least privilege, which grants only the minimum permissions necessary.
 - Restricts access to the AWS organization to select GitLab team members.
-- User accounts follow the [Access Management Policy](https://handbook.gitlab.com/handbook/security/access-management-policy/).
+- Implements comprehensive security policies and access requests for user accounts.
 - Uses a single Hub account for automated actions and emergency access.
 - GitLab Dedicated engineers do not have direct access to customer environments.
 
@@ -104,14 +111,14 @@ You can use your own hostname to access your GitLab Dedicated instance. Instead 
 Add a custom hostname to:
 
 - Increase control over branding
-- Avoid having to migrate away from an existing domain already configured for a self-managed instance
+- Avoid having to migrate away from an existing domain already configured for a GitLab Self-Managed instance
 
 When you add a custom hostname:
 
 - The hostname is included in the external URL used to access your instance.
 - Any connections to your instance using the previous domain names are no longer available.
 
-To add a custom hostname after your instance is created, submit a [support ticket](https://support.gitlab.com/hc/en-us/requests/new?ticket_form_id=4414917877650).
+For more information about using a custom hostname for your GitLab Dedicated instance, see [bring your own domain (BYOD)](../../administration/dedicated/configure_instance/network_security.md#bring-your-own-domain-byod).
 
 {{< alert type="note" >}}
 
@@ -211,7 +218,7 @@ The following GitLab application features are not available:
 - Service Desk
 - Some GitLab Duo AI capabilities
   - View the [list of supported AI features](../../user/ai_features.md)
-  - For more information, see the [Supporting AI Features on GitLab Dedicated](https://about.gitlab.com/direction/saas-platforms/dedicated/#supporting-ai-features-on-gitlab-dedicated)
+  - For more information, see the [Supporting AI Features on GitLab Dedicated](https://about.gitlab.com/direction/platforms/dedicated/#supporting-ai-features-on-gitlab-dedicated)
 - Features other than [available features](#available-features) that must be configured outside of the GitLab user interface
 - Any functionality or feature behind a feature flag that is turned `off` by default
 - [Sigstore for keyless signing and verification](../../ci/yaml/signing_examples.md)
@@ -239,9 +246,17 @@ The following operational features are not available:
 
 ### Feature flags
 
-[Feature flags](../../administration/feature_flags.md) are not available for GitLab Dedicated.
+GitLab uses [feature flags](../../user/feature_flags.md) to support the development and rollout of new or experimental features.
+In GitLab Dedicated:
 
-Feature flags support the development and rollout of new or experimental features on GitLab.com. Features behind feature flags are not considered ready for production use, are experimental and therefore unsafe for GitLab Dedicated. Stability and SLAs may be affected by changing default settings.
+- Features behind feature flags that are **enabled by default** are available.
+- Features behind feature flags that are **disabled by default** are not available and cannot be enabled by administrators.
+
+Features behind flags that are disabled by default are not ready for production use and therefore unsafe for GitLab Dedicated.
+
+When a feature becomes generally available and the flag is enabled or removed, the feature becomes available in
+GitLab Dedicated in the same GitLab version. GitLab Dedicated follows its own
+[release schedule](maintenance.md) for version deployments.
 
 ## Migrate to GitLab Dedicated
 
@@ -259,4 +274,4 @@ To migrate your data to GitLab Dedicated:
 
 For more information about GitLab Dedicated or to request a demo, see [GitLab Dedicated](https://about.gitlab.com/dedicated/).
 
-For more information on setting up your GitLab Dedicated instance, see [Create your GitLab Dedicated instance](../../administration/dedicated/create_instance.md).
+For more information on setting up your GitLab Dedicated instance, see [Create your GitLab Dedicated instance](../../administration/dedicated/create_instance/_index.md).

@@ -12,13 +12,14 @@ import { __, s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { getSecurityPolicyListUrl } from '~/editor/extensions/source_editor_security_policy_schema_ext';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { DATE_ONLY_FORMAT } from '~/lib/utils/datetime_utility';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { setUrlParams, updateHistory } from '~/lib/utils/url_utility';
 import getGroupProjectsCount from 'ee/security_orchestration/graphql/queries/get_group_project_count.query.graphql';
 import {
   buildPolicyViolationList,
   exceedsActionLimit,
+  exceedsScheduleRulesLimit,
 } from 'ee/security_orchestration/components/policies/utils';
 import { getPolicyType } from '../../utils';
 import { checkForPerformanceRisk, isGroup, isPolicyInherited, policyHasNamespace } from '../utils';
@@ -89,6 +90,7 @@ export default {
     'namespaceType',
     'disableScanPolicyUpdate',
     'maxScanExecutionPolicyActions',
+    'maxScanExecutionPolicySchedules',
   ],
   props: {
     hasPolicyProject: {
@@ -138,11 +140,8 @@ export default {
     };
   },
   computed: {
-    hasExceedLimitActions() {
-      return Boolean(
-        this.glFeatures.scanExecutionPolicyActionLimitGroup ||
-          this.glFeatures.scanExecutionPolicyActionLimit,
-      );
+    hasCombinedList() {
+      return this.glFeatures.securityPoliciesCombinedList;
     },
     isBusy() {
       return this.isLoadingPolicies || this.isProcessingAction;
@@ -172,8 +171,14 @@ export default {
       return this.$options.i18n.projectTypeLabel;
     },
     policyTypeFromSelectedPolicy() {
-      // eslint-disable-next-line no-underscore-dangle
-      return this.selectedPolicy ? getPolicyType(this.selectedPolicy.__typename) : '';
+      if (!this.selectedPolicy) {
+        return '';
+      }
+
+      return this.hasCombinedList
+        ? getPolicyType(this.selectedPolicy.type, 'value', false)
+        : // eslint-disable-next-line no-underscore-dangle
+          getPolicyType(this.selectedPolicy.__typename);
     },
     hasExistingPolicies() {
       return !(
@@ -220,7 +225,8 @@ export default {
         },
         {
           key: 'actions',
-          label: '',
+          label: __('Actions'),
+          thClass: 'gl-sr-only',
           tdAttr: { 'data-testid': 'policy-action-cell' },
         },
       ];
@@ -240,9 +246,7 @@ export default {
         {
           text: __('Delete'),
           action: () => this.handleDelete(policy),
-          extraAttrs: {
-            class: '!gl-text-danger',
-          },
+          variant: 'danger',
         },
       ];
     },
@@ -266,16 +270,18 @@ export default {
       if (this.alert) this.alert.dismiss();
       this.isProcessingAction = true;
 
+      const policyType = this.hasCombinedList
+        ? getPolicyType(policy.type, 'urlParameter', false)
+        : // eslint-disable-next-line no-underscore-dangle
+          getPolicyType(policy.__typename, 'urlParameter');
+
       try {
         await goToPolicyMR({
           action,
           assignedPolicyProject: this.assignedPolicyProject,
           name: policy.name,
           namespacePath: this.namespacePath,
-          yamlEditorValue: policy.yaml.concat(
-            // eslint-disable-next-line no-underscore-dangle
-            `type: ${getPolicyType(policy.__typename, 'urlParameter')}`,
-          ),
+          yamlEditorValue: policy.yaml.concat(`type: ${policyType}`),
         });
       } catch (e) {
         this.alert = createAlert({ message: e.message });
@@ -293,7 +299,12 @@ export default {
       return (
         (Boolean(BREAKING_CHANGES_POPOVER_CONTENTS[policyType]) &&
           deprecatedProperties?.length > 0) ||
-        this.exceedsActionLimit(policyType, yaml)
+        this.exceedsActionLimit(policyType, yaml) ||
+        exceedsScheduleRulesLimit({
+          policyType,
+          yaml,
+          maxScanExecutionPolicySchedules: this.maxScanExecutionPolicySchedules,
+        })
       );
     },
     policyListUrlArgs(source) {
@@ -358,14 +369,11 @@ export default {
       this.$emit('update-policy-source', source);
     },
     exceedsActionLimit(policyType, yaml) {
-      return (
-        this.hasExceedLimitActions &&
-        exceedsActionLimit({
-          policyType,
-          yaml,
-          maxScanExecutionPolicyActions: this.maxScanExecutionPolicyActions,
-        })
-      );
+      return exceedsActionLimit({
+        policyType,
+        yaml,
+        maxScanExecutionPolicyActions: this.maxScanExecutionPolicyActions,
+      });
     },
     violationList(policyType, deprecatedProperties, yaml) {
       return buildPolicyViolationList({
@@ -373,6 +381,7 @@ export default {
         deprecatedProperties,
         yaml,
         maxScanExecutionPolicyActions: this.maxScanExecutionPolicyActions,
+        maxScanExecutionPolicySchedules: this.maxScanExecutionPolicySchedules,
       });
     },
   },

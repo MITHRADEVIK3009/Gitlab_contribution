@@ -44,7 +44,7 @@ Do not add new content to these folders:
 
 When working with directories and files:
 
-1. When you create a new directory, always start with an `index.md` file.
+1. When you create a new directory, always start with an `_index.md` file.
    Don't use another filename and do not create `README.md` files.
 1. Do not use special characters and spaces, or capital letters in file
    names, directory names, branch names, and anything that generates a path.
@@ -71,9 +71,9 @@ any stage in the process. The technical writing team reviews all
 documentation changes, regardless, and can move content if there is a better
 place for it.
 
-## Avoid duplication
+## Avoid duplication when possible
 
-Do not include the same information in multiple places.
+When possible, do not include the same information in multiple places.
 Link to a single source of truth instead.
 
 For example, if you have code in a repository other than the [primary repositories](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/doc/architecture.md),

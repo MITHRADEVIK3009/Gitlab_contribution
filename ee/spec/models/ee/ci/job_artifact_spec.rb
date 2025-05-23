@@ -13,8 +13,13 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
       stub_artifacts_object_storage
     end
 
-    let(:verifiable_model_record) { build(:ci_job_artifact, job: job, partition_id: job.partition_id) } # add extra params if needed to make sure the record is included in `available_verifiables`
-    let(:unverifiable_model_record) { build(:ci_job_artifact, :remote_store, job: job, partition_id: job.partition_id) } # add extra params if needed to make sure the record is NOT included in `available_verifiables`
+    let(:verifiable_model_record) do
+      build(:ci_job_artifact, job: job, partition_id: job.partition_id)
+    end
+
+    let(:unverifiable_model_record) do
+      build(:ci_job_artifact, :remote_store, job: job, partition_id: job.partition_id)
+    end
   end
 
   describe '#destroy' do
@@ -64,7 +69,9 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
 
     context 'when given an unrecognized report type' do
       it 'raises error' do
-        expect { described_class.file_types_for_report(:blah) }.to raise_error(ArgumentError, "Unrecognized report type: blah")
+        expect do
+          described_class.file_types_for_report(:blah)
+        end.to raise_error(ArgumentError, "Unrecognized report type: blah")
       end
     end
   end
@@ -157,7 +164,7 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
     context 'when the `file_types` parameter is provided' do
       let!(:sast_artifact) { create(:ee_ci_job_artifact, :sast) }
 
-      subject { described_class.security_reports(file_types: file_types, project: job.project) }
+      subject { described_class.security_reports(file_types: file_types) }
 
       context 'when the provided file_types is array' do
         let(:file_types) { %w[secret_detection] }
@@ -185,19 +192,11 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
         let(:cyclonedx_artifact) { create(:ee_ci_job_artifact, :cyclonedx) }
 
         it { is_expected.to eq([cyclonedx_artifact]) }
-
-        context 'with feature flag disabled' do
-          before do
-            stub_feature_flags(dependency_scanning_for_pipelines_with_cyclonedx_reports: false)
-          end
-
-          it { is_expected.to be_empty }
-        end
       end
     end
 
     context 'when the file_types parameter is not provided' do
-      subject { described_class.security_reports(project: job.project) }
+      subject { described_class.security_reports }
 
       context 'when there is a security report' do
         let!(:sast_artifact) { create(:ee_ci_job_artifact, :sast) }
@@ -430,7 +429,10 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
       end
 
       let(:mock_parser) { double(:parser, parse!: true) }
-      let(:expected_parser_args) { ['sast', instance_of(String), instance_of(::Gitlab::Ci::Reports::Security::Report), { signatures_enabled: false, validate: validate }] }
+      let(:expected_parser_args) do
+        ['sast', instance_of(String), instance_of(::Gitlab::Ci::Reports::Security::Report),
+          { signatures_enabled: false, validate: validate }]
+      end
 
       context 'when validate is false' do
         let(:validate) { false }
@@ -450,6 +452,18 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
 
           expect(::Gitlab::Ci::Parsers).to have_received(:fabricate!).with(*expected_parser_args)
         end
+      end
+    end
+
+    context 'with cyclonedx' do
+      let(:job_artifact) { create(:ee_ci_job_artifact, :cyclonedx, job: job) }
+
+      it 'considers multiple reports via Sbom::Reports' do
+        expect(::Gitlab::VulnerabilityScanning::SecurityReportBuilder).to receive(:new)
+          .with(sbom_reports: be_a(::Gitlab::Ci::Reports::Sbom::Reports), project: job.project, pipeline: job.pipeline)
+          .and_call_original
+
+        security_report
       end
     end
   end

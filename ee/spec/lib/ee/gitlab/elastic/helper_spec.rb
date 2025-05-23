@@ -189,9 +189,28 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
         change { helper.index_exists?(index_name: proxy.index_name) }.from(false).to(true)
       end
 
+      expect(::Search::ClusterHealthCheck::IndexValidationService).to receive(:execute)
+        .with(target_classes: nil).and_call_original
+
       expect { helper.create_standalone_indices }.to aggregate_changes.reduce(&:and)
 
       delete_all_standalone_indices
+    end
+
+    context 'when target_classes are provided' do
+      it 'creates standalone indices' do
+        delete_all_standalone_indices
+
+        proxy = helper.standalone_indices_proxies.first
+
+        expect(::Search::ClusterHealthCheck::IndexValidationService)
+          .to receive(:execute).with(target_classes: [proxy.target])
+
+        expect { helper.create_standalone_indices(target_classes: [proxy.target]) }
+          .to change { helper.index_exists?(index_name: proxy.index_name) }.from(false).to(true)
+
+        delete_all_standalone_indices
+      end
     end
 
     context 'when indices already exist' do
@@ -244,6 +263,17 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
 
   describe '#create_empty_index' do
     context 'with an empty cluster' do
+      it 'calls the index validation service' do
+        helper.delete_index(index_name: helper.target_name) if helper.index_exists?(index_name: helper.target_name)
+
+        expect(::Search::ClusterHealthCheck::IndexValidationService).to receive(:execute)
+          .with(target_classes: [Repository]).once.and_call_original
+
+        helper.create_empty_index(with_alias: true)
+
+        helper.delete_index(index_name: helper.target_name)
+      end
+
       context 'with alias and index' do
         include_context 'with an existing index and alias'
 
@@ -529,7 +559,7 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
     end
 
     context 'when exclude_classes is provided' do
-      let(:exclude_classes) { [Epic, Wiki] }
+      let(:exclude_classes) { [Epic, Wiki, Vulnerability] }
 
       it 'creates proxies for each separate classes except exclude_classes' do
         expected = Gitlab::Elastic::Helper::ES_SEPARATE_CLASSES - exclude_classes
@@ -548,18 +578,16 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
     context 'with foreign keys mappings', :aggregate_failures do
       let(:ignore_columns) do
         {
-          id: [Project, Issue, MergeRequest, Commit, Epic, User, WorkItem],
-          project_id: :all,
-          root_namespace_id: :all,
-          target_project_id: :all,
-          source_project_id: :all,
-          author_id: :all,
-          namespace_id: :all,
-          assignee_id: :all,
+          id: [Issue, Commit, Epic, WorkItem],
+          project_id: [WorkItem, Issue],
+          root_namespace_id: [WorkItem],
+          author_id: [WorkItem, Issue, Epic],
+          namespace_id: [WorkItem],
+          assignee_id: [WorkItem, Issue],
           hashed_root_namespace_id: :all,
-          work_item_type_id: :all,
-          noteable_id: :all,
-          owner_id: :all
+          work_item_type_id: [WorkItem, Issue],
+          cluster_agent_id: [Vulnerability],
+          scanner_external_id: [Vulnerability]
         }.with_indifferent_access
       end
 
@@ -570,9 +598,10 @@ RSpec.describe Gitlab::Elastic::Helper, :request_store, feature_category: :globa
           mappings = proxy.mappings.to_hash.with_indifferent_access
 
           mappings['properties'].select { |k, _| k =~ /(^id$)|(_id$)/ }.each do |key, value|
-            next if ignore_columns[key] == :all || ignore_columns[key]&.include?(proxy.target)
+            index_target = proxy.respond_to?(:target) ? proxy.target : proxy.name.demodulize.constantize
+            next if ignore_columns[key] == :all || ignore_columns[key]&.include?(index_target)
 
-            expect([:long, 'long']).to include(value[:type]), "#{proxy.target}.#{key} is not a long"
+            expect([:long, 'long']).to include(value[:type]), "#{index_target}.#{key} is not a long"
           end
         end
       end

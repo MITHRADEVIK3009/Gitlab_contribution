@@ -1,3 +1,4 @@
+import { nextTick } from 'vue';
 import { GlDisclosureDropdownItem } from '@gitlab/ui';
 import { blobControlsDataMock } from 'ee_else_ce_jest/repository/mock_data';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
@@ -18,7 +19,7 @@ const DEFAULT_PROPS = {
 };
 
 const DEFAULT_INJECT = {
-  targetBranch: 'master',
+  selectedBranch: 'root-main-patch-07420',
   originalBranch: 'master',
   blobInfo: blobControlsDataMock.repository.blobs.nodes[0],
 };
@@ -99,12 +100,14 @@ describe('BlobDeleteFileGroup component', () => {
       it('does not trigger the DeleteBlobModal from the delete item', () => {
         findDeleteItem().vm.$emit('action');
 
-        expect(findDeleteItem().props('item')).toMatchObject({
-          extraAttrs: { disabled: true },
-        });
-
         expect(showDeleteBlobModalMock).not.toHaveBeenCalled();
-        expect(wrapper.emitted('fork')).toEqual([['view']]);
+      });
+
+      it('emits showForkSuggestion event', async () => {
+        findDeleteItem().vm.$emit('action');
+        await nextTick();
+
+        expect(wrapper.emitted('showForkSuggestion')).toEqual([[]]);
       });
     });
   });
@@ -112,11 +115,16 @@ describe('BlobDeleteFileGroup component', () => {
   it('renders DeleteBlobModal', () => {
     expect(findDeleteBlobModal().props()).toMatchObject({
       commitMessage: 'Delete file.js',
-      targetBranch: 'master',
+      targetBranch: 'root-main-patch-07420',
       originalBranch: 'master',
       canPushCode: true,
       emptyRepo: false,
       isUsingLfs: true,
     });
+
+    expect(findDeleteItem().props('item')).toMatchObject({
+      extraAttrs: { disabled: false },
+    });
+    expect(wrapper.emitted('showForkSuggestion')).toBeUndefined();
   });
 });

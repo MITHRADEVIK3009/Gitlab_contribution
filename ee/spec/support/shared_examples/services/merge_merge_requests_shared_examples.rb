@@ -317,6 +317,27 @@ RSpec.shared_examples 'service with approval rules' do
         expect(execute.approval_rules.count).to eq(1)
         expect(execute.approval_rules.first).to have_attributes(approvals_required: 5, name: 'Test')
       end
+
+      context 'when v2_approval_rules is enabled' do
+        before do
+          stub_feature_flags(v2_approval_rules: true)
+        end
+
+        it 'creates v2 approval rules' do
+          expect(execute.v2_approval_rules.count).to eq(1)
+          expect(execute.v2_approval_rules.first).to have_attributes(approvals_required: 5, name: 'Test')
+        end
+      end
+
+      context 'when v2_approval_rules is disabled' do
+        before do
+          stub_feature_flags(v2_approval_rules: false)
+        end
+
+        it 'does not create v2 approval rules' do
+          expect(execute.v2_approval_rules).to be_empty
+        end
+      end
     end
   end
 
@@ -337,7 +358,7 @@ RSpec.shared_examples 'service with approval rules' do
       it 'inherits only regular and any_approver rules from the project' do
         expect(execute.approval_rules.count).to eq(2)
 
-        expect(execute.approval_rules.map(&:attributes)).to match(
+        expect(execute.approval_rules.map(&:attributes)).to match_array(
           [
             a_hash_including('approvals_required' => 1, 'rule_type' => 'any_approver'),
             a_hash_including('approvals_required' => 2, 'rule_type' => 'regular')

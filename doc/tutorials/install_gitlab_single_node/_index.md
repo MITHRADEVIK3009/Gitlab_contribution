@@ -1,6 +1,6 @@
 ---
-stage: Systems
-group: Distribution
+stage: GitLab Delivery
+group: Self Managed
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: 'Tutorial: Install and secure a single node GitLab instance'
 ---
@@ -11,6 +11,8 @@ title: 'Tutorial: Install and secure a single node GitLab instance'
 - Offering: GitLab Self-Managed
 
 {{< /details >}}
+
+<!-- vale gitlab_base.FutureTense = NO -->
 
 In this tutorial you will learn how to install and securely configure a single
 node GitLab instance that can accommodate up to

@@ -1,12 +1,11 @@
 <script>
 import { GlEmptyState } from '@gitlab/ui';
 import { debounce } from 'lodash';
-import SkipCiSelector from 'ee/security_orchestration/components/policy_editor/skip_ci_selector.vue';
 import { setUrlFragment, queryToObject } from '~/lib/utils/url_utility';
 import { s__, __ } from '~/locale';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
-import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import SkipCiSelector from 'ee/security_orchestration/components/policy_editor/skip_ci_selector.vue';
 import { extractPolicyContent } from 'ee/security_orchestration/components/utils';
 import {
   ACTION_SECTION_DISABLE_ERROR,
@@ -21,8 +20,13 @@ import EditorLayout from '../editor_layout.vue';
 import DisabledSection from '../disabled_section.vue';
 import ActionSection from './action/action_section.vue';
 import RuleSection from './rule/rule_section.vue';
-import { createPolicyObject, getInitialPolicy } from './utils';
-import { CONDITIONS_LABEL, DEFAULT_PIPELINE_EXECUTION_POLICY } from './constants';
+import { createPolicyObject, getInitialPolicy, updatePolicyStrategy } from './utils';
+import {
+  CONDITIONS_LABEL,
+  DEFAULT_PIPELINE_EXECUTION_POLICY,
+  DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_VARIABLES,
+  SCHEDULE,
+} from './constants';
 
 export default {
   ACTION: 'actions',
@@ -35,7 +39,6 @@ export default {
     CONDITIONS_LABEL,
     PARSING_ERROR_MESSAGE,
     notOwnerButtonText: __('Learn more'),
-    createMergeRequest: s__('SecurityOrchestration|Update via merge request'),
     configurationTitle: s__('SecurityOrchestration|Additional configuration'),
   },
   components: {
@@ -75,23 +78,29 @@ export default {
       type: Boolean,
       required: true,
     },
+    selectedPolicyType: {
+      type: String,
+      required: true,
+    },
   },
   data() {
     let yamlEditorValue;
+    let type;
 
     if (this.existingPolicy) {
-      yamlEditorValue = policyToYaml(
-        this.existingPolicy,
-        POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
-      );
+      type = this.existingPolicy.type;
+      yamlEditorValue = policyToYaml(this.existingPolicy, type);
     } else {
-      yamlEditorValue = getInitialPolicy(
-        DEFAULT_PIPELINE_EXECUTION_POLICY,
-        queryToObject(window.location.search),
-      );
+      const hasVariablesControl = this.glFeatures.securityPoliciesOptionalVariablesControl;
+      const manifest = hasVariablesControl
+        ? DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_VARIABLES
+        : DEFAULT_PIPELINE_EXECUTION_POLICY;
+
+      type = this.selectedPolicyType;
+      yamlEditorValue = getInitialPolicy(manifest, queryToObject(window.location.search));
     }
 
-    const { policy, parsingError } = createPolicyObject(yamlEditorValue);
+    const { policy, parsingError } = createPolicyObject(yamlEditorValue, type);
 
     return {
       documentationPath: setUrlFragment(
@@ -106,17 +115,23 @@ export default {
     };
   },
   computed: {
-    hasSkipCiConfiguration() {
-      return this.glFeatures.securityPoliciesSkipCi;
+    content() {
+      return this.policy?.content || {};
+    },
+    hasNewSplitView() {
+      return this.glFeatures.securityPoliciesSplitView;
+    },
+    isScheduledPolicy() {
+      return this.strategy === SCHEDULE;
     },
     originalName() {
       return this.existingPolicy?.name;
     },
-    strategy() {
-      return this.policy?.pipeline_config_strategy || '';
+    schedules() {
+      return this.policy?.schedules;
     },
-    content() {
-      return this.policy?.content || {};
+    strategy() {
+      return this.policy?.pipeline_config_strategy || SCHEDULE;
     },
   },
   watch: {
@@ -136,6 +151,10 @@ export default {
     this.handleFileValidation.cancel();
   },
   methods: {
+    areManifestsEqual(manifest) {
+      const policyManifest = policyToYaml(this.policy, this.policy.type);
+      return policyManifest === manifest && this.hasNewSplitView;
+    },
     changeEditorMode(mode) {
       this.mode = mode;
     },
@@ -145,12 +164,14 @@ export default {
       });
 
       /**
-       * backend only accepts the old format
-       * policy body is extracted
-       * and policy type is added to a policy body
+       * backend only accepts the old format, so we need to extract the
+       * policy body and add the policy type to the policy body
        */
-      const type = POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter;
-      const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
+      const policy = extractPolicyContent({
+        manifest: this.yamlEditorValue,
+        type: this.policy.type,
+        withType: true,
+      });
 
       this.$emit('save', { action, extraMergeRequestInput, policy: policyBodyToYaml(policy) });
     },
@@ -169,22 +190,35 @@ export default {
         this.disableSubmit = true;
       }
     },
+    handleUpdateSchedules(schedule) {
+      this.policy = { ...this.policy, schedules: [schedule] };
+      this.updateYamlEditorValue(this.policy);
+    },
     handleUpdateProperty(property, value) {
       this.policy[property] = value;
       this.updateYamlEditorValue(this.policy);
     },
+    handleUpdateStrategy(strategy) {
+      this.policy = updatePolicyStrategy({ policy: this.policy, strategy });
+      this.updateYamlEditorValue(this.policy);
+    },
     handleUpdateYaml(manifest) {
-      const { policy, parsingError } = createPolicyObject(manifest);
+      if (this.areManifestsEqual(manifest)) {
+        return;
+      }
 
+      // Do not pass in the type to 'createPolicyObject' to ensure we extract the
+      // type from the manifest because the type may have changed
+      const { policy, parsingError } = createPolicyObject(manifest);
       this.yamlEditorValue = manifest;
       this.parsingError = parsingError;
       this.policy = policy;
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(
-        policy,
-        POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
-      );
+      // This method is only ever called after from rule mode, so policy.type will be accurate
+      // policy.type would not be accurate if called from yaml mode because you can change
+      // type in yaml mode without triggering an update to this.policy
+      this.yamlEditorValue = policyToYaml(policy, policy.type);
     },
   },
 };
@@ -193,7 +227,6 @@ export default {
 <template>
   <editor-layout
     v-if="!disableScanPolicyUpdate"
-    :custom-save-button-text="$options.i18n.createMergeRequest"
     :is-editing="isEditing"
     :is-removing-policy="isDeleting"
     :is-updating-policy="isCreating"
@@ -210,7 +243,12 @@ export default {
         <template #title>
           <h4>{{ $options.i18n.CONDITIONS_LABEL }}</h4>
         </template>
-        <rule-section class="gl-mb-4" />
+        <rule-section
+          class="gl-mb-4"
+          :strategy="strategy"
+          :schedules="schedules"
+          @changed="handleUpdateSchedules"
+        />
       </disabled-section>
     </template>
 
@@ -226,21 +264,28 @@ export default {
         <action-section
           class="security-policies-bg-subtle gl-mb-4 gl-rounded-base gl-p-5"
           :action="content"
+          :is-new-policy="!isEditing"
           :does-file-exist="!disableSubmit"
           :strategy="strategy"
           :suffix="policy.suffix"
+          :variables-override="policy.variables_override"
           @changed="handleUpdateProperty"
+          @update-strategy="handleUpdateStrategy"
         />
       </disabled-section>
     </template>
 
-    <template v-if="hasSkipCiConfiguration" #settings>
-      <disabled-section :disabled="false">
+    <template #settings>
+      <disabled-section v-if="!isScheduledPolicy" :disabled="false">
         <template #title>
           <h4>{{ $options.i18n.configurationTitle }}</h4>
         </template>
 
-        <skip-ci-selector :skip-ci-configuration="policy.skip_ci" @changed="handleUpdateProperty" />
+        <skip-ci-selector
+          is-reversed
+          :skip-ci-configuration="policy.skip_ci"
+          @changed="handleUpdateProperty"
+        />
       </disabled-section>
     </template>
   </editor-layout>

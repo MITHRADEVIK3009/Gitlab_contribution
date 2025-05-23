@@ -69,21 +69,30 @@ module EE
           end
 
           if licensed_ai_features_available?
-            params_ee.push(%i[duo_features_enabled lock_duo_features_enabled
-              duo_availability])
+            params_ee.push(%i[duo_features_enabled duo_core_features_enabled lock_duo_features_enabled
+              duo_availability prompt_cache_enabled])
           end
 
-          params_ee << :disable_personal_access_tokens
+          params_ee << :disable_personal_access_tokens if current_group&.disable_personal_access_tokens_available?
           params_ee << :enable_auto_assign_gitlab_duo_pro_seats if allow_update_enable_auto_assign_gitlab_duo_pro_seats?
 
           if current_group&.can_manage_extensions_marketplace_for_enterprise_users?
             params_ee << :enterprise_users_extensions_marketplace_enabled
           end
 
-          if ::Feature.enabled?(:extended_expiry_webhook_execution_setting, current_group) &&
-              can?(current_user, :admin_group, current_group) &&
+          if can?(current_user, :admin_group, current_group) &&
               current_group.licensed_feature_available?(:group_webhooks)
             params_ee << :extended_grat_expiry_webhooks_execute
+          end
+
+          if ::Feature.enabled?(:manage_pat_by_group_owners_ready, current_group) &&
+              can?(current_user, :admin_group, current_group)
+            params_ee << :require_dpop_for_manage_api_endpoints
+          end
+
+          if current_group&.root? &&
+              can?(current_user, :owner_access, current_group)
+            params_ee << :disable_invite_members
           end
         end
       end
@@ -92,11 +101,15 @@ module EE
       def allow_update_enable_auto_assign_gitlab_duo_pro_seats?
         ::Feature.enabled?(:auto_assign_gitlab_duo_pro_seats, current_group) &&
           gitlab_com_subscription? && current_group&.root? &&
-          can?(current_user, :admin_group, current_group) && current_group&.code_suggestions_purchased?
+          can?(current_user, :admin_group, current_group) && current_group.code_suggestions_purchased?
       end
 
       def experiment_settings_allowed?
         current_group&.experiment_settings_allowed?
+      end
+
+      def prompt_cache_settings_allowed?
+        current_group&.prompt_cache_settings_allowed?
       end
 
       def licensed_ai_features_available?

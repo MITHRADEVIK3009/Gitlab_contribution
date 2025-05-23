@@ -70,6 +70,7 @@ RSpec.describe Ai::Context::Dependencies::ConfigFiles::CppVcpkg, feature_categor
   end
 
   it_behaves_like 'parsing an invalid dependency config file' do
+    let(:expected_error_class_name) { 'ParsingErrors::DeserializationException' }
     let(:expected_error_message) { 'content is not valid JSON' }
   end
 

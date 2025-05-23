@@ -5,6 +5,7 @@ module Search
     class Repository < ApplicationRecord
       include EachBatch
 
+      INDEXABLE_STATES = %i[pending initializing ready].freeze
       SEARCHABLE_STATES = %i[ready].freeze
 
       self.table_name = 'zoekt_repositories'
@@ -28,7 +29,7 @@ module Search
         scope: :zoekt_index_id, message: 'violates unique constraint between [:zoekt_index_id, :project_identifier]'
       }
 
-      enum state: {
+      enum :state, {
         pending: 0,
         initializing: 1,
         ready: 10,
@@ -52,13 +53,14 @@ module Search
 
       scope :for_zoekt_indices, ->(indices) { where(zoekt_index: indices) }
 
+      scope :indexable, -> { where(state: INDEXABLE_STATES) }
       scope :searchable, -> { where(state: SEARCHABLE_STATES) }
 
       def self.create_bulk_tasks(task_type: :index_repo, perform_at: Time.zone.now)
         scope = self
         unless task_type.to_sym == :delete_repo
-          # Reject the failed repos for non delete_repo task_type
-          scope = scope.where.not(state: :failed)
+          # Only allow indexable repos for index_repo tasks
+          scope = scope.indexable
         end
         # Reject the repo_ids which already have the pending tasks for the given task_type
         scope = scope.where.not(
@@ -78,11 +80,13 @@ module Search
           )
         end
         Search::Zoekt::Task.bulk_insert!(tasks)
-        repo_ids = tasks.map(&:zoekt_repository_id)
-        deleted_repo_ids = tasks.select(&:delete_repo?).map(&:zoekt_repository_id)
-        active_repo_ids = repo_ids - deleted_repo_ids
-        Repository.id_in(active_repo_ids).pending.each_batch { |repos| repos.update_all(state: :initializing) }
-        Repository.id_in(deleted_repo_ids).each_batch { |repos| repos.update_all(state: :deleted) }
+        ids = tasks.map(&:zoekt_repository_id)
+        deleted_ids = tasks.select(&:delete_repo?).map(&:zoekt_repository_id)
+        active_ids = ids - deleted_ids
+        Repository.id_in(active_ids).pending.each_batch do |repos|
+          repos.update_all(state: :initializing, updated_at: Time.current)
+        end
+        Repository.id_in(deleted_ids).each_batch { |repos| repos.update_all(state: :deleted, updated_at: Time.current) }
       end
 
       private

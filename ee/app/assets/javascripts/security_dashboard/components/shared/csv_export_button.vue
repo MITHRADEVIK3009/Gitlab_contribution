@@ -1,13 +1,11 @@
 <script>
 import { GlButton, GlTooltipDirective } from '@gitlab/ui';
-import { createAlert } from '~/alert';
+import { createAlert, VARIANT_DANGER } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
-import { formatDate } from '~/lib/utils/datetime_utility';
-import download from '~/lib/utils/downloader';
-import pollUntilComplete from '~/lib/utils/poll_until_complete';
 import { s__ } from '~/locale';
 
 export default {
+  name: 'CsvExportButton',
   components: {
     GlButton,
   },
@@ -21,29 +19,37 @@ export default {
     };
   },
   methods: {
-    initiateCsvExport() {
+    async initiateCsvExport() {
       this.isPreparingCsvExport = true;
 
-      axios
-        .post(this.vulnerabilitiesExportEndpoint)
-        .then(({ data }) => pollUntilComplete(data._links.self))
-        .then(({ data }) => {
-          if (data.status !== 'finished') {
-            throw new Error();
-          }
-          download({
-            fileName: `csv-export-${formatDate(new Date(), 'isoDateTime')}.csv`,
-            url: data._links.download,
-          });
-        })
-        .catch(() => {
-          createAlert({
-            message: s__('SecurityReports|There was an error while generating the report.'),
-          });
-        })
-        .finally(() => {
-          this.isPreparingCsvExport = false;
-        });
+      try {
+        await axios.post(this.vulnerabilitiesExportEndpoint, { send_email: true });
+        this.notifyUserReportWillBeEmailed();
+      } catch (error) {
+        this.notifyUserOfExportError(error);
+      } finally {
+        this.isPreparingCsvExport = false;
+      }
+    },
+
+    notifyUserReportWillBeEmailed() {
+      createAlert({
+        message: s__(
+          'SecurityReports|Report export in progress. After the report is generated, an email will be sent with the download link.',
+        ),
+        variant: 'info',
+        dismissible: true,
+      });
+    },
+
+    notifyUserOfExportError(error) {
+      const message = error.response?.data?.message;
+
+      createAlert({
+        message: message || s__('SecurityReports|There was an error while generating the report.'),
+        variant: VARIANT_DANGER,
+        dismissible: true,
+      });
     },
   },
 };
@@ -51,11 +57,12 @@ export default {
 <template>
   <gl-button
     v-gl-tooltip.hover
-    :title="__('Export as CSV')"
+    :title="s__('SecurityReports|Send as CSV to email')"
     :loading="isPreparingCsvExport"
     :icon="isPreparingCsvExport ? '' : 'export'"
+    :disabled="!vulnerabilitiesExportEndpoint"
     @click="initiateCsvExport"
   >
-    {{ __('Export') }}
+    {{ s__('SecurityReports|Export') }}
   </gl-button>
 </template>

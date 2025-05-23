@@ -55,7 +55,7 @@ RSpec.describe MergeRequestDiff, feature_category: :code_review_workflow do
     it { expect(subject.head_commit_sha).to eq('b83d6e391c22777fca1ed3012fce84f633d7fed0') }
     it { expect(subject.base_commit_sha).to eq('ae73cb07c9eeaf35924a10f713b364d32b2dd34f') }
     it { expect(subject.start_commit_sha).to eq('0b4bc9a49b562e85de7cc9e834518ea6828729b9') }
-    it { expect(subject.patch_id_sha).to eq('f14ae956369247901117b8b7d237c9dc605898c5') }
+    it { expect(subject.reload.patch_id_sha).to eq('f14ae956369247901117b8b7d237c9dc605898c5') }
 
     it 'creates commits with empty messages' do
       expect(subject.commits).to all(have_attributes(message: ''))
@@ -160,6 +160,20 @@ RSpec.describe MergeRequestDiff, feature_category: :code_review_workflow do
 
       it 'returns empty result' do
         expect(by_commit_sha).to be_empty
+      end
+    end
+
+    context 'when commit_sha_scope_logger is disabled' do
+      let(:sha) { 'b83d6e391c22777fca1ed3012fce84f633d7fed0' }
+
+      before do
+        stub_feature_flags(commit_sha_scope_logger: false)
+      end
+
+      it 'does not log' do
+        expect(Gitlab::AppLogger).not_to receive(:info)
+
+        by_commit_sha
       end
     end
   end
@@ -695,6 +709,65 @@ RSpec.describe MergeRequestDiff, feature_category: :code_review_workflow do
       end
     end
 
+    describe '#diffs_for_streaming' do
+      shared_examples 'diffs with generated files check' do
+        it 'checks generated files' do
+          diffs = diff_with_commits.diffs_for_streaming(offset_index: 0)
+
+          expect(diffs.diff_files.first.generated?).not_to be_nil
+        end
+      end
+
+      context 'when no persisted files available' do
+        before do
+          diff_with_commits.clean!
+        end
+
+        it_behaves_like 'diffs with generated files check'
+
+        it 'returns a Gitlab::Diff::FileCollection::Compare' do
+          diffs = diff_with_commits.diffs_for_streaming(offset_index: 5)
+
+          expect(diffs).to be_a(Gitlab::Diff::FileCollection::Compare)
+          expect(diffs.diff_files.size).to eq(15)
+        end
+      end
+
+      context 'when persisted files available' do
+        it_behaves_like 'diffs with generated files check'
+
+        it 'returns paginated diffs' do
+          diffs = diff_with_commits.diffs_for_streaming(offset_index: 5)
+
+          expect(diffs).to be_a(Gitlab::Diff::FileCollection::MergeRequestDiffStream)
+          expect(diffs.diff_files.size).to eq(15)
+        end
+
+        it 'sorts diff files directory first' do
+          diff_with_commits.update!(sorted: false) # Mark as unsorted so it'll re-order
+
+          expect(diff_with_commits.diffs_for_streaming(offset_index: 5).diff_paths).to eq(
+            [
+              'files/lfs/lfs_object.iso',
+              'files/ruby/popen.rb',
+              'files/ruby/regex.rb',
+              'files/.DS_Store',
+              'files/whitespace',
+              'foo/bar/.gitkeep',
+              'with space/README.md',
+              '.DS_Store',
+              '.gitattributes',
+              '.gitignore',
+              '.gitmodules',
+              'CHANGELOG',
+              'README',
+              'gitlab-grack',
+              'gitlab-shell'
+            ])
+        end
+      end
+    end
+
     describe '#diffs' do
       let(:diff_options) { {} }
 
@@ -858,6 +931,10 @@ RSpec.describe MergeRequestDiff, feature_category: :code_review_workflow do
     describe '#get_patch_id_sha' do
       let(:mr_diff) { create(:merge_request).merge_request_diff }
 
+      before do
+        mr_diff.reload
+      end
+
       context 'when the patch_id exists on the model' do
         it 'returns the patch_id' do
           expect(mr_diff.patch_id_sha).not_to be_nil
@@ -873,7 +950,7 @@ RSpec.describe MergeRequestDiff, feature_category: :code_review_workflow do
           mr_diff.update!(patch_id_sha: nil)
 
           expect(mr_diff.get_patch_id_sha).to eq(patch_id)
-          expect(mr_diff.reload.patch_id_sha).to eq(patch_id)
+          expect(mr_diff.patch_id_sha).to eq(patch_id)
         end
 
         context 'when base_sha is nil' do
@@ -883,7 +960,7 @@ RSpec.describe MergeRequestDiff, feature_category: :code_review_workflow do
           end
 
           it 'returns nil' do
-            expect(mr_diff.reload.get_patch_id_sha).to be_nil
+            expect(mr_diff.get_patch_id_sha).to be_nil
           end
         end
 
@@ -894,7 +971,7 @@ RSpec.describe MergeRequestDiff, feature_category: :code_review_workflow do
           end
 
           it 'returns nil' do
-            expect(mr_diff.reload.get_patch_id_sha).to be_nil
+            expect(mr_diff.get_patch_id_sha).to be_nil
           end
         end
 
@@ -906,7 +983,7 @@ RSpec.describe MergeRequestDiff, feature_category: :code_review_workflow do
           end
 
           it 'returns nil' do
-            expect(mr_diff.reload.get_patch_id_sha).to be_nil
+            expect(mr_diff.get_patch_id_sha).to be_nil
           end
         end
       end
@@ -1260,9 +1337,9 @@ RSpec.describe MergeRequestDiff, feature_category: :code_review_workflow do
       expect(diff_with_commits.first_commit.sha).to eq(diff_with_commits.merge_request_diff_commits.last.sha)
     end
 
-    context 'when "optimized_commit_storage" feature flag is disabled' do
+    context 'when "commits_from_gitaly" feature flag is disabled' do
       before do
-        stub_feature_flags(optimized_commit_storage: false)
+        stub_feature_flags(commits_from_gitaly: false)
       end
 
       it 'returns first commit' do
@@ -1276,9 +1353,9 @@ RSpec.describe MergeRequestDiff, feature_category: :code_review_workflow do
       expect(diff_with_commits.last_commit.sha).to eq(diff_with_commits.merge_request_diff_commits.first.sha)
     end
 
-    context 'when "optimized_commit_storage" feature flag is disabled' do
+    context 'when "commits_from_gitaly" feature flag is disabled' do
       before do
-        stub_feature_flags(optimized_commit_storage: false)
+        stub_feature_flags(commits_from_gitaly: false)
       end
 
       it 'returns last commit' do

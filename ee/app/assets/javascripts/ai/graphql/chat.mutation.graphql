@@ -5,6 +5,9 @@ mutation chat(
   $clientSubscriptionId: String
   $projectId: ProjectID
   $currentFileContext: AiCurrentFileInput
+  $conversationType: AiConversationsThreadsConversationType
+  $threadId: AiConversationThreadID
+  $rootNamespaceId: NamespaceID
 ) {
   aiAction(
     input: {
@@ -16,9 +19,13 @@ mutation chat(
       }
       projectId: $projectId
       clientSubscriptionId: $clientSubscriptionId
+      conversationType: $conversationType
+      threadId: $threadId
+      rootNamespaceId: $rootNamespaceId
     }
   ) {
     requestId
     errors
+    threadId
   }
 }

@@ -1,13 +1,14 @@
 <script>
-import { GlAlert, GlButton, GlIntersectionObserver } from '@gitlab/ui';
+import { GlAlert, GlButton, GlModal, GlIntersectionObserver } from '@gitlab/ui';
 import { __, sprintf } from '~/locale';
 import { renderMarkdown } from '~/notes/utils';
 import SafeHtml from '~/vue_shared/directives/safe_html';
-import { sha256 } from '~/lib/utils/text_utility';
 import { InternalEvents } from '~/tracking';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { copyGLQLNodeAsGFM } from '../../utils/copy_as_gfm';
 import { executeAndPresentQuery, presentPreview } from '../../core';
 import Counter from '../../utils/counter';
+import { eventHubByKey } from '../../utils/event_hub_factory';
 
 const MAX_GLQL_BLOCKS = 20;
 
@@ -16,12 +17,14 @@ export default {
   components: {
     GlAlert,
     GlButton,
+    GlModal,
     GlIntersectionObserver,
   },
   directives: {
     SafeHtml,
   },
   mixins: [InternalEvents.mixin(), glFeatureFlagsMixin()],
+  inject: ['queryKey'],
   props: {
     query: {
       required: true,
@@ -30,11 +33,21 @@ export default {
   },
   data() {
     return {
-      loadOnClick: true,
+      eventHub: eventHubByKey(this.queryKey),
 
+      queryModalSettings: {
+        id: `glql-${this.queryKey}`,
+        show: false,
+        title: '',
+        primaryAction: { text: __('Copy source') },
+        cancelAction: { text: __('Close') },
+      },
+
+      loadOnClick: true,
       presenterPreview: null,
       presenterComponent: null,
       error: {
+        variant: 'warning',
         title: null,
         message: null,
         action: null,
@@ -44,10 +57,42 @@ export default {
       preClasses: `code highlight ${gon.user_color_scheme}`,
     };
   },
+  computed: {
+    hasError() {
+      return this.error.title || this.error.message;
+    },
+    wrappedQuery() {
+      // eslint-disable-next-line @gitlab/require-i18n-strings
+      return `\`\`\`glql\n${this.query}\n\`\`\``;
+    },
+  },
   async mounted() {
     this.loadOnClick = this.glFeatures.glqlLoadOnClick;
+
+    this.eventHub.$on('dropdownAction', this.onDropdownAction.bind(this));
   },
+
   methods: {
+    onDropdownAction(action, ...data) {
+      if (typeof this[action] === 'function') this[action](...data);
+    },
+
+    viewSource({ title }) {
+      Object.assign(this.queryModalSettings, { title, show: true });
+    },
+
+    copySource() {
+      navigator.clipboard.writeText(this.wrappedQuery);
+    },
+
+    reload() {
+      this.reloadGlqlBlock();
+    },
+
+    async copyAsGFM() {
+      await copyGLQLNodeAsGFM(this.$refs.presenter.$el);
+    },
+
     loadGlqlBlock() {
       if (this.presenterComponent || this.presenterPreview) return;
 
@@ -68,10 +113,19 @@ export default {
 
     async loadPresenterComponent() {
       try {
-        this.presenterComponent = await executeAndPresentQuery(this.query);
+        this.presenterComponent = await executeAndPresentQuery(this.query, this.queryKey);
         this.trackRender();
       } catch (error) {
-        this.handleQueryError(error.message);
+        switch (error.networkError?.statusCode) {
+          case 503:
+            this.handleTimeoutError();
+            break;
+          case 403:
+            this.handleForbiddenError();
+            break;
+          default:
+            this.handleQueryError(error.message);
+        }
       }
     },
 
@@ -79,7 +133,7 @@ export default {
       this.dismissAlert();
 
       try {
-        this.presenterPreview = await presentPreview(this.query);
+        this.presenterPreview = await presentPreview(this.query, this.queryKey);
       } catch (error) {
         this.handleQueryError(error.message);
       }
@@ -101,13 +155,19 @@ export default {
     handleLimitError() {
       this.error = this.$options.i18n.glqlLimitError;
     },
+    handleTimeoutError() {
+      this.error = this.$options.i18n.glqlTimeoutError;
+    },
+    handleForbiddenError() {
+      this.error = this.$options.i18n.glqlForbiddenError;
+    },
     dismissAlert() {
-      this.error = {};
+      this.error = { variant: 'warning' };
     },
     renderMarkdown,
     async trackRender() {
       try {
-        this.trackEvent('render_glql_block', { label: await sha256(this.query) });
+        this.trackEvent('render_glql_block', { label: this.queryKey });
       } catch (e) {
         // ignore any tracking errors
       }
@@ -116,9 +176,11 @@ export default {
   safeHtmlConfig: { ALLOWED_TAGS: ['code'] },
   i18n: {
     glqlDisplayError: {
+      variant: 'warning',
       title: __('An error occurred when trying to display this GLQL view:'),
     },
     glqlLimitError: {
+      variant: 'warning',
       title: sprintf(
         __(
           'Only %{n} GLQL views can be automatically displayed on a page. Click the button below to manually display this block.',
@@ -127,6 +189,17 @@ export default {
       ),
       action: __('Display block'),
     },
+    glqlTimeoutError: {
+      variant: 'warning',
+      title: sprintf(__('GLQL view timed out. Add more filters to reduce the number of results.'), {
+        n: MAX_GLQL_BLOCKS,
+      }),
+      action: __('Retry'),
+    },
+    glqlForbiddenError: {
+      variant: 'danger',
+      title: __('GLQL view timed out. Try again later.'),
+    },
     loadGlqlView: __('Load GLQL view'),
   },
   numGlqlBlocks: new Counter(MAX_GLQL_BLOCKS),
@@ -134,9 +207,9 @@ export default {
 </script>
 <template>
   <div data-testid="glql-facade">
-    <template v-if="error.title || error.message">
+    <template v-if="hasError">
       <gl-alert
-        variant="warning"
+        :variant="error.variant"
         class="gl-mb-3"
         :primary-button-text="error.action"
         @dismiss="dismissAlert"
@@ -155,14 +228,28 @@ export default {
         style="transform: translate(-50%, -50%)"
         :aria-label="$options.i18n.loadGlqlView"
         @click="loadOnClick = false"
-      >{{ $options.i18n.loadGlqlView }}</gl-button><code class="gl-opacity-2">{{ query.trim() }}</code></pre>
+      >{{ $options.i18n.loadGlqlView }}</gl-button><code class="gl-opacity-2">{{ query }}</code></pre>
     </div>
     <gl-intersection-observer v-else @appear="loadGlqlBlock">
-      <component :is="presenterComponent" v-if="presenterComponent" />
-      <component :is="presenterPreview" v-else-if="presenterPreview" />
-      <div v-else class="markdown-code-block gl-relative">
-        <pre :class="preClasses"><code>{{ query.trim() }}</code></pre>
+      <component :is="presenterComponent" v-if="presenterComponent" ref="presenter" />
+      <component :is="presenterPreview" v-else-if="presenterPreview && !hasError" />
+      <div v-else-if="hasError" class="markdown-code-block gl-relative">
+        <pre :class="preClasses"><code>{{ query }}</code></pre>
       </div>
     </gl-intersection-observer>
+    <gl-modal
+      v-model="queryModalSettings.show"
+      :title="queryModalSettings.title"
+      :modal-id="queryModalSettings.id"
+      :action-primary="queryModalSettings.primaryAction"
+      :action-cancel="queryModalSettings.cancelAction"
+      @primary="copySource"
+    >
+      <div class="md">
+        <div class="markdown-code-block gl-relative">
+          <pre :class="preClasses"><code>{{ wrappedQuery }}</code></pre>
+        </div>
+      </div>
+    </gl-modal>
   </div>
 </template>

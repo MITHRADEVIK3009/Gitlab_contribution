@@ -7,14 +7,15 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
 
   specify do
     expected_ee_fields = [
-      :add_on_purchase,
       :add_on_purchases,
       :ai_messages,
       :ai_conversation_threads,
+      :ai_chat_context_presets,
       :blob_search,
       :ci_catalog_resources,
       :ci_catalog_resource,
       :ci_minutes_usage,
+      :ci_dedicated_hosted_runner_filters,
       :ci_dedicated_hosted_runner_usage,
       :ci_queueing_history,
       :current_license,
@@ -56,11 +57,15 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :cloud_connector_status,
       :project_secrets_manager,
       :project_secrets,
+      :secret_permissions,
       :project_secret,
       :ai_feature_settings,
       :ai_slash_commands,
       :compliance_requirement_controls,
-      :duo_settings
+      :duo_settings,
+      :custom_field,
+      :ldap_admin_role_links,
+      :ai_model_selection_namespace_settings
     ]
 
     all_expected_fields = expected_foss_fields + expected_ee_fields

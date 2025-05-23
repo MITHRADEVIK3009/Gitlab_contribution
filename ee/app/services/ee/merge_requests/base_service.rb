@@ -9,6 +9,22 @@ module EE
 
       attr_accessor :blocking_merge_requests_params, :suggested_reviewer_ids
 
+      def assign_duo_as_reviewer(merge_request)
+        project = merge_request.project
+        unless project.auto_duo_code_review_enabled &&
+            project.project_setting.duo_features_enabled? &&
+            project.namespace.has_active_add_on_purchase?(:duo_enterprise)
+          return
+        end
+
+        if merge_request.ai_review_merge_request_allowed?(current_user)
+          duo_bot = ::Users::Internal.duo_code_review_bot
+          merge_request.reviewers << duo_bot unless merge_request.reviewer_ids.include?(duo_bot.id)
+        else
+          merge_request.duo_code_review_attempted = true
+        end
+      end
+
       override :handle_reviewers_change
       def handle_reviewers_change(merge_request, old_reviewers)
         super
@@ -59,6 +75,11 @@ module EE
 
       override :request_duo_code_review
       def request_duo_code_review(merge_request)
+        # NOTE: Skip if the merge_request has just been created and its diffs are not yet ready since
+        #   they are generated asynchronously.
+        #   Duo code review will then be triggered in AfterCreateService after diffs are created.
+        return unless merge_request.merge_request_diff.persisted?
+        return if merge_request.merge_request_diff.empty?
         return unless merge_request.ai_review_merge_request_allowed?(current_user)
 
         ::Llm::ReviewMergeRequestService.new(current_user, merge_request).execute

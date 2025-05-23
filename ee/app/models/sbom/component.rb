@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
 module Sbom
-  class Component < ::Gitlab::Database::SecApplicationRecord
+  class Component < ::SecApplicationRecord
     include SafelyChangeColumnDefault
 
     columns_changing_default :organization_id
 
     has_many :occurrences, inverse_of: :component
 
-    enum component_type: ::Enums::Sbom.component_types
-    enum purl_type: ::Enums::Sbom.purl_types
+    enum :component_type, ::Enums::Sbom.component_types
+    enum :purl_type, ::Enums::Sbom.purl_types
 
     belongs_to :organization, class_name: 'Organizations::Organization'
 
@@ -47,6 +47,7 @@ module Sbom
           .where(sbom_occurrences: { project_id: namespace.id })
           .where('sbom_components.name ILIKE ?', "%#{sanitized_query}%")
           .order(name: :asc)
+          .select_distinct(on: "name")
           .limit(limit)
         # rubocop:enable GitlabSecurity/SqlInjection
       else
@@ -119,7 +120,21 @@ module Sbom
       }
 
       sql = sanitize_sql_array([sql, query_params])
-      where("id IN (#{sql})").order(name: :asc).limit(limit) # rubocop:disable GitlabSecurity/SqlInjection -- sanitized above
+      where("id IN (#{sql})") # rubocop:disable GitlabSecurity/SqlInjection -- sanitized above
+        .select_distinct(on: "name")
+        .order(name: :asc)
+        .limit(limit)
+    end
+
+    def self.select_distinct(on:)
+      select_values = column_names.map do |column|
+        connection.quote_table_name("#{table_name}.#{column}")
+      end
+
+      distinct_values = Array(on).map { |column| arel_table[column] }
+      distinct_sql = Arel::Nodes::DistinctOn.new(distinct_values).to_sql
+
+      select("#{distinct_sql} #{select_values.join(', ')}")
     end
   end
 end

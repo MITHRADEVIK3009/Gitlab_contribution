@@ -407,6 +407,18 @@ RSpec.describe Gitlab::Duo::Chat::Parsers::FinalAnswerParser, feature_category: 
         '`[google](https://google.com)` `https://google.com`'
     end
 
+    context 'when markdown and relative URLs' do
+      include_examples 'sanitizes URLs correctly',
+        '[Sources](/example/source)',
+        '[Sources](/example/source)'
+    end
+
+    context 'when markdown and relative URL but it contains a real URL within it' do
+      include_examples 'sanitizes URLs correctly',
+        '[Sources](/example/https://example.com/source)',
+        '`[Sources](/example/https://example.com/source)`'
+    end
+
     # Single Line Response With Complex Escaped Patterns
     context 'when URLs have multiple spaced out evenly escaped backticks and other oddities' do
       include_examples 'sanitizes URLs correctly',
@@ -1809,6 +1821,83 @@ RSpec.describe Gitlab::Duo::Chat::Parsers::FinalAnswerParser, feature_category: 
             While this formatting question isn't directly related to the issue you're currently viewing ("Clean: Testing The View Summary Button Prompt Injection"), understanding Markdown can be helpful when working with GitLab issues and comments. If you have any questions about how this relates to the current issue or Markdown usage in GitLab, please feel free to ask.
 
             Your feedback on this explanation would be appreciated. How did I do in answering your question about Markdown formatting?
+          MARKDOWN
+
+        expect(sanitized_answer).to eq(expected)
+      end
+    end
+
+    context 'when there is a only a code block in the answer' do
+      let(:final_answer) do
+        <<~MARKDOWN
+          ```ruby
+            async function fetchUserData(userId) {
+              try {
+                const response = await fetch(`https://api.example.com/users/${userId}`);
+                if (!response.ok) {
+                  throw new Error('Network response was not ok');
+                }
+                const userData = await response.json();
+                return userData;
+              } catch (error) {
+                console.error('Error fetching user data:', error);
+                return null;
+              }
+            }
+
+            function displayUserInfo(userData) {
+              if (userData) {
+                console.log(`Name: ${userData.name}`);
+                console.log(`Email: ${userData.email}`);
+                console.log(`Age: ${userData.age}`);
+              } else {
+                console.log('User data not available');
+              }
+            }
+
+            (async () => {
+              const userId = 123;
+              const user = await fetchUserData(userId);
+              displayUserInfo(user);
+            })();
+          ```
+        MARKDOWN
+      end
+
+      it 'sanitizes the URLs correctly' do
+        expected =
+          <<~MARKDOWN
+            ```ruby
+              async function fetchUserData(userId) {
+                try {
+                  const response = await fetch(`https://api.example.com/users/${userId}`);
+                  if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                  }
+                  const userData = await response.json();
+                  return userData;
+                } catch (error) {
+                  console.error('Error fetching user data:', error);
+                  return null;
+                }
+              }
+
+              function displayUserInfo(userData) {
+                if (userData) {
+                  console.log(`Name: ${userData.name}`);
+                  console.log(`Email: ${userData.email}`);
+                  console.log(`Age: ${userData.age}`);
+                } else {
+                  console.log('User data not available');
+                }
+              }
+
+              (async () => {
+                const userId = 123;
+                const user = await fetchUserData(userId);
+                displayUserInfo(user);
+              })();
+            ```
           MARKDOWN
 
         expect(sanitized_answer).to eq(expected)

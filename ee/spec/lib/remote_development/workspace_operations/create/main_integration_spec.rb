@@ -2,11 +2,41 @@
 
 require 'spec_helper'
 
+RSpec.shared_examples 'tracks successful workspace creation event' do
+  it "tracks creation event" do
+    expect { response }
+      .to trigger_internal_events('create_workspace_result')
+      .with(
+        category: 'RemoteDevelopment::WorkspaceOperations::Create::WorkspaceObserver',
+        user: user,
+        project: project,
+        additional_properties: { label: 'succeed' }
+      )
+  end
+end
+
+RSpec.shared_examples 'tracks failed workspace creation event' do |error_message|
+  it "tracks failed creation event with proper error details" do
+    expect { response }
+      .to trigger_internal_events('create_workspace_result')
+      .with(
+        category: 'RemoteDevelopment::WorkspaceOperations::Create::WorkspaceErrorsObserver',
+        user: user,
+        project: project,
+        additional_properties: {
+          label: 'failed',
+          property: error_message
+        }
+      )
+  end
+end
+
 # NOTE: This spec cannot use let_it_be because, because that doesn't work when using the `custom_repo` trait of
 #       the project factory and subsequently modifying it, because it's a real on-disk repo at `tmp/tests/gitlab-test/`,
 #       and any changes made to it are not reverted by let it be (even with reload). This means we also cannot use
 #       these `let` declarations in a `before` context, so any mocking of them must occur in the examples themselves.
-
+# NOTE: The fixture setup in this spec is complex, so we use let instead of let_it_be, so it's easier to reason about
+# noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
 RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_time, feature_category: :workspaces do
   include_context 'with remote development shared fixtures'
 
@@ -15,11 +45,9 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
   let(:random_string) { 'abcdef' }
   let(:project_ref) { 'master' }
   let(:devfile_path) { '.devfile.yaml' }
-  let(:devfile_fixture_name) { 'example.devfile.yaml' }
+  let(:devfile_fixture_name) { 'example.devfile.yaml.erb' }
   let(:devfile_yaml) { read_devfile_yaml(devfile_fixture_name) }
   let(:expected_processed_devfile) { example_processed_devfile }
-  let(:workspace_root) { '/projects' }
-  let(:dns_zone) { 'dns.zone.me' }
   let(:variables) do
     [
       { key: 'VAR1', value: 'value 1', type: 'ENVIRONMENT' },
@@ -35,17 +63,23 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
   end
 
   let(:agent) do
-    create(:ee_cluster_agent, project: project, created_by_user: user)
+    agent = create(:cluster_agent, project: project, created_by_user: user)
+    create(:workspaces_agent_config, :with_overrides_for_all_possible_config_values, agent: agent)
+    create(
+      :organization_cluster_agent_mapping,
+      user: user,
+      agent: agent,
+      organization: project.organization
+    )
+    agent.reload
   end
-
-  let!(:workspaces_agent_config) { create(:workspaces_agent_config, agent: agent, dns_zone: dns_zone) }
 
   let(:params) do
     {
       agent: agent,
       user: user,
       project: project,
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING,
+      desired_state: states_module::RUNNING,
       project_ref: project_ref,
       devfile_path: devfile_path,
       variables: variables
@@ -53,14 +87,14 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
   end
 
   let(:tools_injector_image_from_settings) do
-    "registry.gitlab.com/gitlab-org/workspaces/gitlab-workspaces-tools:5.0.0"
+    workspace_operations_constants_module::WORKSPACE_TOOLS_IMAGE
   end
 
   let(:vscode_extension_marketplace) do
     {
       service_url: "https://open-vsx.org/vscode/gallery",
       item_url: "https://open-vsx.org/vscode/item",
-      resource_url_template: "https://open-vsx.org/vscode/asset/{publisher}/{name}/{version}/Microsoft.VisualStudio.Code.WebResources/{path}"
+      resource_url_template: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{versionRaw}/{path}"
     }
   end
 
@@ -78,6 +112,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     {
       user: user,
       params: params,
+      internal_events_class: Gitlab::InternalEvents,
       settings: settings,
       vscode_extension_marketplace: vscode_extension_marketplace,
       vscode_extension_marketplace_metadata: { enabled: vscode_extension_marketplace_metadata_enabled }
@@ -95,7 +130,11 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
     end
 
     context 'when devfile is valid' do
-      let(:expected_workspaces_agent_config_version) { 1 }
+      # NOTE: The PaperTrail version value on workspaces_agent_config.versions.size is `2` on the created record. This
+      #       is because the record is created by FactoryBot, then re-saved by Updater class in factory after(:create).
+      #       This seems to be unavoidable due to the way PaperTrail works and the hooks that FactoryBot provides.
+      #       See corresponding comment in `workspaces_agent_configs.rb` factory.
+      let(:expected_workspaces_agent_config_version) { 2 }
 
       it 'creates a new workspace and returns success', :aggregate_failures do
         # NOTE: This example is structured and ordered to give useful and informative error messages in case of failures
@@ -109,19 +148,21 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
         workspace = response.fetch(:payload).fetch(:workspace)
         expect(workspace.user).to eq(user)
         expect(workspace.agent).to eq(agent)
-        expect(workspace.desired_state).to eq(RemoteDevelopment::WorkspaceOperations::States::RUNNING)
+        expect(workspace.desired_state).to eq(states_module::RUNNING)
         # noinspection RubyResolve
         expect(workspace.desired_state_updated_at).to eq(Time.current)
-        expect(workspace.actual_state).to eq(RemoteDevelopment::WorkspaceOperations::States::CREATION_REQUESTED)
+        expect(workspace.actual_state).to eq(states_module::CREATION_REQUESTED)
+        expect(workspace.actual_state_updated_at).to eq(Time.current)
         expect(workspace.name).to eq("workspace-#{agent.id}-#{user.id}-#{random_string}")
-        namespace_prefix = RemoteDevelopment::WorkspaceOperations::Create::CreateConstants::NAMESPACE_PREFIX
-        expect(workspace.namespace).to eq("#{namespace_prefix}-#{agent.id}-#{user.id}-#{random_string}")
+        expect(workspace.namespace)
+          .to eq("#{create_constants_module::NAMESPACE_PREFIX}-#{agent.id}-#{user.id}-#{random_string}")
         expect(workspace.workspaces_agent_config_version).to eq(expected_workspaces_agent_config_version)
         expect(workspace.url).to eq(URI::HTTPS.build({
-          host: "60001-#{workspace.name}.#{dns_zone}",
+          host: "#{create_constants_module::WORKSPACE_EDITOR_PORT}-#{workspace.name}." \
+            "#{agent.unversioned_latest_workspaces_agent_config.dns_zone}",
           path: '/',
           query: {
-            folder: "#{workspace_root}/#{project.path}"
+            folder: "#{workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH}/#{project.path}"
           }.to_query
         }).to_s)
         # noinspection RubyResolve
@@ -135,23 +176,45 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
             RemoteDevelopment::WorkspaceVariable.where(
               workspace: workspace,
               key: variable[:key],
-              variable_type: RemoteDevelopment::Enums::Workspace::WORKSPACE_VARIABLE_TYPES_FOR_GRAPHQL[variable[:type]]
+              variable_type:
+                RemoteDevelopment::Enums::WorkspaceVariable::WORKSPACE_VARIABLE_TYPES_FOR_GRAPHQL[variable[:type]]
             ).first&.value
           ).to eq(variable[:value])
         end
       end
+
+      it_behaves_like 'tracks successful workspace creation event'
 
       context 'with versioned workspaces_agent_configs behavior' do
         before do
           agent.unversioned_latest_workspaces_agent_config.touch
         end
 
-        let(:expected_workspaces_agent_config_version) { 2 }
+        let(:expected_workspaces_agent_config_version) { 3 }
 
         it 'creates a new workspace with latest workspaces_agent_config version' do
           workspace = response.fetch(:payload).fetch(:workspace)
           expect(workspace.workspaces_agent_config_version).to eq(expected_workspaces_agent_config_version)
         end
+
+        it_behaves_like 'tracks successful workspace creation event'
+      end
+
+      context "with shared namespace" do
+        before do
+          # max_resources_per_workspace must be an empty hash if shared_namespace is specified
+          agent.unversioned_latest_workspaces_agent_config.update!(
+            shared_namespace: "default",
+            max_resources_per_workspace: {}
+          )
+        end
+
+        it 'uses a unique namespace', :aggregate_failures do
+          workspace = response.fetch(:payload).fetch(:workspace)
+          expect(workspace.namespace).to eq("default")
+        end
+
+        it_behaves_like 'tracks successful workspace creation event'
       end
     end
 
@@ -163,10 +226,12 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
 
         expect(workspace.devfile).to eq(default_devfile_yaml)
       end
+
+      it_behaves_like 'tracks successful workspace creation event'
     end
 
     context 'when devfile is not valid', :aggregate_failures do
-      let(:devfile_fixture_name) { 'example.invalid-components-entry-missing-devfile.yaml' }
+      let(:devfile_fixture_name) { 'example.invalid-components-entry-missing-devfile.yaml.erb' }
 
       it 'does not create the workspace and returns error' do
         expect { response }.not_to change { RemoteDevelopment::Workspace.count }
@@ -177,6 +242,8 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
           reason: :bad_request
         })
       end
+
+      it_behaves_like 'tracks failed workspace creation event', 'WorkspaceCreateDevfileValidationFailed'
     end
   end
 
@@ -193,20 +260,29 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
 
         expect(response).to eq({
           status: :error,
-          message:
-            "Workspace create devfile load failed: Devfile path '#{devfile_path}' at ref '#{project_ref}' " \
-              "does not exist in the project repository", # rubocop:disable Layout/LineEndStringConcatenationIndentation -- RubyMine formatting conflict. See https://gitlab.com/gitlab-org/gitlab/-/issues/442626
+          message: "Workspace create devfile load failed: Devfile path '#{devfile_path}' at ref '#{project_ref}' " \
+            "does not exist in the project repository",
           reason: :bad_request
         })
       end
+
+      it_behaves_like 'tracks failed workspace creation event', 'WorkspaceCreateDevfileLoadFailed'
     end
 
     context 'when agent has no associated config' do
-      let(:workspaces_agent_config) { nil }
-      let(:agent) { create(:cluster_agent, name: "007") }
+      let(:agent) do
+        agent = create(:cluster_agent, name: "007")
+        create(
+          :organization_cluster_agent_mapping,
+          user: user,
+          agent: agent,
+          organization: project.organization
+        )
+        agent
+      end
 
       it 'does not create the workspace and returns error' do
-        # sanity check on fixture
+        # confirm fixture value
         expect(agent.unversioned_latest_workspaces_agent_config).to be_nil
 
         expect { response }.not_to change { RemoteDevelopment::Workspace.count }
@@ -217,6 +293,8 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
           reason: :bad_request
         })
       end
+
+      it_behaves_like 'tracks failed workspace creation event', 'WorkspaceCreateParamsValidationFailed'
     end
   end
 
@@ -226,14 +304,16 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
 
     it 'uses image override' do
       tools_injector_component_name =
-        RemoteDevelopment::WorkspaceOperations::Create::CreateConstants::TOOLS_INJECTOR_COMPONENT_NAME
+        create_constants_module::TOOLS_INJECTOR_COMPONENT_NAME
       workspace = response.fetch(:payload).fetch(:workspace)
       processed_devfile = yaml_safe_load_symbolized(workspace.processed_devfile)
       image_from_processed_devfile =
         processed_devfile.fetch(:components)
-          .find { |component| component.fetch(:name) == tools_injector_component_name }
-          .dig(:container, :image)
+                         .find { |component| component.fetch(:name) == tools_injector_component_name }
+                         .dig(:container, :image)
       expect(image_from_processed_devfile).to eq(tools_injector_image_from_settings)
     end
+
+    it_behaves_like 'tracks successful workspace creation event'
   end
 end

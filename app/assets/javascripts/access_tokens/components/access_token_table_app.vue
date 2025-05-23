@@ -46,6 +46,8 @@ export default {
   i18n: {
     button: {
       revoke: s__('AccessTokens|Revoke'),
+      revokeAriaLabel: (name) =>
+        sprintf(s__('AccessTokens|Revoke %{name}'), { name }, false).trim(),
       rotate: s__('AccessTokens|Rotate'),
     },
     emptyDateField: __('Never'),
@@ -215,10 +217,14 @@ export default {
       }
     },
     modalMessage(tokenName, action) {
-      return sprintf(this.$options.i18n.modal.message[action], {
-        accessTokenType: this.accessTokenType,
-        tokenName,
-      });
+      return sprintf(
+        this.$options.i18n.modal.message[action],
+        {
+          accessTokenType: this.accessTokenType,
+          tokenName,
+        },
+        false,
+      );
     },
     sortingChanged(aRow, bRow, key) {
       if (['createdAt', 'lastUsedAt', 'expiresAt'].includes(key)) {
@@ -309,7 +315,7 @@ export default {
               v-if="revokePath"
               category="tertiary"
               :title="$options.i18n.button.revoke"
-              :aria-label="$options.i18n.button.revoke"
+              :aria-label="$options.i18n.button.revokeAriaLabel(name)"
               :data-confirm="modalMessage(name, 'revoke')"
               data-confirm-btn-variant="danger"
               data-testid="revoke-button"

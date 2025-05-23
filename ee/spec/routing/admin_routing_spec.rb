@@ -40,6 +40,22 @@ RSpec.describe 'EE-specific admin routing' do
     end
   end
 
+  describe Admin::Ai::DuoSelfHostedController, 'routing' do
+    it 'routes /duo_self_hosted to #index' do
+      expect(get('/admin/ai/duo_self_hosted/')).to route_to('admin/ai/duo_self_hosted#index')
+    end
+
+    it 'routes /duo_self_hosted with vue route params to #index' do
+      expect(get('/admin/ai/duo_self_hosted/features')).to route_to('admin/ai/duo_self_hosted#index',
+        vueroute: 'features')
+    end
+
+    it 'routes /duo_self_hosted/toggle_beta_models to terms_and_conditions#toggle_beta_models' do
+      expect(post('/admin/ai/duo_self_hosted/toggle_beta_models'))
+        .to route_to('admin/ai/terms_and_conditions#toggle_beta_models')
+    end
+  end
+
   describe Admin::Geo::SettingsController, 'routing' do
     it 'routes / to #show' do
       expect(get('/admin/geo/settings')).to route_to('admin/geo/settings#show')
@@ -96,6 +112,32 @@ RSpec.describe 'EE-specific admin routing' do
     it 'routes to the vue route' do
       expect(get('/admin/application_settings/service_accounts/access_tokens'))
         .to route_to('admin/application_settings/service_accounts#index', vueroute: 'access_tokens')
+    end
+  end
+
+  describe Admin::TargetedMessagesController, 'routing' do
+    let(:targeted_message) { create(:targeted_message) }
+
+    it 'routes to #index' do
+      expect(get('/admin/targeted_messages')).to route_to('admin/targeted_messages#index')
+    end
+
+    it 'routes to #new' do
+      expect(get('/admin/targeted_messages/new')).to route_to('admin/targeted_messages#new')
+    end
+
+    it 'routes to #create' do
+      expect(post('/admin/targeted_messages')).to route_to('admin/targeted_messages#create')
+    end
+
+    it 'routes to #edit' do
+      expect(get("/admin/targeted_messages/#{targeted_message.id}/edit")).to route_to('admin/targeted_messages#edit',
+        id: targeted_message.to_param)
+    end
+
+    it 'routes patch /:id to #update' do
+      expect(patch("/admin/targeted_messages/#{targeted_message.id}")).to route_to('admin/targeted_messages#update',
+        id: targeted_message.to_param)
     end
   end
 end

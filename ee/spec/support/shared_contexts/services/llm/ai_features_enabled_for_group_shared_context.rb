@@ -22,7 +22,8 @@ RSpec.shared_context 'with experiment features disabled for group' do
   before do
     allow(Gitlab).to receive(:org_or_com?).and_return(true)
     stub_ee_application_setting(should_check_namespace_plan: true)
-    allow(group.namespace_settings).to receive(:experiment_settings_allowed?).and_return(true)
+    allow(group.namespace_settings)
+      .to receive_messages(experiment_settings_allowed?: true, prompt_cache_settings_allowed?: true)
     stub_licensed_features(
       glab_ask_git_command: true,
       ai_features: true,
@@ -206,6 +207,26 @@ RSpec.shared_context 'with duo enterprise addon' do
           add_on_purchase: active_purchase
         )
       end
+    end
+  end
+end
+
+# This context is the same as the ones for Duo Pro and Enterprise
+# only difference is the purchased addon
+RSpec.shared_context 'with duo core addon' do
+  before do
+    the_user = if defined?(current_user) && current_user.present?
+                 current_user
+               elsif defined?(user) && user.present?
+                 user
+               else
+                 false
+               end
+
+    if the_user
+      active_purchase = GitlabSubscriptions::AddOnPurchase.find_by(namespace: group)
+
+      active_purchase || create(:gitlab_subscription_add_on_purchase, :duo_core, namespace: group)
     end
   end
 end

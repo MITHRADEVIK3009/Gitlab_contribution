@@ -5,65 +5,80 @@ module RemoteDevelopment
     module Reconcile
       module Output
         class DesiredConfigGenerator
-          include States
+          include ReconcileConstants
 
-          # @param [RemoteDevelopment::WorkspaceOperations::Workspace] workspace
+          # @param [RemoteDevelopment::Workspace] workspace
           # @param [Boolean] include_all_resources
           # @param [RemoteDevelopment::Logger] logger
           # @return [Array<Hash>]
           def self.generate_desired_config(workspace:, include_all_resources:, logger:)
-            desired_config = []
-            workspaces_agent_config = workspace.workspaces_agent_config
-            # NOTE: update env_secret_name to "#{workspace.name}-environment". This is to ensure naming consistency.
-            # Changing it now would require migration from old config version to a new one.
-            # Update this when a new desired config generator is created for some other reason.
-            env_secret_name = "#{workspace.name}-env-var"
-            file_secret_name = "#{workspace.name}-file"
-            domain_template = get_domain_template_annotation(
-              name: workspace.name,
-              dns_zone: workspaces_agent_config.dns_zone
-            )
-            inventory_name = "#{workspace.name}-workspace-inventory"
-
-            labels, annotations = get_merged_labels_and_annotations(
-              agent_labels: workspaces_agent_config.labels,
-              agent_annotations: workspaces_agent_config.annotations,
-              agent_id: workspace.agent.id,
-              domain_template: domain_template,
-              owning_inventory: inventory_name,
-              workspace_id: workspace.id,
-              max_resources_per_workspace: workspaces_agent_config.max_resources_per_workspace.deep_symbolize_keys
-            )
-
-            k8s_inventory_for_workspace_core = get_inventory_config_map(
-              name: inventory_name,
-              namespace: workspace.namespace,
-              agent_labels: workspaces_agent_config.labels,
-              agent_annotations: workspaces_agent_config.annotations,
-              agent_id: workspace.agent.id
-            )
-
-            k8s_resources_params = {
-              name: workspace.name,
-              namespace: workspace.namespace,
-              replicas: get_workspace_replicas(desired_state: workspace.desired_state),
-              domain_template: domain_template,
-              labels: labels,
-              annotations: annotations,
-              env_secret_names: [env_secret_name],
-              file_secret_names: [file_secret_name],
-              service_account_name: workspace.name,
-              default_resources_per_workspace_container: workspaces_agent_config
-                .default_resources_per_workspace_container
-                .deep_symbolize_keys,
-              allow_privilege_escalation: workspaces_agent_config.allow_privilege_escalation,
-              use_kubernetes_user_namespaces: workspaces_agent_config.use_kubernetes_user_namespaces,
-              default_runtime_class: workspaces_agent_config.default_runtime_class
+            config_values_extractor_result = ConfigValuesExtractor.extract(workspace: workspace)
+            config_values_extractor_result => {
+              allow_privilege_escalation: TrueClass | FalseClass => allow_privilege_escalation,
+              common_annotations: Hash => common_annotations,
+              default_resources_per_workspace_container: Hash => default_resources_per_workspace_container,
+              default_runtime_class: String => default_runtime_class,
+              domain_template: String => domain_template,
+              env_secret_name: String => env_secret_name,
+              file_secret_name: String => file_secret_name,
+              gitlab_workspaces_proxy_namespace: String => gitlab_workspaces_proxy_namespace,
+              image_pull_secrets: Array => image_pull_secrets,
+              labels: Hash => labels,
+              max_resources_per_workspace: Hash => max_resources_per_workspace,
+              network_policy_enabled: TrueClass | FalseClass => network_policy_enabled,
+              network_policy_egress: Array => network_policy_egress,
+              processed_devfile_yaml: String => processed_devfile_yaml,
+              replicas: Integer => replicas,
+              scripts_configmap_name: scripts_configmap_name,
+              secrets_inventory_annotations: Hash => secrets_inventory_annotations,
+              secrets_inventory_name: String => secrets_inventory_name,
+              shared_namespace: String => shared_namespace,
+              use_kubernetes_user_namespaces: TrueClass | FalseClass => use_kubernetes_user_namespaces,
+              workspace_inventory_annotations: Hash => workspace_inventory_annotations,
+              workspace_inventory_name: String => workspace_inventory_name,
             }
 
-            k8s_resources_for_workspace_core = DevfileParser.get_all(
-              processed_devfile: workspace.processed_devfile,
-              k8s_resources_params: k8s_resources_params,
+            desired_config = []
+
+            append_inventory_config_map(
+              desired_config: desired_config,
+              name: workspace_inventory_name,
+              namespace: workspace.namespace,
+              labels: labels,
+              annotations: common_annotations
+            )
+
+            if workspace.desired_state_terminated?
+              append_inventory_config_map(
+                desired_config: desired_config,
+                name: secrets_inventory_name,
+                namespace: workspace.namespace,
+                labels: labels,
+                annotations: common_annotations
+              )
+
+              return desired_config
+            end
+
+            devfile_parser_params = {
+              allow_privilege_escalation: allow_privilege_escalation,
+              annotations: workspace_inventory_annotations,
+              default_resources_per_workspace_container: default_resources_per_workspace_container,
+              default_runtime_class: default_runtime_class,
+              domain_template: domain_template,
+              env_secret_names: [env_secret_name],
+              file_secret_names: [file_secret_name],
+              labels: labels,
+              name: workspace.name,
+              namespace: workspace.namespace,
+              replicas: replicas,
+              service_account_name: workspace.name,
+              use_kubernetes_user_namespaces: use_kubernetes_user_namespaces
+            }
+
+            resources_from_devfile_parser = DevfileParser.get_all(
+              processed_devfile_yaml: processed_devfile_yaml,
+              params: devfile_parser_params,
               logger: logger
             )
 
@@ -71,267 +86,217 @@ module RemoteDevelopment
             # the processed_devfile. So we return an empty array which will result in no updates being applied by the
             # agent. We should not continue on and try to add anything else to the resources, as this would result
             # in an invalid configuration being applied to the cluster.
-            return [] if k8s_resources_for_workspace_core.empty?
+            return [] if resources_from_devfile_parser.empty?
 
-            desired_config.append(k8s_inventory_for_workspace_core, *k8s_resources_for_workspace_core)
+            desired_config.append(*resources_from_devfile_parser)
 
-            workspace_service_account_definition = get_image_pull_secrets_service_account(
+            append_image_pull_secrets_service_account(
+              desired_config: desired_config,
               name: workspace.name,
               namespace: workspace.namespace,
-              image_pull_secrets: workspaces_agent_config.image_pull_secrets,
+              image_pull_secrets: image_pull_secrets,
               labels: labels,
-              annotations: annotations
+              annotations: workspace_inventory_annotations
             )
-            desired_config.append(workspace_service_account_definition)
 
-            if workspaces_agent_config.network_policy_enabled
-              network_policy = get_network_policy(
-                name: workspace.name,
-                namespace: workspace.namespace,
-                labels: labels,
-                annotations: annotations,
-                gitlab_workspaces_proxy_namespace: workspaces_agent_config.gitlab_workspaces_proxy_namespace,
-                egress_ip_rules: workspaces_agent_config.network_policy_egress
-              )
-              desired_config.append(network_policy)
-            end
+            append_network_policy(
+              desired_config: desired_config,
+              name: workspace.name,
+              namespace: workspace.namespace,
+              gitlab_workspaces_proxy_namespace: gitlab_workspaces_proxy_namespace,
+              network_policy_enabled: network_policy_enabled,
+              network_policy_egress: network_policy_egress,
+              labels: labels,
+              annotations: workspace_inventory_annotations
+            )
+
+            append_scripts_resources(
+              desired_config: desired_config,
+              processed_devfile_yaml: processed_devfile_yaml,
+              name: scripts_configmap_name,
+              namespace: workspace.namespace,
+              labels: labels,
+              annotations: workspace_inventory_annotations
+            )
 
             return desired_config unless include_all_resources
 
-            desired_config + get_extra_k8s_resources(
-              workspace: workspace,
-              labels: labels,
-              annotations: annotations,
-              env_secret_name: env_secret_name,
-              file_secret_name: file_secret_name
-            )
-          end
-
-          # @param [RemoteDevelopment::WorkspaceOperations::Workspace] workspace
-          # @param [Hash<String, String>] labels
-          # @param [Hash<String, String>] annotations
-          # @param [String] env_secret_name
-          # @param [String] file_secret_name
-          # @param [Hash] desired_config
-          # @return [Array<(Hash)>]
-          def self.get_extra_k8s_resources(
-            workspace:,
-            labels:,
-            annotations:,
-            env_secret_name:,
-            file_secret_name:
-          )
-            workspaces_agent_config = workspace.workspaces_agent_config
-            agent_annotations = workspaces_agent_config.annotations
-            agent_labels = workspaces_agent_config.labels
-            max_resources_per_workspace = workspaces_agent_config.max_resources_per_workspace.deep_symbolize_keys
-            extra_config = []
-
-            unless max_resources_per_workspace.blank?
-              k8s_resource_quota = get_resource_quota(
-                name: workspace.name,
-                namespace: workspace.namespace,
-                labels: labels,
-                annotations: annotations,
-                max_resources_per_workspace: max_resources_per_workspace
-              )
-              extra_config.append(k8s_resource_quota)
-            end
-
-            k8s_resources_for_secrets = get_k8s_resources_for_secrets(
-              workspace: workspace,
-              agent_labels: agent_labels,
-              agent_annotations: agent_annotations,
-              env_secret_name: env_secret_name,
-              file_secret_name: file_secret_name,
-              max_resources_per_workspace: max_resources_per_workspace
-            )
-            extra_config.append(*k8s_resources_for_secrets)
-
-            extra_config
-          end
-
-          # @param [RemoteDevelopment::WorkspaceOperations::Workspace] workspace
-          # @param [Hash<String, String>] agent_labels
-          # @param [Hash<String, String>] agent_annotations
-          # @param [String] env_secret_name
-          # @param [String] file_secret_name
-          # @param [String] env_secret_name
-          # @param [String] file_secret_name
-          # @param [Hash] max_resources_per_workspace
-          # @return [Array<(Hash)>]
-          def self.get_k8s_resources_for_secrets(
-            workspace:,
-            agent_labels:,
-            agent_annotations:,
-            env_secret_name:,
-            file_secret_name:,
-            max_resources_per_workspace:
-          )
-            inventory_name = "#{workspace.name}-secrets-inventory"
-            domain_template = get_domain_template_annotation(
-              name: workspace.name,
-              dns_zone: workspace.workspaces_agent_config.dns_zone
-            )
-            labels, annotations = get_merged_labels_and_annotations(
-              agent_labels: agent_labels,
-              agent_annotations: agent_annotations,
-              agent_id: workspace.agent.id,
-              domain_template: domain_template,
-              owning_inventory: inventory_name,
-              workspace_id: workspace.id,
-              max_resources_per_workspace: max_resources_per_workspace
-            )
-
-            k8s_inventory = get_inventory_config_map(
-              name: inventory_name,
-              agent_labels: agent_labels,
-              agent_annotations: agent_annotations,
+            append_inventory_config_map(
+              desired_config: desired_config,
+              name: secrets_inventory_name,
               namespace: workspace.namespace,
-              agent_id: workspace.agent.id
+              labels: labels,
+              annotations: common_annotations
             )
 
-            data_for_environment = workspace.workspace_variables.with_variable_type_environment
-            data_for_environment = data_for_environment.each_with_object({}) do |workspace_variable, hash|
-              hash[workspace_variable.key.to_sym] = workspace_variable.value
-            end
-            k8s_secret_for_environment = get_secret(
+            append_resource_quota(
+              desired_config: desired_config,
+              name: workspace.name,
+              namespace: workspace.namespace,
+              labels: labels,
+              annotations: workspace_inventory_annotations,
+              max_resources_per_workspace: max_resources_per_workspace,
+              shared_namespace: shared_namespace
+            )
+
+            append_secret(
+              desired_config: desired_config,
               name: env_secret_name,
               namespace: workspace.namespace,
               labels: labels,
-              annotations: annotations,
-              data: data_for_environment
+              annotations: secrets_inventory_annotations
             )
 
-            data_for_file = workspace.workspace_variables.with_variable_type_file
-            data_for_file = data_for_file.each_with_object({}) do |workspace_variable, hash|
-              hash[workspace_variable.key.to_sym] = workspace_variable.value
-            end
-            k8s_secret_for_file = get_secret(
+            append_secret_data_from_variables(
+              desired_config: desired_config,
+              secret_name: env_secret_name,
+              variables: workspace.workspace_variables.with_variable_type_environment
+            )
+
+            append_secret(
+              desired_config: desired_config,
               name: file_secret_name,
               namespace: workspace.namespace,
               labels: labels,
-              annotations: annotations,
-              data: data_for_file
+              annotations: secrets_inventory_annotations
             )
 
-            [k8s_inventory, k8s_secret_for_environment, k8s_secret_for_file]
+            append_secret_data_from_variables(
+              desired_config: desired_config,
+              secret_name: file_secret_name,
+              variables: workspace.workspace_variables.with_variable_type_file
+            )
+
+            append_secret_data(
+              desired_config: desired_config,
+              secret_name: file_secret_name,
+              data: { WORKSPACE_RECONCILED_ACTUAL_STATE_FILE_NAME.to_sym => workspace.actual_state }
+            )
+
+            desired_config
           end
 
-          # @param [String] desired_state
-          # @return [Integer]
-          def self.get_workspace_replicas(desired_state:)
-            return 1 if [
-              CREATION_REQUESTED,
-              RUNNING
-            ].include?(desired_state)
-
-            0
-          end
-
+          # @param [Array] desired_config
           # @param [String] name
           # @param [String] namespace
-          # @param [Hash<String, String>] agent_labels
-          # @param [Hash<String, String>] agent_annotations
-          # @param [Integer] agent_id
-          # @return [Hash]
-          def self.get_inventory_config_map(name:, namespace:, agent_labels:, agent_annotations:, agent_id:)
-            extra_labels = {
-              'cli-utils.sigs.k8s.io/inventory-id': name,
-              'agent.gitlab.com/id': agent_id.to_s
-            }
-            labels = agent_labels.merge(extra_labels)
-            {
-              kind: 'ConfigMap',
-              apiVersion: 'v1',
+          # @param [Hash<String, String>] labels
+          # @param [Hash<String, String>] annotations
+          # @return [void]
+          def self.append_inventory_config_map(
+            desired_config:,
+            name:,
+            namespace:,
+            labels:,
+            annotations:
+          )
+            extra_labels = { "cli-utils.sigs.k8s.io/inventory-id": name }
+
+            config_map = {
+              kind: "ConfigMap",
+              apiVersion: "v1",
               metadata: {
                 name: name,
                 namespace: namespace,
-                labels: labels,
-                annotations: agent_annotations
+                labels: labels.merge(extra_labels),
+                annotations: annotations
               }
             }
+
+            desired_config.append(config_map)
+
+            nil
           end
 
-          # @param [Hash<String, String>] agent_labels
-          # @param [Hash<String, String>] agent_annotations
-          # @param [Integer] agent_id
-          # @param [String] domain_template
-          # @param [String] owning_inventory
-          # @param [String] object_type
-          # @param [Integer] workspace_id
-          # @param [Hash] max_resources_per_workspace
-          # @return [Array<Hash, Hash>]
-          def self.get_merged_labels_and_annotations(
-            agent_labels:,
-            agent_annotations:,
-            agent_id:,
-            domain_template:,
-            owning_inventory:,
-            workspace_id:,
-            max_resources_per_workspace:
-          )
-            extra_labels = {
-              'agent.gitlab.com/id': agent_id.to_s
-            }
-            labels = agent_labels.merge(extra_labels)
-            extra_annotations = {
-              'config.k8s.io/owning-inventory': owning_inventory.to_s,
-              'workspaces.gitlab.com/host-template': domain_template.to_s,
-              'workspaces.gitlab.com/id': workspace_id.to_s,
-              'workspaces.gitlab.com/max-resources-per-workspace-sha256':
-                OpenSSL::Digest::SHA256.hexdigest(max_resources_per_workspace.sort.to_h.to_s)
-            }
-            annotations = agent_annotations.merge(extra_annotations)
-            [labels, annotations]
-          end
-
+          # @param [Array] desired_config
           # @param [String] name
           # @param [String] namespace
           # @param [Hash] labels
           # @param [Hash] annotations
-          # @param [Hash] data
-          # @return [Hash]
-          def self.get_secret(name:, namespace:, labels:, annotations:, data:)
-            {
-              kind: 'Secret',
-              apiVersion: 'v1',
+          # @return [void]
+          def self.append_secret(desired_config:, name:, namespace:, labels:, annotations:)
+            secret = {
+              kind: "Secret",
+              apiVersion: "v1",
               metadata: {
                 name: name,
                 namespace: namespace,
                 labels: labels,
                 annotations: annotations
               },
-              data: data.transform_values { |v| Base64.strict_encode64(v) }
+              data: {}
             }
+
+            desired_config.append(secret)
+
+            nil
           end
 
-          # @param [String] name
-          # @param [String] dns_zone
-          # @return [String]
-          def self.get_domain_template_annotation(name:, dns_zone:)
-            "{{.port}}-#{name}.#{dns_zone}"
+          # @param [Array] desired_config
+          # @param [String] secret_name
+          # @param [ActiveRecord::Relation<RemoteDevelopment::WorkspaceVariable>] variables
+          # @return [void]
+          def self.append_secret_data_from_variables(desired_config:, secret_name:, variables:)
+            data = variables.each_with_object({}) do |workspace_variable, hash|
+              hash[workspace_variable.key.to_sym] = workspace_variable.value
+            end
+
+            append_secret_data(
+              desired_config: desired_config,
+              secret_name: secret_name,
+              data: data
+            )
+
+            nil
           end
 
+          # @param [Array] desired_config
+          # @param [String] secret_name
+          # @param [Hash] data
+          # @return [void]
+          # noinspection RubyUnusedLocalVariable -- Rubymine doesn't recognize '^' to use a variable in pattern-matching
+          def self.append_secret_data(desired_config:, secret_name:, data:)
+            desired_config => [
+              *_,
+              {
+                metadata: {
+                  name: ^secret_name
+                },
+                data: secret_data
+              },
+              *_
+            ]
+
+            transformed_data = data.transform_values { |value| Base64.strict_encode64(value) }
+
+            secret_data.merge!(transformed_data)
+
+            nil
+          end
+
+          # @param [Array] desired_config
+          # @param [String] gitlab_workspaces_proxy_namespace
           # @param [String] name
           # @param [String] namespace
+          # @param [Boolean] network_policy_enabled
+          # @param [Array] network_policy_egress
           # @param [Hash] labels
           # @param [Hash] annotations
-          # @param [string] gitlab_workspaces_proxy_namespace
-          # @param [Array<Hash>] egress_ip_rules
-          # @return [Hash]
-          def self.get_network_policy(
+          # @return [void]
+          def self.append_network_policy(
+            desired_config:,
             name:,
             namespace:,
-            labels:,
-            annotations:,
             gitlab_workspaces_proxy_namespace:,
-            egress_ip_rules:
+            network_policy_enabled:,
+            network_policy_egress:,
+            labels:,
+            annotations:
           )
-            policy_types = [
-              - "Ingress",
-              - "Egress"
-            ]
+            return unless network_policy_enabled
+
+            egress_ip_rules = network_policy_egress
+
+            policy_types = %w[Ingress Egress]
 
             proxy_namespace_selector = {
               matchLabels: {
@@ -357,13 +322,22 @@ module RemoteDevelopment
               }
             ]
             egress_ip_rules.each do |egress_rule|
-              symbolized_egress_rule = egress_rule.deep_symbolize_keys
               egress.append(
-                { to: [{ ipBlock: { cidr: symbolized_egress_rule[:allow], except: symbolized_egress_rule[:except] } }] }
+                { to: [{ ipBlock: { cidr: egress_rule[:allow], except: egress_rule[:except] } }] }
               )
             end
 
-            {
+            # Use the workspace_id as a pod selector if it is present
+            workspace_id = labels.fetch(:"workspaces.gitlab.com/id", nil)
+            pod_selector = {}
+            # TODO: Unconditionally add this pod selector in https://gitlab.com/gitlab-org/gitlab/-/issues/535197
+            if workspace_id.present?
+              pod_selector[:matchLabels] = {
+                "workspaces.gitlab.com/id": workspace_id
+              }
+            end
+
+            network_policy = {
               apiVersion: "networking.k8s.io/v1",
               kind: "NetworkPolicy",
               metadata: {
@@ -375,25 +349,102 @@ module RemoteDevelopment
               spec: {
                 egress: egress,
                 ingress: ingress,
-                podSelector: {},
+                podSelector: pod_selector,
                 policyTypes: policy_types
               }
             }
+
+            desired_config.append(network_policy)
+
+            nil
           end
 
+          # @param [Array] desired_config
+          # @param [String] processed_devfile_yaml
+          # @param [String] name
+          # @param [String] namespace
+          # @param [Hash] labels
+          # @param [Hash] annotations
+          # @return [void]
+          def self.append_scripts_resources(
+            desired_config:,
+            processed_devfile_yaml:,
+            name:,
+            namespace:,
+            labels:,
+            annotations:
+          )
+            desired_config => [
+              *_,
+              {
+                kind: "Deployment",
+                spec: {
+                  template: {
+                    spec: {
+                      containers: Array => containers,
+                      volumes: Array => volumes
+                    }
+                  }
+                }
+              },
+              *_
+            ]
+
+            processed_devfile = YAML.safe_load(processed_devfile_yaml).deep_symbolize_keys.to_h
+
+            devfile_commands = processed_devfile.fetch(:commands)
+            devfile_events = processed_devfile.fetch(:events)
+
+            # NOTE: This guard clause ensures we still support older running workspaces which were started before we
+            #       added support for devfile postStart events. In that case, we don't want to add any resources
+            #       related to the postStart script handling, because that would cause those existing workspaces
+            #       to restart because the deployment would be updated.
+            return unless devfile_events[:postStart].present?
+
+            ScriptsConfigmapAppender.append(
+              desired_config: desired_config,
+              name: name,
+              namespace: namespace,
+              labels: labels,
+              annotations: annotations,
+              devfile_commands: devfile_commands,
+              devfile_events: devfile_events
+            )
+
+            ScriptsVolumeInserter.insert(
+              configmap_name: name,
+              containers: containers,
+              volumes: volumes
+            )
+
+            KubernetesPoststartHookInserter.insert(
+              containers: containers,
+              devfile_commands: devfile_commands,
+              devfile_events: devfile_events
+            )
+
+            nil
+          end
+
+          # @param [Array] desired_config
           # @param [String] name
           # @param [String] namespace
           # @param [Hash] labels
           # @param [Hash] annotations
           # @param [Hash] max_resources_per_workspace
-          # @return [Hash]
-          def self.get_resource_quota(
+          # @return [void]
+          def self.append_resource_quota(
+            desired_config:,
             name:,
             namespace:,
             labels:,
             annotations:,
-            max_resources_per_workspace:
+            max_resources_per_workspace:,
+            shared_namespace:
           )
+            return unless max_resources_per_workspace.present?
+            return if shared_namespace.present?
+
             max_resources_per_workspace => {
               limits: {
                 cpu: limits_cpu,
@@ -405,7 +456,7 @@ module RemoteDevelopment
               }
             }
 
-            {
+            resource_quota = {
               apiVersion: "v1",
               kind: "ResourceQuota",
               metadata: {
@@ -423,19 +474,32 @@ module RemoteDevelopment
                 }
               }
             }
+
+            desired_config.append(resource_quota)
+
+            nil
           end
 
+          # @param [Array] desired_config
           # @param [String] name
           # @param [String] namespace
           # @param [Hash] labels
           # @param [Hash] annotations
           # @param [Array] image_pull_secrets
-          # @return [Hash]
-          def self.get_image_pull_secrets_service_account(name:, namespace:, labels:, annotations:, image_pull_secrets:)
-            image_pull_secrets_names = image_pull_secrets.map { |secret| { name: secret.fetch('name') } }
-            {
-              apiVersion: 'v1',
-              kind: 'ServiceAccount',
+          # @return [void]
+          def self.append_image_pull_secrets_service_account(
+            desired_config:,
+            name:,
+            namespace:,
+            labels:,
+            annotations:,
+            image_pull_secrets:
+          )
+            image_pull_secrets_names = image_pull_secrets.map { |secret| { name: secret.fetch(:name) } }
+
+            workspace_service_account_definition = {
+              apiVersion: "v1",
+              kind: "ServiceAccount",
               metadata: {
                 name: name,
                 namespace: namespace,
@@ -445,7 +509,15 @@ module RemoteDevelopment
               automountServiceAccountToken: false,
               imagePullSecrets: image_pull_secrets_names
             }
+
+            desired_config.append(workspace_service_account_definition)
+
+            nil
           end
+
+          private_class_method :append_inventory_config_map,
+            :append_secret, :append_secret_data_from_variables, :append_secret_data,
+            :append_network_policy, :append_resource_quota, :append_image_pull_secrets_service_account
         end
       end
     end

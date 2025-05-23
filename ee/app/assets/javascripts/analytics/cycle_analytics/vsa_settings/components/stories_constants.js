@@ -1,30 +1,6 @@
 /* eslint-disable @gitlab/require-i18n-strings */
 
-export const defaultGroupLabels = [
-  {
-    id: 1,
-    title: 'in-dev',
-    color: '#4018cc',
-    project_id: null,
-    text_color: '#FFFFFF',
-  },
-  {
-    id: 2,
-    title: 'in-review',
-    color: '#48b29d',
-    project_id: null,
-    text_color: '#FFFFFF',
-  },
-  {
-    id: 3,
-    title: 'done',
-    color: '#4c20e8',
-    project_id: null,
-    text_color: '#FFFFFF',
-  },
-];
-
-export const defaultStageConfig = [
+export const defaultStages = [
   {
     custom: false,
     relativePosition: 1,
@@ -48,7 +24,7 @@ export const defaultStageConfig = [
   },
 ];
 
-export const formEvents = [
+export const stageEvents = [
   {
     name: 'Issue closed',
     identifier: 'issue_closed',
@@ -145,9 +121,24 @@ export const formEvents = [
   },
 ];
 
-export const selectedValueStream = { id: 16, name: 'Cool value stream', isCustom: true };
+export const valueStream = { id: 16, name: 'Cool value stream', isCustom: true };
 
-const [startEventLabel, endEventLabel] = defaultGroupLabels;
+const startEventLabel = {
+  id: 1,
+  title: 'in-dev',
+  color: '#4018cc',
+  project_id: null,
+  text_color: '#FFFFFF',
+};
+
+const endEventLabel = {
+  id: 2,
+  title: 'in-review',
+  color: '#48b29d',
+  project_id: null,
+  text_color: '#FFFFFF',
+};
+
 export const customStage = {
   hidden: false,
   legend: 'Custom legend',
@@ -165,16 +156,7 @@ export const customStage = {
   custom: true,
 };
 
-export const selectedValueStreamStages = ({ hideStages = false, addCustomStage = false } = {}) => [
+export const valueStreamStages = ({ hideStages = false, addCustomStage = false } = {}) => [
   ...(addCustomStage ? [customStage] : []),
-  ...defaultStageConfig.map(({ custom, name }) => ({ custom, name, hidden: hideStages })),
+  ...defaultStages.map(({ custom, name }) => ({ custom, name, hidden: hideStages })),
 ];
-
-export const formSubmissionErrors = {
-  name: ['has already been taken'],
-  stages: [
-    {
-      name: ['has already been taken'],
-    },
-  ],
-};

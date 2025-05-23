@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe ProjectsFinder, feature_category: :groups_and_projects do
+  using RSpec::Parameterized::TableSyntax
+
   describe '#execute', :saas do
     let_it_be(:user) { create(:user) }
     let_it_be(:ultimate_project) { create_project(:ultimate_plan) }
@@ -10,8 +12,9 @@ RSpec.describe ProjectsFinder, feature_category: :groups_and_projects do
     let_it_be(:premium_project) { create_project(:premium_plan) }
     let_it_be(:no_plan_project) { create_project(nil) }
 
+    let(:current_user) { user }
     let(:project_ids_relation) { nil }
-    let(:finder) { described_class.new(current_user: user, params: params, project_ids_relation: project_ids_relation) }
+    let(:finder) { described_class.new(current_user:, params:, project_ids_relation:) }
 
     subject { finder.execute }
 
@@ -47,22 +50,6 @@ RSpec.describe ProjectsFinder, feature_category: :groups_and_projects do
 
         it { is_expected.to contain_exactly(ultimate_project, ultimate_project2, premium_project, no_plan_project) }
       end
-    end
-
-    context 'filter by aimed for deletion' do
-      let_it_be(:params) { { aimed_for_deletion: true } }
-      let_it_be(:aimed_for_deletion_project) { create(:project, :public, marked_for_deletion_at: 2.days.ago, pending_delete: false) }
-      let_it_be(:pending_deletion_project) { create(:project, :public, marked_for_deletion_at: 1.month.ago, pending_delete: true) }
-
-      it { is_expected.to contain_exactly(aimed_for_deletion_project) }
-    end
-
-    context 'filter by not aimed for deletion' do
-      let_it_be(:params) { { not_aimed_for_deletion: true } }
-      let_it_be(:aimed_for_deletion_project) { create(:project, :public, marked_for_deletion_at: 2.days.ago, pending_delete: false) }
-      let_it_be(:pending_deletion_project) { create(:project, :public, marked_for_deletion_at: 1.month.ago, pending_delete: true) }
-
-      it { is_expected.to contain_exactly(ultimate_project, ultimate_project2, premium_project, no_plan_project) }
     end
 
     it_behaves_like 'projects finder with SAML session filtering' do

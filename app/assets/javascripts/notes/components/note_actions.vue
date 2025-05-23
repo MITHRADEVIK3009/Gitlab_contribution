@@ -14,7 +14,6 @@ import { createAlert } from '~/alert';
 import { TYPE_ISSUE } from '~/issues/constants';
 import { __, sprintf } from '~/locale';
 import UserAccessRoleBadge from '~/vue_shared/components/user_access_role_badge.vue';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { splitCamelCase } from '~/lib/utils/text_utility';
 import AbuseCategorySelector from '~/abuse_reports/components/abuse_category_selector.vue';
 import ReplyButton from './note_actions/reply_button.vue';
@@ -42,7 +41,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [resolvedStatusMixin, glFeatureFlagsMixin()],
+  mixins: [resolvedStatusMixin],
   props: {
     author: {
       type: Object,
@@ -381,9 +380,14 @@ export default {
               {{ $options.i18n.reportAbuse }}
             </template>
           </gl-disclosure-dropdown-item>
-          <gl-disclosure-dropdown-item v-if="canEdit" class="js-note-delete" @action="onDelete">
+          <gl-disclosure-dropdown-item
+            v-if="canEdit"
+            class="js-note-delete"
+            variant="danger"
+            @action="onDelete"
+          >
             <template #list-item>
-              <span class="gl-text-danger">{{ __('Delete comment') }}</span>
+              {{ __('Delete comment') }}
             </template>
           </gl-disclosure-dropdown-item>
         </gl-disclosure-dropdown-group>

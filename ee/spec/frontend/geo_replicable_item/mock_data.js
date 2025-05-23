@@ -1,5 +1,5 @@
 export const MOCK_REPLICABLE_CLASS = {
-  graphqlRegistryClass: 'gid://gitlab/Geo::MockRegistry',
+  graphqlRegistryClass: 'Geo::MockRegistry',
   graphqlFieldName: 'testGraphqlFieldName',
   verificationEnabled: true,
 };
@@ -8,7 +8,6 @@ export const MOCK_REPLICABLE_WITH_VERIFICATION = {
   id: 'gid://gitlab/Geo::MockRegistry/1',
   checksumMismatch: false,
   createdAt: '2025-01-01',
-  forceToRedownload: false,
   lastSyncFailure: null,
   lastSyncedAt: '2025-01-01',
   missingOnPrimary: false,
@@ -16,7 +15,7 @@ export const MOCK_REPLICABLE_WITH_VERIFICATION = {
   retryAt: null,
   retryCount: null,
   state: 'SYNCED',
-  verificationChecksum: null,
+  verificationChecksum: '1395a9bd59ff0e7d2207bd9cde6b67ee4a2f56fd',
   verificationChecksumMismatched: false,
   verificationFailure: null,
   verificationRetryAt: null,
@@ -30,7 +29,6 @@ export const MOCK_REPLICABLE_WITHOUT_VERIFICATION = {
   id: 'gid://gitlab/Geo::MockRegistry/2',
   checksumMismatch: false,
   createdAt: '2025-01-01',
-  forceToRedownload: false,
   lastSyncFailure: null,
   lastSyncedAt: '2025-01-01',
   missingOnPrimary: false,

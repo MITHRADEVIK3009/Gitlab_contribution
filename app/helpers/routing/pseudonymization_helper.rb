@@ -4,6 +4,7 @@ module Routing
   module PseudonymizationHelper
     PSEUDONOMIZED_NAMESPACE = "namespace"
     PSEUDONOMIZED_PROJECT = "project"
+    PSEUDONOMIZED_USERNAME = "username"
     PSEUDONOMIZED_GROUP = "group"
     PSEUDONOMIZED_ID = "id"
 
@@ -38,6 +39,8 @@ module Routing
           case key
           when :project_id
             [key, "project#{@project&.id}"]
+          when :username
+            [key, PSEUDONOMIZED_USERNAME]
           when :namespace_id, :group_id
             namespace = @group || @project&.namespace
             [key, "namespace#{namespace&.id}"]
@@ -72,6 +75,7 @@ module Routing
           request_params.key?(:group_id) ||
           request_params.key?(:project_id) ||
           request_params.key?(:id) ||
+          request_params.key?(:username) ||
           @request.query_string.present?
       end
 
@@ -91,7 +95,8 @@ module Routing
     end
 
     def masked_page_url(group:, project:)
-      return unless Feature.enabled?(:mask_page_urls, type: :ops)
+      # Disabling of page url masking is only available when Snowplow is configured.
+      return if Gitlab::CurrentSettings.snowplow_enabled? && Feature.disabled?(:mask_page_urls, type: :ops)
 
       mask_helper = MaskHelper.new(request, group, project)
       mask_helper.mask_params
@@ -118,6 +123,8 @@ module Routing
         params[:id] = PSEUDONOMIZED_NAMESPACE
       when 'projects'
         params[:id] = PSEUDONOMIZED_PROJECT
+      when 'users'
+        params[:username] = PSEUDONOMIZED_USERNAME
       else
         params[:id] = PSEUDONOMIZED_ID if params[:id]
       end

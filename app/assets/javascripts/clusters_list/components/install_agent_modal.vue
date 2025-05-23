@@ -60,7 +60,7 @@ export default {
     CodeBlockHighlighted,
   },
   mixins: [trackingMixin],
-  inject: ['projectPath', 'emptyStateImage'],
+  inject: ['fullPath', 'emptyStateImage'],
   props: {
     kasDisabled: {
       type: Boolean,
@@ -121,7 +121,7 @@ export default {
           variables: {
             input: {
               name: this.agentName,
-              projectPath: this.projectPath,
+              projectPath: this.fullPath,
             },
           },
         })
@@ -147,7 +147,7 @@ export default {
               cloneDeep(this.clusterAgent),
               getAgentsQuery,
               {
-                projectPath: this.projectPath,
+                fullPath: this.fullPath,
               },
             );
           },
@@ -194,6 +194,8 @@ export default {
       }
       this.registerAgent();
     },
+    // This method is triggered from outside of the component
+    // eslint-disable-next-line vue/no-unused-properties
     showModalForAgent(name) {
       this.agentName = name;
       this.$refs.modal?.show();
@@ -245,7 +247,8 @@ export default {
         <p class="gl-mb-0">
           {{ $options.i18n.modalBody }}
 
-          <gl-link :href="$options.registerAgentPath"> {{ $options.i18n.learMore }}</gl-link>
+          <gl-link :href="$options.registerAgentPath">{{ $options.i18n.learnMore }}</gl-link
+          >.
         </p>
 
         <gl-form @submit.prevent="submit">

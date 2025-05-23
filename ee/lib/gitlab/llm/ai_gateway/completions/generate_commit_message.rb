@@ -13,6 +13,11 @@ module Gitlab
           def inputs
             { diff: resource.raw_diffs.to_a.map(&:diff).join("\n").truncate_words(WORDS_LIMIT) }
           end
+
+          override :prompt_version
+          def prompt_version
+            '1.1.0'
+          end
         end
       end
     end

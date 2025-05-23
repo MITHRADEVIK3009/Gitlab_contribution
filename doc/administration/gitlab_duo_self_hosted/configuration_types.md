@@ -1,5 +1,5 @@
 ---
-stage: AI-Powered
+stage: AI-powered
 group: Custom Models
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 description: Get started with GitLab Duo Self-Hosted.
@@ -8,7 +8,8 @@ title: GitLab Duo Self-Hosted configuration and authentication
 
 {{< details >}}
 
-- Tier: Ultimate with GitLab Duo Enterprise - [Start a trial](https://about.gitlab.com/solutions/gitlab-duo-pro/sales/?type=free-trial)
+- Tier: Premium, Ultimate
+- Add-on: GitLab Duo Enterprise
 - Offering: GitLab Self-Managed
 
 {{< /details >}}
@@ -18,17 +19,16 @@ title: GitLab Duo Self-Hosted configuration and authentication
 - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/12972) in GitLab 17.1 [with a flag](../feature_flags.md) named `ai_custom_model`. Disabled by default.
 - [Enabled on GitLab Self-Managed](https://gitlab.com/groups/gitlab-org/-/epics/15176) in GitLab 17.6.
 - Changed to require GitLab Duo add-on in GitLab 17.6 and later.
-- Feature flag `ai_custom_model` removed in GitLab 17.8
-- Generally available in GitLab 17.9
+- Feature flag `ai_custom_model` removed in GitLab 17.8.
+- Generally available in GitLab 17.9.
+- Changed to include Premium in GitLab 18.0.
 
 {{< /history >}}
 
 There are two configuration options for self-managed customers:
 
-- **GitLab.com AI gateway**: Use the GitLab-managed AI gateway with default external
-  large language model (LLM) providers (for example, Google Vertex or Anthropic).
-- **Self-hosted AI gateway**: Deploy and manage your own AI gateway and language models in your infrastructure,
-  without depending on GitLab-provided external language providers.
+- **GitLab.com AI gateway**: This is the default configuration for GitLab Self-Managed customers. Use the GitLab-managed AI gateway with external large language model (LLM) providers selected by GitLab (for example, Google Vertex or Anthropic).
+- **Self-hosted AI gateway**: Deploy and manage your own AI gateway and language models in your infrastructure, without depending on GitLab-provided external language providers.
 
 ## GitLab.com AI gateway
 
@@ -65,14 +65,12 @@ sequenceDiagram
 
     User ->> SelfHostedGitLab: Send request
     SelfHostedGitLab ->> SelfHostedGitLab: Check if self-hosted model is configured
-    SelfHostedAIGateway ->> SelfHostedModel: Create prompt and perform request to AI model server
     SelfHostedGitLab ->> SelfHostedAIGateway: Forward request for AI processing
+    SelfHostedAIGateway ->> SelfHostedModel: Create prompt and perform request to AI model server
     SelfHostedModel -->> SelfHostedAIGateway: Respond to the prompt
     SelfHostedAIGateway -->> SelfHostedGitLab: Forward AI response
     SelfHostedGitLab -->> User: Forward AI response
 ```
-
-For more information, see the [self-hosted model deployment blueprint](https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/custom_models/).
 
 ## Authentication for GitLab Duo Self-Hosted
 

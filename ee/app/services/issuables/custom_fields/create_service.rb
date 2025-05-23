@@ -3,15 +3,13 @@
 module Issuables
   module CustomFields
     class CreateService < BaseGroupService
-      FeatureNotAvailableError = ServiceResponse.error(
-        message: 'This feature is currently behind a feature flag and it is not available.'
-      )
+      include Gitlab::InternalEventsTracking
+
       NotAuthorizedError = ServiceResponse.error(
         message: "You don't have permissions to create a custom field for this group."
       )
 
       def execute
-        return FeatureNotAvailableError unless Feature.enabled?('custom_fields_feature', group)
         return NotAuthorizedError unless can?(current_user, :admin_custom_field, group)
 
         custom_field = Issuables::CustomField.new(
@@ -24,6 +22,15 @@ module Issuables
 
         if custom_field.save
           custom_field.reset_ordered_associations
+
+          track_internal_event(
+            'create_custom_field_in_group_settings',
+            namespace: group,
+            user: current_user,
+            additional_properties: {
+              label: custom_field.field_type
+            }
+          )
 
           ServiceResponse.success(payload: { custom_field: custom_field })
         else

@@ -30,7 +30,7 @@ RSpec.describe Import::UserMapping::AssignmentFromCsvWorker, feature_category: :
       allow(Upload).to receive(:find_by_id).and_return(fake_upload)
 
       allow_next_instance_of(Import::SourceUsers::BulkReassignFromCsvService) do |service|
-        allow(service).to receive(:find_source_user).and_return(source_user)
+        allow(service).to receive(:find_source_user).and_return(source_user.reload)
       end
     end
 
@@ -72,6 +72,7 @@ RSpec.describe Import::UserMapping::AssignmentFromCsvWorker, feature_category: :
       group.id,
       success_count: 2,
       failed_count: 1,
+      skipped_count: 10,
       failures_csv_data: "A,B\n1,2\n"
     ).and_call_original
 

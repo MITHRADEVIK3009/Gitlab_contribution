@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddTraversalIdsToMergeRequests < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   DOCUMENT_TYPE = MergeRequest
 
@@ -11,3 +11,5 @@ class AddTraversalIdsToMergeRequests < Elastic::Migration
     { traversal_ids: { type: 'keyword' } }
   end
 end
+
+AddTraversalIdsToMergeRequests.prepend ::Search::Elastic::MigrationObsolete

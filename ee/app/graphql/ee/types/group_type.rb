@@ -77,12 +77,16 @@ module EE
 
         field :vulnerability_identifier_search,
           [GraphQL::Types::String],
-          experiment: { milestone: '17.8' },
           resolver: ::Resolvers::Vulnerabilities::IdentifierSearchResolver,
           null: true,
-          description: 'Search for vulnerabilities by identifier. ' \
-                     'Feature flag `vulnerability_filtering_by_identifier_group` ' \
-                     'has to be enabled for the group.'
+          description: 'Search for vulnerabilities by identifier.'
+
+        field :vulnerability_namespace_statistic, ::Types::Security::VulnerabilityNamespaceStatisticType,
+          null: true,
+          description: 'Counts for each vulnerability severity in the group and its subgroups.',
+          authorize: :read_vulnerability_statistics,
+          skip_type_authorization: :read_vulnerability_statistics,
+          experiment: { milestone: '18.0' }
 
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
@@ -119,7 +123,7 @@ module EE
               description: 'Plan from which to get billable members.'
           end
 
-        field :dora, ::Types::Analytics::Dora::DoraType,
+        field :dora, ::Types::Analytics::Dora::GroupDoraType,
           null: true,
           method: :itself,
           description: "Group's DORA metrics."
@@ -160,13 +164,6 @@ module EE
           null: false,
           description: 'Indicates whether to regularly prune stale group runners. Defaults to false.',
           method: :allow_stale_runner_pruning?
-
-        field :cluster_agents,
-          ::Types::Clusters::AgentType.connection_type,
-          extras: [:lookahead],
-          null: true,
-          description: 'Cluster agents associated with projects in the group and its subgroups.',
-          resolver: ::Resolvers::Clusters::AgentsResolver
 
         field :enforce_free_user_cap,
           ::GraphQL::Types::Boolean,
@@ -256,6 +253,8 @@ module EE
         field :member_roles, ::Types::MemberRoles::MemberRoleType.connection_type,
           null: true, description: 'Custom roles available for the group.',
           resolver: ::Resolvers::MemberRoles::RolesResolver,
+          authorize: :read_member_role,
+          skip_type_authorization: :read_member_role,
           experiment: { milestone: '16.5' }
 
         field :standard_role, ::Types::Members::StandardRoleType,
@@ -313,22 +312,6 @@ module EE
           experiment: { milestone: '16.10' },
           description: 'Indicates if the GitLab Duo features enabled setting is enforced for all subgroups.'
 
-        field :marked_for_deletion_on, ::Types::TimeType,
-          null: true,
-          description: 'Date when group was scheduled to be deleted.',
-          experiment: { milestone: '16.11' }
-
-        field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
-          null: false,
-          description: 'Indicates if delayed group deletion is enabled.',
-          method: :adjourned_deletion?,
-          experiment: { milestone: '16.11' }
-
-        field :permanent_deletion_date, GraphQL::Types::String,
-          null: true,
-          description: 'Date when group will be deleted if delayed group deletion is enabled.',
-          experiment: { milestone: '16.11' }
-
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
@@ -341,6 +324,13 @@ module EE
           resolver: ::Resolvers::Sbom::DependenciesResolver,
           description: 'Software dependencies used by projects under this group.'
 
+        field :dependency_aggregations, ::Types::Sbom::DependencyAggregationType.connection_type,
+          null: true,
+          experiment: { milestone: '18.0' },
+          authorize: :read_dependency,
+          resolver: ::Resolvers::Sbom::DependencyAggregationResolver,
+          description: 'Software dependencies used by projects under this group.'
+
         field :components,
           [::Types::Sbom::ComponentType],
           null: true,
@@ -349,19 +339,38 @@ module EE
           resolver: ::Resolvers::Sbom::ComponentResolver,
           experiment: { milestone: '17.5' }
 
+        field :component_versions,
+          ::Types::Sbom::ComponentVersionType.connection_type,
+          null: false,
+          authorize: :read_dependency,
+          description: 'Find software dependency versions by component name.',
+          resolver: ::Resolvers::Sbom::ComponentVersionResolver,
+          experiment: { milestone: '18.0' }
+
         field :custom_fields, ::Types::Issuables::CustomFieldType.connection_type,
           null: true,
-          description: 'Custom fields configured for the group. ' \
-            'Available only when feature flag `custom_fields_feature` is enabled.',
+          description: 'Custom fields configured for the group.',
           resolver: ::Resolvers::Issuables::CustomFieldsResolver,
           experiment: { milestone: '17.5' }
 
         field :custom_field, ::Types::Issuables::CustomFieldType,
           null: true,
-          description: 'A custom field configured for the group. ' \
-            'Available only when feature flag `custom_fields_feature` is enabled.',
+          description: 'A custom field configured for the group.',
           resolver: ::Resolvers::Issuables::CustomFieldResolver,
           experiment: { milestone: '17.6' }
+
+        field :project_compliance_requirements_status,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusType.connection_type,
+          null: true,
+          description: 'Compliance statuses for the projects in a group and its subgroups.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::GroupProjectRequirementStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '17.10' }
+
+        field :analyzer_statuses, [::Types::Security::AnalyzerGroupStatusType],
+          null: true,
+          description: 'Status for all analyzers in the group.',
+          experiment: { milestone: '18.0' }
 
         def epics_enabled
           object.licensed_feature_available?(:epics)
@@ -379,16 +388,26 @@ module EE
           }
         end
 
-        def marked_for_deletion_on
-          return unless group.adjourned_deletion?
+        def vulnerability_namespace_statistic
+          return unless ::Feature.enabled?(:security_inventory_dashboard, object.root_ancestor)
+          return unless object.licensed_feature_available?(:security_inventory)
 
-          group.marked_for_deletion_on
+          object.vulnerability_namespace_statistic
         end
 
-        def permanent_deletion_date
-          return unless group.adjourned_deletion?
+        def analyzer_statuses
+          BatchLoader::GraphQL.for(object).batch do |groups, loader|
+            ::Namespaces::Preloaders::GroupRootAncestorPreloader.new(groups).execute if groups.present?
 
-          group.permanent_deletion_date(Time.now.utc).strftime('%F')
+            groups.each do |group|
+              unless ::Feature.enabled?(:security_inventory_dashboard, group.root_ancestor) &&
+                  group.licensed_feature_available?(:security_inventory)
+                next loader.call(group, nil)
+              end
+
+              loader.call(group, group.analyzer_group_statuses)
+            end
+          end
         end
       end
     end

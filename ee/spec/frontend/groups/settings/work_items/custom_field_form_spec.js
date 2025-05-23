@@ -1,7 +1,9 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { GlCollapsibleListbox, GlModal } from '@gitlab/ui';
+import Draggable from 'vuedraggable';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { ENTER_KEY } from '~/lib/utils/keys';
 import CustomFieldForm from 'ee/groups/settings/work_items/custom_field_form.vue';
 import createCustomFieldMutation from 'ee/groups/settings/work_items/create_custom_field.mutation.graphql';
 import updateCustomFieldMutation from 'ee/groups/settings/work_items/update_custom_field.mutation.graphql';
@@ -30,12 +32,16 @@ describe('CustomFieldForm', () => {
     { id: 'gid://gitlab/WorkItems::Type/1', name: 'Issue' },
     { id: 'gid://gitlab/WorkItems::Type/2', name: 'Incident' },
     { id: 'gid://gitlab/WorkItems::Type/3', name: 'Task' },
+    { id: 'gid://gitlab/WorkItems::Type/8', name: 'Epic' },
   ];
 
   const findCustomFieldOptionsFormGroup = () =>
     wrapper.find('[data-testid="custom-field-options"]');
   const findAddSelectOptionButton = () => wrapper.findByTestId('add-select-option');
   const findAddSelectInputAt = (i) => wrapper.findByTestId(`select-options-${i}`);
+  const findAllAddSelectInputs = () => wrapper.findAll('[data-testid^="select-options"]');
+  const findDraggableComponent = () => wrapper.findComponent(Draggable);
+  const findDragHandles = () => wrapper.findAll('.drag-handle');
 
   const findRemoveSelectButtonAt = (i) => wrapper.findByTestId(`remove-select-option-${i}`);
 
@@ -97,10 +103,8 @@ describe('CustomFieldForm', () => {
   } = {}) => {
     wrapper = shallowMountExtended(CustomFieldForm, {
       propsData: {
-        ...props,
-      },
-      provide: {
         fullPath,
+        ...props,
       },
       apolloProvider: createMockApollo([
         [createCustomFieldMutation, createFieldHandler],
@@ -158,6 +162,10 @@ describe('CustomFieldForm', () => {
       findToggleModalButton().vm.$emit('click');
     });
 
+    it('has autocomplete disabled on the name field', () => {
+      expect(findFieldNameInput().attributes('autocomplete')).toBe('off');
+    });
+
     it.each(['SINGLE_SELECT', 'MULTI_SELECT'])(
       `shows select options section when field type is %s`,
       async (type) => {
@@ -184,14 +192,14 @@ describe('CustomFieldForm', () => {
       expect(findWorkItemTypeListbox().props('toggleText')).toBe('Select types');
     });
 
-    it('loads work item types', async () => {
+    it('displays only the currently supported work item types', async () => {
       await waitForPromises();
 
-      mockWorkItemTypes.forEach(({ id, name }) => {
-        expect(findWorkItemTypeListbox().props('items')).toContainEqual(
-          expect.objectContaining({ value: id, text: name, name }),
-        );
-      });
+      expect(findWorkItemTypeListbox().props('items')).toStrictEqual([
+        { value: 'gid://gitlab/WorkItems::Type/1', name: 'Issue', text: 'Issue' },
+        { value: 'gid://gitlab/WorkItems::Type/3', name: 'Task', text: 'Task' },
+        { value: 'gid://gitlab/WorkItems::Type/8', name: 'Epic', text: 'Epic' },
+      ]);
     });
 
     it('displays selected type names when types are selected', async () => {
@@ -201,27 +209,216 @@ describe('CustomFieldForm', () => {
       expect(findWorkItemTypeListbox().props('toggleText')).toBe('Issue');
     });
 
-    it('adds select option when add button is clicked', async () => {
-      await findFieldTypeSelect().vm.$emit('input', 'SINGLE_SELECT');
-      await nextTick();
+    describe('add select options', () => {
+      beforeEach(async () => {
+        await findFieldTypeSelect().vm.$emit('input', 'SINGLE_SELECT');
+        await nextTick();
+      });
 
-      expect(findAddSelectOptionButton().exists()).toBe(true);
-      expect(findAddSelectInputAt(1).exists()).toBe(false);
+      it('adds select option when add button is clicked', async () => {
+        expect(findAddSelectOptionButton().exists()).toBe(true);
+        expect(findAddSelectInputAt(1).exists()).toBe(false);
 
-      findAddSelectOptionButton().vm.$emit('click');
-      await nextTick();
+        findAddSelectOptionButton().vm.$emit('click');
+        await nextTick();
 
-      expect(findAddSelectInputAt(1).exists()).toBe(true);
+        expect(findAddSelectInputAt(1).exists()).toBe(true);
+      });
+
+      it('adds select option when Enter key is pressed', async () => {
+        expect(findAddSelectInputAt(1).exists()).toBe(false);
+
+        findAddSelectInputAt(0).vm.$emit('keyup', new KeyboardEvent('keyup', { key: ENTER_KEY }));
+        await nextTick();
+        expect(findAddSelectInputAt(1).exists()).toBe(true);
+      });
     });
 
     it('remove button removes select option', async () => {
       await findFieldTypeSelect().vm.$emit('input', 'SINGLE_SELECT');
       await nextTick();
 
-      findRemoveSelectButtonAt(0).vm.$emit('click');
+      // No remove button unless >1 option
+      expect(findRemoveSelectButtonAt(0).exists()).toBe(false);
+
+      findAddSelectOptionButton().vm.$emit('click');
       await nextTick();
 
-      expect(findAddSelectInputAt(0).exists()).toBe(false);
+      // Both options have remove buttons now
+      expect(findRemoveSelectButtonAt(0).exists()).toBe(true);
+      findRemoveSelectButtonAt(1).vm.$emit('click');
+      await nextTick();
+
+      expect(findAddSelectInputAt(1).exists()).toBe(false);
+    });
+
+    describe('paste behavior for select options', () => {
+      beforeEach(async () => {
+        createComponent();
+        findToggleModalButton().vm.$emit('click');
+        findFieldTypeSelect().vm.$emit('input', 'SINGLE_SELECT');
+        await nextTick();
+      });
+
+      it('handles single line paste normally', async () => {
+        findAddSelectInputAt(0).vm.$emit('input', 'Initial ');
+        await nextTick();
+
+        // Create clipboard event with single line of text
+        const clipboardData = {
+          getData: jest.fn().mockReturnValue('pasted text'),
+        };
+        const event = {
+          clipboardData,
+          preventDefault: jest.fn(),
+          target: {
+            dataset: { optionIndex: '0' },
+            selectionStart: 8,
+            selectionEnd: 8,
+          },
+        };
+
+        findAddSelectInputAt(0).vm.$emit('paste', event);
+        await nextTick();
+
+        // For single line, use default paste behavior
+        expect(event.preventDefault).not.toHaveBeenCalled();
+        expect(findAllAddSelectInputs()).toHaveLength(1);
+      });
+
+      it('splits multi-line paste into separate options', async () => {
+        findAddSelectInputAt(0).vm.$emit('input', '');
+        await nextTick();
+
+        const clipboardData = {
+          getData: jest.fn().mockReturnValue('Option 1\nOption 2\nOption 3'),
+        };
+        const event = {
+          clipboardData,
+          preventDefault: jest.fn(),
+          target: {
+            dataset: { optionIndex: '0' },
+            selectionStart: 0,
+            selectionEnd: 0,
+          },
+        };
+
+        findAddSelectInputAt(0).vm.$emit('paste', event);
+        await nextTick();
+
+        // Use multiline paste behavior
+        expect(event.preventDefault).toHaveBeenCalled();
+        expect(findAllAddSelectInputs()).toHaveLength(3);
+        expect(findAddSelectInputAt(0).attributes('value')).toBe('Option 1');
+        expect(findAddSelectInputAt(1).attributes('value')).toBe('Option 2');
+        expect(findAddSelectInputAt(2).attributes('value')).toBe('Option 3');
+      });
+
+      it('handles paste in the middle of text correctly', async () => {
+        findAddSelectInputAt(0).vm.$emit('input', 'Start End');
+
+        // Add a second option to verify new lines insert in between
+        findAddSelectOptionButton().vm.$emit('click');
+        await nextTick();
+        findAddSelectInputAt(1).vm.$emit('input', 'Last option');
+        await nextTick();
+
+        const clipboardData = {
+          getData: jest.fn().mockReturnValue('Middle\nNew Line 1\nNew Line 2'),
+        };
+        const event = {
+          clipboardData,
+          preventDefault: jest.fn(),
+          target: {
+            dataset: { optionIndex: '0' },
+            selectionStart: 6, // After "Start "
+            selectionEnd: 6,
+          },
+        };
+
+        findAddSelectInputAt(0).vm.$emit('paste', event);
+        await nextTick();
+
+        expect(event.preventDefault).toHaveBeenCalled();
+
+        // Should insert first line at cursor position
+        expect(findAddSelectInputAt(0).attributes('value')).toBe('Start MiddleEnd');
+
+        // Should add additional options for subsequent lines ahead of original last option
+        expect(findAddSelectInputAt(1).attributes('value')).toBe('New Line 1');
+        expect(findAddSelectInputAt(2).attributes('value')).toBe('New Line 2');
+        expect(findAddSelectInputAt(3).attributes('value')).toBe('Last option');
+        expect(findAllAddSelectInputs()).toHaveLength(4);
+      });
+
+      it('ignores empty lines when pasting', async () => {
+        findAddSelectInputAt(0).vm.$emit('input', '');
+        await nextTick();
+
+        const clipboardData = {
+          getData: jest.fn().mockReturnValue('Line 1\n\n\nLine 2\n\nLine 3'),
+        };
+        const event = {
+          clipboardData,
+          preventDefault: jest.fn(),
+          target: {
+            dataset: { optionIndex: '0' },
+            selectionStart: 0,
+            selectionEnd: 0,
+          },
+        };
+
+        findAddSelectInputAt(0).vm.$emit('paste', event);
+        await nextTick();
+
+        expect(findAllAddSelectInputs()).toHaveLength(3);
+        expect(findAddSelectInputAt(0).attributes('value')).toBe('Line 1');
+        expect(findAddSelectInputAt(1).attributes('value')).toBe('Line 2');
+        expect(findAddSelectInputAt(2).attributes('value')).toBe('Line 3');
+      });
+    });
+  });
+
+  describe('drag to reorder select options', () => {
+    beforeEach(async () => {
+      createComponent();
+      await findToggleModalButton().vm.$emit('click');
+      await findFieldTypeSelect().vm.$emit('input', 'SINGLE_SELECT');
+      await nextTick();
+    });
+
+    it('shows drag handles only when there are multiple options', async () => {
+      // Initially there's only one option, so there should be no drag handles
+      expect(findDragHandles().exists()).toBe(false);
+
+      findAddSelectOptionButton().vm.$emit('click');
+      await nextTick();
+
+      // After adding a second option there should be drag handles
+      expect(findDragHandles()).toHaveLength(2);
+    });
+
+    it('reorders options when dragged', async () => {
+      findAddSelectInputAt(0).vm.$emit('input', 'First Option');
+      findAddSelectOptionButton().vm.$emit('click');
+      await nextTick();
+
+      findAddSelectInputAt(1).vm.$emit('input', 'Second Option');
+      await nextTick();
+
+      expect(findAddSelectInputAt(0).attributes('value')).toBe('First Option');
+      expect(findAddSelectInputAt(1).attributes('value')).toBe('Second Option');
+
+      // Simulate a drag and drop reorder
+      const draggable = findDraggableComponent();
+      const currentOptions = [...wrapper.vm.formData.selectOptions];
+      const reorderedOptions = [currentOptions[1], currentOptions[0]];
+
+      draggable.vm.$emit('input', reorderedOptions);
+      await nextTick();
+
+      expect(findAddSelectInputAt(0).attributes('value')).toBe('Second Option');
+      expect(findAddSelectInputAt(1).attributes('value')).toBe('First Option');
     });
   });
 
@@ -273,6 +470,14 @@ describe('CustomFieldForm', () => {
 
       await nextTick();
 
+      // Simulate reordering options via dragging
+      const draggable = findDraggableComponent();
+      const currentOptions = [...wrapper.vm.formData.selectOptions];
+      const reorderedOptions = [currentOptions[1], currentOptions[0]];
+
+      draggable.vm.$emit('input', reorderedOptions);
+      await nextTick();
+
       findUpdateCustomFieldButton().vm.$emit('click');
 
       await waitForPromises();
@@ -283,8 +488,8 @@ describe('CustomFieldForm', () => {
         id: 'gid://gitlab/Issuables::CustomField/13',
         name: 'Updated Field',
         selectOptions: [
-          { id: '1', value: 'Option 1' },
           { id: '2', value: 'Option 2' },
+          { id: '1', value: 'Option 1' },
         ],
         workItemTypeIds: [mockWorkItemTypes[1].id],
       });
@@ -333,6 +538,30 @@ describe('CustomFieldForm', () => {
       await waitForPromises();
 
       expect(Sentry.captureException).toHaveBeenCalled();
+    });
+
+    it('resets form after successful creation', async () => {
+      const createFieldHandler = jest.fn().mockResolvedValue(mockCreateFieldResponse);
+      createComponent({ createFieldHandler });
+
+      await findToggleModalButton().vm.$emit('click');
+
+      findFieldTypeSelect().vm.$emit('input', 'TEXT');
+      findFieldNameInput().vm.$emit('input', 'Test Field');
+      findWorkItemTypeListbox().vm.$emit('select', [mockWorkItemTypes[2].id]);
+
+      await nextTick();
+
+      findSaveCustomFieldButton().vm.$emit('click');
+      await waitForPromises();
+
+      await findToggleModalButton().vm.$emit('click');
+      await waitForPromises();
+
+      expect(findFieldTypeSelect().attributes('value')).toBe('SINGLE_SELECT');
+      expect(findFieldNameInput().props('value')).toBe('');
+      expect(findWorkItemTypeListbox().props('selected')).toEqual([]);
+      expect(findWorkItemTypeListbox().props('toggleText')).toBe('Select types');
     });
   });
 

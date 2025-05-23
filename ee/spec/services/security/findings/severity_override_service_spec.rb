@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe Security::Findings::SeverityOverrideService, feature_category: :vulnerability_management do
   before do
     stub_licensed_features(security_dashboard: true)
+    stub_feature_flags(hide_vulnerability_severity_override: false)
   end
 
   def override_severity(severity: new_severity)
@@ -38,6 +39,24 @@ RSpec.describe Security::Findings::SeverityOverrideService, feature_category: :v
     let_it_be(:current_user) { create(:user) }
     let_it_be(:new_severity) { 'high' }
 
+    shared_examples 'creates project audit event' do
+      it 'creates project audit event' do
+        original_severity = security_finding.severity
+        expected_details = "Vulnerability finding uuid: #{security_finding.uuid}"
+        expected_message = "Vulnerability finding severity was changed from #{original_severity.capitalize} " \
+          "to #{new_severity.capitalize}"
+
+        expect { execute }.to change { AuditEvent.count }.by(1)
+
+        last_audit_event = AuditEvent.last&.details
+        expect(last_audit_event[:event_name]).to eq('vulnerability_severity_override')
+        expect(last_audit_event[:author_name]).to eq(current_user.name)
+        expect(last_audit_event[:target_id]).to eq(project.id)
+        expect(last_audit_event[:target_details]).to eq(expected_details)
+        expect(last_audit_event[:custom_message]).to eq(expected_message)
+      end
+    end
+
     context 'when the user is authorized' do
       before do
         security_finding.project.add_maintainer(current_user)
@@ -50,6 +69,10 @@ RSpec.describe Security::Findings::SeverityOverrideService, feature_category: :v
           expect { execute }.to change { Vulnerability.count }.by(1)
           .and change { Vulnerabilities::Finding.count }.by(1)
           .and not_change { Vulnerabilities::SeverityOverride.count }
+        end
+
+        it 'doesnt create audit event' do
+          expect { execute }.not_to change { AuditEvent.count }
         end
       end
 
@@ -73,6 +96,8 @@ RSpec.describe Security::Findings::SeverityOverrideService, feature_category: :v
               vulnerability: security_finding.vulnerability
             )
           end
+
+          it_behaves_like 'creates project audit event'
         end
 
         context 'when a vulnerability matching the security finding already exists' do
@@ -117,6 +142,8 @@ RSpec.describe Security::Findings::SeverityOverrideService, feature_category: :v
               )
             end
           end
+
+          it_behaves_like 'creates project audit event'
         end
       end
 
@@ -186,7 +213,7 @@ RSpec.describe Security::Findings::SeverityOverrideService, feature_category: :v
       context 'when vulnerability_severity_override feature flag is disabled' do
         before do
           security_finding.project.add_maintainer(current_user)
-          stub_feature_flags(vulnerability_severity_override: false)
+          stub_feature_flags(hide_vulnerability_severity_override: true)
         end
 
         it 'raises an "access denied" error' do

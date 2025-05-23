@@ -2,10 +2,8 @@
 stage: none
 group: unassigned
 info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+title: Data Retention Guidelines for Feature Development
 ---
-
-
-# Data Retention Guidelines for Feature Development
 
 ## Overview
 
@@ -68,4 +66,4 @@ Before submitting a merge request for a new feature:
 
 ## Related links
 
-- [Large tables limitations](../development/database/large_tables_limitations.md)
+- [Large tables limitations](database/large_tables_limitations.md)

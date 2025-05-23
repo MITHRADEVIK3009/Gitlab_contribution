@@ -191,12 +191,8 @@ Disabling the personal access tokens of a group's [enterprise users](../enterpri
 - Stops the enterprise users from creating new personal access tokens. This behavior applies
   even if an enterprise user is also an administrator of the group.
 - Disables the existing personal access tokens of the enterprise users.
-- Disables OAuth tokens. 
 
 {{< alert type="warning" >}}
-
-Disabling personal access tokens for enterprise users prevents usage of the [Web IDE](../project/web_ide/_index.md), 
-limits access to GitLab Pages, and disrupts third-party integrations that use GitLab as an OAuth provider.
 
 Disabling personal access tokens for enterprise users does not disable personal access tokens for [service accounts](service_accounts.md).
 
@@ -204,7 +200,7 @@ Disabling personal access tokens for enterprise users does not disable personal 
 
 To disable the enterprise users' personal access tokens:
 
-1. On the left sidebar, select **Search or go to** and find your group or subgroup.
+1. On the left sidebar, select **Search or go to** and find your group.
 1. Select **Settings > General**.
 1. Expand **Permissions and group features**.
 1. Under **Personal access tokens**, select **Disable personal access tokens**.
@@ -260,8 +256,10 @@ A personal access token can perform actions based on the assigned scopes.
 | `write_repository` | Grants read-write access to repositories on private projects using Git-over-HTTP (not using the API).                                                                                                                                                                                                              |
 | `read_registry`    | Grants read-only (pull) access to [container registry](../packages/container_registry/_index.md) images if a project is private and authorization is required. Available only when the container registry is enabled.                                                                                               |
 | `write_registry`   | Grants read-write (push) access to [container registry](../packages/container_registry/_index.md) images if a project is private and authorization is required. Available only when the container registry is enabled.  |
+| `read_virtual_registry`  | If a project is private and authorization is required, grants read-only (pull) access to container images through the [dependency proxy](../packages/dependency_proxy/_index.md). Available only when the dependency proxy is enabled. |
+| `write_virtual_registry` | If a project is private and authorization is required, grants read (pull), write (push), and delete access to container images through the [dependency proxy](../packages/dependency_proxy/_index.md). Available only when the dependency proxy is enabled. |
 | `sudo`             | Grants permission to perform API actions as any user in the system, when authenticated as an administrator.                                                                                                                                                                                                        |
-| `admin_mode`       | Grants permission to perform API actions as an administrator, when Admin Mode is enabled. ([Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/107875) in GitLab 15.8. Available on GitLab Self-Managed only.)                                                                                                                             |
+| `admin_mode`       | Grants permission to perform API actions when [Admin Mode](../../administration/settings/sign_in_restrictions.md#admin-mode) is enabled. [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/107875) in GitLab 15.8. Available only to administrators on GitLab Self-Managed instances. |
 | `create_runner`    | Grants permission to create runners.                                                                                                                                                                                                                                                                               |
 | `manage_runner`    | Grants permission to manage runners.                                                                    |
 | `ai_features`      | This scope:<br>- Grants permission to perform API actions for features like GitLab Duo, Code Suggestions API and Duo Chat API.<br>- Does not work for GitLab Self-Managed versions 16.5, 16.6, and 16.7.<br>For GitLab Duo plugin for JetBrains, this scope:<br>- Supports users with AI features enabled in the GitLab Duo plugin for JetBrains.<br>- Addresses a security vulnerability in JetBrains IDE plugins that could expose personal access tokens.<br>- Is designed to minimize potential risks for GitLab Duo plugin users by limiting the impact of compromised tokens.<br>For all other extensions, see the individual scope requirements in their documentation.                                                                                                                                |
@@ -337,14 +335,14 @@ automatically applied:
 
 {{< history >}}
 
-- Sixty and thirty day expiry notification emails [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/464040) in GitLab 17.6 [with a flag](../../administration/feature_flags.md) named `expiring_pats_30d_60d_notifications`. Disabled by default.
-- Sixty and thirty day notification emails [generally available](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/173792) in GitLab 17.7. Feature flag `expiring_pats_30d_60d_notifications` removed.
+- 60 and 30 day expiry notifications [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/464040) in GitLab 17.6 [with a flag](../../administration/feature_flags.md) named `expiring_pats_30d_60d_notifications`. Disabled by default.
+- 60 and 30 day notifications [generally available](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/173792) in GitLab 17.7. Feature flag `expiring_pats_30d_60d_notifications` removed.
 
 {{< /history >}}
 
 GitLab runs a check every day at 1:00 AM UTC to identify personal access tokens that are expiring in the near future. The owners of these tokens are notified by email when these tokens expire in a certain number of days. The number of days differs depending on the version of GitLab:
 
-- In GitLab 17.6 and later, personal access token owners are notified by email when the check identifies their personal access tokens as expiring in the next sixty days. An additional email is sent when the check identifies their group access tokens as expiring in the next thirty days.
+- In GitLab 17.6 and later, personal access token owners are notified by email when the check identifies their personal access tokens as expiring in the next 60 days. An additional email is sent when the check identifies their group access tokens as expiring in the next 30 days.
 - Personal access token owners are notified by email when the check identifies their group access tokens as expiring in the next seven days.
 
 ### Personal access token expiry calendar
@@ -386,7 +384,7 @@ Prerequisites:
 
 You can now create personal access tokens for a service account user with no expiry date.
 
-## Require DPoP headers with personal access tokens
+## Use DPoP with personal access tokens
 
 {{< details >}}
 
@@ -416,14 +414,17 @@ signed DPoP header requires your corresponding private SSH key.
 
 {{< alert type="note" >}}
 
-If you enable this feature, all REST and GraphQL API requests without a valid DPoP header fail with a `DpopValidationError`.
+If you enable this feature, all API requests without a valid DPoP header return a `DpopValidationError` error.
+
+DPoP header is not required for Git operations over HTTPS that include an access token.
 
 {{< /alert >}}
 
 Prerequisites:
 
-- You must have [added at least one public SSH key](../ssh.md#add-an-ssh-key-to-your-gitlab-account)
-  to your account, with the **Usage type** of **Signing**, or **Authentication & Signing**.
+- You must [add at least one public SSH key](../ssh.md#add-an-ssh-key-to-your-gitlab-account)
+  to your account, with a **Usage type** of **Signing** or **Authentication & Signing**.
+  - Your SSH key type must be RSA.
 - You must have installed and configured the [GitLab CLI](../../editor_extensions/gitlab_cli/_index.md)
   for your GitLab account.
 
@@ -432,14 +433,14 @@ To require DPoP on all calls to the REST and GraphQL APIs:
 1. On the left sidebar, select your avatar.
 1. Select **Edit profile**.
 1. On the left sidebar, select **Access Tokens**.
-1. Go to the **Use Demonstrating Proof of Possession** section, and select **Enable DPoP**.
+1. Go to the **Use Demonstrating Proof of Possession (DPoP)** section, and select **Enable DPoP**.
 1. Select **Save changes**.
 1. To generate a DPoP header with the [GitLab CLI](../../editor_extensions/gitlab_cli/_index.md),
    run this command in your terminal. Replace `<your_access_token>` with your access token, and `~/.ssh/id_rsa`
    with the location of your private key:
 
    ```shell
-    bin/glab auth dpop-gen --pat "<your_access_token>" --private-key ~/.ssh/id_rsa
+    glab auth dpop-gen --pat "<your_access_token>" --private-key ~/.ssh/id_rsa
    ```
 
 The DPoP header you generated in the CLI can be used:
@@ -465,7 +466,7 @@ The DPoP header you generated in the CLI can be used:
    "https://gitlab.example.com/api/graphql"
   ```
 
-To learn more about DPoP headers, see the blueprint
+To learn more about DPoP, see the blueprint
 [Sender Constraining Personal Access Tokens](https://gitlab.com/gitlab-com/gl-security/product-security/appsec/security-feature-blueprints/-/tree/main/sender_constraining_access_tokens).
 
 ## Create a personal access token programmatically

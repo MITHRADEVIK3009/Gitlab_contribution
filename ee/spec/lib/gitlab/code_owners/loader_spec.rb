@@ -128,7 +128,7 @@ RSpec.describe Gitlab::CodeOwners::Loader, feature_category: :source_code_manage
         expect(loader.entries).to contain_exactly(expected_entry)
 
         expect(loader.members.size).to eq(4)
-        expect(loader.members.flat_map(&:role).uniq).to match_array(['software_developer'])
+        expect(loader.members).to all(satisfy { |user| project.team.developer?(user) })
 
         entry = loader.entries.first
         expect(entry.roles).to contain_exactly(30)
@@ -294,24 +294,18 @@ RSpec.describe Gitlab::CodeOwners::Loader, feature_category: :source_code_manage
     subject { loader.track_file_validation }
 
     context 'when file has no linting error' do
-      context 'when the validate_codeowner_users flag is not enabled' do
+      context 'and accessible_code_owners_validation is disabled' do
         before do
-          stub_feature_flags(validate_codeowner_users: false)
+          stub_feature_flags(accessible_code_owners_validation: false)
         end
 
-        it 'sends no snowplow event' do
+        it 'sends errors for invalid user references', :aggregate_failures do
           subject
 
-          expect_no_snowplow_event(category: described_class.name)
+          expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'owner_without_permission', project: project, extra: { file_path: "CODEOWNERS", line_number: 2 })
+          expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'owner_without_permission', project: project, extra: { file_path: "CODEOWNERS", line_number: 3 })
+          expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'owner_without_permission', project: project, extra: { file_path: "CODEOWNERS", line_number: 3 })
         end
-      end
-
-      it 'sends errors for invalid user references' do
-        subject
-
-        expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'owner_without_permission', project: project, extra: { file_path: "CODEOWNERS", line_number: 2 })
-        expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'owner_without_permission', project: project, extra: { file_path: "CODEOWNERS", line_number: 3 })
-        expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'owner_without_permission', project: project, extra: { file_path: "CODEOWNERS", line_number: 3 })
       end
     end
 
@@ -331,7 +325,6 @@ RSpec.describe Gitlab::CodeOwners::Loader, feature_category: :source_code_manage
 
         expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'missing_entry_owner', project: project, extra: { file_path: "CODEOWNERS", line_number: 2 })
         expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'invalid_section_format', project: project, extra: { file_path: "CODEOWNERS", line_number: 4 })
-        expect_snowplow_event(category: described_class.name, action: 'file_validation', label: 'missing_entry_owner', project: project, extra: { file_path: "CODEOWNERS", line_number: 4 })
       end
     end
   end

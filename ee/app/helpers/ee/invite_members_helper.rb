@@ -38,7 +38,7 @@ module EE
           dataset[:has_bso_feature_enabled] = true.to_s
           dataset[:add_seats_href] = help_page_url(
             "subscriptions/self_managed/_index.md",
-            anchor: "add-seats-to-a-subscription"
+            anchor: "buy-seats-for-a-subscription"
           )
         else
           dataset[:add_seats_href] = add_seats_url(source.root_ancestor)
@@ -77,15 +77,6 @@ module EE
         remaining_seats: free_user_cap.remaining_seats,
         free_users_limit: ::Namespaces::FreeUserCap.dashboard_limit
       }
-    end
-
-    override :users_filter_data
-    def users_filter_data(group)
-      root_group = group&.root_ancestor
-
-      return {} unless root_group&.enforced_sso? && root_group.saml_provider&.id
-
-      { users_filter: 'saml_provider_id', filter_id: root_group.saml_provider.id }
     end
 
     def overage_members_modal_available

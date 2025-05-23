@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class DastScannerProfile < ::Gitlab::Database::SecApplicationRecord
+class DastScannerProfile < ::SecApplicationRecord
   include Sanitizable
 
   belongs_to :project
@@ -12,7 +12,7 @@ class DastScannerProfile < ::Gitlab::Database::SecApplicationRecord
   scope :with_name, ->(name) { where(name: name) }
   scope :with_project, -> { includes(:project) }
 
-  enum scan_type: {
+  enum :scan_type, {
     passive: 1,
     active: 2
   }

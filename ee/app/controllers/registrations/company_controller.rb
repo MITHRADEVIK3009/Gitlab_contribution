@@ -15,6 +15,7 @@ module Registrations
     before_action :verify_in_onboarding_flow!
 
     feature_category :onboarding
+    urgency :low, [:create]
 
     helper_method :onboarding_status_presenter
 
@@ -58,7 +59,6 @@ module Registrations
       params.permit(
         *::Onboarding::StatusPresenter::PASSED_THROUGH_PARAMS,
         :company_name,
-        :company_size,
         :first_name,
         :last_name,
         :phone_number,

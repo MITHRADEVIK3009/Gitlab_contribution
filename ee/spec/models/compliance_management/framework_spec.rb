@@ -26,6 +26,12 @@ RSpec.describe ComplianceManagement::Framework, :models, feature_category: :comp
       is_expected.to have_many(:compliance_requirements)
         .class_name('ComplianceManagement::ComplianceFramework::ComplianceRequirement')
     }
+
+    it {
+      is_expected.to have_many(:security_policies)
+        .class_name('Security::Policy')
+        .through(:compliance_framework_security_policies)
+    }
   end
 
   describe 'validations' do
@@ -129,6 +135,73 @@ RSpec.describe ComplianceManagement::Framework, :models, feature_category: :comp
     end
   end
 
+  describe '#approval_settings_from_security_policies' do
+    let_it_be(:framework) { create(:compliance_framework) }
+    let_it_be(:policy_configuration1) { create(:security_orchestration_policy_configuration) }
+    let_it_be(:policy_configuration2) { create(:security_orchestration_policy_configuration) }
+    let_it_be(:project1) { create(:project) }
+    let_it_be(:project2) { create(:project) }
+
+    let_it_be(:policy1) do
+      create(:compliance_framework_security_policy,
+        framework: framework,
+        policy_configuration: policy_configuration1,
+        policy_index: 0)
+    end
+
+    let_it_be(:policy2) do
+      create(:compliance_framework_security_policy,
+        framework: framework,
+        policy_configuration: policy_configuration2,
+        policy_index: 0)
+    end
+
+    let_it_be(:scan_policy_read1) do
+      create(:scan_result_policy_read, :prevent_approval_by_author,
+        security_orchestration_policy_configuration: policy_configuration1,
+        project: project1)
+    end
+
+    let_it_be(:scan_policy_read2) do
+      create(:scan_result_policy_read, :prevent_approval_by_commit_author,
+        security_orchestration_policy_configuration: policy_configuration1,
+        project: project2)
+    end
+
+    let_it_be(:scan_policy_read3) do
+      create(:scan_result_policy_read, :blocking_protected_branches,
+        security_orchestration_policy_configuration: policy_configuration2,
+        project: project1)
+    end
+
+    context 'when framework has multiple policy configurations with scan result policy reads' do
+      it 'returns all associated project approval settings for a single project' do
+        approval_settings = framework.approval_settings_from_security_policies(project1)
+
+        expect(approval_settings).to contain_exactly(
+          { "prevent_approval_by_author" => true },
+          { "block_branch_modification" => true }
+        )
+      end
+
+      it 'returns all associated project approval settings for multiple projects' do
+        approval_settings = framework.approval_settings_from_security_policies([project1, project2])
+
+        expect(approval_settings).to contain_exactly(
+          { "prevent_approval_by_author" => true },
+          { "prevent_approval_by_commit_author" => true },
+          { "block_branch_modification" => true }
+        )
+      end
+
+      it 'returns empty array for a project with no policy reads' do
+        project3 = create(:project)
+
+        expect(framework.approval_settings_from_security_policies(project3)).to eq([])
+      end
+    end
+  end
+
   describe 'scopes' do
     let_it_be(:project) { create(:project) }
     let_it_be(:namespace) { create(:group) }
@@ -170,6 +243,120 @@ RSpec.describe ComplianceManagement::Framework, :models, feature_category: :comp
 
         expect(ordered_frameworks.pluck(:name)).to eq(['Framework with pipeline', 'First Framework',
           'Second Framework', 'Third Framework'])
+      end
+    end
+
+    describe '.with_requirements_and_controls' do
+      let_it_be(:framework) { create(:compliance_framework) }
+      let_it_be(:requirement) { create(:compliance_requirement, framework: framework) }
+      let_it_be(:internal_control) do
+        create(:compliance_requirements_control, compliance_requirement: requirement)
+      end
+
+      let_it_be(:external_control) do
+        create(:compliance_requirements_control, :external, compliance_requirement: requirement)
+      end
+
+      it 'includes frameworks with controls' do
+        expect(described_class.with_requirements_and_controls).to include(framework)
+      end
+
+      it 'includes all controls' do
+        controls = described_class.with_requirements_and_controls
+                                  .first
+                                  .compliance_requirements
+                                  .first
+                                  .compliance_requirements_controls
+
+        expect(controls).to contain_exactly(internal_control, external_control)
+      end
+    end
+
+    describe '.with_project_settings' do
+      let_it_be(:framework) { create(:compliance_framework) }
+      let_it_be(:project_setting) do
+        create(:compliance_framework_project_setting,
+          compliance_management_framework: framework,
+          project: project
+        )
+      end
+
+      it 'includes frameworks with project settings' do
+        expect(described_class.with_project_settings).to include(framework)
+      end
+
+      it 'excludes frameworks without project settings' do
+        framework_without_settings = create(:compliance_framework)
+
+        expect(described_class.with_project_settings).not_to include(framework_without_settings)
+      end
+    end
+
+    describe '.with_active_controls' do
+      let_it_be(:framework) { create(:compliance_framework) }
+      let_it_be(:requirement) { create(:compliance_requirement, framework: framework) }
+      let_it_be(:internal_control) do
+        create(:compliance_requirements_control, compliance_requirement: requirement)
+      end
+
+      let_it_be(:project_setting) do
+        create(:compliance_framework_project_setting,
+          compliance_management_framework: framework,
+          project: project
+        )
+      end
+
+      let_it_be(:mixed_framework) { create(:compliance_framework) }
+      let_it_be(:mixed_requirement) { create(:compliance_requirement, framework: mixed_framework) }
+      let_it_be(:mixed_internal_control) do
+        create(:compliance_requirements_control, compliance_requirement: mixed_requirement)
+      end
+
+      let_it_be(:mixed_external_control) do
+        create(:compliance_requirements_control, :external, compliance_requirement: mixed_requirement)
+      end
+
+      let_it_be(:mixed_project_setting) do
+        create(:compliance_framework_project_setting,
+          compliance_management_framework: mixed_framework,
+          project: project
+        )
+      end
+
+      let_it_be(:external_only_framework) { create(:compliance_framework) }
+      let_it_be(:external_requirement) { create(:compliance_requirement, framework: external_only_framework) }
+      let_it_be(:external_only_control) do
+        create(:compliance_requirements_control, :external, compliance_requirement: external_requirement)
+      end
+
+      let_it_be(:external_project_setting) do
+        create(:compliance_framework_project_setting,
+          compliance_management_framework: external_only_framework,
+          project: project
+        )
+      end
+
+      it 'includes frameworks with all controls and project settings' do
+        result = described_class.with_active_controls
+
+        expect(result).to include(framework)
+        expect(result).to include(mixed_framework)
+        expect(result).to include(external_only_framework)
+        expect(result.count).to eq(3)
+      end
+
+      it 'excludes frameworks without project settings' do
+        framework_without_settings = create(:compliance_framework)
+        requirement = create(:compliance_requirement, framework: framework_without_settings)
+        create(:compliance_requirements_control, compliance_requirement: requirement)
+
+        expect(described_class.with_active_controls).not_to include(framework_without_settings)
+      end
+
+      it 'returns unique results' do
+        result = described_class.with_active_controls
+
+        expect(result.count).to eq(result.distinct.count)
       end
     end
   end

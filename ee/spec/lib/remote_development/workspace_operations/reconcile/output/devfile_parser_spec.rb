@@ -22,8 +22,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
       name: "name",
       namespace: "namespace",
       deployment_resource_version: "1",
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING,
-      actual_state: RemoteDevelopment::WorkspaceOperations::States::STOPPED,
+      desired_state: states_module::RUNNING,
+      actual_state: states_module::STOPPED,
       processed_devfile: example_processed_devfile_yaml,
       user: user,
       agent: agent,
@@ -36,8 +36,6 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
 
   let(:processed_devfile_yaml) do
     yaml = example_processed_devfile_yaml
-
-    puts yaml
 
     # Add additional entries to the processed devfile yaml to ensure full coverage of all DevfileParser logic
     hash = yaml_safe_load_symbolized(yaml)
@@ -79,7 +77,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
   let(:labels) { {} }
   let(:annotations) { {} }
 
-  let(:k8s_resources_params) do
+  let(:params) do
     {
       name: workspace.name,
       namespace: workspace.namespace,
@@ -115,14 +113,16 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
       agent_labels: agent_labels,
       agent_annotations: agent_annotations,
       image_pull_secrets: image_pull_secrets,
+      include_scripts_resources: false,
       core_resources_only: true
     )
   end
 
-  subject(:k8s_resources_for_workspace_core) do
+  subject(:resources_from_devfile_parser) do
+    # noinspection RubyMismatchedArgumentType -- We are passing a test double
     described_class.get_all(
-      processed_devfile: processed_devfile_yaml,
-      k8s_resources_params: k8s_resources_params,
+      processed_devfile_yaml: processed_devfile_yaml,
+      params: params,
       logger: logger
     )
   end
@@ -145,9 +145,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
 
       it 'returns workspace_resources with allow_privilege_escalation set to true',
         :unlimited_max_formatted_output_length do
-        expect(k8s_resources_for_workspace_core).to eq(expected_workspace_resources)
+        expect(resources_from_devfile_parser).to eq(expected_workspace_resources)
 
-        k8s_resources_for_workspace_core => [
+        resources_from_devfile_parser => [
           *_,
           {
             kind: "Deployment",
@@ -181,9 +181,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
       let(:use_kubernetes_user_namespaces) { true }
 
       it 'returns workspace_resources with hostUsers set to true' do
-        expect(k8s_resources_for_workspace_core).to eq(expected_workspace_resources)
+        expect(resources_from_devfile_parser).to eq(expected_workspace_resources)
 
-        k8s_resources_for_workspace_core => [
+        resources_from_devfile_parser => [
           *_,
           {
             kind: "Deployment",
@@ -217,7 +217,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Devfil
           workspace_namespace: workspace.namespace,
           devfile_parser_error: "some error"
         )
-        expect(k8s_resources_for_workspace_core).to eq([])
+        expect(resources_from_devfile_parser).to eq([])
       end
     end
 

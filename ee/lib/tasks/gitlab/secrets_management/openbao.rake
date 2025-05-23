@@ -23,9 +23,9 @@ Usage: rake "gitlab:secrets_management:openbao:clone[/installation/dir]")
 
         # As per https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal/-/packages/
         checksums_sha256 = {
-          'bao-darwin-arm64' => 'bf07ea0bb01e18ad6d8a79f2a572eeb14fc91cfb933aa84041d4cdc61ad3afe0',
-          'bao-darwin-amd64' => '4459398d7f13c680d09eb956aa3bb87f754ae8cfb7028688c4d1b49c4102cc08',
-          'bao-linux-amd64' => '865240e363a34d413c118ccd560ae1d29d6dad126da02a4fe36a2cdf6b19e29d'
+          'bao-darwin-arm64' => 'c6a50918e4ed9f264fda7fc22abffb9f8430a6c6f3f9c4714b5cf74a1ed64c21',
+          'bao-darwin-amd64' => 'b0a14071b5b399d02c32340a16d040b6c59f2005b6470a8a148c3b2da4f20eaa',
+          'bao-linux-amd64' => '40b966fb3424f758895794ed30006ca188e55af973729699c17461bb51d09da8'
         }
 
         os = Gem::Platform.local.os

@@ -109,6 +109,14 @@ module EE
           model_class.constantize
         end
 
+        def self.replicable_title
+          s_('Geo|Dummy')
+        end
+
+        def self.replicable_title_plural
+          s_('Geo|Dummies')
+        end
+
         def geo_handle_after_checksum_succeeded
           true
         end
@@ -143,6 +151,14 @@ module EE
 
         def self.selective_sync_scope(node, **_params)
           all
+        end
+
+        def self.replicable_title
+          s_('Geo|Dummy')
+        end
+
+        def self.replicable_title_plural
+          s_('Geo|Dummies')
         end
       end
 
@@ -249,8 +265,6 @@ module EE
           inverse_of: :_test_dummy_model_with_separate_state,
           foreign_key: :_test_dummy_model_with_separate_state_id
 
-        after_save :save_verification_details
-
         scope :available_verifiables, -> { joins(:_test_dummy_model_state) }
 
         def verification_state_object
@@ -259,6 +273,14 @@ module EE
 
         def self.selective_sync_scope(node, **_params)
           all
+        end
+
+        def self.replicable_title
+          s_('Geo|Dummy')
+        end
+
+        def self.replicable_title_plural
+          s_('Geo|Dummies')
         end
 
         def self.replicables_for_current_secondary(primary_key_in)

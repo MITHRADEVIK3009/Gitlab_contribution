@@ -38,6 +38,13 @@ module EE
           description: 'The historical number of vulnerabilities per day for the project.',
           resolver: ::Resolvers::VulnerabilitiesCountPerDayResolver
 
+        field :vulnerability_statistic, ::Types::Security::VulnerabilityStatisticType,
+          null: true,
+          description: 'Counts for each vulnerability severity in the project.',
+          authorize: :read_vulnerability_statistics,
+          skip_type_authorization: :read_vulnerability_statistics,
+          experiment: { milestone: '18.0' }
+
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
           description: 'Counts for each vulnerability severity in the project.',
@@ -75,6 +82,22 @@ module EE
           description: 'Compliance standards adherence for the project.',
           resolver: ::Resolvers::Projects::ComplianceStandards::ProjectAdherenceResolver,
           authorize: :read_compliance_adherence_report
+
+        field :compliance_control_status,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectControlStatusType.connection_type,
+          null: true,
+          description: 'Compliance control statuses for a project.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::ProjectControlStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '17.11' }
+
+        field :compliance_requirement_statuses,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusType.connection_type,
+          null: true,
+          description: 'Compliance requirement statuses for a project.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '18.0' }
 
         field :security_dashboard_path, GraphQL::Types::String,
           description: "Path to project's security dashboard.",
@@ -200,6 +223,14 @@ module EE
           extras: [:lookahead],
           resolver: ::Resolvers::PathLocksResolver
 
+        field :security_policies,
+          ::Types::SecurityOrchestration::SecurityPolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'All security policies of the project.',
+          resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyResolver,
+          experiment: { milestone: '18.1' }
+
         field :vulnerability_management_policies,
           ::Types::Security::VulnerabilityManagementPolicyType.connection_type,
           calls_gitaly: true,
@@ -214,6 +245,13 @@ module EE
           null: true,
           description: 'Pipeline Execution Policies of the project.',
           resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionPolicyResolver
+
+        field :pipeline_execution_schedule_policies,
+          ::Types::SecurityOrchestration::PipelineExecutionSchedulePolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'Pipeline Execution Schedule Policies of the namespace.',
+          resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionSchedulePolicyResolver
 
         field :scan_execution_policies,
           ::Types::SecurityOrchestration::ScanExecutionPolicyType.connection_type,
@@ -372,6 +410,15 @@ module EE
           description: 'Software dependencies used by the project.',
           resolver: ::Resolvers::Sbom::DependenciesResolver
 
+        field :dependency_paths,
+          [::Types::Sbom::DependencyPathType],
+          null: true,
+          authorize: :read_dependency,
+          description: 'Ancestor dependency paths for a dependency used by the project. \
+          Returns `null` if `dependency_graph_graphql` feature flag is disabled.',
+          resolver: ::Resolvers::Sbom::DependencyPathsResolver,
+          experiment: { milestone: '17.10' }
+
         field :components,
           [::Types::Sbom::ComponentType],
           null: true,
@@ -379,6 +426,14 @@ module EE
           description: 'Find software dependencies by name.',
           resolver: ::Resolvers::Sbom::ComponentResolver,
           experiment: { milestone: '17.9' }
+
+        field :component_versions,
+          ::Types::Sbom::ComponentVersionType.connection_type,
+          null: false,
+          authorize: :read_dependency,
+          description: 'Find software dependency versions by component name.',
+          resolver: ::Resolvers::Sbom::ComponentVersionResolver,
+          experiment: { milestone: '17.10' }
 
         field :merge_requests_disable_committers_approval, GraphQL::Types::Boolean,
           null: false,
@@ -419,6 +474,8 @@ module EE
         field :member_roles, ::Types::MemberRoles::MemberRoleType.connection_type,
           null: true, description: 'Member roles available for the group.',
           resolver: ::Resolvers::MemberRoles::RolesResolver,
+          authorize: :read_member_role,
+          skip_type_authorization: :read_member_role,
           experiment: { milestone: '16.5' }
 
         field :ci_subscriptions_projects,
@@ -499,22 +556,6 @@ module EE
           description: 'Aggregated usage counts within the project',
           experiment: { milestone: '17.2' }
 
-        field :marked_for_deletion_on, ::Types::TimeType,
-          null: true,
-          description: 'Date when project was scheduled to be deleted.',
-          experiment: { milestone: '16.10' }
-
-        field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
-          null: false,
-          description: 'Indicates if delayed project deletion is enabled.',
-          method: :adjourned_deletion?,
-          experiment: { milestone: '16.11' }
-
-        field :permanent_deletion_date, GraphQL::Types::String,
-          null: true,
-          description: 'Date when project will be deleted if delayed project deletion is enabled.',
-          experiment: { milestone: '16.11' }
-
         field :saved_replies,
           ::Types::Projects::SavedReplyType.connection_type,
           null: true,
@@ -580,6 +621,17 @@ module EE
         field :target_branch_rules, ::Types::Projects::TargetBranchRuleType.connection_type,
           null: true,
           description: 'Target branch rules of the project.'
+
+        field :analyzer_statuses, [::Types::Security::AnalyzerProjectStatusType],
+          null: true,
+          description: 'Status for all analyzers in the project.',
+          experiment: { milestone: '18.0' }
+
+        field :duo_agentic_chat_available, ::GraphQL::Types::Boolean,
+          null: true,
+          resolver: ::Resolvers::Ai::ProjectAgenticChatAccessResolver,
+          experiment: { milestone: '18.1' },
+          description: 'User access to Duo agentic Chat feature.'
       end
 
       def tracking_key
@@ -643,22 +695,32 @@ module EE
         project
       end
 
-      def marked_for_deletion_on
-        ## marked_for_deletion_at is deprecated in our v5 REST API in favor of marked_for_deletion_on
-        ## https://docs.gitlab.com/ee/api/projects.html#removals-in-api-v5
-        return unless project.adjourned_deletion?
-
-        project.marked_for_deletion_at
-      end
-
-      def permanent_deletion_date
-        if project.adjourned_deletion? || License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-          project.permanent_deletion_date(Time.now.utc).strftime('%F')
-        end
-      end
-
       def duo_workflow_status_check
         ::Ai::DuoWorkflows::EnablementCheckService.new(project: object, current_user: current_user).execute
+      end
+
+      def vulnerability_statistic
+        return unless ::Feature.enabled?(:security_inventory_dashboard, object.group&.root_ancestor)
+        return unless object.licensed_feature_available?(:security_inventory)
+
+        object.vulnerability_statistic
+      end
+
+      def analyzer_statuses
+        BatchLoader::GraphQL.for(object).batch do |projects, loader|
+          namespaces = projects.map(&:project_namespace).uniq
+
+          ::Namespaces::Preloaders::NamespaceRootAncestorPreloader.new(namespaces).execute if namespaces.present?
+
+          projects.each do |project|
+            unless ::Feature.enabled?(:security_inventory_dashboard, project.root_ancestor) &&
+                project.licensed_feature_available?(:security_inventory)
+              next loader.call(project, nil)
+            end
+
+            loader.call(project, project.analyzer_statuses)
+          end
+        end
       end
     end
   end

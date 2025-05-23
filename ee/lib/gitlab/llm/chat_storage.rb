@@ -5,25 +5,15 @@ module Gitlab
     class ChatStorage
       include Gitlab::Utils::StrongMemoize
 
-      SUPPORTED_EXTRAS = ['resource_content'].freeze
       POSTGRESQL_STORAGE = "postgresql"
 
-      delegate :messages, :current_thread, :add, :set_has_feedback, :clear!, to: :postgres_storage
+      delegate :messages, :current_thread, :add, :clear!, to: :postgres_storage
 
-      def initialize(user, agent_version_id = nil, thread = nil)
+      def initialize(user, agent_version_id = nil, thread = nil, thread_fallback: true)
         @user = user
         @agent_version_id = agent_version_id
         @thread = thread
-      end
-
-      def update_message_extras(request_id, key, value)
-        raise ArgumentError, "The key #{key} is not supported" unless key.in?(SUPPORTED_EXTRAS)
-
-        message = messages.find { |m| m.request_id == request_id }
-        return unless message
-
-        message.extras[key] = value
-        postgres_storage.update_message_extras(message)
+        @thread_fallback = thread_fallback
       end
 
       def messages_by(filters = {})
@@ -46,7 +36,7 @@ module Gitlab
 
       def messages_up_to(message_id)
         all = messages
-        idx = all.rindex { |m| m.id == message_id }
+        idx = all.rindex { |m| m.message_xid == message_id }
         idx ? all.first(idx + 1) : []
       end
 
@@ -67,7 +57,7 @@ module Gitlab
 
       def postgres_storage
         @postgres_storage ||= storage_class(POSTGRESQL_STORAGE)
-          .new(user, agent_version_id, thread)
+          .new(user, agent_version_id, thread, thread_fallback: @thread_fallback)
       end
     end
   end

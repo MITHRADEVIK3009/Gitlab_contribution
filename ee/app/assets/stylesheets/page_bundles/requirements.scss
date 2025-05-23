@@ -18,9 +18,7 @@
     // elements within `issuable_body.vue`
     // and are specific to requirements.
     .title-container {
-      border-bottom-style: solid;
-      border-bottom-color: $gray-100;
-      border-bottom-width: $gl-border-size-1;
+      @apply gl-border-b;
       display: flex;
       padding-bottom: $gl-spacing-scale-3;
       align-items: flex-start;
@@ -78,7 +76,7 @@
 #export-requirements {
   .scrollbox {
     border: 1px solid var(--gray-200, $gray-200);
-    border-radius: $gl-border-radius-base;
+    @apply gl-rounded-base;
     position: relative;
 
     .scrollbox-header {
@@ -97,7 +95,7 @@
       width: 100%;
       background-image: linear-gradient(180deg, transparent 0%, $white 100%);
       z-index: 1;
-      border-radius: $gl-border-radius-base;
+      @apply gl-rounded-base;
     }
   }
 

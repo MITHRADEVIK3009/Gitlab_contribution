@@ -3,6 +3,9 @@
 module Ai
   module DuoWorkflows
     class Workflow < ::ApplicationRecord
+      include FromUnion
+      include EachBatch
+
       self.table_name = :duo_workflows_workflows
 
       belongs_to :user
@@ -10,16 +13,24 @@ module Ai
       has_many :checkpoints, class_name: 'Ai::DuoWorkflows::Checkpoint'
       has_many :checkpoint_writes, class_name: 'Ai::DuoWorkflows::CheckpointWrite'
       has_many :events, class_name: 'Ai::DuoWorkflows::Event'
+      has_many :workflows_workloads, class_name: 'Ai::DuoWorkflows::WorkflowsWorkload'
+      has_many :workloads, through: :workflows_workloads, disable_joins: true
 
       validates :status, presence: true
       validates :goal, length: { maximum: 4096 }
 
       validate :only_known_agent_priviliges
+      validate :only_known_pre_approved_agent_privileges
+      validate :pre_approved_privileges_included_in_agent_privileges, on: :create
 
       scope :for_user_with_id!, ->(user_id, id) { find_by!(user_id: user_id, id: id) }
       scope :for_user, ->(user_id) { where(user_id: user_id) }
       scope :for_project, ->(project) { where(project: project) }
+      scope :with_stale_running, ->(time) {
+        with_status(:running).where(updated_at: ...time).order(updated_at: :asc, id: :asc)
+      }
 
+      scope :with_workflow_definition, ->(definition) { where(workflow_definition: definition) }
       class AgentPrivileges
         READ_WRITE_FILES  = 1
         READ_ONLY_GITLAB  = 2
@@ -66,6 +77,39 @@ module Ai
         end
       end
 
+      def chat?
+        workflow_definition == 'chat'
+      end
+
+      private
+
+      def only_known_pre_approved_agent_privileges
+        return if pre_approved_agent_privileges.nil?
+
+        pre_approved_agent_privileges.each do |privilege|
+          next if AgentPrivileges::ALL_PRIVILEGES.key?(privilege)
+
+          errors.add(:pre_approved_agent_privileges, "contains an invalid value #{privilege}")
+        end
+      end
+
+      def pre_approved_privileges_included_in_agent_privileges
+        # both columns will use db default values which are equal
+        return if pre_approved_agent_privileges.nil? && agent_privileges.nil?
+
+        pre_approved_privileges_with_defaults = pre_approved_agent_privileges || AgentPrivileges::DEFAULT_PRIVILEGES
+        agent_privileges_with_defaults = agent_privileges || AgentPrivileges::DEFAULT_PRIVILEGES
+
+        pre_approved_privileges_with_defaults.each do |privilege|
+          next if agent_privileges_with_defaults.include?(privilege)
+
+          errors.add(
+            :pre_approved_agent_privileges,
+            "contains privilege #{privilege} not present in agent_privileges"
+          )
+        end
+      end
+
       state_machine :status, initial: :created do
         event :start do
           transition created: :running
@@ -79,8 +123,21 @@ module Ai
           transition running: :input_required
         end
 
+        event :require_plan_approval do
+          transition running: :plan_approval_required
+        end
+
+        event :require_tool_call_approval do
+          transition running: :tool_call_approval_required
+        end
+
         event :resume do
-          transition [:paused, :input_required] => :running
+          transition [
+            :paused,
+            :input_required,
+            :plan_approval_required,
+            :tool_call_approval_required
+          ] => :running
         end
 
         event :retry do
@@ -92,11 +149,25 @@ module Ai
         end
 
         event :drop do
-          transition [:created, :running, :paused, :input_required] => :failed
+          transition [
+            :created,
+            :running,
+            :paused,
+            :input_required,
+            :plan_approval_required,
+            :tool_call_approval_required
+          ] => :failed
         end
 
         event :stop do
-          transition [:created, :running, :paused, :input_required] => :stopped
+          transition [
+            :created,
+            :running,
+            :paused,
+            :input_required,
+            :plan_approval_required,
+            :tool_call_approval_required
+          ] => :stopped
         end
 
         state :created, value: 0
@@ -106,6 +177,8 @@ module Ai
         state :failed, value: 4
         state :stopped, value: 5
         state :input_required, value: 6
+        state :plan_approval_required, value: 7
+        state :tool_call_approval_required, value: 8
       end
     end
   end

@@ -1,6 +1,6 @@
 <script>
 import { GlButton } from '@gitlab/ui';
-import axios from 'axios';
+import axios from '~/lib/utils/axios_utils';
 import { createAlert } from '~/alert';
 import { TYPE_ISSUE } from '~/issues/constants';
 import { joinPaths, visitUrl } from '~/lib/utils/url_utility';
@@ -20,9 +20,6 @@ export default {
   inject: {
     vulnerabilityId: {
       default: 0,
-    },
-    projectFingerprint: {
-      default: '',
     },
     newIssueUrl: {
       default: '',
@@ -58,16 +55,17 @@ export default {
     },
   },
   data() {
-    this.store = new RelatedIssuesStore();
+    const store = new RelatedIssuesStore();
 
     return {
       isProcessingAction: false,
-      state: this.store.state,
+      state: store.state,
       isFetching: false,
       isSubmitting: false,
       isFormVisible: false,
       errorMessage: null,
       inputValue: '',
+      store,
     };
   },
   computed: {

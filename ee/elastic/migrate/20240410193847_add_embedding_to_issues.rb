@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddEmbeddingToIssues < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   skip_if -> { !Gitlab::Elastic::Helper.default.vectors_supported?(:elasticsearch) }
 
@@ -24,4 +24,4 @@ class AddEmbeddingToIssues < Elastic::Migration
   end
 end
 
-AddEmbeddingToIssues.prepend ::Elastic::MigrationObsolete
+AddEmbeddingToIssues.prepend ::Search::Elastic::MigrationObsolete

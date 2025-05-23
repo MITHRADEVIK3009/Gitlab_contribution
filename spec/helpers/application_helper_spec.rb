@@ -281,6 +281,28 @@ RSpec.describe ApplicationHelper do
     end
   end
 
+  describe '#github_url?' do
+    using RSpec::Parameterized::TableSyntax
+
+    let(:user) { build_stubbed(:user) }
+
+    subject { helper.github_url(user) }
+
+    before do
+      user.github = github_name
+    end
+
+    where(:github_name, :github_url) do
+      nil      | ''
+      ''       | ''
+      'dosire' | 'https://github.com/dosire'
+    end
+
+    with_them do
+      it { is_expected.to eq(github_url) }
+    end
+  end
+
   unless Gitlab.jh?
     describe '#promo_host' do
       subject { helper.promo_host }
@@ -760,6 +782,19 @@ RSpec.describe ApplicationHelper do
     end
   end
 
+  describe '#disable_fixed_body_scroll' do
+    it 'disables body scroll' do
+      helper.disable_fixed_body_scroll
+      expect(helper.body_scroll_classes).to eq('')
+    end
+  end
+
+  describe '#body_scroll_classes' do
+    it 'fixes body scroll by default' do
+      expect(helper.body_scroll_classes).to eq('body-fixed-scrollbar')
+    end
+  end
+
   describe '#dispensable_render' do
     context 'when an error occurs in the template to be rendered' do
       before do
@@ -915,7 +950,7 @@ RSpec.describe ApplicationHelper do
 
     shared_examples 'returns icon with tooltip' do
       before do
-        allow(helper).to receive(:sprite_icon).with('spam', css_class: 'gl-align-text-bottom').and_return(mock_svg)
+        allow(helper).to receive(:sprite_icon).with('spam', css_class: 'gl-align-text-bottom', variant: nil).and_return(mock_svg)
       end
 
       it 'returns icon with tooltip' do
@@ -938,20 +973,22 @@ RSpec.describe ApplicationHelper do
       it_behaves_like 'returns icon with tooltip'
     end
 
-    context 'when resource is a project' do
-      let_it_be(:resource) { build(:project) }
-      let(:expected_title) { 'This project is hidden because its creator has been banned' }
-
-      it_behaves_like 'returns icon with tooltip'
-    end
-
     context 'when css_class is provided' do
       let_it_be(:resource) { build(:issue) }
 
       it 'passes the value to sprite_icon' do
-        expect(helper).to receive(:sprite_icon).with('spam', css_class: 'gl-align-text-bottom extra-class').and_return(mock_svg)
+        expect(helper).to receive(:sprite_icon).with('spam', css_class: 'gl-align-text-bottom extra-class', variant: nil).and_return(mock_svg)
 
         helper.hidden_resource_icon(resource, css_class: 'extra-class')
+      end
+    end
+
+    context 'when variant is provided' do
+      let_it_be(:resource) { build(:issue) }
+
+      it 'passes the value to sprite_icon' do
+        expect(helper).to receive(:sprite_icon).with('spam', css_class: 'gl-align-text-bottom', variant: 'subtle').and_return(mock_svg)
+        helper.hidden_resource_icon(resource, variant: 'subtle')
       end
     end
   end

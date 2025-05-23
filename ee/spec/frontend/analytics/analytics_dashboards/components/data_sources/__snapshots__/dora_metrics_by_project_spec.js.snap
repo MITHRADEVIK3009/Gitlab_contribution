@@ -2,6 +2,7 @@
 
 exports[`Dora Metrics by project Data Source for group formats the DORA metrics for the list of projects 1`] = `
 {
+  "count": 2,
   "projects": [
     {
       "__typename": "DoraMetric",

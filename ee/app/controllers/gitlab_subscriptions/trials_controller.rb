@@ -76,7 +76,8 @@ module GitlabSubscriptions
 
         render GitlabSubscriptions::Trials::TrialFormWithErrorsComponent
                  .new(
-                   eligible_namespaces: @eligible_namespaces,
+                   # Sometimes there is a new group created here, so we'll need to recalculate the eligible namespaces.
+                   eligible_namespaces: eligible_namespaces,
                    params: trial_form_params,
                    reason: @result.reason,
                    errors: @result.errors
@@ -95,7 +96,7 @@ module GitlabSubscriptions
 
     def lead_form_params
       params.permit(
-        :first_name, :last_name, :company_name, :company_size, :phone_number, :country, :state
+        :first_name, :last_name, :company_name, :phone_number, :country, :state
       ).to_h.symbolize_keys
     end
 
@@ -122,7 +123,7 @@ module GitlabSubscriptions
 
     def trial_params
       params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :new_group_name, :namespace_id)
-      .with_defaults(organization_id: Current.organization_id).to_h
+      .with_defaults(organization_id: Current.organization.id).to_h
     end
 
     def eligible_namespaces

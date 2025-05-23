@@ -1,8 +1,7 @@
 import Vue, { nextTick } from 'vue';
 import { GlForm, GlFormGroup, GlFormInput, GlFormCheckbox, GlTooltip } from '@gitlab/ui';
 import VueApollo from 'vue-apollo';
-import namespaceWorkItemTypesQueryResponse from 'test_fixtures/graphql/work_items/namespace_work_item_types.query.graphql.json';
-import { sprintf } from '~/locale';
+import namespaceWorkItemTypesQueryResponse from 'test_fixtures/graphql/work_items/project_namespace_work_item_types.query.graphql.json';
 import { stubComponent } from 'helpers/stub_component';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
@@ -13,16 +12,11 @@ import WorkItemGroupsListbox from '~/work_items/components/work_item_links/work_
 import WorkItemProjectsListbox from '~/work_items/components/work_item_links/work_item_projects_listbox.vue';
 import {
   FORM_TYPES,
-  WORK_ITEM_TYPE_ENUM_TASK,
-  WORK_ITEM_TYPE_ENUM_ISSUE,
-  WORK_ITEM_TYPE_VALUE_EPIC,
-  WORK_ITEM_TYPE_VALUE_ISSUE,
-  I18N_WORK_ITEM_CONFIDENTIALITY_CHECKBOX_LABEL,
-  I18N_WORK_ITEM_CONFIDENTIALITY_CHECKBOX_TOOLTIP,
-  SEARCH_DEBOUNCE,
-  WORK_ITEM_TYPE_ENUM_EPIC,
   MAX_WORK_ITEMS,
-  I18N_MAX_WORK_ITEMS_ERROR_MESSAGE,
+  SEARCH_DEBOUNCE,
+  WORK_ITEM_TYPE_NAME_EPIC,
+  WORK_ITEM_TYPE_NAME_ISSUE,
+  WORK_ITEM_TYPE_NAME_TASK,
 } from '~/work_items/constants';
 import projectWorkItemsQuery from '~/work_items/graphql/project_work_items.query.graphql';
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
@@ -30,12 +24,12 @@ import createWorkItemMutation from '~/work_items/graphql/create_work_item.mutati
 import updateWorkItemHierarchyMutation from '~/work_items/graphql/update_work_item_hierarchy.mutation.graphql';
 import namespaceProjectsForLinksWidgetQuery from '~/work_items/graphql/namespace_projects_for_links_widget.query.graphql';
 import {
-  availableWorkItemsResponse,
   createWorkItemMutationResponse,
   updateWorkItemMutationResponse,
+  availableWorkItemsResponse,
   namespaceProjectsList,
   generateWorkItemsListWithId,
-} from '../../mock_data';
+} from 'ee_else_ce_jest/work_items/mock_data';
 
 Vue.use(VueApollo);
 
@@ -75,8 +69,8 @@ describe('WorkItemLinksForm', () => {
     parentIteration = null,
     parentMilestone = null,
     formType = FORM_TYPES.create,
-    parentWorkItemType = WORK_ITEM_TYPE_VALUE_ISSUE,
-    childrenType = WORK_ITEM_TYPE_ENUM_TASK,
+    parentWorkItemType = WORK_ITEM_TYPE_NAME_ISSUE,
+    childrenType = WORK_ITEM_TYPE_NAME_TASK,
     updateMutation = updateMutationResolver,
     createMutation = createMutationResolver,
     isGroup = false,
@@ -230,7 +224,6 @@ describe('WorkItemLinksForm', () => {
 
         await waitForPromises();
 
-        expect(wrapper.vm.childWorkItemType).toEqual(workItemTypeIdForTask);
         expect(createMutationResolver).toHaveBeenCalledWith({
           input: {
             title: 'Create confidential task',
@@ -250,8 +243,8 @@ describe('WorkItemLinksForm', () => {
       beforeEach(async () => {
         await createComponent({
           isGroup: true,
-          parentWorkItemType: WORK_ITEM_TYPE_VALUE_EPIC,
-          childrenType: WORK_ITEM_TYPE_ENUM_ISSUE,
+          parentWorkItemType: WORK_ITEM_TYPE_NAME_EPIC,
+          childrenType: WORK_ITEM_TYPE_NAME_ISSUE,
         });
       });
 
@@ -289,8 +282,8 @@ describe('WorkItemLinksForm', () => {
         await createComponent({
           parentConfidential: true,
           isGroup: true,
-          parentWorkItemType: WORK_ITEM_TYPE_VALUE_EPIC,
-          childrenType: WORK_ITEM_TYPE_ENUM_ISSUE,
+          parentWorkItemType: WORK_ITEM_TYPE_NAME_EPIC,
+          childrenType: WORK_ITEM_TYPE_NAME_ISSUE,
         });
 
         submitForm({ title: 'Create confidential issue', fullPath: projectData[0].fullPath });
@@ -318,8 +311,8 @@ describe('WorkItemLinksForm', () => {
       beforeEach(async () => {
         await createComponent({
           isGroup: true,
-          parentWorkItemType: WORK_ITEM_TYPE_VALUE_EPIC,
-          childrenType: WORK_ITEM_TYPE_ENUM_EPIC,
+          parentWorkItemType: WORK_ITEM_TYPE_NAME_EPIC,
+          childrenType: WORK_ITEM_TYPE_NAME_EPIC,
         });
       });
 
@@ -327,7 +320,6 @@ describe('WorkItemLinksForm', () => {
         expect(findInput().exists()).toBe(true);
         expect(findGroupsSelector().props()).toMatchObject({
           fullPath: 'group-a',
-          isGroup: true,
           selectedGroupFullPath: 'group-a',
         });
         expect(findAddChildButton().text()).toBe('Create epic');
@@ -342,12 +334,9 @@ describe('WorkItemLinksForm', () => {
       it('renders confidentiality checkbox', () => {
         const confidentialCheckbox = findConfidentialCheckbox();
 
-        expect(confidentialCheckbox.exists()).toBe(true);
         expect(findTooltip().exists()).toBe(false);
         expect(confidentialCheckbox.text()).toBe(
-          sprintf(I18N_WORK_ITEM_CONFIDENTIALITY_CHECKBOX_LABEL, {
-            workItemType: WORK_ITEM_TYPE_ENUM_TASK.toLocaleLowerCase(),
-          }),
+          'This task is confidential and should only be visible to team members with at least the Planner role',
         );
       });
 
@@ -358,12 +347,8 @@ describe('WorkItemLinksForm', () => {
 
         expect(confidentialCheckbox.attributes('disabled')).toBeDefined();
         expect(confidentialCheckbox.attributes('checked')).toBe('true');
-        expect(findTooltip().exists()).toBe(true);
         expect(findTooltip().text()).toBe(
-          sprintf(I18N_WORK_ITEM_CONFIDENTIALITY_CHECKBOX_TOOLTIP, {
-            workItemType: WORK_ITEM_TYPE_ENUM_TASK.toLocaleLowerCase(),
-            parentWorkItemType: WORK_ITEM_TYPE_VALUE_ISSUE.toLocaleLowerCase(),
-          }),
+          'A non-confidential task cannot be assigned to a confidential parent issue.',
         );
       });
     });
@@ -372,17 +357,15 @@ describe('WorkItemLinksForm', () => {
       await createComponent({
         parentConfidential: false,
         isGroup: true,
-        parentWorkItemType: WORK_ITEM_TYPE_VALUE_EPIC,
-        childrenType: WORK_ITEM_TYPE_ENUM_ISSUE,
+        parentWorkItemType: WORK_ITEM_TYPE_NAME_EPIC,
+        childrenType: WORK_ITEM_TYPE_NAME_ISSUE,
       });
 
       findInput().vm.$emit('input', 'Pretending to add an issue');
 
       findProjectSelector().vm.$emit('selectProject', projectData[0]);
 
-      await wrapper.setProps({
-        childrenType: WORK_ITEM_TYPE_ENUM_EPIC,
-      });
+      await wrapper.setProps({ childrenType: WORK_ITEM_TYPE_NAME_EPIC });
 
       findInput().vm.$emit('input', 'Actually adding an epic');
 
@@ -409,8 +392,8 @@ describe('WorkItemLinksForm', () => {
       await createComponent({
         parentConfidential: false,
         isGroup: true,
-        parentWorkItemType: WORK_ITEM_TYPE_VALUE_EPIC,
-        childrenType: WORK_ITEM_TYPE_ENUM_ISSUE,
+        parentWorkItemType: WORK_ITEM_TYPE_NAME_EPIC,
+        childrenType: WORK_ITEM_TYPE_NAME_ISSUE,
         createGroupLevelWorkItems: false,
       });
 
@@ -449,7 +432,7 @@ describe('WorkItemLinksForm', () => {
       expect(findWorkItemTokenInput().props()).toMatchObject({
         value: [],
         fullPath: 'group-a',
-        childrenType: WORK_ITEM_TYPE_ENUM_TASK,
+        childrenType: WORK_ITEM_TYPE_NAME_TASK,
         childrenIds: [],
         parentWorkItemId: 'gid://gitlab/WorkItem/1',
         areWorkItemsToAddValid: true,
@@ -479,19 +462,8 @@ describe('WorkItemLinksForm', () => {
 
       expect(findWorkItemTokenInput().props('areWorkItemsToAddValid')).toBe(false);
       expect(findValidationElement().exists()).toBe(true);
-      expect(findValidationElement().text().trim()).toBe(
-        sprintf(
-          '%{invalidWorkItemsList} cannot be added: Cannot assign a non-confidential %{childWorkItemType} to a confidential parent %{parentWorkItemType}. Make the selected %{childWorkItemType} confidential and try again.',
-          {
-            // Only non-confidential work items are shown in the error message
-            invalidWorkItemsList: availableWorkItemsResponse.data.workspace.workItems.nodes
-              .filter((wi) => !wi.confidential)
-              .map((wi) => wi.title)
-              .join(', '),
-            childWorkItemType: 'Task',
-            parentWorkItemType: 'Issue',
-          },
-        ),
+      expect(findValidationElement().text()).toBe(
+        'Task 1, Task 2, Task 3 cannot be added: Cannot assign a non-confidential task to a confidential parent issue. Make the selected task confidential and try again.',
       );
     });
 
@@ -502,7 +474,7 @@ describe('WorkItemLinksForm', () => {
       expect(findAddChildButton().attributes().disabled).toBe('true');
       expect(findWorkItemLimitValidationMessage().exists()).toBe(true);
       expect(findWorkItemLimitValidationMessage().text()).toContain(
-        I18N_MAX_WORK_ITEMS_ERROR_MESSAGE,
+        'Only 10 items can be added at a time.',
       );
     });
 

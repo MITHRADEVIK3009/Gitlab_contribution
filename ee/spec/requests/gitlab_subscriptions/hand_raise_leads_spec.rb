@@ -15,7 +15,6 @@ RSpec.describe 'Hand Raise Leads', :saas, feature_category: :subscription_manage
         first_name: 'James',
         last_name: 'Bond',
         company_name: 'ACME',
-        company_size: '1-99',
         phone_number: '+1-192-10-10',
         country: 'US',
         state: 'CA',
@@ -49,7 +48,7 @@ RSpec.describe 'Hand Raise Leads', :saas, feature_category: :subscription_manage
             work_email: user.email,
             uid: user.id,
             provider: 'gitlab',
-            setup_for_company: user.setup_for_company,
+            setup_for_company: user.onboarding_status_setup_for_company,
             existing_plan: namespace.actual_plan_name,
             glm_source: 'gitlab.com'
           }

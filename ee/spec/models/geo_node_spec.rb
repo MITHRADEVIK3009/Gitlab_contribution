@@ -24,6 +24,10 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
     it { is_expected.to have_many(:namespaces).through(:geo_node_namespace_links) }
   end
 
+  it_behaves_like 'encrypted attribute', :secret_access_key, :db_key_base_32 do
+    let(:record) { node }
+  end
+
   context 'validations' do
     subject { build(:geo_node) }
 
@@ -117,9 +121,9 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
 
   context 'default values' do
     where(:attribute, :value) do
-      :repos_max_capacity                  | 25
+      :repos_max_capacity                  | 10
       :files_max_capacity                  | 10
-      :container_repositories_max_capacity | 10
+      :container_repositories_max_capacity | 2
       :sync_object_storage                 | false
     end
 
@@ -317,7 +321,7 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
     end
 
     it 'returns a node with an old status check timestamp' do
-      geo_node_status = create(:geo_node_status, :healthy, last_successful_status_check_at: 16.minutes.ago)
+      geo_node_status = create(:geo_node_status, :healthy, last_successful_status_check_at: 61.minutes.ago)
 
       expect(unhealthy_nodes).to contain_exactly(geo_node_status.geo_node)
     end

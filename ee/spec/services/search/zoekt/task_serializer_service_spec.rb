@@ -27,7 +27,8 @@ RSpec.describe ::Search::Zoekt::TaskSerializerService, feature_category: :global
         :Callback,
         :RepoId,
         :FileSizeLimit,
-        :Timeout
+        :Timeout,
+        :Parallelism
       )
     end
 
@@ -55,7 +56,8 @@ RSpec.describe ::Search::Zoekt::TaskSerializerService, feature_category: :global
           :RepoId,
           :FileSizeLimit,
           :Timeout,
-          :Force
+          :Force,
+          :Parallelism
         )
       end
     end

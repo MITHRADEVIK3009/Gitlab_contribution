@@ -445,8 +445,7 @@ RSpec.describe 'Jobs', :clean_gitlab_redis_shared_state, feature_category: :grou
     describe 'Variables' do
       let(:trigger) { create(:ci_trigger, project: project) }
       let(:pipeline) { create(:ci_pipeline, trigger: trigger, project: project, sha: project.commit('HEAD').sha) }
-      let(:trigger_request) { create(:ci_trigger_request, trigger: trigger) }
-      let(:job) { create(:ci_build, pipeline: pipeline, trigger_request: trigger_request) }
+      let(:job) { create(:ci_build, pipeline: pipeline) }
 
       context 'when user is a maintainer' do
         shared_examples 'no reveal button variables behavior' do
@@ -458,22 +457,6 @@ RSpec.describe 'Jobs', :clean_gitlab_redis_shared_state, feature_category: :grou
 
             expect(page).to have_selector('[data-testid="trigger-build-key"]', text: 'TRIGGER_KEY_1')
             expect(page).to have_selector('[data-testid="trigger-build-value"]', text: '••••••')
-          end
-        end
-
-        context 'when ff ci_read_trigger_from_ci_pipeline is disabled' do
-          before do
-            stub_feature_flags(ci_read_trigger_from_ci_pipeline: false)
-          end
-
-          context 'when variables are stored in trigger_request' do
-            before do
-              trigger_request.update_attribute(:variables, { 'TRIGGER_KEY_1' => 'TRIGGER_VALUE_1' })
-
-              visit project_job_path(project, job)
-            end
-
-            it_behaves_like 'no reveal button variables behavior'
           end
         end
 
@@ -509,22 +492,6 @@ RSpec.describe 'Jobs', :clean_gitlab_redis_shared_state, feature_category: :grou
 
             expect(page).to have_selector('[data-testid="trigger-build-key"]', text: 'TRIGGER_KEY_1')
             expect(page).to have_selector('[data-testid="trigger-build-value"]', text: 'TRIGGER_VALUE_1')
-          end
-        end
-
-        context 'when ff ci_read_trigger_from_ci_pipeline is disabled' do
-          before do
-            stub_feature_flags(ci_read_trigger_from_ci_pipeline: false)
-          end
-
-          context 'when variables are stored in trigger_request' do
-            before do
-              trigger_request.update_attribute(:variables, { 'TRIGGER_KEY_1' => 'TRIGGER_VALUE_1' })
-
-              visit project_job_path(project, job)
-            end
-
-            it_behaves_like 'reveal button variables behavior'
           end
         end
 
@@ -659,8 +626,8 @@ RSpec.describe 'Jobs', :clean_gitlab_redis_shared_state, feature_category: :grou
         context 'when deployment does not have a deployable' do
           let!(:second_deployment) { create(:deployment, :success, environment: environment, deployable: nil) }
 
-          it 'has an empty href' do
-            expect(find_by_testid('job-deployment-link')['href']).to be_empty
+          it 'has a href of #' do
+            expect(page).to have_selector('[data-testid="job-deployment-link"][href="#"]')
           end
         end
       end

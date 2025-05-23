@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe 'updating admin member role', :enable_admin_mode, feature_category: :permissions do
   include GraphqlHelpers
 
-  let_it_be(:member_role) { create(:member_role, :read_admin_dashboard) }
+  let_it_be(:member_role) { create(:member_role, :read_admin_users) }
   let_it_be_with_reload(:current_user) { create(:admin) }
 
   let(:name) { 'new name' }
@@ -50,16 +50,7 @@ RSpec.describe 'updating admin member role', :enable_admin_mode, feature_categor
       stub_licensed_features(custom_roles: true)
     end
 
-    context 'when on SaaS' do
-      before do
-        stub_saas_features(gitlab_com_subscriptions: true)
-      end
-
-      it_behaves_like 'a mutation that returns top-level errors',
-        errors: ['admin member roles are not available on SaaS instance.']
-    end
-
-    context 'when on self-managed' do
+    shared_examples 'updating custom role' do
       it 'returns success' do
         post_graphql_mutation(mutation, current_user: current_user)
 
@@ -82,8 +73,16 @@ RSpec.describe 'updating admin member role', :enable_admin_mode, feature_categor
         expect(member_role.description).to eq('new description')
         expect(member_role.read_admin_monitoring).to be(true)
         expect(member_role.read_admin_cicd).to be(true)
-        expect(member_role.read_admin_dashboard).to be(false)
+        expect(member_role.read_admin_users).to be(false)
       end
+    end
+
+    context 'when on SaaS' do
+      it_behaves_like 'updating custom role'
+    end
+
+    context 'when on self-managed' do
+      it_behaves_like 'updating custom role'
 
       context 'when member role is not an admin role' do
         let(:member_role) { create(:member_role, :guest, :read_code, :instance) }
@@ -97,7 +96,8 @@ RSpec.describe 'updating admin member role', :enable_admin_mode, feature_categor
           stub_feature_flags(custom_admin_roles: false)
         end
 
-        it_behaves_like 'a mutation that returns a top-level access error'
+        it_behaves_like 'a mutation that returns top-level errors',
+          errors: ['`custom_admin_roles` feature flag is disabled.']
       end
 
       context 'when current user is not an admin' do

@@ -135,6 +135,23 @@ RSpec.describe SessionsController, :geo, feature_category: :system_access do
       end
     end
 
+    context 'when Exposed-Credential-Check header is present for successful login' do
+      let(:user) { create(:user) }
+      let(:operation) { post(:create, params: { user: { login: user.username, password: user.password } }) }
+
+      before do
+        request.headers['Exposed-Credential-Check'] = '1'
+      end
+
+      it 'calls Users::CompromisedPasswords::DetectAndNotifyService' do
+        expect(::Users::CompromisedPasswords::DetectAndNotifyService).to receive(:new)
+          .with(user, user.password, anything)
+          .and_call_original
+
+        operation
+      end
+    end
+
     context 'when using two-factor authentication' do
       def authenticate_2fa(otp_user_id: user.id, **user_params)
         post(:create, params: { user: user_params }, session: { otp_user_id: otp_user_id })

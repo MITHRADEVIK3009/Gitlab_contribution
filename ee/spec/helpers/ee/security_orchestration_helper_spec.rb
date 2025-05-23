@@ -174,12 +174,15 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           max_active_scan_result_policies_reached: 'false',
           max_scan_result_policies_allowed: Gitlab::CurrentSettings.security_approval_policies_limit,
           max_scan_execution_policies_allowed: 5,
-          max_pipeline_execution_policies_allowed: 5,
+          max_pipeline_execution_policies_allowed:
+            Gitlab::CurrentSettings.pipeline_execution_policies_per_configuration_limit,
           max_ci_component_publishing_policies_allowed: 5,
           max_ci_component_publishing_policies_reached: 'false',
           max_vulnerability_management_policies_allowed: 5,
           max_active_vulnerability_management_policies_reached: 'false',
-          max_scan_execution_policy_actions: Gitlab::CurrentSettings.scan_execution_policies_action_limit
+          max_scan_execution_policy_actions: Gitlab::CurrentSettings.scan_execution_policies_action_limit,
+          max_scan_execution_policy_schedules: Gitlab::CurrentSettings.scan_execution_policies_schedule_limit,
+          enabled_experiments: []
         }
       end
 
@@ -261,12 +264,15 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           max_active_scan_result_policies_reached: 'false',
           max_scan_result_policies_allowed: Gitlab::CurrentSettings.security_approval_policies_limit,
           max_scan_execution_policies_allowed: 5,
-          max_pipeline_execution_policies_allowed: 5,
+          max_pipeline_execution_policies_allowed:
+            Gitlab::CurrentSettings.pipeline_execution_policies_per_configuration_limit,
           max_ci_component_publishing_policies_allowed: 5,
           max_ci_component_publishing_policies_reached: 'false',
           max_vulnerability_management_policies_allowed: 5,
           max_active_vulnerability_management_policies_reached: 'false',
-          max_scan_execution_policy_actions: Gitlab::CurrentSettings.scan_execution_policies_action_limit
+          max_scan_execution_policy_actions: Gitlab::CurrentSettings.scan_execution_policies_action_limit,
+          max_scan_execution_policy_schedules: Gitlab::CurrentSettings.scan_execution_policies_schedule_limit,
+          enabled_experiments: []
         }
       end
 
@@ -512,7 +518,9 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
 
     context 'when a source reached the limit of active pipeline execution policies' do
       before do
-        stub_const('::Security::PipelineExecutionPolicy::POLICY_LIMIT', 1)
+        allow_next_instance_of(Security::SecurityOrchestrationPolicies::LimitService) do |service|
+          allow(service).to receive(:pipeline_execution_policies_per_configuration_limit).and_return(1)
+        end
       end
 
       it_behaves_like 'when source has active scan policies', limit_reached: true
@@ -574,7 +582,7 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
   describe '#max_active_scan_result_policies_reached?' do
     let_it_be(:policy_management_project) { create(:project, :repository) }
 
-    let(:policy_yaml) { build(:orchestration_policy_yaml, scan_result_policy: [build(:scan_result_policy)]) }
+    let(:policy_yaml) { build(:orchestration_policy_yaml, approval_policy: [build(:approval_policy)]) }
 
     context 'for project' do
       let_it_be(:security_orchestration_policy_configuration) do
@@ -636,16 +644,6 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           expect(preventing_configurations).to be_empty
         end
       end
-
-      context 'when the feature flag is disabled' do
-        before do
-          stub_feature_flags(reject_security_policy_project_deletion: false)
-        end
-
-        it 'is an empty relation' do
-          expect(preventing_configurations).to be_empty
-        end
-      end
     end
   end
 
@@ -681,16 +679,6 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
 
       it 'returns the preventing configurations' do
         expect(preventing_configurations).to contain_exactly(config)
-      end
-    end
-
-    context 'when the feature flag is disabled' do
-      before do
-        stub_feature_flags(reject_security_policy_project_deletion_groups: false)
-      end
-
-      it 'is an empty relation' do
-        expect(preventing_configurations).to be_empty
       end
     end
   end

@@ -5,13 +5,6 @@ module EE
     module QueryType
       extend ActiveSupport::Concern
       prepended do
-        field :add_on_purchase,
-          ::Types::GitlabSubscriptions::AddOnPurchaseType,
-          null: true,
-          description: 'Retrieve the active add-on purchase. ' \
-                       'This query can be used in GitLab SaaS and self-managed environments.',
-          deprecated: { reason: 'Use [addOnPurchases](#queryaddonpurchases) instead', milestone: '17.4' },
-          resolver: ::Resolvers::GitlabSubscriptions::AddOnPurchaseResolver
         field :add_on_purchases,
           [::Types::GitlabSubscriptions::AddOnPurchaseType],
           null: true,
@@ -33,6 +26,10 @@ module EE
             required: false,
             description: 'Date for which to retrieve the usage data, should be the first day of a month.'
         end
+        field :ci_dedicated_hosted_runner_filters, Types::Ci::Minutes::DedicatedRunnerFiltersType,
+          null: true,
+          fallback_value: {},
+          description: 'Returns available filters for GitLab Dedicated runner usage data.'
         field :ci_dedicated_hosted_runner_usage, Types::Ci::Minutes::DedicatedMonthlyUsageType.connection_type,
           null: true,
           resolver: EE::Resolvers::Ci::Minutes::DedicatedMonthlyUsageResolver,
@@ -59,7 +56,7 @@ module EE
           description: 'Fields related to the current license.'
         field :devops_adoption_enabled_namespaces,
           null: true,
-          description: 'Get configured DevOps adoption namespaces. **Status:** Beta. This endpoint is subject to ' \
+          description: 'Get configured DevOps adoption namespaces. **Status**: Beta. This endpoint is subject to ' \
                        'change without notice.',
           resolver: ::Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver
         field :epic_board_list, ::Types::Boards::EpicListType,
@@ -276,6 +273,12 @@ module EE
           description: 'View a specific project secret.',
           resolver: ::Resolvers::SecretsManagement::ProjectSecretViewResolver
 
+        field :secret_permissions, ::Types::SecretsManagement::Permissions::SecretPermissionType.connection_type,
+          null: true,
+          experiment: { milestone: '17.10' },
+          description: 'List secret permissions.',
+          resolver: ::Resolvers::SecretsManagement::Permissions::SecretPermissionsResolver
+
         field :ai_feature_settings,
           ::Types::Ai::FeatureSettings::FeatureSettingType.connection_type,
           null: true,
@@ -285,7 +288,12 @@ module EE
 
         field :ai_slash_commands, [::Types::Ai::SlashCommandType], null: true,
           resolver: ::Resolvers::Ai::SlashCommandsResolver,
-          description: 'Get available Duo Chat slash commands for the current user for a specific URL'
+          description: 'Get available GitLab Duo Chat slash commands for the current user for a specific URL'
+
+        field :ai_chat_context_presets, ::Types::Ai::Chat::ContextPresetsType, null: true,
+          resolver: ::Resolvers::Ai::Chat::ContextPresetsResolver,
+          calls_gitaly: true,
+          description: 'Get available GitLab Duo Chat context presets for the current user for a specific URL'
 
         field :compliance_requirement_controls, ::Types::ComplianceManagement::ComplianceRequirementControlType,
           null: true,
@@ -298,6 +306,25 @@ module EE
           description: 'Get GitLab Duo settings',
           resolver: ::Resolvers::Ai::DuoSettings::DuoSettingsResolver,
           experiment: { milestone: '17.9' }
+
+        field :custom_field, ::Types::Issuables::CustomFieldType,
+          null: true,
+          description: 'Find a custom field by its ID.',
+          resolver: ::Resolvers::Issuables::CustomFieldResolver,
+          experiment: { milestone: '17.10' }
+
+        field :ldap_admin_role_links,
+          ::Types::Authz::LdapAdminRoleLinkType.connection_type,
+          description: 'LDAP admin links. Available only for GitLab Self-Managed.',
+          resolver: ::Resolvers::Authz::LdapAdminRoleLinksResolver,
+          experiment: { milestone: '17.11' }
+
+        field :ai_model_selection_namespace_settings,
+          ::Types::Ai::ModelSelection::Namespaces::FeatureSettingType.connection_type,
+          null: true,
+          description: 'List of configurable AI features for namespace Model Selection.',
+          resolver: ::Resolvers::Ai::ModelSelection::Namespaces::FeatureSettingsResolver,
+          experiment: { milestone: '18.1' }
       end
 
       def vulnerability(id:)

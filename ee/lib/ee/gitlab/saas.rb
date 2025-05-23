@@ -10,6 +10,7 @@ module EE
       FEATURES =
         %i[
           ai_vertex_embeddings
+          cloud_connector_static_catalog
           experimentation
           marketing_google_tag_manager
           marketing_site_language
@@ -31,11 +32,18 @@ module EE
           identity_verification
           gitlab_duo_saas_only
           pipl_compliance
+          disable_personal_access_tokens
           ci_runners_allowed_plans
-          limit_normalized_email_reuse
           secret_detection_service
           ci_component_usages_in_projects
           deduplicate_ci_tags
+          targeted_messages
+          instance_push_limit
+          hide_project_instance_tab
+          cloud_connector_self_signed_tokens
+          group_disable_invite_members
+          notify_compromised_passwords
+          repositories_web_based_commit_signing
         ].freeze
 
       CONFIG_FILE_ROOT = 'ee/config/saas_features'

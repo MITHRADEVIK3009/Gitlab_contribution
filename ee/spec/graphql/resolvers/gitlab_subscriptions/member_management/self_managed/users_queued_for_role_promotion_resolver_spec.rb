@@ -7,20 +7,31 @@ RSpec.describe Resolvers::GitlabSubscriptions::MemberManagement::SelfManaged::Us
 
   let_it_be(:admin_user) { create(:user) }
   let_it_be(:normal_user) { create(:user) }
-  let_it_be(:project_member_pending_dev) { create(:member_approval, :for_project_member) }
+  let_it_be(:project_member_pending_dev) do
+    create(:gitlab_subscription_member_management_member_approval, :for_project_member)
+  end
+
   let_it_be(:project_member_pending_maintainer) do
-    create(:member_approval, user: project_member_pending_dev.user, new_access_level: Gitlab::Access::MAINTAINER)
+    create(:gitlab_subscription_member_management_member_approval, user: project_member_pending_dev.user,
+      new_access_level: Gitlab::Access::MAINTAINER)
   end
 
-  let_it_be(:group_member_pending_dev) { create(:member_approval, :for_group_member) }
+  let_it_be(:group_member_pending_dev) do
+    create(:gitlab_subscription_member_management_member_approval, :for_group_member)
+  end
+
   let_it_be(:group_member_pending_owner) do
-    create(:member_approval, :for_group_member, user: group_member_pending_dev.user,
-      new_access_level: Gitlab::Access::OWNER)
+    create(:gitlab_subscription_member_management_member_approval,
+      :for_group_member, user: group_member_pending_dev.user,
+      new_access_level: Gitlab::Access::OWNER
+    )
   end
 
-  let_it_be(:denied_approval_dev) { create(:member_approval, :for_group_member, status: :denied) }
+  let_it_be(:denied_approval_dev) do
+    create(:gitlab_subscription_member_management_member_approval, :for_group_member, status: :denied)
+  end
+
   let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
-  let_it_be(:feature_flag) { true }
   let_it_be(:feature_setting) { true }
   let_it_be(:current_user) { admin_user }
 
@@ -28,7 +39,6 @@ RSpec.describe Resolvers::GitlabSubscriptions::MemberManagement::SelfManaged::Us
     subject(:result) { resolve(described_class, ctx: { current_user: current_user }) }
 
     before do
-      stub_feature_flags(member_promotion_management: feature_flag)
       stub_application_setting(enable_member_promotion_management: feature_setting)
       allow(License).to receive(:current).and_return(license)
 
@@ -56,12 +66,6 @@ RSpec.describe Resolvers::GitlabSubscriptions::MemberManagement::SelfManaged::Us
 
       it 'does not return member_approvals with different status' do
         expect(result).not_to include(denied_approval_dev)
-      end
-
-      context 'when member promotion management feature is disabled' do
-        let(:feature_flag) { false }
-
-        it_behaves_like 'not available'
       end
 
       context 'when member promotion management is disabled in settings' do

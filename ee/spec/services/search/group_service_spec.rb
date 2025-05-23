@@ -8,7 +8,8 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
   include UserHelpers
 
   let_it_be(:user) { create(:user) }
-  let_it_be(:group) { create(:group) }
+  let_it_be_with_reload(:group) { create(:group) }
+  let_it_be_with_refind(:project) { create(:project, :public, :repository, namespace: group) }
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
@@ -57,48 +58,84 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
   end
 
   describe 'group search', :elastic do
-    let_it_be(:term) { "RandomName" }
-    let_it_be(:nested_group) { create(:group, :nested) }
-
-    # These projects shouldn't be found
-    let_it_be(:outside_project) { create(:project, :public, name: "Outside #{term}") }
-    let_it_be(:private_project) do
-      create(:project, :private, namespace: nested_group, name: "Private #{term}")
-    end
-
-    let_it_be(:other_project) { create(:project, :public, namespace: nested_group, name: 'OtherProject') }
-
-    # These projects should be found
-    let_it_be(:project1) { create(:project, :internal, namespace: nested_group, name: "Inner #{term} 1") }
-    let_it_be(:project2) { create(:project, :internal, namespace: nested_group, name: "Inner #{term} 2") }
-    let_it_be(:project3) do
-      create(:project, :internal, namespace: nested_group.parent, name: "Outer #{term}")
-    end
-
     let(:results) { described_class.new(user, search_group, search: term).execute }
 
-    before do
-      # Ensure these are present when the index is refreshed
-      Elastic::ProcessInitialBookkeepingService.track!(
-        outside_project, private_project, other_project, project1, project2, project3
-      )
+    context 'for projects scope' do
+      let_it_be(:term) { "RandomName" }
+      let_it_be(:nested_group) { create(:group, :nested) }
 
-      ensure_elasticsearch_index!
-    end
+      # These projects shouldn't be found
+      let_it_be(:outside_project) { create(:project, :public, name: "Outside #{term}") }
+      let_it_be(:private_project) do
+        create(:project, :private, namespace: nested_group, name: "Private #{term}")
+      end
 
-    context 'when finding projects by name' do
+      let_it_be(:other_project) { create(:project, :public, namespace: nested_group, name: 'OtherProject') }
+
+      # These projects should be found
+      let_it_be(:internal_project_1) do
+        create(:project, :internal, namespace: nested_group, name: "Inner #{term} 1")
+      end
+
+      let_it_be(:internal_project_2) do
+        create(:project, :internal, namespace: nested_group, name: "Inner #{term} 2")
+      end
+
+      let_it_be(:internal_project_3) do
+        create(:project, :internal, namespace: nested_group.parent, name: "Outer #{term}")
+      end
+
+      before_all do
+        # Ensure these are present when the index is refreshed
+        Elastic::ProcessInitialBookkeepingService.track!(
+          outside_project, private_project, other_project, internal_project_1, internal_project_2, internal_project_3
+        )
+
+        ensure_elasticsearch_index!
+      end
+
       subject { results.objects('projects') }
 
       context 'in parent group' do
         let(:search_group) { nested_group.parent }
 
-        it { is_expected.to match_array([project1, project2, project3]) }
+        it { is_expected.to match_array([internal_project_1, internal_project_2, internal_project_3]) }
       end
 
       context 'in subgroup' do
         let(:search_group) { nested_group }
 
-        it { is_expected.to match_array([project1, project2]) }
+        it { is_expected.to match_array([internal_project_1, internal_project_2]) }
+      end
+    end
+
+    context 'for issues scope' do
+      let(:term) { 'Goodbye' }
+      let(:search_group) { group }
+      let_it_be(:issue) { create(:issue, project: project, title: 'Hello world, here I am!') }
+      let_it_be(:note) { create(:note_on_issue, note: 'Goodbye moon', noteable: issue, project: issue.project) }
+
+      before do
+        Elastic::ProcessInitialBookkeepingService.track!(issue, note)
+        ensure_elasticsearch_index!
+      end
+
+      subject(:issues) { results.objects('issues') }
+
+      it 'return the issue when searching with note text' do
+        expect(issues).to contain_exactly(issue)
+        expect(results.issues_count).to eq 1
+      end
+
+      context 'when search_work_item_queries_notes is false' do
+        before do
+          stub_feature_flags(search_work_item_queries_notes: false)
+        end
+
+        it 'does not return the issue when searching with note text' do
+          expect(issues).to be_empty
+          expect(results.issues_count).to eq 0
+        end
       end
     end
   end
@@ -144,17 +181,14 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
     let(:use_zoekt) { true }
     let(:scope) { 'blobs' }
     let(:page) { nil }
-    let_it_be(:zoekt_nodes) { create_list(:zoekt_node, 2) }
-    let(:circuit_breaker) { instance_double(::Search::Zoekt::CircuitBreaker) }
-    let(:circuit_breaker_operational) { true }
+    let_it_be(:zoekt_nodes_list) { create_list(:zoekt_node, 2) }
+    let(:zoekt_nodes) { Search::Zoekt::Node.id_in(zoekt_nodes_list) }
 
     before do
       allow(group).to receive_messages(use_zoekt?: use_zoekt, search_code_with_zoekt?: use_zoekt)
       zoekt_ensure_namespace_indexed!(group)
 
       allow(service).to receive(:zoekt_nodes).and_return zoekt_nodes
-      allow(::Search::Zoekt::CircuitBreaker).to receive(:new).with(*zoekt_nodes).and_return(circuit_breaker)
-      allow(circuit_breaker).to receive(:operational?).and_return(circuit_breaker_operational)
     end
 
     it 'returns a Search::Zoekt::SearchResults' do
@@ -251,15 +285,6 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
       end
     end
 
-    context 'when circuit breaker is tripped' do
-      let(:circuit_breaker_operational) { false }
-
-      it 'does not search with Zoekt' do
-        expect(service).not_to be_use_zoekt
-        expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
-      end
-    end
-
     context 'when search comes from API' do
       let(:source) { 'api' }
 
@@ -276,6 +301,23 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
         it 'does not search with Zoekt' do
           expect(service.use_zoekt?).to be(false)
           expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
+        end
+
+        context 'when search_type is zoekt' do
+          let(:service) do
+            described_class.new(user, group,
+              search: 'foobar',
+              scope: scope,
+              page: page,
+              source: source,
+              search_type: 'zoekt'
+            )
+          end
+
+          it 'searches with Zoekt' do
+            expect(service.use_zoekt?).to be(true)
+            expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
+          end
         end
       end
     end
@@ -295,7 +337,6 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
   describe 'visibility', :elastic_delete_by_query do
     include_context 'ProjectPolicyTable context'
 
-    let_it_be_with_refind(:project) { create(:project, :repository, namespace: group) }
     let_it_be_with_refind(:project2) { create(:project, :repository) }
 
     let(:user) { create_user_from_membership(project, membership) }
@@ -467,8 +508,6 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
     end
 
     context 'for projects' do
-      let_it_be_with_reload(:project) { create(:project, namespace: group) }
-
       where(:project_level, :membership, :expected_count) do
         permission_table_for_project_access
       end
@@ -493,12 +532,41 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
         end
       end
     end
+
+    context 'for epics', :sidekiq_inline do
+      # sidekiq is needed for the group association worker updates
+      include_context 'for GroupPolicyTable context'
+
+      let_it_be_with_reload(:epic_group) { create(:group) }
+      let(:user_in_group) { create_user_from_membership(epic_group, membership) }
+      let(:scope) { 'epics' }
+      let(:search) { 'chosen epic title' }
+      let(:search_level) { epic_group } # search_level is used in the shared example
+      let_it_be(:epic) do
+        create(:work_item, :group_level, :epic_with_legacy_epic, namespace: epic_group, title: 'chosen epic title')
+      end
+
+      where(:group_level, :membership, :admin_mode, :expected_count) do
+        permission_table_for_epics_access
+      end
+
+      with_them do
+        it 'respects visibility' do
+          enable_admin_mode!(user_in_group) if admin_mode
+
+          epic_group.update!(visibility_level: Gitlab::VisibilityLevel.level_value(group_level.to_s))
+          ::Elastic::ProcessBookkeepingService.track!(epic)
+          ensure_elasticsearch_index!
+          expect_search_results(user_in_group, scope, expected_count: expected_count) do |user|
+            described_class.new(user, search_level, search: search).execute
+          end
+        end
+      end
+    end
   end
 
   context 'when sorting', :elastic do
     context 'for issues' do
-      let_it_be(:project) { create(:project, :public, group: group) }
-
       let_it_be(:old_result) { create(:work_item, project: project, title: 'sorted old', created_at: 1.month.ago) }
       let_it_be(:new_result) { create(:work_item, project: project, title: 'sorted recent', created_at: 1.day.ago) }
       let_it_be(:very_old_result) do
@@ -526,8 +594,6 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
     context 'for merge requests' do
       let(:scope) { 'merge_requests' }
-      let_it_be(:project) { create(:project, :public, group: group) }
-
       let_it_be(:new_result) do
         create(:merge_request, :opened, source_project: project,
           source_branch: 'new-1', title: 'sorted recent', created_at: 1.day.ago)
@@ -661,7 +727,7 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
           it { is_expected.not_to include('blobs') }
         end
 
-        context 'and the group does is not enabled for zoekt' do
+        context 'and the group is not enabled for zoekt' do
           before do
             allow(::Search::Zoekt).to receive(:search?).with(group).and_return(false)
           end
@@ -691,6 +757,12 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
           expect(allowed_scopes).not_to include('epics')
         end
       end
+    end
+  end
+
+  describe '#search_level' do
+    it 'returns group' do
+      expect(described_class.new(user, group, scope: 'epics').search_level).to eq :group
     end
   end
 end

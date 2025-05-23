@@ -1446,10 +1446,12 @@ RSpec.describe Integration, feature_category: :integrations do
       expect(hash['encrypted_properties']).not_to eq(record.encrypted_properties)
       expect(hash['encrypted_properties_iv']).not_to eq(record.encrypted_properties_iv)
 
-      decrypted = described_class.attr_decrypt(
+      options = record.send(:evaluated_attr_encrypted_options_for, :properties)
+        .merge(iv: hash['encrypted_properties_iv'])
+      decrypted = described_class.attr_encrypted_decrypt(
         :properties,
         hash['encrypted_properties'],
-        { iv: hash['encrypted_properties_iv'] }
+        options
       )
 
       expect(decrypted).to eq db_props
@@ -1777,6 +1779,6 @@ RSpec.describe Integration, feature_category: :integrations do
   describe '.instance_specific_integration_types' do
     subject { described_class.instance_specific_integration_types }
 
-    it { is_expected.to eq(['Integrations::BeyondIdentity']) }
+    it { is_expected.to include('Integrations::BeyondIdentity') }
   end
 end

@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 module VulnerabilitiesHelper
-  FINDING_FIELDS = %i[metadata identifiers name issue_feedback merge_request_feedback project project_fingerprint scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links].freeze
+  include ::API::Helpers::RelatedResourcesHelpers
+
+  FINDING_FIELDS = %i[metadata identifiers name issue_feedback merge_request_feedback project scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links].freeze
 
   def vulnerability_details_app_data(vulnerability, pipeline, project)
     {
@@ -38,10 +40,18 @@ module VulnerabilitiesHelper
       permissions_help_path: help_page_path('user/permissions.md', anchor: 'project-members-permissions'),
       dismissal_descriptions: dismissal_descriptions,
       representation_information: format_vulnerability_representation_information(vulnerability.representation_information),
-      severity_override: severity_override_data(vulnerability)
+      severity_override: severity_override_data(vulnerability),
+      archival_information: archival_information(vulnerability)
     }
 
     result.merge(vulnerability_data(vulnerability), vulnerability_finding_data(vulnerability))
+  end
+
+  def archival_information(vulnerability)
+    {
+      about_to_be_archived: vulnerability.about_to_be_archived?,
+      expected_to_be_archived_on: vulnerability.expected_to_be_archived_on
+    }
   end
 
   def dismissal_descriptions
@@ -129,10 +139,10 @@ module VulnerabilitiesHelper
     data[:solution_html] = markdown(vulnerability.present.solution)
     data[:ai_explanation_available] = finding.ai_explanation_available?
     data[:ai_resolution_available] = finding.ai_resolution_available?
-    data[:ai_resolution_enabled] = finding.ai_resolution_enabled?
     data[:belongs_to_public_project] = vulnerability.project.public?
     data[:cve_enrichment] = cve_enrichment(finding)
     data[:cvss] = cvss(finding)
+    data[:finding_token_status] = finding.finding_token_status if Feature.enabled?(:validity_checks, finding.project)
     data
   end
 
@@ -156,5 +166,25 @@ module VulnerabilitiesHelper
 
   def vulnerability_scan_data?(vulnerability)
     vulnerability.scanner.present? || vulnerability.scan.present?
+  end
+
+  def vulnerabilities_export_download_url(export)
+    expose_url(api_v4_security_vulnerability_exports_download_path(id: export.id))
+  end
+
+  def vulnerabilities_exportable_link(export)
+    exportable = export.exportable
+
+    link_text = exportable.full_name
+
+    url = Gitlab::UrlBuilder.build(exportable)
+
+    link = link_to(link_text, url)
+
+    exportable_type = exportable.class.name.demodulize.underscore
+
+    # rubocop:disable Rails/OutputSafety -- url helper output is safe
+    "#{exportable_type} #{link}".html_safe
+    # rubocop:enable Rails/OutputSafety
   end
 end

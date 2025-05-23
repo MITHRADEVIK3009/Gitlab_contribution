@@ -2,6 +2,7 @@
 
 module API
   class Epics < ::API::Base
+    include ::API::Concerns::AiWorkflowsAccess
     include APIGuard
     include PaginationParams
 
@@ -14,9 +15,7 @@ module API
       authorize_epics_feature!
     end
 
-    allow_access_with_scope :ai_workflows, if: ->(request) do
-      request.get? || request.head? || request.post? || request.put?
-    end
+    allow_ai_workflows_access
 
     helpers ::API::Helpers::EpicsHelpers
 
@@ -233,7 +232,7 @@ module API
         create_params[:start_date_fixed] ||= create_params.delete(:start_date) if create_params.key?(:start_date)
         create_params[:due_date_fixed] ||= create_params.delete(:end_date) if create_params.key?(:end_date)
 
-        epic = ::Epics::CreateService.new(
+        epic = ::WorkItems::LegacyEpics::CreateService.new(
           group: user_group,
           current_user: current_user,
           params: create_params

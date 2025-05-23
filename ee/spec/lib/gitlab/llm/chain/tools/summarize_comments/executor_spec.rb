@@ -85,9 +85,9 @@ RSpec.describe Gitlab::Llm::Chain::Tools::SummarizeComments::Executor, feature_c
         let_it_be(:issue1) { create(:issue, project: project) }
         let(:resource) { issue1 }
 
-        it 'returns error answer' do
+        it 'returns a message indicating no comments' do
           expect(tool.execute.content)
-            .to eq(_('This resource has no comments to summarize'))
+            .to eq('There are no comments to summarize.')
         end
       end
 
@@ -145,12 +145,6 @@ RSpec.describe Gitlab::Llm::Chain::Tools::SummarizeComments::Executor, feature_c
           expect(answer.content).to eq("I'm sorry, I can't generate a response. Please try again.")
           expect(answer.error_code).to eq("M4000")
         end
-      end
-
-      it_behaves_like 'uses ai gateway agent prompt' do
-        let(:prompt_class) { Gitlab::Llm::Chain::Tools::SummarizeComments::Prompts::Anthropic }
-        let(:unit_primitive) { 'summarize_comments' }
-        let(:default_unit_primitive) { unit_primitive }
       end
     end
 

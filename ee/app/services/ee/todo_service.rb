@@ -4,6 +4,20 @@ module EE
   module TodoService
     extend ::Gitlab::Utils::Override
 
+    def duo_core_access_granted(users)
+      attributes = {
+        target_type: ::User,
+        action: ::Todo::DUO_CORE_ACCESS_GRANTED
+      }
+
+      excluded_user_ids = excluded_user_ids(users, attributes)
+      users.reject! { |user| excluded_user_ids.include?(user.id) }
+
+      bulk_insert_todos_for_user_target_type(users, attributes)
+
+      ::Users::UpdateTodoCountCacheService.new(users.map(&:id)).execute
+    end
+
     def duo_pro_access_granted(user)
       attributes = {
         target_id: user.id,
@@ -24,10 +38,6 @@ module EE
       create_todos(user, attributes, nil, nil)
     end
 
-    def new_epic(epic, current_user)
-      create_mention_todos(nil, epic, current_user)
-    end
-
     def update_epic(epic, current_user, skip_users = [])
       update_issuable(epic, current_user, skip_users)
     end
@@ -40,18 +50,6 @@ module EE
       merge_request.merge_participants.each do |user|
         create_merge_train_removed_todo(merge_request, user)
       end
-    end
-
-    def review_submitted(review)
-      merge_request = review.merge_request
-
-      # We don't need to create a To-Do for the review author if they added a
-      # review for their own merge request.
-      return if merge_request.author == review.author
-
-      project = merge_request.project
-      attributes = attributes_for_todo(project, merge_request, review.author, ::Todo::REVIEW_SUBMITTED)
-      create_todos(merge_request.author, attributes, project.namespace, project)
     end
 
     def request_okr_checkin(work_item, assignee)
@@ -88,6 +86,12 @@ module EE
       project = merge_request.project
       attributes = attributes_for_todo(project, merge_request, user, ::Todo::MERGE_TRAIN_REMOVED)
       create_todos(user, attributes, project.namespace, project)
+    end
+
+    def bulk_insert_todos_for_user_target_type(users, attributes)
+      bulk_insert_todos(users, attributes) do |user, attrs|
+        attrs.merge(user_id: user.id, target_id: user.id, author_id: user.id)
+      end
     end
   end
 end

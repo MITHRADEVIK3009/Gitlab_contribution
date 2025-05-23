@@ -1,6 +1,6 @@
 import { within } from '@testing-library/dom';
 import Vue, { nextTick } from 'vue';
-import { merge } from 'lodash';
+import { merge, omit } from 'lodash';
 import { GlButton, GlTable } from '@gitlab/ui';
 import { mount, shallowMount } from '@vue/test-utils';
 import VueApollo from 'vue-apollo';
@@ -107,7 +107,7 @@ describe('EE - DastSiteProfileList', () => {
   it('passes down the props properly', () => {
     createFullComponent();
 
-    expect(findProfileList().props()).toEqual(defaultProps);
+    expect(findProfileList().props()).toEqual(omit(defaultProps, 'fullPath'));
   });
 
   it('sets listeners on profile list component', () => {
@@ -154,8 +154,8 @@ describe('EE - DastSiteProfileList', () => {
     describe.each`
       status           | statusEnum                                | statusLabel            | buttonLabel            | isBtnDisabled
       ${'no'}          | ${DAST_SITE_VALIDATION_STATUS.NONE}       | ${''}                  | ${'Validate'}          | ${false}
-      ${'pending'}     | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating...'}     | ${'Validate'}          | ${true}
-      ${'in-progress'} | ${DAST_SITE_VALIDATION_STATUS.INPROGRESS} | ${'Validating...'}     | ${'Validate'}          | ${true}
+      ${'pending'}     | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating…'}       | ${'Validate'}          | ${true}
+      ${'in-progress'} | ${DAST_SITE_VALIDATION_STATUS.INPROGRESS} | ${'Validating…'}       | ${'Validate'}          | ${true}
       ${'passed'}      | ${DAST_SITE_VALIDATION_STATUS.PASSED}     | ${'Validated'}         | ${'Revoke validation'} | ${false}
       ${'failed'}      | ${DAST_SITE_VALIDATION_STATUS.FAILED}     | ${'Validation failed'} | ${'Retry validation'}  | ${false}
     `(
@@ -251,11 +251,11 @@ describe('EE - DastSiteProfileList', () => {
   describe('site validation stuck validation', () => {
     describe.each`
       timeElapsedMin | statusEnum                                | statusLabel            | buttonLabel           | isBtnDisabled
-      ${30}          | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating...'}     | ${'Validate'}         | ${true}
+      ${30}          | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating…'}       | ${'Validate'}         | ${true}
       ${62}          | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validation failed'} | ${'Retry validation'} | ${false}
-      ${null}        | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating...'}     | ${'Validate'}         | ${true}
-      ${null}        | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating...'}     | ${'Validate'}         | ${true}
-      ${30}          | ${DAST_SITE_VALIDATION_STATUS.INPROGRESS} | ${'Validating...'}     | ${'Validate'}         | ${true}
+      ${null}        | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating…'}       | ${'Validate'}         | ${true}
+      ${null}        | ${DAST_SITE_VALIDATION_STATUS.PENDING}    | ${'Validating…'}       | ${'Validate'}         | ${true}
+      ${30}          | ${DAST_SITE_VALIDATION_STATUS.INPROGRESS} | ${'Validating…'}       | ${'Validate'}         | ${true}
       ${62}          | ${DAST_SITE_VALIDATION_STATUS.INPROGRESS} | ${'Validation failed'} | ${'Retry validation'} | ${false}
       ${30}          | ${DAST_SITE_VALIDATION_STATUS.PASSED}     | ${'Validated'}         | ${'Validate'}         | ${true}
       ${62}          | ${DAST_SITE_VALIDATION_STATUS.PASSED}     | ${'Validated'}         | ${'Validate'}         | ${true}

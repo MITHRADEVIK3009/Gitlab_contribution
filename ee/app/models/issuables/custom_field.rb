@@ -9,7 +9,7 @@ module Issuables
     MAX_ACTIVE_FIELDS_PER_TYPE = 10
     MAX_SELECT_OPTIONS = 50
 
-    enum field_type: { single_select: 0, multi_select: 1, number: 2, text: 3 }, _prefix: true
+    enum :field_type, { single_select: 0, multi_select: 1, number: 2, text: 3 }, prefix: true
 
     belongs_to :namespace
     belongs_to :created_by, class_name: 'User', optional: true
@@ -40,6 +40,7 @@ module Issuables
     scope :active, -> { where(archived_at: nil) }
     scope :archived, -> { where.not(archived_at: nil) }
     scope :ordered_by_status_and_name, -> { order(Arel.sql('archived_at IS NULL').desc, name: :asc) }
+    scope :of_field_type, ->(field_type) { where(field_type: field_type) }
 
     class << self
       def without_any_work_item_types
@@ -49,9 +50,7 @@ module Issuables
       def with_work_item_types(work_item_types)
         return without_any_work_item_types if work_item_types.empty?
 
-        work_item_types.inject(self) do |relation, work_item_type|
-          relation.where_exists(associated_work_item_type_relation(work_item_type: work_item_type))
-        end
+        where_exists(associated_work_item_type_relation(work_item_type: work_item_types))
       end
 
       private

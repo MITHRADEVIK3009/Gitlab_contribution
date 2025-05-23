@@ -54,9 +54,17 @@ RSpec.describe Emails::Imports, feature_category: :importers do
   describe '#bulk_import_csv_user_mapping' do
     let(:group) { build_stubbed(:group) }
     let(:failed_count) { 0 }
+    let(:skipped_count) { 25 }
+    let(:success_count) { 689 }
 
     subject do
-      Notify.bulk_import_csv_user_mapping('user_id', 'group_id', success_count: 689, failed_count: failed_count)
+      Notify.bulk_import_csv_user_mapping(
+        'user_id',
+        'group_id',
+        success_count: success_count,
+        failed_count: failed_count,
+        skipped_count: skipped_count
+      )
     end
 
     before do
@@ -65,26 +73,54 @@ RSpec.describe Emails::Imports, feature_category: :importers do
     end
 
     context 'when bulk_import does not have errors' do
-      it 'sends success email' do
-        is_expected.to have_subject("#{group.name} | Placeholder reassignments completed successfully")
-        is_expected.to have_content('Placeholder reassignments completed successfully')
-        is_expected.to have_content("All items assigned to placeholder users were reassigned to users in #{group.name}")
-        is_expected.to have_content('689 placeholder users matched to users.')
-        is_expected.not_to have_content('placeholder users not matched to users.')
-        is_expected.to have_body_text(group_group_members_url(group, tab: 'placeholders'))
+      context 'with skipped row and singular success count' do
+        let(:skipped_count) { 1 }
+        let(:success_count) { 1 }
+
+        it 'sends success email with skipped rows info' do
+          is_expected.to have_subject("#{group.name} | Placeholder reassignments completed successfully")
+          is_expected.to have_content(
+            "Items assigned to placeholder users have been reassigned to users in #{group.name}")
+          is_expected.to have_content('1 placeholder user has been matched to a user.')
+          is_expected.to have_content('1 placeholder user has been skipped.')
+          is_expected.not_to have_content('placeholder users have not been matched to users.')
+          is_expected.to have_body_text(group_group_members_url(group, tab: 'placeholders'))
+        end
       end
     end
 
     context 'when bulk_import has errors' do
-      let(:failed_count) { 362 }
+      let(:success_count) { 689 }
 
-      it 'sends failed email' do
-        is_expected.to have_subject("#{group.name} | Placeholder reassignments completed with errors")
-        is_expected.to have_content('Placeholder reassignments completed with errors')
-        is_expected.to have_content("Items assigned to placeholder users were reassigned to users in #{group.name}")
-        is_expected.to have_content('689 placeholder users matched to users.')
-        is_expected.to have_content('362 placeholder users not matched to users.')
-        is_expected.to have_body_text(group_group_members_url(group, tab: 'placeholders', status: 'failed'))
+      context 'with singular failure' do
+        let(:failed_count) { 1 }
+
+        it 'sends failed email with skipped rows info' do
+          is_expected.to have_subject("#{group.name} | Placeholder reassignments completed with errors")
+          is_expected.to have_content('Placeholder reassignments completed with errors')
+          is_expected.to have_content(
+            "Items assigned to placeholder users have been reassigned to users in #{group.name}")
+          is_expected.to have_content('689 placeholder users have been matched to users.')
+          is_expected.to have_content('1 placeholder user has not been matched to a user.')
+          is_expected.to have_content('25 placeholder users have been skipped.')
+          is_expected.to have_body_text(group_group_members_url(group, tab: 'placeholders', status: 'failed'))
+        end
+      end
+
+      context 'without skipped rows' do
+        let(:skipped_count) { 0 }
+        let(:failed_count) { 362 }
+
+        it 'sends failed email without skipped rows info' do
+          is_expected.to have_subject("#{group.name} | Placeholder reassignments completed with errors")
+          is_expected.to have_content('Placeholder reassignments completed with errors')
+          is_expected.to have_content(
+            "Items assigned to placeholder users have been reassigned to users in #{group.name}")
+          is_expected.to have_content('689 placeholder users have been matched to users.')
+          is_expected.to have_content('362 placeholder users have not been matched to users.')
+          is_expected.not_to have_content('placeholder users have been skipped.')
+          is_expected.to have_body_text(group_group_members_url(group, tab: 'placeholders', status: 'failed'))
+        end
       end
     end
 

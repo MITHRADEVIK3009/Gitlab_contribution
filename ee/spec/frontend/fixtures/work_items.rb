@@ -17,11 +17,19 @@ RSpec.describe "Work items", '(JavaScript fixtures)', type: :request, feature_ca
   end
 
   before do
-    stub_licensed_features(epics: true, issue_weights: true, iterations: true, okrs: true, subepics: true)
+    stub_licensed_features(
+      epics: true,
+      issue_weights: true,
+      iterations: true,
+      okrs: true,
+      subepics: true,
+      blocked_work_items: true,
+      work_item_status: true
+    )
     stub_feature_flags(okrs_mvc: true)
   end
 
-  it 'graphql/work_items/namespace_work_item_types.query.graphql.json' do
+  it 'graphql/work_items/group_namespace_work_item_types.query.graphql.json' do
     query = get_graphql_query_as_string(namespace_work_item_types_query_path)
 
     post_graphql(query, current_user: user, variables: { fullPath: group.full_path })
@@ -31,7 +39,13 @@ RSpec.describe "Work items", '(JavaScript fixtures)', type: :request, feature_ca
 
   context 'with okrs' do
     before do
-      stub_licensed_features(epics: true, issue_weights: true, iterations: true, okrs: true)
+      stub_licensed_features(
+        epics: true,
+        issue_weights: true,
+        iterations: true,
+        okrs: true,
+        blocked_work_items: true
+      )
       stub_feature_flags(okrs_mvc: true)
     end
 

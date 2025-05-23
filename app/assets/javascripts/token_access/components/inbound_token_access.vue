@@ -17,12 +17,12 @@ import { helpPagePath } from '~/helpers/help_page_helper';
 import { TYPENAME_CI_JOB_TOKEN_ACCESSIBLE_GROUP } from '~/graphql_shared/constants';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import ConfirmActionModal from '~/vue_shared/components/confirm_action_modal.vue';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import inboundRemoveProjectCIJobTokenScopeMutation from '../graphql/mutations/inbound_remove_project_ci_job_token_scope.mutation.graphql';
 import inboundRemoveGroupCIJobTokenScopeMutation from '../graphql/mutations/inbound_remove_group_ci_job_token_scope.mutation.graphql';
 import inboundUpdateCIJobTokenScopeMutation from '../graphql/mutations/inbound_update_ci_job_token_scope.mutation.graphql';
 import inboundGetCIJobTokenScopeQuery from '../graphql/queries/inbound_get_ci_job_token_scope.query.graphql';
 import inboundGetGroupsAndProjectsWithCIJobTokenScopeQuery from '../graphql/queries/inbound_get_groups_and_projects_with_ci_job_token_scope.query.graphql';
+import autopopulateAllowlistMutation from '../graphql/mutations/autopopulate_allowlist.mutation.graphql';
 import getCiJobTokenScopeAllowlistQuery from '../graphql/queries/get_ci_job_token_scope_allowlist.query.graphql';
 import getAuthLogCountQuery from '../graphql/queries/get_auth_log_count.query.graphql';
 import removeAutopopulatedEntriesMutation from '../graphql/mutations/remove_autopopulated_entries.mutation.graphql';
@@ -71,16 +71,6 @@ export default {
       text: s__('CICD|Only this project and any groups and projects in the allowlist'),
     },
   ],
-  crudFormActions: [
-    {
-      text: __('Group or project'),
-      value: JOB_TOKEN_FORM_ADD_GROUP_OR_PROJECT,
-    },
-    {
-      text: __('All projects in authentication log'),
-      value: JOB_TOKEN_FORM_AUTOPOPULATE_AUTH_LOG,
-    },
-  ],
   components: {
     AutopopulateAllowlistModal,
     GlAlert,
@@ -101,8 +91,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [glFeatureFlagsMixin()],
-  inject: ['enforceAllowlist', 'fullPath', 'projectAllowlistLimit'],
+  inject: ['enforceAllowlist', 'fullPath', 'projectAllowlistLimit', 'isJobTokenPoliciesEnabled'],
   apollo: {
     authLogCount: {
       query: getAuthLogCountQuery,
@@ -198,20 +187,31 @@ export default {
         this.allowlistLoadingMessage.length > 0
       );
     },
-    isJobTokenPoliciesEnabled() {
-      return this.glFeatures.addPoliciesToCiJobToken;
-    },
     ciJobTokenHelpPage() {
       return helpPagePath('ci/jobs/ci_job_token', {
         anchor: 'control-job-token-access-to-your-project',
       });
     },
+    crudFormActions() {
+      const actions = [
+        {
+          text: __('Group or project'),
+          value: JOB_TOKEN_FORM_ADD_GROUP_OR_PROJECT,
+        },
+      ];
+
+      if (this.authLogCount > 0) {
+        actions.push({
+          text: __('All projects in authentication log'),
+          value: JOB_TOKEN_FORM_AUTOPOPULATE_AUTH_LOG,
+        });
+      }
+
+      return actions;
+    },
     allowlist() {
       const { groups, projects } = this.groupsAndProjectsWithAccess;
       return [...groups, ...projects];
-    },
-    canAutopopulateAuthLog() {
-      return this.glFeatures.authenticationLogsMigrationForAllowlist;
     },
     disclosureDropdownOptions() {
       return [
@@ -223,6 +223,9 @@ export default {
           },
         },
       ];
+    },
+    hasAutoPopulatedEntries() {
+      return this.allowlist.filter((entry) => entry.autopopulated).length > 0;
     },
     groupCount() {
       return this.groupsAndProjectsWithAccess.groups.length;
@@ -317,6 +320,43 @@ export default {
       this.refetchGroupsAndProjects();
       return Promise.resolve();
     },
+    async autopopulateAllowlist() {
+      this.hideSelectedAction();
+      this.autopopulationErrorMessage = null;
+      this.allowlistLoadingMessage = s__(
+        'CICD|Auto-populating allowlist entries. Please wait while the action completes.',
+      );
+
+      try {
+        const {
+          data: {
+            ciJobTokenScopeAutopopulateAllowlist: { errors },
+          },
+        } = await this.$apollo.mutate({
+          mutation: autopopulateAllowlistMutation,
+          variables: {
+            projectPath: this.fullPath,
+          },
+        });
+
+        if (errors.length) {
+          this.autopopulationErrorMessage = errors[0].message;
+          return;
+        }
+
+        this.$apollo.queries.inboundJobTokenScopeEnabled.refetch();
+        this.refetchAllowlist();
+        this.$toast.show(
+          s__('CICD|Authentication log entries were successfully added to the allowlist.'),
+        );
+      } catch {
+        this.autopopulationErrorMessage = s__(
+          'CICD|An error occurred while adding the authentication log entries. Please try again.',
+        );
+      } finally {
+        this.allowlistLoadingMessage = '';
+      }
+    },
     async removeAutopopulatedEntries() {
       this.hideSelectedAction();
       this.autopopulationErrorMessage = null;
@@ -388,7 +428,7 @@ export default {
       :project-name="projectName"
       :show-modal="showAutopopulateModal"
       @hide="hideSelectedAction"
-      @refetch-allowlist="refetchAllowlist"
+      @autopopulate-allowlist="autopopulateAllowlist"
     />
     <remove-autopopulated-entries-modal
       :show-modal="showRemoveAutopopulatedEntriesModal"
@@ -444,20 +484,20 @@ export default {
     <crud-component
       :title="$options.i18n.cardHeaderTitle"
       :description="$options.i18n.cardHeaderDescription"
-      :toggle-text="!canAutopopulateAuthLog ? $options.i18n.addGroupOrProject : undefined"
       class="gl-mt-5"
       @hideForm="hideSelectedAction"
     >
-      <template v-if="canAutopopulateAuthLog" #actions="{ showForm }">
+      <template #actions="{ showForm }">
         <gl-collapsible-listbox
           v-model="selectedAction"
-          :items="$options.crudFormActions"
+          :items="crudFormActions"
           :toggle-text="$options.i18n.add"
           data-testid="form-selector"
           size="small"
           @select="selectAction($event, showForm)"
         />
         <gl-disclosure-dropdown
+          v-if="hasAutoPopulatedEntries"
           category="tertiary"
           icon="ellipsis_v"
           no-caret

@@ -46,6 +46,10 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
 
         resources :subscriptions, only: [:create, :destroy]
 
+        resource :get_started, only: :show, controller: :get_started, param: :project_id do
+          get :end_tutorial, on: :member
+        end
+
         resource :learn_gitlab, only: :show, controller: :learn_gitlab, param: :project_id do
           get :end_tutorial, on: :member
         end
@@ -176,8 +180,6 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           post :toggle
         end
       end
-
-      post '/restore' => '/projects#restore', as: :restore
 
       resource :insights, only: [:show], defaults: { trailing_slash: true } do
         collection do

@@ -36,11 +36,15 @@ module GitlabSubscriptions
                   optional :purchase_xid, type: String,
                     desc: 'The purchase identifier  (example: the subscription name)'
                   optional :trial, type: Boolean, desc: 'Whether the add-on is a trial'
+                  optional :new_subscription, type: Boolean, desc: 'Whether add-on purchase is for a new subscription'
                 end
               end
 
               params do
                 requires :add_on_purchases, type: Hash, desc: 'Hash of add-on names to list of purchase details' do
+                  optional :duo_core, type: Array, desc: 'List of Duo Core add-on purchases' do
+                    use :add_on
+                  end
                   optional :duo_pro, type: Array, desc: 'List of Duo Pro add-on purchases' do
                     use :add_on
                   end

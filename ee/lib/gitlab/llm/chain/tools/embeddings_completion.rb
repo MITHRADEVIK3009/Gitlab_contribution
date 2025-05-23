@@ -35,7 +35,13 @@ module Gitlab
               .final_prompt(question: question, documents: search_documents)
 
             final_prompt_result = ai_gateway_request.request(
-              { prompt: final_prompt[:prompt], options: final_prompt[:options] }
+              {
+                prompt: final_prompt[:prompt],
+                options: final_prompt[:options].merge(
+                  use_ai_gateway_agent_prompt: true
+                )
+              },
+              unit_primitive: :documentation_search
             ) do |data|
               yield data if block_given?
             end

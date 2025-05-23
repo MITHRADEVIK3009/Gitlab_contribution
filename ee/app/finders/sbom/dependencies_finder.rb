@@ -22,6 +22,8 @@ module Sbom
       setuptools
       apk
       conda
+      pub
+      cargo
     ].freeze
 
     # @param dependable [Organization, Group, Project] the container for detected SBoM occurrences
@@ -40,6 +42,7 @@ module Sbom
       filter_by_component_names
       filter_by_component_ids
       filter_by_licences
+      filter_by_component_versions
       sort
     end
 
@@ -76,14 +79,21 @@ module Sbom
     def filter_by_licences
       return if params[:licenses].blank?
 
-      empty_licenses_as_unknown =
-        if dependable.is_a?(::Group)
-          Feature.disabled?(:filter_unknown_licenses_by_spdx_identifier, dependable)
-        else
-          true
-        end
+      @collection = @collection.by_licenses(params[:licenses])
+    end
 
-      @collection = @collection.by_licenses(params[:licenses], empty_licenses_as_unknown:)
+    def filter_by_component_versions
+      return if version_filtering_disabled?
+
+      negated_filter = params[:not]
+
+      return if params[:component_versions].blank? && negated_filter.nil?
+
+      if params[:component_versions]
+        @collection = @collection.filter_by_component_versions(params[:component_versions])
+      elsif negated_filter && negated_filter[:component_versions]
+        @collection = @collection.filter_by_non_component_versions(negated_filter[:component_versions])
+      end
     end
 
     def sort_direction
@@ -107,7 +117,8 @@ module Sbom
 
     def occurrences
       return Sbom::Occurrence.unarchived if organization?
-      return dependable.sbom_occurrences if params[:project_ids].blank? || project?
+      return dependable.sbom_occurrences.for_project(dependable) if project?
+      return dependable.sbom_occurrences if params[:project_ids].blank?
 
       project_ids = []
 
@@ -135,6 +146,14 @@ module Sbom
 
     def project?
       dependable.is_a?(::Project)
+    end
+
+    def version_filtering_disabled?
+      if project?
+        Feature.disabled?(:version_filtering_on_project_level_dependency_list, dependable)
+      elsif dependable.is_a?(::Group)
+        Feature.disabled?(:version_filtering_on_group_level_dependency_list, dependable)
+      end
     end
   end
 end

@@ -142,6 +142,7 @@ export default {
     );
   },
   methods: {
+    // eslint-disable-next-line vue/no-unused-properties -- show() is a part of the parent component
     show() {
       this.$refs.modal.show();
     },
@@ -298,7 +299,7 @@ export default {
           </template>
           <gl-form-input
             v-model="validationPath"
-            class="!gl-bg-white"
+            class="!gl-bg-default"
             data-testid="dast-site-validation-path-input"
             @input="onValidationPathInput()"
           />

@@ -48,7 +48,7 @@ RSpec.describe Dependencies::CreateExportService, feature_category: :dependency_
     end
 
     describe 'export_type' do
-      where(:export_type) { %i[dependency_list sbom json_array csv] }
+      where(:export_type) { %i[dependency_list sbom json_array csv cyclonedx_1_6_json] }
 
       let(:params) { { export_type: export_type } }
 
@@ -65,6 +65,66 @@ RSpec.describe Dependencies::CreateExportService, feature_category: :dependency_
       expect(Dependencies::ExportWorker).to receive(:perform_async)
 
       result
+    end
+
+    context 'when export is for a project' do
+      where(:export_type) { %i[dependency_list csv] }
+      let(:params) { { export_type: export_type } }
+
+      with_them do
+        it "triggers an internal event" do
+          expect { result }.to trigger_internal_events('create_dependency_list_export').with(
+            namespace: group,
+            project: project,
+            user: user,
+            additional_properties: {
+              label: export_type.to_s,
+              property: 'Project'
+            }
+          )
+        end
+      end
+    end
+
+    context 'when export is for a group' do
+      where(:export_type) { %i[json_array csv] }
+      let(:params) { { export_type: export_type } }
+
+      subject(:result) { described_class.new(group, user, params).execute }
+
+      with_them do
+        it "triggers an internal event" do
+          expect { result }.to trigger_internal_events('create_dependency_list_export').with(
+            namespace: group,
+            user: user,
+            additional_properties: {
+              label: export_type.to_s,
+              property: 'Group'
+            }
+          )
+        end
+      end
+    end
+
+    context 'when export is for a pipeline' do
+      let_it_be(:pipeline) { build_stubbed(:ci_pipeline, project: project) }
+
+      let(:export_type) { :sbom }
+      let(:params) { { export_type: export_type } }
+
+      subject(:result) { described_class.new(pipeline, user, params).execute }
+
+      it "triggers an internal event" do
+        expect { result }.to trigger_internal_events('create_dependency_list_export').with(
+          project: project,
+          namespace: group,
+          user: user,
+          additional_properties: {
+            label: export_type.to_s,
+            property: 'Ci::Pipeline'
+          }
+        )
+      end
     end
   end
 end

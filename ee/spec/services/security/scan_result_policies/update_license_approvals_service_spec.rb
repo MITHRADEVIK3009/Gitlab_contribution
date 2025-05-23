@@ -44,7 +44,9 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
     )
   end
 
-  subject(:execute) { described_class.new(merge_request, pipeline, preexisting_states).execute }
+  let(:service) { described_class.new(merge_request, pipeline, preexisting_states) }
+
+  subject(:execute) { service.execute }
 
   shared_examples 'does not require approvals' do
     it 'resets approvals_required in approval rules' do
@@ -66,32 +68,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
     end
   end
 
-  context 'when merge request is merged' do
-    before do
-      merge_request.update!(state: 'merged')
-    end
-
-    it_behaves_like 'requires approval'
-    it_behaves_like 'does not trigger policy bot comment'
-  end
-
-  context 'when there are no license scanning rules' do
-    before do
-      license_finding_rule.delete
-    end
-
-    it_behaves_like 'does not trigger policy bot comment'
-  end
-
-  describe 'violation data' do
-    let(:dependencies) { ('A'..'Z').to_a }
-
-    before do
-      allow_next_instance_of(Security::ScanResultPolicies::LicenseViolationChecker) do |checker|
-        allow(checker).to receive(:execute).and_return({ 'GNU' => dependencies })
-      end
-    end
-
+  shared_examples 'saves a trimmed list of violated dependencies' do
     it 'saves a trimmed list of violated dependencies' do
       execute
 
@@ -109,26 +86,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
     end
   end
 
-  context 'for preexisting states' do
-    let_it_be(:preexisting_states) { true }
-    let_it_be(:pipeline) { nil }
-    let(:license_states) { ['detected'] }
-
-    before do
-      allow_next_instance_of(Security::ScanResultPolicies::LicenseViolationChecker) do |checker|
-        allow(checker).to receive(:execute).and_return({ 'GNU' => ['A'] })
-      end
-    end
-
-    it_behaves_like 'requires approval'
-    it_behaves_like 'triggers policy bot comment', :license_scanning, true
-
-    it 'logs the violated rules' do
-      expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(message: 'Updating MR approval rule'))
-
-      execute
-    end
-
+  shared_examples 'saves violation without pipeline id' do
     it 'saves violation without pipeline id' do
       execute
 
@@ -144,6 +102,125 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
         }
       })
     end
+  end
+
+  context 'when merge request is merged' do
+    before do
+      merge_request.update!(state: 'merged')
+    end
+
+    it_behaves_like 'requires approval'
+    it_behaves_like 'does not trigger policy bot comment'
+  end
+
+  context 'when there are no license scanning rules' do
+    before do
+      license_finding_rule.delete
+    end
+
+    it_behaves_like 'does not trigger policy bot comment'
+
+    it 'does not call logger' do
+      expect(Gitlab::AppJsonLogger).not_to receive(:info)
+
+      execute
+    end
+  end
+
+  describe 'violation data' do
+    let(:dependencies) { ('A'..'Z').to_a }
+
+    before do
+      allow_next_instance_of(Security::ScanResultPolicies::LicenseViolationChecker) do |checker|
+        allow(checker).to receive(:execute).and_return({ 'GNU' => dependencies })
+      end
+    end
+
+    it_behaves_like 'saves a trimmed list of violated dependencies'
+
+    context 'when the licenses field is present' do
+      let(:licenses) { { denied: [{ name: 'MIT License' }] } }
+      let(:scan_result_policy_read) do
+        create(:scan_result_policy_read, project: project, license_states: license_states, licenses: licenses)
+      end
+
+      before do
+        allow_next_instance_of(Security::MergeRequestApprovalPolicies::DeniedLicensesChecker) do |checker|
+          allow(checker).to receive(:denied_licenses_with_dependencies).and_return({ 'GNU' => dependencies })
+        end
+      end
+
+      it_behaves_like 'saves a trimmed list of violated dependencies'
+    end
+  end
+
+  context 'for preexisting states' do
+    let_it_be(:preexisting_states) { true }
+    let_it_be(:pipeline) { nil }
+    let(:license_states) { ['detected'] }
+
+    before do
+      allow_next_instance_of(Security::ScanResultPolicies::LicenseViolationChecker) do |checker|
+        allow(checker).to receive(:execute).and_return({ 'GNU' => ['A'] })
+      end
+    end
+
+    it_behaves_like 'requires approval'
+    it_behaves_like 'triggers policy bot comment', true
+
+    it 'logs the violated rules' do
+      expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(
+        message: 'Evaluating license_scanning rules from approval policies'))
+      expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(message: 'Updating MR approval rule'))
+
+      execute
+    end
+
+    it_behaves_like 'saves violation without pipeline id'
+
+    context 'when the licenses field is present' do
+      let(:licenses) { { denied: [{ name: 'MIT License' }] } }
+
+      context 'when the scan_result_policy_read has the license information' do
+        let(:scan_result_policy_read) do
+          create(:scan_result_policy_read, project: project, license_states: license_states, licenses: licenses)
+        end
+
+        before do
+          allow_next_instance_of(Security::MergeRequestApprovalPolicies::DeniedLicensesChecker,
+            project, anything, anything, scan_result_policy_read, nil) do |checker|
+            allow(checker).to receive(:denied_licenses_with_dependencies).and_return({ 'GNU' => ['A'] })
+          end
+        end
+
+        it_behaves_like 'saves violation without pipeline id'
+      end
+
+      context 'when the approval_policy_rule has the license information' do
+        let(:approval_policy_rule_content) do
+          {
+            type: 'license_finding',
+            branches: [],
+            license_states: license_states,
+            licenses: licenses
+          }
+        end
+
+        let(:approval_policy_rule) do
+          create(:approval_policy_rule, :license_finding_with_allowed_licenses,
+            content: approval_policy_rule_content)
+        end
+
+        before do
+          allow_next_instance_of(Security::MergeRequestApprovalPolicies::DeniedLicensesChecker,
+            project, anything, anything, nil, approval_policy_rule) do |checker|
+            allow(checker).to receive(:denied_licenses_with_dependencies).and_return({ 'GNU' => ['A'] })
+          end
+        end
+
+        it_behaves_like 'saves violation without pipeline id'
+      end
+    end
 
     context 'when there are no violations' do
       before do
@@ -153,11 +230,12 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
       end
 
       it_behaves_like 'does not require approvals'
-      it_behaves_like 'triggers policy bot comment', :license_scanning, false
+      it_behaves_like 'triggers policy bot comment', false
       it_behaves_like 'merge request without scan result violations'
 
-      it 'does not call logger' do
-        expect(Gitlab::AppJsonLogger).not_to receive(:info)
+      it 'only logs evaluation' do
+        expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(
+          message: 'Evaluating license_scanning rules from approval policies'))
 
         execute
       end
@@ -174,7 +252,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
         end
 
         it_behaves_like 'does not require approvals'
-        it_behaves_like 'triggers policy bot comment', :license_scanning, true
+        it_behaves_like 'triggers policy bot comment', true
         it_behaves_like 'persists a violation as warning'
       end
     end
@@ -188,14 +266,53 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
     end
 
     context 'when the pipeline has no license report' do
-      before do
-        allow(::Gitlab::LicenseScanning).to receive(:scanner_for_pipeline).and_return(
-          instance_double('Gitlab::LicenseScanning::SbomScanner', report: nil, results_available?: false)
-        )
+      let_it_be_with_reload(:pipeline) do
+        create(
+          :ee_ci_pipeline,
+          :success,
+          project: project,
+          merge_requests_as_head_pipeline: [merge_request],
+          ref: merge_request.source_branch,
+          sha: merge_request.diff_head_sha)
       end
 
       it_behaves_like 'requires approval'
       it_behaves_like 'does not trigger policy bot comment'
+
+      it 'logs a message' do
+        expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(
+          message: 'No SBOM reports found for the pipeline'))
+
+        execute
+      end
+
+      context 'when a related source pipeline has a license report' do
+        let_it_be(:related_source_pipeline) do
+          create(
+            :ee_ci_pipeline,
+            :success,
+            :with_dependency_scanning_feature_branch,
+            :with_cyclonedx_report,
+            source: :merge_request_event,
+            project: project,
+            ref: merge_request.source_branch,
+            sha: merge_request.diff_head_sha)
+        end
+
+        it_behaves_like 'requires approval'
+        it_behaves_like 'triggers policy bot comment', true
+
+        context 'when there are no violations' do
+          before do
+            allow_next_instance_of(Security::ScanResultPolicies::LicenseViolationChecker) do |checker|
+              allow(checker).to receive(:execute).and_return(nil)
+            end
+          end
+
+          it_behaves_like 'does not require approvals'
+          it_behaves_like 'triggers policy bot comment', false
+        end
+      end
     end
 
     context 'when there are no violations' do
@@ -206,7 +323,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
       end
 
       it_behaves_like 'does not require approvals'
-      it_behaves_like 'triggers policy bot comment', :license_scanning, false
+      it_behaves_like 'triggers policy bot comment', false
     end
 
     context 'when target branch pipeline is nil' do
@@ -239,7 +356,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateLicenseApprovalsService, feat
         end
 
         it_behaves_like 'does not require approvals'
-        it_behaves_like 'triggers policy bot comment', :license_scanning, true
+        it_behaves_like 'triggers policy bot comment', true
         it_behaves_like 'persists a violation as warning'
       end
     end

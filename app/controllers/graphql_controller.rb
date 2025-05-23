@@ -135,6 +135,7 @@ class GraphqlController < ApplicationController
   private
 
   def check_dpop!
+    return unless !!sessionless_user? # DPoP is only enforced on token-based authentication
     return unless current_user && Feature.enabled?(:dpop_authentication, current_user)
 
     token = extract_personal_access_token
@@ -253,7 +254,7 @@ class GraphqlController < ApplicationController
   end
 
   def query
-    GraphQL::Language.escape_single_quoted_newlines(permitted_params.fetch(:query, ''))
+    GraphQL::Language.escape_single_quoted_newlines(permitted_params.fetch(:query, '').to_s)
   end
 
   def multiplex_param
@@ -329,13 +330,7 @@ class GraphqlController < ApplicationController
   end
 
   def logs
-    graphql_logs = RequestStore.store[:graphql_logs]
-
-    Array(graphql_logs).map do |log|
-      next log unless log[:operation_name] == 'GLQL'
-
-      log.merge(glql_referer: request.headers["Referer"])
-    end
+    RequestStore.store[:graphql_logs].to_a
   end
 
   def execute_introspection_query

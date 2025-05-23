@@ -11,7 +11,7 @@ recommends these word choices. In addition:
 
 - The GitLab handbook contains a list of
   [top misused terms](https://handbook.gitlab.com/handbook/communication/top-misused-terms/).
-- The documentation [style guide](../styleguide/_index.md#language) includes details
+- The documentation [style guide](_index.md#language) includes details
   about language and capitalization.
 - The GitLab handbook provides guidance on the [use of third-party trademarks](https://handbook.gitlab.com/handbook/legal/policies/product-third-party-trademarks-guidelines/#process-for-adding-third-party-trademarks-to-gitlab).
 
@@ -178,6 +178,17 @@ The token generated when you create an agent for Kubernetes. Use **agent access 
 - secret token
 - authentication token
 
+## Agentic Chat, GitLab Duo Agentic Chat
+
+GitLab Duo Agentic Chat is an experimental, enhanced version of [GitLab Duo Chat](#chat-gitlab-duo-chat).
+
+Use **Agentic Chat** with a capital `a` and `c` for **Agentic Chat** or **GitLab Duo Agentic Chat**.
+
+On first use on a page, use **GitLab Duo Agentic Chat**.
+Thereafter, use **Agentic Chat** by itself.
+
+Do not use **Duo Agentic Chat**.
+
 ## agnostic
 
 Instead of **agnostic**, use **platform-independent** or **vendor-neutral**.
@@ -198,9 +209,9 @@ Use title case for **AI Impact Dashboard**.
 On first mention on a page, use **GitLab Duo AI Impact Dashboard**.
 Thereafter, use **AI Impact Dashboard** by itself.
 
-## AI-powered DevSecOps platform
+## AI-powered, AI-native
 
-If preceded by GitLab, capitalize **Platform**. For example, the GitLab AI-powered DevSecOps Platform.
+Use **AI-native** instead of **AI-powered**. For example, **Code Suggestions is an AI-native feature**.
 
 ## air gap, air-gapped
 
@@ -210,7 +221,8 @@ Use **offline environment** to describe installations that have physical barrier
 
 ## allow, enable
 
-Try to avoid **allow** and **enable**, unless you are talking about security-related features.
+Try to avoid **allow** and **enable**, unless you are talking about security-related features or the
+state of a feature flag.
 
 Use:
 
@@ -407,6 +419,11 @@ Instead of:
 - On the **Seat utilization** card, select **Assign seats**.
 
 ## Chat, GitLab Duo Chat
+
+GitLab Duo Chat is an AI-native assistant that helps developers with contextual,
+conversational code explanations, troubleshooting, and guidance.
+
+It is different from [GitLab Duo Agentic Chat](#agentic-chat-gitlab-duo-agentic-chat).
 
 Use **Chat** with a capital `c` for **Chat** or **GitLab Duo Chat**.
 
@@ -680,6 +697,10 @@ Instead of:
 - Data are collected.
 - The data show a performance increase.
 
+## deadline
+
+Do not use **deadline**. Use **due date** instead.
+
 ## default role
 
 Use **default role** when referring to the following predefined roles that have
@@ -741,10 +762,6 @@ When writing about the Developer role:
 Do not use bold.
 
 Do not use **Developer permissions**. A user who is assigned the Developer role has a set of associated permissions.
-
-## DevSecOps platform
-
-If preceded by GitLab, capitalize **Platform**. For example, the GitLab DevSecOps Platform.
 
 ## dialog
 
@@ -867,9 +884,15 @@ For example:
 
 Do not use Latin abbreviations. Use **for example**, **such as**, **for instance**, or **like** instead. ([Vale](../testing/vale.md) rule: [`LatinTerms.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab_base/LatinTerms.yml))
 
-## ellipsis
+## ellipsis, ellipses
 
-When documenting UI text, if the UI includes an ellipsis, do not include the ellipsis in the documentation.
+Avoid ellipses when you can. If you must include them, for example as part of a code block or other CLI response,
+use three periods with no space (`...`) instead of the `&hellip;` HTML entity or the `&#8230;` HTML code.
+
+For more information, see [code blocks](_index.md#code-blocks).
+
+Do not include any ellipses when documenting UI text.
+
 For more information, see the [Microsoft Style Guide](https://learn.microsoft.com/en-us/style-guide/punctuation/ellipses).
 
 Use:
@@ -1101,6 +1124,16 @@ Putting the brand names next to each other can imply ownership or partnership, w
 unless we've gone through a legal review and have been told to promote the partnership.
 
 This guidance follows the [Use of Third-party Trademarks](https://handbook.gitlab.com/handbook/legal/policies/product-third-party-trademarks-guidelines/#dos--donts-for-use-of-third-party-trademarks-in-gitlab).
+
+## GitLab AI vendor model
+
+Use **GitLab AI vendor model** to refer to a [language model](#language-model-large-language-model)
+that is hosted by a third-party provider, and that customers access using the GitLab
+[AI gateway](#ai-gateway) through the [Cloud Connector](../../cloud_connector/architecture.md).
+
+Do not use this term when the [language model is hosted by a customer](#self-hosted-model),
+or when the customer is using the [GitLab Duo Self-Hosted](#gitlab-duo-self-hosted)
+feature.
 
 ## GitLab Dedicated
 
@@ -1510,7 +1543,10 @@ Instead of:
 
 ## limitations
 
-Do not use **limitations**. Use **known issues** instead.
+Do not use **Limitations** as a topic title. For more information,
+see [reference topic titles](../topic_types/reference.md#reference-topic-titles).
+
+If you must, you can use the title **Known issues**.
 
 ## log in, log on
 
@@ -2027,6 +2063,10 @@ See also [recommended steps](_index.md#recommended-steps).
 ## register
 
 Use **register** instead of **sign up** when talking about creating an account.
+
+## reindex
+
+Use **reindex** instead of **re-index** when talking about search.
 
 ## remove
 
@@ -2720,6 +2760,7 @@ Instead of:
 ## you can
 
 When possible, start sentences with an active verb instead of **you can**.
+
 For example:
 
 - Use code review analytics to view merge request data.

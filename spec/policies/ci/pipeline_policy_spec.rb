@@ -60,7 +60,7 @@ RSpec.describe Ci::PipelinePolicy, :models, :request_store, :use_clean_rails_red
       end
 
       it { is_expected.not_to be_allowed(:update_pipeline) }
-      it { is_expected.not_to be_allowed(:cancel_pipeline) }
+      it { is_expected.to be_allowed(:cancel_pipeline) }
     end
 
     context 'when archive_builds_in is not set' do
@@ -89,7 +89,7 @@ RSpec.describe Ci::PipelinePolicy, :models, :request_store, :use_clean_rails_red
       end
 
       it { is_expected.not_to be_allowed(:update_pipeline) }
-      it { is_expected.not_to be_allowed(:cancel_pipeline) }
+      it { is_expected.to be_allowed(:cancel_pipeline) }
     end
   end
 
@@ -200,6 +200,24 @@ RSpec.describe Ci::PipelinePolicy, :models, :request_store, :use_clean_rails_red
           it { is_expected.to be_allowed(:read_build) }
         end
       end
+    end
+  end
+
+  describe 'read_pipeline_metadata' do
+    let(:pipeline) { create(:ci_empty_pipeline, project: project) }
+
+    context 'when user has read_pipeline ability' do
+      let_it_be(:project) { create(:project, :private, :repository, guests: user) }
+
+      it { is_expected.to be_allowed(:read_pipeline) }
+      it { is_expected.to be_allowed(:read_pipeline_metadata) }
+    end
+
+    context 'when user does not have read_pipeline ability' do
+      let_it_be(:project) { create(:project, :private, :repository) }
+
+      it { is_expected.to be_disallowed(:read_pipeline) }
+      it { is_expected.to be_disallowed(:read_pipeline_metadata) }
     end
   end
 end

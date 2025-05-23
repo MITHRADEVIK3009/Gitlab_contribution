@@ -9,6 +9,8 @@ export const mockPipelineExecutionActionManifest = `pipeline_execution_policy:
     content:
       include:
         - project: ''
+    skip_ci:
+      allowed: false
 `;
 
 export const mockPipelineExecutionOverrideActionManifest = `pipeline_execution_policy:
@@ -19,6 +21,35 @@ export const mockPipelineExecutionOverrideActionManifest = `pipeline_execution_p
     content:
       include:
         - project: ''
+    skip_ci:
+      allowed: false
+`;
+
+export const mockPipelineExecutionSkipCiManifest = `pipeline_execution_policy:
+  - name: ''
+    description: ''
+    enabled: true
+    pipeline_config_strategy: inject_policy
+    content:
+      include:
+        - project: ''
+    skip_ci:
+      allowed: true
+`;
+
+export const mockPipelineExecutionSkipCiWithUsersManifest = `pipeline_execution_policy:
+  - name: ''
+    description: ''
+    enabled: true
+    pipeline_config_strategy: inject_policy
+    content:
+      include:
+        - project: ''
+    skip_ci:
+      allowed: false
+      allowlist:
+        users:
+          - id: 1
 `;
 
 export const mockPipelineExecutionObject = fromYaml({

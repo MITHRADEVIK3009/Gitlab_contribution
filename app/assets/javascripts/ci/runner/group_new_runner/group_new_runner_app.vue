@@ -3,10 +3,9 @@ import { createAlert, VARIANT_SUCCESS } from '~/alert';
 import { visitUrl } from '~/lib/utils/url_utility';
 import { s__ } from '~/locale';
 import { InternalEvents } from '~/tracking';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
 import RunnerCreateForm from '~/ci/runner/components/runner_create_form.vue';
-import { DEFAULT_PLATFORM, GROUP_TYPE } from '../constants';
+import { GROUP_TYPE } from '../constants';
 import { saveAlertToLocalStorage } from '../local_storage_alert/save_alert_to_local_storage';
 
 export default {
@@ -15,17 +14,12 @@ export default {
     RunnerCreateForm,
     PageHeading,
   },
-  mixins: [glFeatureFlagsMixin(), InternalEvents.mixin()],
+  mixins: [InternalEvents.mixin()],
   props: {
     groupId: {
       type: String,
       required: true,
     },
-  },
-  data() {
-    return {
-      platform: DEFAULT_PLATFORM,
-    };
   },
   methods: {
     onSaved(runner) {
@@ -47,7 +41,7 @@ export default {
 
 <template>
   <div>
-    <page-heading :heading="s__('Runners|New group runner')">
+    <page-heading :heading="s__('Runners|Create group runner')">
       <template #description>
         {{
           s__(

@@ -163,4 +163,15 @@ RSpec.describe Security::RelatedPipelinesFinder, feature_category: :security_pol
       it { is_expected.to be_empty }
     end
   end
+
+  describe '#latest_completed_pipelines_matching_sha' do
+    let(:pipelines) { Ci::Pipeline.all }
+
+    it 'calls latest_limited_pipeline_ids_per_source' do
+      expect(Ci::Pipeline).to receive(:latest_limited_pipeline_ids_per_source)
+        .with(pipelines, pipeline.sha)
+
+      described_class.new(pipeline, {}).send(:latest_completed_pipelines_matching_sha, pipelines)
+    end
+  end
 end

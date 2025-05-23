@@ -8,8 +8,9 @@ module Search
       include CronjobQueue # rubocop:disable Scalability/CronWorkerContext -- there is no relevant metadata
       include Gitlab::ExclusiveLeaseHelpers
       prepend ::Geo::SkipSecondary
+      include Gitlab::Loggable
 
-      deduplicate :until_executed
+      deduplicate :until_executed, if_deduplicated: :reschedule_once
       data_consistency :sticky
       idempotent!
       urgency :low
@@ -27,24 +28,17 @@ module Search
         return false unless Feature.enabled?(:zoekt_rollout_worker, Feature.current_request)
 
         in_lock(self.class.name.underscore, ttl: 10.minutes, retries: 10, sleep_sec: 1) do
-          result = ::Search::Zoekt::RolloutService.execute(
-            dry_run: false,
-            batch_size: Gitlab::CurrentSettings.zoekt_rollout_batch_size
-          )
+          result = RolloutService.execute(dry_run: false, batch_size: Gitlab::CurrentSettings.zoekt_rollout_batch_size)
+          logger.info(build_structured_payload(**{ message: result.message, changes: result.changes }))
 
-          if result.success?
-            log_info message: "RolloutWorker succeeded: #{result.message}"
-            self.class.perform_async # Immediately schedule another job
+          if result.re_enqueue
+            self.class.perform_async
+          elsif retry_count < MAX_RETRIES
+            backoff_time = INITIAL_BACKOFF * (2**retry_count)
+            self.class.perform_in(backoff_time, retry_count + 1)
           else
-            log_info message: "RolloutWorker did not do any work: #{result.message}"
-
-            if retry_count < MAX_RETRIES
-              backoff_time = INITIAL_BACKOFF * (2**retry_count)
-
-              self.class.perform_at(backoff_time.from_now, retry_count + 1)
-            else
-              log_info message: "RolloutWorker exceeded max back off interval. Last message: #{result.message}"
-            end
+            log_data = { message: "RolloutWorker exceeded max back off interval: #{result.message}" }
+            logger.info(build_structured_payload(**log_data))
           end
         end
       end
@@ -53,10 +47,6 @@ module Search
 
       def logger
         @logger ||= ::Search::Zoekt::Logger.build
-      end
-
-      def log_info(**payload)
-        logger.info(build_structured_payload(**payload))
       end
     end
   end

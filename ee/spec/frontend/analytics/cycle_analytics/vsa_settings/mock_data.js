@@ -39,3 +39,64 @@ export const minimumFields = {
   startEventIdentifier: MERGE_REQUEST_CREATED,
   endEventIdentifier: MERGE_REQUEST_CLOSED,
 };
+
+export const defaultStages = [
+  {
+    name: 'issue',
+    custom: false,
+    relativePosition: 1,
+    startEventIdentifier: 'issue_created',
+    endEventIdentifier: 'issue_stage_end',
+  },
+  {
+    name: 'plan',
+    custom: false,
+    relativePosition: 2,
+    startEventIdentifier: 'plan_stage_start',
+    endEventIdentifier: 'issue_first_mentioned_in_commit',
+  },
+  {
+    name: 'code',
+    custom: false,
+    relativePosition: 3,
+    startEventIdentifier: 'code_stage_start',
+    endEventIdentifier: 'merge_request_created',
+  },
+];
+
+export const mockLabels = [
+  {
+    id: 'gid://gitlab/GroupLabel/1',
+    title: 'Red',
+    color: '#FF0000',
+    textColor: '#FFF',
+    __typename: 'Label',
+  },
+  {
+    id: 'gid://gitlab/GroupLabel/2',
+    title: 'Green',
+    color: '#00FF00',
+    textColor: '#FFF',
+    __typename: 'Label',
+  },
+  {
+    id: 'gid://gitlab/GroupLabel/3',
+    title: 'Blue',
+    color: '#0000FF',
+    textColor: '#FFF',
+    __typename: 'Label',
+  },
+];
+
+export const createMockLabelsResponse = (nodes) => ({
+  data: {
+    group: {
+      id: 'gid://gitlab/Group/1',
+      labels: {
+        nodes,
+      },
+    },
+  },
+});
+
+export const mockLabelsResponse = createMockLabelsResponse(mockLabels);

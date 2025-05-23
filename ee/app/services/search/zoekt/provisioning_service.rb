@@ -12,42 +12,48 @@ module Search
       def initialize(plan)
         @plan = plan
         @errors = []
+        @success = []
       end
 
       def execute
-        ApplicationRecord.transaction do
-          plan[:namespaces].each do |namespace_plan|
-            next if namespace_plan[:errors].present?
-
-            process_namespace(namespace_plan)
+        plan[:failures].each { |failed_nanespace_plan| update_enabled_namespace(failed_nanespace_plan) }
+        plan[:namespaces].each do |namespace_plan|
+          ApplicationRecord.transaction do
+            # result will either be nil or an array of replicas. If it is an array of replicas, that means we
+            # successfully provisioned all replicas for the namespace. In such a case, we reset the metadata.
+            result = process_namespace(namespace_plan)
+            update_enabled_namespace(namespace_plan, reset: result.present?)
           end
+        rescue NodeStorageError => e
+          update_enabled_namespace(namespace_plan)
+          json = Gitlab::Json.parse(e.message, symbolize_names: true)
+          aggregate_error(json[:message], failed_namespace_id: json[:namespace_id], node_id: json[:node_id])
+        rescue StandardError => e
+          update_enabled_namespace(namespace_plan)
+          aggregate_error(e.message)
         end
-        { errors: @errors }
-      rescue StandardError => e
-        log_error(:transaction_failed, e.message, e.backtrace)
-        { errors: @errors }
+        { errors: @errors, success: @success }
       end
 
       private
 
       def process_namespace(namespace_plan)
         namespace_id = namespace_plan.fetch(:namespace_id)
-        enabled_namespace_id = namespace_plan.fetch(:enabled_namespace_id)
-
         # Remove any pre-existing replicas for this namespace since we are provisioning new ones.
         enabled_namespace = Search::Zoekt::EnabledNamespace.for_root_namespace_id(namespace_id).first
         if enabled_namespace.nil?
-          log_error(:missing_enabled_namespace, "Enabled namespace not found for namespace ID: #{namespace_id}")
+          aggregate_error(:missing_enabled_namespace, failed_namespace_id: namespace_id)
           return
         end
 
         enabled_namespace.replicas.delete_all
 
         if Index.for_root_namespace_id(namespace_id).exists?
-          log_error(:index_already_exists, "Indices already exists for namespace ID: #{namespace_id}")
+          aggregate_error(:index_already_exists, failed_namespace_id: namespace_id)
           return
         end
 
+        enabled_namespace_id = namespace_plan.fetch(:enabled_namespace_id)
         namespace_plan[:replicas].each do |replica_plan|
           process_replica(
             namespace_id: namespace_id,
@@ -59,60 +65,55 @@ module Search
 
       def process_replica(namespace_id:, enabled_namespace_id:, replica_plan:)
         replica = Replica.create!(namespace_id: namespace_id, zoekt_enabled_namespace_id: enabled_namespace_id)
+        process_indices!(replica, replica_plan[:indices])
+      end
 
-        replica_plan[:indices].each do |index_plan|
-          process_index(replica, index_plan)
+      def process_indices!(replica, indices_plan)
+        zoekt_indices = indices_plan.map do |index_plan|
+          node = Node.find(index_plan[:node_id])
+          required_storage_bytes = index_plan[:required_storage_bytes]
+          if required_storage_bytes > node.unclaimed_storage_bytes
+            raise NodeStorageError, {
+              message: 'node_capacity_exceeded', namespace_id: replica.namespace_id, node_id: node.id
+            }.to_json
+          end
+
+          {
+            zoekt_enabled_namespace_id: replica.zoekt_enabled_namespace_id,
+            zoekt_replica_id: replica.id,
+            zoekt_node_id: node.id,
+            namespace_id: replica.namespace_id,
+            reserved_storage_bytes: required_storage_bytes,
+            metadata: index_plan[:projects].compact
+          } # Workaround: we remove nil project_namespace_id_to since it is not a valid property in json validator.
         end
+        Index.insert_all(zoekt_indices)
+        aggregate_success(replica)
       end
 
-      def process_index(replica, index_plan)
-        node = Node.find(index_plan[:node_id])
-        required_storage_bytes = index_plan[:required_storage_bytes]
+      def aggregate_error(message, failed_namespace_id: nil, node_id: nil)
+        @errors << { message: message, failed_namespace_id: failed_namespace_id, node_id: node_id }
+      end
 
-        if required_storage_bytes > node.unclaimed_storage_bytes
-          log_error(
-            :node_capacity_exceeded,
-            "Node #{node.id} has #{node.unclaimed_storage_bytes} unclaimed storage bytes and " \
-              "cannot fit #{required_storage_bytes} bytes."
-          )
-          return
+      def aggregate_success(replica)
+        @success << { namespace_id: replica.namespace_id, replica_id: replica.id }
+      end
+
+      def update_enabled_namespace(namespace_plan, reset: false)
+        enabled_ns = EnabledNamespace.for_root_namespace_id(namespace_plan[:namespace_id]).with_limit(1).first
+        return unless enabled_ns
+
+        if reset
+          enabled_ns.last_rollout_failed_at = nil
+        else
+          enabled_ns.last_rollout_failed_at = Time.current.iso8601
+          enabled_ns.metadata['rollout_required_storage_bytes'] = namespace_plan[:namespace_required_storage_bytes]
         end
 
-        required_storage_bytes = 1.kilobyte if required_storage_bytes == 0
-        Index.create!(
-          replica: replica,
-          zoekt_enabled_namespace_id: replica.zoekt_enabled_namespace_id,
-          namespace_id: replica.namespace_id,
-          zoekt_node_id: node.id,
-          reserved_storage_bytes: required_storage_bytes,
-
-          # Workaround: we remove nil project_namespace_id_to since it is not a valid property in json validator.
-          metadata: index_plan[:projects].compact
-        )
-
-        update_node_storage(node, required_storage_bytes)
-      end
-
-      def update_node_storage(node, used_bytes)
-        node.update!(used_bytes: node.used_bytes + used_bytes)
-      end
-
-      def log_error(message, details, trace = [])
-        err = {
-          class: self.class.name,
-          message: message,
-          details: details,
-          trace: trace.slice(0, 5)
-        }
-
-        @errors << err
-
-        logger.error(**err)
-      end
-
-      def logger
-        @logger ||= Search::Zoekt::Logger.build
+        enabled_ns.save!
       end
     end
+
+    NodeStorageError = Class.new(StandardError)
   end
 end

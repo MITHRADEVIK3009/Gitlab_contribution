@@ -9,8 +9,6 @@ module EE
     prepended do
       include Elastic::ApplicationVersionedSearch
       include MemberRoles::MemberRoleRelation
-      include ::GitlabSubscriptions::SubscriptionHelper
-      include ::GitlabSubscriptions::BillableUsersUtils
 
       base_access_level_attr :access_level
 
@@ -26,6 +24,9 @@ module EE
         state :awaiting, value: ::Member::STATE_AWAITING
         state :active, value: ::Member::STATE_ACTIVE
       end
+
+      has_many :member_approvals, inverse_of: :member,
+        class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval'
 
       validate :seat_available, on: :create
 

@@ -85,15 +85,24 @@ RSpec.describe GitlabSubscriptions::UserAddOnAssignments::BaseCreateService, fea
 
         expect(user.todos.last.action).to eq(::Todo::DUO_ENTERPRISE_ACCESS_GRANTED)
       end
+    end
 
-      context 'when duo_seat_assignment_todo feature flag is disabled' do
-        it 'does not create related notification todo' do
-          stub_feature_flags(duo_seat_assignment_todo: false)
+    context 'when Add-on purchase does not belong to seat assignable Add-on' do
+      let_it_be(:add_on) { create(:gitlab_subscription_add_on, :duo_amazon_q) }
+      let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, add_on: add_on) }
 
-          expect { described_class.new(add_on_purchase: add_on_purchase, user: user).execute }.not_to change {
-            user.todos.count
-          }
-        end
+      it 'logs an error and returns a failure response' do
+        expect(Gitlab::AppLogger).to receive(:info).with(
+          hash_including(
+            message: 'User AddOn assignment creation failed',
+            error: 'SEAT_ASSIGNMENT_NOT_SUPPORTED', username: user.username
+          )
+        )
+
+        result = described_class.new(add_on_purchase: add_on_purchase, user: user).execute
+
+        expect(result).to be_error
+        expect(result.message).to eq('SEAT_ASSIGNMENT_NOT_SUPPORTED')
       end
     end
 

@@ -18,13 +18,15 @@ RSpec.describe Gitlab::Llm::Chain::Tools::GitlabDocumentation::Executor, :saas, 
       Gitlab::Llm::Anthropic::ResponseModifiers::TanukiBot.new(completion, user, search_documents: search_documents)
     end
 
+    let(:ai_request_double) { instance_double(Gitlab::Llm::Chain::Requests::AiGateway) }
+
     let(:options) { { input: "how to reset the password?" } }
     let(:context) do
       Gitlab::Llm::Chain::GitlabContext.new(
         container: group,
         resource: nil,
         current_user: user,
-        ai_request: double
+        ai_request: ai_request_double
       )
     end
 
@@ -104,26 +106,6 @@ RSpec.describe Gitlab::Llm::Chain::Tools::GitlabDocumentation::Executor, :saas, 
         let(:options) { { input: "" } }
 
         it 'returns an empty response message' do
-          response = "I'm sorry, I couldn't find any documentation to answer your question."
-
-          expect(result.content).to eq(response)
-          expect(result.error_code).to eq("M2000")
-          expect(result.extras).to eq(nil)
-        end
-      end
-
-      context 'when no documents are found' do
-        let(:docs_search_response) do
-          {
-            'response' => { 'results' => [] }
-          }
-        end
-
-        it 'returns an empty response message' do
-          expect_next_instance_of(::Gitlab::Llm::AiGateway::DocsClient, user) do |instance|
-            expect(instance).to receive(:search).with(query: options[:input]).and_return(docs_search_response)
-          end
-
           response = "I'm sorry, I couldn't find any documentation to answer your question."
 
           expect(result.content).to eq(response)

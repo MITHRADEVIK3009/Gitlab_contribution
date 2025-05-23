@@ -16,7 +16,7 @@ RSpec.shared_examples 'cloneable and moveable for ee widget data' do
   end
 
   def wi_linked_items(work_item)
-    return [] unless original_work_item.work_item_type.epic?
+    return [] unless original_work_item.group_epic_work_item?
 
     [
       IssueLink.for_source(work_item).map(&:target).pluck(:title),
@@ -26,6 +26,17 @@ RSpec.shared_examples 'cloneable and moveable for ee widget data' do
 
   def wi_pending_escalations(work_item)
     work_item.reload.pending_escalations
+  end
+
+  def wi_status(work_item)
+    return unless work_item_status_present?
+
+    work_item.reload.current_status&.slice(:system_defined_status_id, :custom_status_id)
+  end
+
+  def work_item_status_present?
+    work_item_widgets.include?(::WorkItems::Widgets::Status) &&
+      original_work_item.current_status.present?
   end
 
   let_it_be(:weights_source) do
@@ -50,7 +61,7 @@ RSpec.shared_examples 'cloneable and moveable for ee widget data' do
 
   let_it_be(:related_items) do
     # related items for non epic WI are covered in FOSS
-    if original_work_item.work_item_type.epic?
+    if original_work_item.group_epic_work_item?
       create(:work_item, :epic_with_legacy_epic, namespace: original_work_item.namespace).tap do |related_wi_epic|
         create(:related_epic_link, :with_related_work_item_link, source: original_work_item.sync_object,
           target: related_wi_epic.sync_object, link_type: ::Enums::IssuableLink::TYPE_BLOCKS)
@@ -80,6 +91,13 @@ RSpec.shared_examples 'cloneable and moveable for ee widget data' do
     []
   end
 
+  let_it_be(:status) do
+    if work_item_status_present?
+      current_status = create(:work_item_current_status, namespace: target_namespace)
+      current_status&.slice(:system_defined_status_id, :custom_status_id)
+    end
+  end
+
   let_it_be(:move) { WorkItems::DataSync::MoveService }
   let_it_be(:clone) { WorkItems::DataSync::CloneService }
 
@@ -87,12 +105,13 @@ RSpec.shared_examples 'cloneable and moveable for ee widget data' do
   let_it_be(:widgets) do
     [
       # for hierarchy widget, ensure that epic(through epic_issue) is being copied to the new work item
-      { widget: :hierarchy,    assoc_name: :epic,                    eval_value: :wi_epic,                expected: epic,                    operations: [move, clone] },
-      { widget: :weight,       assoc_name: :weights_source,          eval_value: :wi_weights_source,      expected: weights_source,          operations: [move, clone] },
-      { widget: :linked_items, assoc_name: :linked_work_items,       eval_value: :wi_linked_items,        expected: related_items,           operations: [move] },
+      { widget: :hierarchy,       assoc_name: :epic,                    eval_value: :wi_epic,                expected: epic,                    operations: [move, clone] },
+      { widget: :weight,          assoc_name: :weights_source,          eval_value: :wi_weights_source,      expected: weights_source,          operations: [move, clone] },
+      { widget: :linked_items,    assoc_name: :linked_work_items,       eval_value: :wi_linked_items,        expected: related_items,           operations: [move] },
+      { widget: :status,          assoc_name: :current_status,          eval_value: :wi_status,              expected: status,                  operations: [move, clone] },
       # these are non widget associations, but we can test these the same way
-      {                        assoc_name: :related_vulnerabilities, eval_value: :wi_vulnerabilities,     expected: related_vulnerabilities, operations: [move] },
-      {                        assoc_name: :pending_escalations,     eval_value: :wi_pending_escalations, expected: pending_escalations,     operations: [move] }
+      { widget: :vulnerabilities, assoc_name: :related_vulnerabilities, eval_value: :wi_vulnerabilities,     expected: related_vulnerabilities, operations: [move] },
+      {                           assoc_name: :pending_escalations,     eval_value: :wi_pending_escalations, expected: pending_escalations,     operations: [move] }
     ]
   end
   # rubocop: enable Layout/LineLength

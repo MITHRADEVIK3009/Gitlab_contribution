@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'groups/settings/_permissions.html.haml', :saas, feature_category: :code_suggestions do
+RSpec.describe 'groups/settings/_permissions.html.haml', :aggregate_failures, :saas, feature_category: :code_suggestions do
   let_it_be(:group) { build(:group, namespace_settings: build(:namespace_settings)) }
 
   before do
@@ -115,22 +115,6 @@ RSpec.describe 'groups/settings/_permissions.html.haml', :saas, feature_category
           s_('GroupSettings|Add additional webhook triggers for group access token expiration')
         )
         expect(rendered).to have_unchecked_field(checkbox_label, type: 'checkbox')
-      end
-
-      context 'when feature flag is disabled' do
-        before do
-          stub_feature_flags(extended_expiry_webhook_execution_setting: false)
-        end
-
-        it 'renders nothing', :aggregate_failures do
-          render
-
-          expect(rendered).to render_template('groups/settings/_extended_grat_expiry_webhook_execute')
-          expect(rendered).not_to have_content(
-            s_('GroupSettings|Add additional webhook triggers for group access token expiration')
-          )
-          expect(rendered).not_to have_unchecked_field(checkbox_label, type: 'checkbox')
-        end
       end
     end
   end

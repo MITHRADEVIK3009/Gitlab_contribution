@@ -58,6 +58,7 @@ Updating any of these settings, except `enabled`, does not affect existing works
 | [`labels`](#labels)                                                                       | Labels to apply to Kubernetes objects.                                                        | Map of key-value pairs. Valid Kubernetes label format       | `{}`                                    | No       |
 | [`max_active_hours_before_stop`](#max_active_hours_before_stop)                           | Maximum number of hours a workspace can be active before it is stopped.                       | Integer                                                     | `36`                                    | No       |
 | [`max_stopped_hours_before_termination`](#max_stopped_hours_before_termination)           | Maximum number of hours a workspace can be stopped before it is terminated.                   | Integer                                                     | `744`                                   | No       |
+| [`shared_namespace`](#shared_namespace)                                                   | Indicates whether to use a shared Kubernetes namespace.                                    | String                                                      | `""`                                    | No       |
 
 ### `enabled`
 
@@ -72,6 +73,8 @@ To enable remote development in the agent configuration, set `enabled` to `true`
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   enabled: true
 ```
 
@@ -82,10 +85,12 @@ running workspaces to remove those workspaces from the Kubernetes cluster.
 
 Use this setting to define the DNS zone of the URL where workspaces are available.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   dns_zone: "<workspaces.example.dev>"
 ```
 
@@ -95,10 +100,12 @@ Use this setting to define the namespace where
 [`gitlab-workspaces-proxy`](set_up_gitlab_agent_and_proxies.md) is installed.
 The default value for `gitlab_workspaces_proxy.namespace` is `gitlab-workspaces`.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   gitlab_workspaces_proxy:
     namespace: "<custom-gitlab-workspaces-proxy-namespace>"
 ```
@@ -112,6 +119,8 @@ The default value is:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   network_policy:
     enabled: true
     egress:
@@ -155,10 +164,12 @@ Each element of the list defines an `allow` attribute with an optional `except` 
 `allow` defines an IP range to allow traffic from.
 `except` lists IP ranges to exclude from the `allow` range.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   network_policy:
     egress:
       - allow: "0.0.0.0/0"
@@ -189,10 +200,12 @@ Any resources you define in your [devfile](_index.md#devfile) override this sett
 For `default_resources_per_workspace_container`, `requests` and `limits` are required.
 For more information about possible CPU and memory values, see [Resource units in Kubernetes](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#resource-units-in-kubernetes).
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   default_resources_per_workspace_container:
     requests:
       cpu: "0.5"
@@ -221,10 +234,20 @@ For more information about possible CPU and memory values, see:
 
 Workspaces fail when they exceed the values you set for `requests` and `limits`.
 
-**Example configuration:**
+{{< alert type="note" >}}
+
+If [`shared_namespace`](#shared_namespace) is set, `max_resources_per_workspace` must be an
+empty hash. Users can create a Kubernetes [Resource quota](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+in the `shared_namespace` to achieve the same result as specifying this value here.
+
+{{< /alert >}}
+
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   max_resources_per_workspace:
     requests:
       cpu: "1"
@@ -258,10 +281,12 @@ for an agent, the agent's workspaces are not terminated automatically.
 The default value is `-1` (unlimited).
 Possible values are greater than or equal to `-1`.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   workspaces_quota: 10
 ```
 
@@ -286,10 +311,12 @@ for a user, the user's workspaces are not terminated automatically.
 The default value is `-1` (unlimited).
 Possible values are greater than or equal to `-1`.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   workspaces_per_user_quota: 3
 ```
 
@@ -308,10 +335,12 @@ running inside the container from the user on the host.
 
 The default value is `false`. Before you set the value to `true`, ensure your Kubernetes cluster supports user namespaces.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   use_kubernetes_user_namespaces: true
 ```
 
@@ -330,10 +359,12 @@ Use this setting to select the container runtime configuration used to run the c
 
 The default value is `""`, which denotes the absence of a value.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   default_runtime_class: "example-runtime-class-name"
 ```
 
@@ -365,10 +396,12 @@ The default value is `false`. The value can be set to `true` only if either:
 - [`default_runtime_class`](#default_runtime_class) is set to a non-empty value.
 - [`use_kubernetes_user_namespaces`](#use_kubernetes_user_namespaces) is set to `true`.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   default_runtime_class: "example-runtime-class-name"
   allow_privilege_escalation: true
 ```
@@ -389,10 +422,12 @@ or `kubernetes.io/dockerconfigjson` required by workspaces to pull private image
 
 The default value is `[]`.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   image_pull_secrets:
     - name: "image-pull-secret-name"
       namespace: "image-pull-secret-namespace"
@@ -403,6 +438,7 @@ In this example, the secret `image-pull-secret-name` from the namespace
 
 For `image_pull_secrets`, the `name` and `namespace` attributes are required.
 The name of the secret must be unique.
+If [`shared_namespace`](#shared_namespace) is set, the namespace of the secret must be the same as the `shared_namespace`.
 
 If the secret you've specified does not exist in the Kubernetes cluster, the secret is ignored.
 When you delete or update the secret, the secret is deleted or updated
@@ -420,10 +456,12 @@ Use this setting to attach arbitrary non-identifying metadata to the Kubernetes 
 
 The default value is `{}`.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   annotations:
     "example.com/key": "value"
 ```
@@ -453,10 +491,12 @@ Use this setting to attach arbitrary identifying metadata to the Kubernetes obje
 
 The default value is `{}`.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   labels:
     "example.com/key": "value"
 ```
@@ -497,10 +537,12 @@ It also applies even if the workspace is in an error or failure state.
 The default value is `36`, or one and a half days. This avoids stopping the workspace during
 the user's typical working hours.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   max_active_hours_before_stop: 60
 ```
 
@@ -527,10 +569,12 @@ state for the specified number of hours.
 
 The default value is `722`, or approximately one month.
 
-**Example configuration:**
+Example configuration:
 
 ```yaml
 remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
   max_stopped_hours_before_termination: 4332
 ```
 
@@ -543,6 +587,41 @@ A valid value:
 
 The automatic termination is only triggered on a full reconciliation, which happens every hour.
 This means that the workspace might stop for up to one hour longer than the configured value.
+
+### `shared_namespace`
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/12327) in GitLab 18.0.
+
+{{< /history >}}
+
+Use this setting to specify a shared Kubernetes namespace for all workspaces.
+
+The default value is `""`, which creates each new workspace in its own separate Kubernetes namespace.
+
+When you specify a value, all workspaces exist in that Kubernetes namespace instead of individual namespaces.
+
+Setting a value for `shared_namespace` imposes restrictions on the acceptable values for [`image_pull_secrets`](#image_pull_secrets) and [`max_resources_per_workspace`](#max_resources_per_workspace).
+
+Example configuration:
+
+```yaml
+remote_development:
+  # NOTE: This is a partial example.
+  # Some required fields are not included.
+  shared_namespace: "example-shared-namespace"
+```
+
+A valid value:
+
+- Contains at most 63 characters.
+- Contains only lowercase alphanumeric characters or '-'.
+- Starts with an alphanumeric character.
+- Ends with an alphanumeric character.
+
+For more information about Kubernetes namespaces, see
+[Namespaces](https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/).
 
 ## Complete example configuration
 
@@ -602,4 +681,5 @@ remote_development:
 
   max_active_hours_before_stop: 60
   max_stopped_hours_before_termination: 4332
+  shared_namespace: ""
 ```

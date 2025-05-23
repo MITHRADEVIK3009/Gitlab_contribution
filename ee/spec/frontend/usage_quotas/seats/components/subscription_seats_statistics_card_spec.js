@@ -1,7 +1,5 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-// eslint-disable-next-line no-restricted-imports
-import Vuex from 'vuex';
 import { GlLink, GlSkeletonLoader } from '@gitlab/ui';
 import { PROMO_URL } from '~/constants';
 import UsageStatistics from 'ee/usage_quotas/components/usage_statistics.vue';
@@ -12,7 +10,6 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 
 Vue.use(VueApollo);
-Vue.use(Vuex);
 
 describe('SubscriptionSeatsStatisticsCard', () => {
   /** @type {import('helpers/vue_test_utils_helper').ExtendedWrapper} */
@@ -35,42 +32,23 @@ describe('SubscriptionSeatsStatisticsCard', () => {
     return new VueApollo({ clients: { customersDotClient: mockCustomersDotClient } });
   };
 
-  const fakeStore = (initialGetters = {}, initialState = {}) =>
-    new Vuex.Store({
-      getters: {
-        isLoading: () => false,
-        ...initialGetters,
-      },
-      state: {
-        activeTrial: false,
-        hasLimitedFreePlan: false,
-        hasError: false,
-        namespaceId: 13,
-        seatsInSubscription: 13,
-        ...initialState,
-      },
-    });
-
-  const createWrapper = ({
-    initialApolloData = {},
-    initialGetters = {},
-    initialState = {},
-    props = {},
-    provide = {},
-  } = {}) => {
+  const createWrapper = ({ initialApolloData = {}, props = {}, provide = {} } = {}) => {
     const apolloProvider = createMockApolloProvider(initialApolloData);
     wrapper = shallowMountExtended(SubscriptionSeatsStatisticsCard, {
       apolloProvider,
       propsData: {
         billableMembersCount: 3,
+        activeTrial: false,
+        seatsInSubscription: 13,
         ...props,
       },
       provide: {
         hasNoSubscription: true,
         maxFreeNamespaceSeats: 5,
+        namespaceId: 13,
+        hasLimitedFreePlan: false,
         ...provide,
       },
-      store: fakeStore(initialGetters, initialState),
     });
   };
 
@@ -78,19 +56,9 @@ describe('SubscriptionSeatsStatisticsCard', () => {
   const findSkeletonLoader = () => wrapper.findComponent(GlSkeletonLoader);
   const findUsageStatistics = () => wrapper.findComponent(UsageStatistics);
   const findUnlimitedSeatCountText = () => wrapper.findByText('You have unlimited seat count.');
+  const findLimitedSeatCountText = () =>
+    wrapper.findByText('Groups in the Free tier are limited to 5 seats');
   const findSeatsInfo = () => wrapper.findByTestId('seats-info');
-
-  describe('when store data is loading', () => {
-    it('renders <skeleton-loader> component', async () => {
-      const initialGetters = { isLoading: () => true };
-
-      createWrapper({ initialGetters });
-
-      await waitForPromises();
-
-      expect(findSkeletonLoader().exists()).toBe(true);
-    });
-  });
 
   describe('when GraphQL data is loading', () => {
     it('renders <skeleton-loader> component', () => {
@@ -117,6 +85,7 @@ describe('SubscriptionSeatsStatisticsCard', () => {
 
     it('shows correct billing info', () => {
       expect(findUnlimitedSeatCountText().exists()).toBe(true);
+      expect(findLimitedSeatCountText().exists()).toBe(false);
     });
 
     it('shows correct seat info', () => {
@@ -136,25 +105,27 @@ describe('SubscriptionSeatsStatisticsCard', () => {
 
   describe('with a limited free plan', () => {
     beforeEach(() => {
-      const initialState = { hasLimitedFreePlan: true };
-      createWrapper({ initialState });
+      const provide = { hasLimitedFreePlan: true };
+      const props = { hasFreePlan: true };
+      createWrapper({ props, provide });
       return waitForPromises();
     });
 
     it('passes the correct seats data', () => {
       expect(findUsageStatistics().props()).toMatchObject({
-        percentage: 60,
+        percentage: null,
         totalValue: '5',
         usageValue: '3',
       });
     });
 
-    it('has no billing info', () => {
+    it('shows correct billing info', () => {
       expect(findUnlimitedSeatCountText().exists()).toBe(false);
+      expect(findLimitedSeatCountText().exists()).toBe(true);
     });
 
     it('shows correct seat info', () => {
-      expect(findSeatsInfo().text()).toBe('Seats in use / Seats available');
+      expect(findSeatsInfo().text()).toBe('Free seats used');
     });
 
     it('renders the tooltip link', () => {
@@ -170,8 +141,8 @@ describe('SubscriptionSeatsStatisticsCard', () => {
 
   describe('with an active trial', () => {
     beforeEach(() => {
-      const initialState = { activeTrial: true, hasLimitedFreePlan: true };
-      createWrapper({ initialState });
+      const provide = { hasLimitedFreePlan: true };
+      createWrapper({ provide, props: { activeTrial: true } });
       return waitForPromises();
     });
 
@@ -183,8 +154,9 @@ describe('SubscriptionSeatsStatisticsCard', () => {
       });
     });
 
-    it('has no billing info', () => {
+    it('shows correct billing info', () => {
       expect(findUnlimitedSeatCountText().exists()).toBe(false);
+      expect(findLimitedSeatCountText().exists()).toBe(true);
     });
 
     it('shows correct seat info', () => {
@@ -222,6 +194,7 @@ describe('SubscriptionSeatsStatisticsCard', () => {
 
     it('shows correct billing info', () => {
       expect(findUnlimitedSeatCountText().exists()).toBe(false);
+      expect(findLimitedSeatCountText().exists()).toBe(false);
     });
 
     it('shows correct seat info', () => {
@@ -253,8 +226,9 @@ describe('SubscriptionSeatsStatisticsCard', () => {
       });
     });
 
-    it('has no billing info', () => {
+    it('shows correct billing info', () => {
       expect(findUnlimitedSeatCountText().exists()).toBe(false);
+      expect(findLimitedSeatCountText().exists()).toBe(false);
     });
 
     it('shows correct seat info', () => {

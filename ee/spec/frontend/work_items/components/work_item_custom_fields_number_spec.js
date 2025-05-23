@@ -1,13 +1,24 @@
-import { GlForm, GlFormInput } from '@gitlab/ui';
-import { nextTick } from 'vue';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+import { GlFormInput } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import WorkItemCustomFieldNumber from 'ee/work_items/components/work_item_custom_fields_number.vue';
+import { newWorkItemId } from '~/work_items/utils';
+import updateWorkItemCustomFieldsMutation from 'ee/work_items/graphql/update_work_item_custom_fields.mutation.graphql';
+import { ENTER_KEY } from '~/lib/utils/keys';
+import WorkItemSidebarWidget from '~/work_items/components/shared/work_item_sidebar_widget.vue';
 import { CUSTOM_FIELDS_TYPE_NUMBER, CUSTOM_FIELDS_TYPE_TEXT } from '~/work_items/constants';
+import { customFieldsWidgetResponseFactory } from 'jest/work_items/mock_data';
 
 describe('WorkItemCustomFieldsNumber', () => {
   let wrapper;
 
-  const defaultWorkItemType = 'Task';
+  Vue.use(VueApollo);
+
+  const defaultWorkItemId = 'gid://gitlab/WorkItem/1';
 
   const defaultField = {
     customField: {
@@ -18,49 +29,56 @@ describe('WorkItemCustomFieldsNumber', () => {
     value: 5,
   };
 
-  const findComponent = () => wrapper.findComponent(WorkItemCustomFieldNumber);
-  const findHeader = () => wrapper.find('h3');
-  const findEditButton = () => wrapper.find('[data-testid="edit-number"]');
-  const findApplyButton = () => wrapper.find('[data-testid="apply-number"]');
-  const findLabel = () => wrapper.find('label');
-  const findForm = () => wrapper.findComponent(GlForm);
+  const mutationSuccessHandler = jest.fn().mockResolvedValue({
+    data: {
+      workItemUpdate: {
+        workItem: {
+          id: defaultWorkItemId,
+          widgets: [customFieldsWidgetResponseFactory],
+        },
+        errors: [],
+      },
+    },
+  });
+
+  const findEditButton = () => wrapper.find('[data-testid="edit-button"]');
   const findInput = () => wrapper.findComponent(GlFormInput);
   const findValue = () => wrapper.find('[data-testid="custom-field-value"]');
 
   const createComponent = ({
     canUpdate = true,
-    workItemType = defaultWorkItemType,
     customField = defaultField,
+    mutationHandler = mutationSuccessHandler,
   } = {}) => {
     wrapper = shallowMount(WorkItemCustomFieldNumber, {
+      apolloProvider: createMockApollo([[updateWorkItemCustomFieldsMutation, mutationHandler]]),
       propsData: {
         canUpdate,
         customField,
-        workItemType,
+        workItemType: 'Task',
+        workItemId: defaultWorkItemId,
+        fullPath: 'gitlab-org/gitlab',
+      },
+      stubs: {
+        WorkItemSidebarWidget,
       },
     });
   };
 
   describe('rendering', () => {
-    it('renders if custom field exists and type is correct', async () => {
+    it('renders if custom field exists and type is correct', () => {
       createComponent();
 
-      await nextTick();
-
-      expect(findComponent().exists()).toBe(true);
-      expect(findHeader().exists()).toBe(true);
+      expect(wrapper.text()).toContain('Number custom field label');
     });
 
-    it('does not render if custom field is empty', async () => {
+    it('does not render if custom field is empty', () => {
       createComponent({ customField: {} });
 
-      await nextTick();
-
-      expect(findComponent().exists()).toBe(true);
-      expect(findHeader().exists()).toBe(false);
+      expect(wrapper.text()).toContain('');
     });
 
-    it('does not render if custom field type is incorrect', async () => {
+    it('does not render if custom field type is incorrect', () => {
       createComponent({
         customField: {
           customField: {
@@ -72,67 +90,19 @@ describe('WorkItemCustomFieldsNumber', () => {
         },
       });
 
-      await nextTick();
-
-      expect(findComponent().exists()).toBe(true);
-      expect(findHeader().exists()).toBe(false);
-    });
-  });
-
-  describe('label', () => {
-    it('shows header when not editing', () => {
-      createComponent();
-
-      expect(findHeader().exists()).toBe(true);
-      expect(findHeader().classes('gl-sr-only')).toBe(false);
-      expect(findLabel().exists()).toBe(false);
+      expect(wrapper.text()).toContain('');
     });
 
-    it('shows label and hides header while editing', async () => {
+    it('renders number input when editing', async () => {
       createComponent();
 
       findEditButton().vm.$emit('click');
-
       await nextTick();
 
-      expect(findLabel().exists()).toBe(true);
-      expect(findHeader().classes('gl-sr-only')).toBe(true);
-    });
-  });
-
-  describe('edit button', () => {
-    it('is not shown if user cannot edit', () => {
-      createComponent({ canUpdate: false });
-
-      expect(findEditButton().exists()).toBe(false);
-    });
-
-    it('is shown if user can edit', () => {
-      createComponent({ canUpdate: true });
-
-      expect(findEditButton().exists()).toBe(true);
-    });
-
-    it('triggers edit mode on click', async () => {
-      createComponent();
-
-      findEditButton().vm.$emit('click');
-
-      await nextTick();
-
-      expect(findLabel().exists()).toBe(true);
-      expect(findForm().exists()).toBe(true);
-    });
-
-    it('is replaced by Apply button while editing', async () => {
-      createComponent();
-
-      findEditButton().vm.$emit('click');
-
-      await nextTick();
-
-      expect(findEditButton().exists()).toBe(false);
-      expect(findApplyButton().exists()).toBe(true);
+      expect(findInput().attributes()).toMatchObject({
+        min: '0',
+        type: 'number',
+      });
     });
   });
 
@@ -174,44 +144,119 @@ describe('WorkItemCustomFieldsNumber', () => {
     });
   });
 
-  describe('form', () => {
-    it('is not shown while not editing', () => {
-      createComponent();
+  describe('updating the value', () => {
+    it('does not call "workItemUpdate" mutation when option is selected if is create flow', async () => {
+      createComponent({ workItemId: newWorkItemId('Task') });
+      await nextTick();
 
-      expect(findForm().exists()).toBe(false);
+      const newValue = '10';
+
+      await findEditButton().vm.$emit('click');
+      findInput().vm.$emit('input', newValue);
+      findInput().vm.$emit('blur');
+
+      await waitForPromises();
+
+      expect(mutationSuccessHandler).not.toHaveBeenCalled();
     });
 
-    it('is shown while editing', async () => {
+    it('sends mutation with correct variables when updating number', async () => {
+      createComponent();
+      const newValue = '10';
+
+      findEditButton().vm.$emit('click');
+      await nextTick();
+      findInput().vm.$emit('input', newValue);
+      findInput().vm.$emit('keydown', new KeyboardEvent('keydown', { key: ENTER_KEY }));
+
+      expect(mutationSuccessHandler).toHaveBeenCalledWith({
+        input: {
+          id: defaultWorkItemId,
+          customFieldsWidget: [
+            {
+              customFieldId: defaultField.customField.id,
+              numberValue: 10,
+            },
+          ],
+        },
+      });
+    });
+
+    it('sends null when clearing the field', async () => {
       createComponent();
 
       findEditButton().vm.$emit('click');
-
       await nextTick();
+      findInput().vm.$emit('input', '');
+      findInput().vm.$emit('keydown', new KeyboardEvent('keydown', { key: ENTER_KEY }));
 
-      expect(findForm().exists()).toBe(true);
+      expect(mutationSuccessHandler).toHaveBeenCalledWith({
+        input: {
+          id: defaultWorkItemId,
+          customFieldsWidget: [
+            {
+              customFieldId: defaultField.customField.id,
+              numberValue: null,
+            },
+          ],
+        },
+      });
     });
-  });
 
-  describe('custom field number input', () => {
-    it('is not shown while not editing', () => {
-      createComponent();
-
-      expect(findInput().exists()).toBe(false);
-    });
-
-    it('has number-y attributes', async () => {
+    it('does not call mutation when the input value is the same', async () => {
       createComponent();
 
       findEditButton().vm.$emit('click');
-
       await nextTick();
+      findInput().vm.$emit('input', '5');
+      findInput().vm.$emit('keydown', new KeyboardEvent('keydown', { key: ENTER_KEY }));
 
-      expect(findInput().attributes()).toEqual(
-        expect.objectContaining({
-          min: '0',
-          type: 'number',
-        }),
-      );
+      expect(mutationSuccessHandler).not.toHaveBeenCalled();
+    });
+
+    it('emits error event when mutation returns an error', async () => {
+      jest.spyOn(Sentry, 'captureException');
+
+      const errorMessage = 'Failed to update';
+      const mutationHandler = jest.fn().mockResolvedValue({
+        data: {
+          workItemUpdate: {
+            errors: [errorMessage],
+          },
+        },
+      });
+
+      createComponent({ mutationHandler });
+
+      findEditButton().vm.$emit('click');
+      await nextTick();
+      findInput().vm.$emit('input', '10');
+      findInput().vm.$emit('keydown', new KeyboardEvent('keydown', { key: ENTER_KEY }));
+      await waitForPromises();
+
+      expect(wrapper.emitted('error')).toEqual([
+        ['Something went wrong while updating the task. Please try again.'],
+      ]);
+      expect(Sentry.captureException).toHaveBeenCalled();
+    });
+
+    it('emits error event when mutation catches error', async () => {
+      jest.spyOn(Sentry, 'captureException');
+
+      const errorHandler = jest.fn().mockRejectedValue(new Error());
+
+      createComponent({ mutationHandler: errorHandler });
+
+      findEditButton().vm.$emit('click');
+      await nextTick();
+      findInput().vm.$emit('input', '200');
+      findInput().vm.$emit('keydown', new KeyboardEvent('keydown', { key: ENTER_KEY }));
+      await waitForPromises();
+
+      expect(wrapper.emitted('error')).toEqual([
+        ['Something went wrong while updating the task. Please try again.'],
+      ]);
+      expect(Sentry.captureException).toHaveBeenCalled();
     });
   });
 });

@@ -10,6 +10,7 @@ module Security
       deduplicate :until_executing
       urgency :throttled
       data_consistency :delayed
+      worker_resource_boundary :cpu
 
       concurrency_limit -> { 1000 }
 
@@ -40,9 +41,15 @@ module Security
 
       def actions_for(schedule)
         policy = schedule.policy
+
         return [] if policy.blank?
 
-        policy[:actions]
+        actions = policy[:actions]
+        action_limit = Gitlab::CurrentSettings.scan_execution_policies_action_limit
+
+        return actions if action_limit == 0
+
+        actions.first(action_limit)
       end
 
       def track_creation_event(project, schedule, scans_count, result)

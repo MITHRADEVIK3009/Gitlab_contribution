@@ -3,6 +3,8 @@
 require "fast_spec_helper"
 
 RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentInfosObserver, feature_category: :workspaces do
+  include_context "with constant modules"
+
   let(:agent) { instance_double("Clusters::Agent", id: 1) } # rubocop:disable RSpec/VerifiedDoubleReference -- We're using the quoted version so we can use fast_spec_helper
   let(:update_type) { RemoteDevelopment::WorkspaceOperations::Reconcile::UpdateTypes::PARTIAL }
   let(:logger) { instance_double(::Logger) }
@@ -10,7 +12,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentIn
     RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentInfo.new(
       name: "normal_workspace",
       namespace: "namespace",
-      actual_state: RemoteDevelopment::WorkspaceOperations::States::STARTING,
+      actual_state: states_module::STARTING,
       deployment_resource_version: "1"
     )
   end
@@ -19,7 +21,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentIn
     RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentInfo.new(
       name: "abnormal_workspace1",
       namespace: "namespace",
-      actual_state: RemoteDevelopment::WorkspaceOperations::States::ERROR,
+      actual_state: states_module::ERROR,
       deployment_resource_version: "1"
     )
   end
@@ -28,7 +30,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentIn
     RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentInfo.new(
       name: "abnormal_workspace2",
       namespace: "namespace",
-      actual_state: RemoteDevelopment::WorkspaceOperations::States::UNKNOWN,
+      actual_state: states_module::UNKNOWN,
       deployment_resource_version: "1"
     )
   end
@@ -74,7 +76,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentIn
           {
             name: "normal_workspace",
             namespace: "namespace",
-            actual_state: RemoteDevelopment::WorkspaceOperations::States::STARTING,
+            actual_state: states_module::STARTING,
             deployment_resource_version: "1"
           }
         ],
@@ -82,19 +84,19 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentIn
           {
             name: "abnormal_workspace1",
             namespace: "namespace",
-            actual_state: RemoteDevelopment::WorkspaceOperations::States::ERROR,
+            actual_state: states_module::ERROR,
             deployment_resource_version: "1"
           },
           {
             name: "abnormal_workspace2",
             namespace: "namespace",
-            actual_state: RemoteDevelopment::WorkspaceOperations::States::UNKNOWN,
+            actual_state: states_module::UNKNOWN,
             deployment_resource_version: "1"
           }
         ]
       )
 
-      expect(returned_value).to eq(context)
+      expect(returned_value).to be_nil
     end
 
     it "logs abnormal workspaces at warn level", :unlimited_max_formatted_output_length do
@@ -111,19 +113,19 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentIn
           {
             name: "abnormal_workspace1",
             namespace: "namespace",
-            actual_state: RemoteDevelopment::WorkspaceOperations::States::ERROR,
+            actual_state: states_module::ERROR,
             deployment_resource_version: "1"
           },
           {
             name: "abnormal_workspace2",
             namespace: "namespace",
-            actual_state: RemoteDevelopment::WorkspaceOperations::States::UNKNOWN,
+            actual_state: states_module::UNKNOWN,
             deployment_resource_version: "1"
           }
         ]
       )
 
-      expect(returned_value).to eq(context)
+      expect(returned_value).to be_nil
     end
   end
 
@@ -148,14 +150,14 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentIn
           {
             name: "normal_workspace",
             namespace: "namespace",
-            actual_state: RemoteDevelopment::WorkspaceOperations::States::STARTING,
+            actual_state: states_module::STARTING,
             deployment_resource_version: "1"
           }
         ],
         abnormal_agent_infos: []
       )
 
-      expect(returned_value).to eq(context)
+      expect(returned_value).to be_nil
     end
   end
 
@@ -187,19 +189,19 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentIn
           {
             name: "abnormal_workspace1",
             namespace: "namespace",
-            actual_state: RemoteDevelopment::WorkspaceOperations::States::ERROR,
+            actual_state: states_module::ERROR,
             deployment_resource_version: "1"
           },
           {
             name: "abnormal_workspace2",
             namespace: "namespace",
-            actual_state: RemoteDevelopment::WorkspaceOperations::States::UNKNOWN,
+            actual_state: states_module::UNKNOWN,
             deployment_resource_version: "1"
           }
         ]
       )
 
-      expect(returned_value).to eq(context)
+      expect(returned_value).to be_nil
     end
 
     it "logs abnormal workspaces at warn level", :unlimited_max_formatted_output_length do
@@ -216,19 +218,19 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentIn
           {
             name: "abnormal_workspace1",
             namespace: "namespace",
-            actual_state: RemoteDevelopment::WorkspaceOperations::States::ERROR,
+            actual_state: states_module::ERROR,
             deployment_resource_version: "1"
           },
           {
             name: "abnormal_workspace2",
             namespace: "namespace",
-            actual_state: RemoteDevelopment::WorkspaceOperations::States::UNKNOWN,
+            actual_state: states_module::UNKNOWN,
             deployment_resource_version: "1"
           }
         ]
       )
 
-      expect(returned_value).to eq(context)
+      expect(returned_value).to be_nil
     end
   end
 
@@ -251,7 +253,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::AgentIn
         abnormal_agent_infos: []
       )
 
-      expect(returned_value).to eq(context)
+      expect(returned_value).to be_nil
     end
   end
 end

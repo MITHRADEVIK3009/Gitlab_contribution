@@ -29,10 +29,13 @@ module EE
     override :project_permissions_panel_data
     def project_permissions_panel_data(project)
       super.merge({
-        canManageSecretManager: ::Feature.enabled?(:secrets_manager, project, type: :wip),
+        canManageSecretManager: ::Feature.enabled?(:ci_tanukey_ui, project) &&
+          can?(current_user, :admin_project_secrets_manager, project),
+        isSecretsManagerAvailable: project.licensed_feature_available?(:native_secrets_management),
         requirementsAvailable: project.feature_available?(:requirements),
         licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
         amazonQAvailable: Ai::AmazonQ.connected?,
+        amazonQAutoReviewEnabled: project.amazon_q_integration&.auto_review_enabled.present?,
         duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
         requestCveAvailable: ::Gitlab.com?,
         cveIdRequestHelpPath: help_page_path('user/application_security/cve_id_request.md'),
@@ -59,15 +62,6 @@ module EE
       else
         super
       end
-    end
-
-    override :remove_project_message
-    def remove_project_message(project)
-      return super unless project.adjourned_deletion?
-
-      date = permanent_deletion_date_formatted(project, Time.now.utc)
-      format(_("Deleting a project places it into a read-only state until %{date}, " \
-        "at which point the project will be permanently deleted. Are you ABSOLUTELY sure?"), date: date)
     end
 
     def approvals_app_data(project = @project)
@@ -125,37 +119,6 @@ module EE
       can?(current_user, :read_security_orchestration_policies, project)
     end
 
-    override :delete_immediately_message
-    def delete_immediately_message(project)
-      return super unless project.adjourned_deletion?
-
-      date = permanent_deletion_date_formatted(project, Time.now.utc)
-
-      message = _('This project is scheduled for deletion on %{strongOpen}%{date}%{strongClose}. ' \
-        'This action will permanently delete this project, ' \
-        'including all its resources, %{strongOpen}immediately%{strongClose}. This action cannot be undone.')
-
-      ERB::Util.html_escape(message) % delete_message_data(project).merge(date: date)
-    end
-
-    def delete_delayed_message(project)
-      date = permanent_deletion_date_formatted(project, Time.now.utc)
-
-      if project.feature_available?(:adjourned_deletion_for_projects_and_groups)
-        message = _("This action will place this project, including all its resources, in a pending deletion state " \
-          "for %{deletion_adjourned_period} days, and delete it permanently on %{strongOpen}%{date}%{strongClose}.")
-        ERB::Util.html_escape(message) % delete_message_data(project).merge(date: date,
-          deletion_adjourned_period: deletion_adjourned_period)
-      else
-        # This is a free project, it will use delayed deletion but can only be restored by an admin.
-        _('This action will permanently delete this project, including all its resources.')
-      end
-    end
-
-    def permanent_deletion_date_formatted(project, date)
-      project.permanent_deletion_date(date).strftime('%F')
-    end
-
     # Given the current GitLab configuration, check whether the GitLab URL
     # for Kerberos is going to be different than the HTTP URL
     def alternative_kerberos_url?
@@ -170,18 +133,6 @@ module EE
 
     def ci_cd_projects_available?
       ::License.feature_available?(:ci_cd_projects) && import_sources_enabled?
-    end
-
-    def show_archived_project_banner?(project)
-      return false if project&.marked_for_deletion?
-
-      super
-    end
-
-    def show_pending_deletion_project_banner?(project)
-      return false unless project.present? && project.saved?
-
-      project.marked_for_deletion?
     end
 
     override :remote_mirror_setting_enabled?
@@ -262,7 +213,8 @@ module EE
         new_vulnerability_path: new_project_security_vulnerability_path(@project),
         dismissal_descriptions: dismissal_descriptions.to_json,
         hide_third_party_offers: ::Gitlab::CurrentSettings.current_application_settings.hide_third_party_offers?.to_s,
-        operational_configuration_path: new_project_security_policy_path(@project)
+        operational_configuration_path: new_project_security_policy_path(@project),
+        show_retention_alert: ::Gitlab.com?.to_s
       }.merge(security_dashboard_pipeline_data(project))
     end
 
@@ -272,6 +224,9 @@ module EE
           has_vulnerabilities: 'true',
           vulnerabilities_export_endpoint:
             expose_path(api_v4_security_projects_vulnerability_exports_path(id: project.id)),
+          vulnerabilities_pdf_export_endpoint:
+          expose_path(api_v4_security_projects_vulnerability_exports_path(id: project.id,
+            params: { export_format: :pdf })),
           new_project_pipeline_path: new_project_pipeline_path(project),
           scanners: VulnerabilityScanners::ListService.new(project).execute.to_json,
           can_view_false_positive: can_view_false_positive?,
@@ -329,10 +284,6 @@ module EE
 
     def compliance_center_path(project)
       project_security_compliance_dashboard_path(project, vueroute: "frameworks")
-    end
-
-    def scheduled_for_deletion?(project)
-      project.marked_for_deletion_at.present?
     end
 
     def project_compliance_framework_app_data(project, can_edit)
@@ -400,18 +351,8 @@ module EE
       project = @project.is_a?(ProjectPresenter) ? @project.project : @project
 
       super.merge(
-        is_project_marked_for_deletion: project.marked_for_deletion?.to_s,
         **compliance_framework_data_attributes(project)
       )
-    end
-
-    def project_delete_delayed_button_data(project, button_text = nil, is_security_policy_project: false)
-      project_delete_button_shared_data(project, button_text).merge({
-        is_security_policy_project: is_security_policy_project.to_s,
-        restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
-        delayed_deletion_date: permanent_deletion_date_formatted(project, Time.now.utc).to_s,
-        form_path: project_path(project)
-      })
     end
 
     def pages_deployments_usage_quota_data(project)
@@ -421,7 +362,7 @@ module EE
         deployments_limit: project.pages_parallel_deployments_limit,
         uses_namespace_domain: (!project.pages_unique_domain_enabled?).to_s,
         project_deployments_count: project.pages_parallel_deployments_count,
-        domain: ::Gitlab::Pages::UrlBuilder.new(project).hostname
+        domain: project.pages_hostname
       }
     end
 

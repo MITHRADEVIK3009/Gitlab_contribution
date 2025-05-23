@@ -165,7 +165,7 @@ module EE
       end
 
       def finished_welcome_step?(member:)
-        member.user&.role?
+        member.user&.onboarding_status_role.present?
       end
 
       def append_added_member_ids_with_users(member:)
@@ -210,7 +210,7 @@ module EE
         root_namespace = source.root_ancestor
 
         root_namespace&.group_namespace? &&
-          root_namespace&.enable_auto_assign_gitlab_duo_pro_seats? &&
+          root_namespace.enable_auto_assign_gitlab_duo_pro_seats? &&
           add_on_purchase.present?
       end
       strong_memoize_attr :auto_assign_duo_pro?
@@ -256,16 +256,6 @@ module EE
         member_promotion_management_enabled? &&
           current_user&.can_admin_all_resources? &&
           at_least_one_member_created?
-      end
-
-      def member_eligible_for_admin_event?(member)
-        member.persisted? &&
-          member.errors.empty? &&
-          member.user_id.present? &&
-          promotion_management_required_for_role?(
-            new_access_level: member.access_level,
-            member_role_id: member.member_role_id
-          )
       end
     end
   end

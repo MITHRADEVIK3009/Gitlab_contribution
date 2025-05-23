@@ -7,17 +7,17 @@ module RemoteDevelopment
         include CreateConstants
         include Files
 
-        WORKSPACE_SSH_PORT = 60022
-
         # @param [Hash] context
         # @return [Hash]
         def self.update(context)
           context => {
-            processed_devfile: {
-              components: Array => components
-            },
+            processed_devfile: Hash => processed_devfile,
             tools_dir: String => tools_dir,
             vscode_extension_marketplace_metadata: Hash => vscode_extension_marketplace_metadata
+          }
+
+          processed_devfile => {
+            components: Array => components
           }
 
           # NOTE: We will always have exactly one main_component found, because we have already
@@ -28,10 +28,18 @@ module RemoteDevelopment
             component.dig(:attributes, MAIN_COMPONENT_INDICATOR_ATTRIBUTE.to_sym)
           end
 
-          container = main_component.fetch(:container)
+          main_component_container = main_component.fetch(:container)
+
+          # TODO: When user-defined postStart commands are supported, add validation in previous devfile validation
+          #       steps of the ".../workspace_operations/create" ROP chain.
+          #       See: https://gitlab.com/gitlab-org/gitlab/-/issues/505988
+          add_poststart_commands(
+            processed_devfile: processed_devfile,
+            main_component: main_component
+          )
 
           update_env_vars(
-            container: container,
+            main_component_container: main_component_container,
             tools_dir: tools_dir,
             editor_port: WORKSPACE_EDITOR_PORT,
             ssh_port: WORKSPACE_SSH_PORT,
@@ -39,26 +47,26 @@ module RemoteDevelopment
           )
 
           update_endpoints(
-            container: container,
+            main_component_container: main_component_container,
             editor_port: WORKSPACE_EDITOR_PORT,
             ssh_port: WORKSPACE_SSH_PORT
           )
 
           override_command_and_args(
-            container: container
+            main_component_container: main_component_container
           )
 
           context
         end
 
-        # @param [Hash] container
+        # @param [Hash] main_component_container
         # @param [String] tools_dir
         # @param [Integer] editor_port
         # @param [Integer] ssh_port
         # @param [Boolean] enable_marketplace
         # @return [void]
-        def self.update_env_vars(container:, tools_dir:, editor_port:, ssh_port:, enable_marketplace:)
-          (container[:env] ||= []).append(
+        def self.update_env_vars(main_component_container:, tools_dir:, editor_port:, ssh_port:, enable_marketplace:)
+          (main_component_container[:env] ||= []).append(
             {
               # NOTE: Only "TOOLS_DIR" env var is extracted to a constant, because it is the only one referenced
               #       in multiple different classes.
@@ -86,12 +94,12 @@ module RemoteDevelopment
           nil
         end
 
-        # @param [Hash] container
+        # @param [Hash] main_component_container
         # @param [Integer] editor_port
         # @param [Integer] ssh_port
         # @return [void]
-        def self.update_endpoints(container:, editor_port:, ssh_port:)
-          (container[:endpoints] ||= []).append(
+        def self.update_endpoints(main_component_container:, editor_port:, ssh_port:)
+          (main_component_container[:endpoints] ||= []).append(
             {
               name: "editor-server",
               targetPort: editor_port,
@@ -110,21 +118,75 @@ module RemoteDevelopment
           nil
         end
 
-        # @param [Hash] container
+        # @param [Hash] processed_devfile
+        # @param [Hash] main_component
         # @return [void]
-        def self.override_command_and_args(container:)
-          # This overrides the main container's command
-          # Open issue to support both starting the editor and running the default command:
-          # https://gitlab.com/gitlab-org/gitlab/-/issues/392853
-          container_args = MAIN_COMPONENT_UPDATER_CONTAINER_ARGS
+        def self.add_poststart_commands(processed_devfile:, main_component:)
+          processed_devfile => {
+            commands: Array => commands,
+            events: {
+              postStart: Array => poststart_events
+            }
+          }
 
-          container[:command] = %w[/bin/sh -c]
-          container[:args] = [container_args]
+          main_component => { name: String => main_component_name }
+
+          # Add the start_sshd event
+          start_sshd_command_id = "gl-start-sshd-command"
+          commands << {
+            id: start_sshd_command_id,
+            exec: {
+              commandLine: MAIN_COMPONENT_UPDATER_START_SSHD_SCRIPT,
+              component: main_component_name
+            }
+          }
+          poststart_events << start_sshd_command_id
+
+          # Add the init_tools event
+          init_tools_command_id = "gl-init-tools-command"
+          commands << {
+            id: init_tools_command_id,
+            exec: {
+              commandLine: MAIN_COMPONENT_UPDATER_INIT_TOOLS_SCRIPT,
+              component: main_component_name
+            }
+          }
+          poststart_events << init_tools_command_id
+
+          # Add the sleep_until_container_is_running event
+          sleep_until_container_is_running_command_id = "gl-sleep-until-container-is-running-command"
+          sleep_until_container_is_running_script =
+            format(
+              MAIN_COMPONENT_UPDATER_SLEEP_UNTIL_CONTAINER_IS_RUNNING_SCRIPT,
+              workspace_reconciled_actual_state_file_path: WORKSPACE_RECONCILED_ACTUAL_STATE_FILE_PATH
+            )
+
+          commands << {
+            id: sleep_until_container_is_running_command_id,
+            exec: {
+              commandLine: sleep_until_container_is_running_script,
+              component: main_component_name
+            }
+          }
+          poststart_events << sleep_until_container_is_running_command_id
 
           nil
         end
 
-        private_class_method :update_env_vars, :update_endpoints, :override_command_and_args
+        # @param [Hash] main_component_container
+        # @return [void]
+        def self.override_command_and_args(main_component_container:)
+          # This overrides the main container's command
+          # Open issue to support both starting the editor and running the default command:
+          # https://gitlab.com/gitlab-org/gitlab/-/issues/392853
+
+          main_component_container[:command] = %w[/bin/sh -c]
+          main_component_container[:args] = [MAIN_COMPONENT_UPDATER_CONTAINER_ARGS]
+
+          nil
+        end
+
+        private_class_method :update_env_vars, :update_endpoints, :add_poststart_commands, :override_command_and_args
       end
     end
   end

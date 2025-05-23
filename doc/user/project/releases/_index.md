@@ -3,6 +3,7 @@ stage: Deploy
 group: Environments
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Releases
+description: Releases, versioning, assets, tags, milestones, and evidence.
 ---
 
 {{< details >}}
@@ -12,7 +13,7 @@ title: Releases
 
 {{< /details >}}
 
-Create a release to package your project at critical milestones. Releases combine code, binaries, documentation, 
+Create a release to package your project at critical milestones. Releases combine code, binaries, documentation,
 and release notes into a complete snapshot of your project.
 When a release is created, GitLab automatically tags your code, archives a snapshot, and generates
 audit-ready evidence. This creates a permanent record that's perfect for compliance requirements and
@@ -82,7 +83,7 @@ You can access the latest release URL with the following permanent link:
 https://gitlab.com/gitlab-org/gitlab-runner/-/releases/permalink/latest#release
 ```
 
-To learn about adding permanent links to release assets, see [Permanent links to latest release assets](../releases/release_fields.md#permanent-links-to-latest-release-assets).
+To learn about adding permanent links to release assets, see [Permanent links to latest release assets](release_fields.md#permanent-links-to-latest-release-assets).
 
 #### Sorting preferences
 
@@ -513,10 +514,11 @@ This feature is built on top of Git tags, so virtually no extra data is needed b
 The way of using the [`release` keyword](../../../ci/yaml/_index.md#release) is planned to change.
 The `release-cli` tool is [being replaced](https://gitlab.com/groups/gitlab-org/-/epics/15437) by the [GitLab CLI tool](https://gitlab.com/gitlab-org/cli/).
 
-You must use GitLab CLI tool `v1.53.0` or higher, or you could receive one of these error messages:
+You must use GitLab CLI tool `v1.53.0` or higher, or you could receive one of these error messages or warnings:
 
 - `Error: glab command not found. Please install glab v1.53.0 or higher.`
 - `Error: Please use glab v1.53.0 or higher.`
+- `Warning: release-cli will not be supported after 18.0. Please use glab version >= 1.53.0.`
 
 There are two ways to have the GitLab CLI tool:
 

@@ -72,7 +72,6 @@ describe('Vulnerability Header', () => {
     state: 'detected',
     createMrUrl: '/create_mr_url',
     newIssueUrl: '/new_issue_url',
-    projectFingerprint: 'abc123',
     uuid: 'xxxxxxxx-xxxx-5xxx-xxxx-xxxxxxxxxxxx',
     pipeline: {
       id: 2,
@@ -148,7 +147,7 @@ describe('Vulnerability Header', () => {
     vulnerability = {},
     apolloProvider,
     glAbilities,
-    vulnerabilitySeverityOverride = true,
+    hideVulnerabilitySeverityOverride = false,
   }) => {
     wrapper = shallowMount(Header, {
       apolloProvider,
@@ -170,7 +169,7 @@ describe('Vulnerability Header', () => {
           ...glAbilities,
         },
         glFeatures: {
-          vulnerabilitySeverityOverride,
+          hideVulnerabilitySeverityOverride,
         },
       },
       stubs: {
@@ -312,7 +311,7 @@ describe('Vulnerability Header', () => {
 
     describe('severity change', () => {
       const featureFlags = {
-        vulnerabilitySeverityOverride: true,
+        hideVulnerabilitySeverityOverride: false,
       };
 
       describe('when API call is successful', () => {
@@ -401,7 +400,7 @@ describe('Vulnerability Header', () => {
     // "Change status" button when ff `vulnerability_severity_override` is disabled
     describe('change status button', () => {
       const featureFlags = {
-        vulnerabilitySeverityOverride: false,
+        hideVulnerabilitySeverityOverride: true,
       };
 
       beforeEach(() => {
@@ -459,7 +458,7 @@ describe('Vulnerability Header', () => {
       'when vulnerability_severity_override is $vulnerabilitySeverityOverride',
       ({ vulnerabilitySeverityOverride, findLoadingElement }) => {
         const featureFlags = {
-          vulnerabilitySeverityOverride,
+          hideVulnerabilitySeverityOverride: !vulnerabilitySeverityOverride,
         };
 
         describe.each`
@@ -597,7 +596,6 @@ describe('Vulnerability Header', () => {
           vulnerability_feedback: {
             feedback_type: FEEDBACK_TYPES.MERGE_REQUEST,
             category: defaultVulnerability.reportType,
-            project_fingerprint: defaultVulnerability.projectFingerprint,
             finding_uuid: defaultVulnerability.uuid,
             vulnerability_data: {
               ...convertObjectPropsToSnakeCase(defaultVulnerability),

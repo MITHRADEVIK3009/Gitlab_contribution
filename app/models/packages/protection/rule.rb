@@ -3,13 +3,11 @@
 module Packages
   module Protection
     class Rule < ApplicationRecord
-      enum package_type: Packages::Package.package_types.slice(:conan, :maven, :npm, :pypi)
-      enum minimum_access_level_for_delete:
-          Gitlab::Access.sym_options_with_admin.slice(:owner, :admin),
-        _prefix: :minimum_access_level_for_delete
-      enum minimum_access_level_for_push:
-          Gitlab::Access.sym_options_with_admin.slice(:maintainer, :owner, :admin),
-        _prefix: :minimum_access_level_for_push
+      enum :package_type, Packages::Package.package_types.slice(:conan, :generic, :helm, :maven, :npm, :nuget, :pypi)
+      enum :minimum_access_level_for_delete, Gitlab::Access.sym_options_with_admin.slice(:owner, :admin),
+        prefix: :minimum_access_level_for_delete
+      enum :minimum_access_level_for_push, Gitlab::Access.sym_options_with_admin.slice(:maintainer, :owner, :admin),
+        prefix: :minimum_access_level_for_push
 
       belongs_to :project, inverse_of: :package_protection_rules
 
@@ -41,6 +39,11 @@ module Packages
       end
 
       scope :for_package_type, ->(package_type) { where(package_type: package_type) }
+
+      def self.for_delete_exists?(access_level:, package_name:, package_type:)
+        for_action_exists?(action: :delete, access_level: access_level, package_name: package_name,
+          package_type: package_type)
+      end
 
       def self.for_action_exists?(action:, access_level:, package_name:, package_type:)
         return false if [access_level, package_name, package_type].any?(&:blank?)

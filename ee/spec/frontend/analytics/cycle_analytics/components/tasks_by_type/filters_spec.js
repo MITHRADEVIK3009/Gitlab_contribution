@@ -1,9 +1,9 @@
 import { GlCollapsibleListbox } from '@gitlab/ui';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import Vue from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import axios from '~/lib/utils/axios_utils';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import TasksByTypeFilters from 'ee/analytics/cycle_analytics/components/tasks_by_type/filters.vue';
 import {
@@ -137,10 +137,10 @@ describe('TasksByTypeFilters', () => {
     });
   });
 
-  describe('with no default labels', () => {
+  describe('labels', () => {
     beforeEach(() => {
       mockGroupLabelsRequest();
-      createWrapper({ state: { defaultGroupLabels: [] } });
+      createWrapper();
     });
 
     it('will show loading state while request is pending', () => {
@@ -165,7 +165,7 @@ describe('TasksByTypeFilters', () => {
   describe('default labels fail to load', () => {
     beforeEach(() => {
       mockGroupLabelsRequest({ status: HTTP_STATUS_NOT_FOUND });
-      return createWrapper({ state: { defaultGroupLabels: [] } });
+      return createWrapper();
     });
 
     it('stops the loading state', () => {

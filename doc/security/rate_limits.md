@@ -15,7 +15,7 @@ title: Rate limits
 {{< alert type="note" >}}
 
 For GitLab.com, see
-[GitLab.com-specific rate limits](../user/gitlab_com/_index.md#gitlabcom-specific-rate-limits).
+[GitLab.com-specific rate limits](../user/gitlab_com/_index.md#rate-limits-on-gitlabcom).
 
 {{< /alert >}}
 
@@ -64,6 +64,10 @@ You can set these rate limits in the **Admin** area of your instance:
 - [Users API rate limits](../administration/settings/rate_limit_on_users_api.md)
 - [Organizations API rate limits](../administration/settings/rate_limit_on_organizations_api.md)
 
+You can set these rate limits using the [ApplicationSettings API](../api/settings.md):
+
+- [Autocomplete users rate limit](../administration/instance_limits.md#autocomplete-users-rate-limit)
+
 You can set these rate limits using the Rails console:
 
 - [Webhook rate limit](../administration/instance_limits.md#webhook-rate-limit)
@@ -93,7 +97,7 @@ To avoid being rate limited, you can:
 - Use a documented process and [best practice](https://about.gitlab.com/blog/2023/10/25/access-token-lifetime-limits/#how-to-minimize-the-impact) to manage token expiry.
 
 For configuration information, see
-[Omnibus GitLab configuration options](https://docs.gitlab.com/omnibus/settings/configuration.html#configure-a-failed-authentication-ban).
+[Linux package configuration options](https://docs.gitlab.com/omnibus/settings/configuration.html#configure-a-failed-authentication-ban).
 
 ## Non-configurable limits
 
@@ -169,6 +173,23 @@ There is a rate limit for [removing project or group members using the API endpo
 
 The **rate limit** is 60 deletions per minute.
 
+### Repository blob and file access
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/security/gitlab/-/issues/1302) in GitLab 18.1.
+
+{{< /history >}}
+
+Rate limits apply when accessing large files through specific repository API endpoints.
+For files larger than 10 MB, the rate limit is 5 calls per minute per object per project for:
+
+- [Repository blob endpoint](../api/repositories.md#get-a-blob-from-repository): `/projects/:id/repository/blobs/:sha`
+- [Repository file endpoint](../api/repository_files.md#get-file-from-repository): `/projects/:id/repository/files/:file_path`
+
+These limits help prevent excessive resource usage when accessing large repository files through
+the API.
+
 ### Notification emails
 
 {{< history >}}
@@ -182,11 +203,17 @@ There is a rate limit for notification emails related to a project or group.
 
 The **rate limit** is 1,000 notifications per 24 hours per project or group per user.
 
+### GitHub import
+
+There is a rate limit for triggering project imports from GitHub.
+
+The **rate limit** is 6 triggered imports per minute per user.
+
 ### FogBugz import
 
 {{< history >}}
 
-- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/439101) in GitLab 17.6.
+- Introduced in GitLab 17.6.
 
 {{< /history >}}
 
@@ -234,7 +261,7 @@ To remove a blocked IP:
    grep "Rack_Attack" /var/log/gitlab/gitlab-rails/auth.log
    ```
 
-1. Since the denylist is stored in Redis, you must open up `redis-cli`:
+1. The denylist is stored in Redis, so you must open up `redis-cli`:
 
    ```shell
    /opt/gitlab/embedded/bin/redis-cli -s /var/opt/gitlab/redis/redis.socket

@@ -12,6 +12,8 @@ RSpec.describe 'Standard flow for user picking just me and creating a project', 
 
   with_them do
     it 'registers the user and creates a group and project reaching onboarding', :sidekiq_inline do
+      stub_feature_flags(streamlined_first_product_experience: false)
+
       sign_up_method.call
 
       expect_to_see_welcome_form
@@ -30,59 +32,32 @@ RSpec.describe 'Standard flow for user picking just me and creating a project', 
   end
 
   context 'when template was selected' do
-    context 'when your_work_projects_vue feature flag is enabled' do
-      it 'creates a project from given template', :sidekiq_inline do
-        regular_sign_up
+    it 'creates a project from given template', :sidekiq_inline do
+      stub_feature_flags(streamlined_first_product_experience: false)
 
-        expect_to_see_welcome_form
-        expect_to_send_iterable_request
+      regular_sign_up
 
-        fills_in_welcome_form
-        click_on 'Continue'
+      expect_to_see_welcome_form
+      expect_to_send_iterable_request
 
-        expect_to_see_group_and_project_creation_form
+      fills_in_welcome_form
+      click_on 'Continue'
 
-        fills_in_group_and_project_creation_form
-        selects_project_template
-        click_on 'Create project'
+      expect_to_see_group_and_project_creation_form
 
-        expect_to_be_in_learn_gitlab
+      fills_in_group_and_project_creation_form
+      selects_project_template
+      click_on 'Create project'
 
-        visit root_path
-        click_on 'Member'
+      expect_to_be_in_learn_gitlab
+
+      visit root_path
+      click_on 'Member'
+      within_testid('project-content') do
         click_on 'Test Project'
-
-        expect(page).to have_content("Initialized from 'NodeJS Express' project template")
-      end
-    end
-
-    context 'when your_work_projects_vue feature flag is disabled' do
-      before do # rubocop:disable Gitlab/RSpec/AvoidSetup -- we need to disable this feature flag just for this spec
-        stub_feature_flags(your_work_projects_vue: false)
       end
 
-      it 'creates a project from given template', :sidekiq_inline do
-        regular_sign_up
-
-        expect_to_see_welcome_form
-        expect_to_send_iterable_request
-
-        fills_in_welcome_form
-        click_on 'Continue'
-
-        expect_to_see_group_and_project_creation_form
-
-        fills_in_group_and_project_creation_form
-        selects_project_template
-        click_on 'Create project'
-
-        expect_to_be_in_learn_gitlab
-
-        visit root_path
-        click_on 'Test Project'
-
-        expect(page).to have_content("Initialized from 'NodeJS Express' project template")
-      end
+      expect(page).to have_content("Initialized from 'NodeJS Express' project template")
     end
   end
 
@@ -106,7 +81,7 @@ RSpec.describe 'Standard flow for user picking just me and creating a project', 
     page.within(welcome_form_selector) do
       expect(page).to have_content('Role')
       expect(page).to have_field('user_onboarding_status_role', valid: false)
-      expect(page).to have_field('user_setup_for_company_true', valid: false)
+      expect(page).to have_field('user_onboarding_status_setup_for_company_true', valid: false)
       expect(page).to have_content('I\'m signing up for GitLab because:')
       expect(page).to have_content('Who will be using GitLab?')
       expect(page)

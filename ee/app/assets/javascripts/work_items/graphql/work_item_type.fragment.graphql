@@ -1,3 +1,5 @@
+#import "./work_item_status.fragment.graphql"
+
 fragment WorkItemTypeFragment on WorkItemType {
   id
   name
@@ -25,6 +27,43 @@ fragment WorkItemTypeFragment on WorkItemType {
           id
           name
         }
+      }
+      allowedParentTypes {
+        nodes {
+          id
+          name
+        }
+      }
+    }
+    ... on WorkItemWidgetDefinitionCustomFields {
+      type
+      customFieldValues {
+        customField {
+          id
+          name
+          fieldType
+        }
+        ... on WorkItemNumberFieldValue {
+          value
+        }
+        ... on WorkItemTextFieldValue {
+          value
+        }
+        ... on WorkItemSelectFieldValue {
+          selectedOptions {
+            id
+            value
+          }
+        }
+      }
+    }
+
+    ... on WorkItemWidgetDefinitionStatus {
+      allowedStatuses {
+        ...WorkItemStatusFragment
+      }
+      defaultOpenStatus {
+        ...WorkItemStatusFragment
       }
     }
   }

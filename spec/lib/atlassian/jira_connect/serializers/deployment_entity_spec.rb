@@ -150,7 +150,7 @@ RSpec.describe Atlassian::JiraConnect::Serializers::DeploymentEntity, feature_ca
         end
 
         it 'does not includes initiate_deployment_gating in the commands' do
-          expect(commands).to be(nil)
+          expect(commands).to be_nil
         end
       end
 
@@ -160,7 +160,7 @@ RSpec.describe Atlassian::JiraConnect::Serializers::DeploymentEntity, feature_ca
         end
 
         it 'does not include initiate_deployment_gating in the commands' do
-          expect(commands).to be(nil)
+          expect(commands).to be_nil
         end
       end
 
@@ -170,7 +170,7 @@ RSpec.describe Atlassian::JiraConnect::Serializers::DeploymentEntity, feature_ca
         end
 
         it 'does not include initiate_deployment_gating in the commands' do
-          expect(commands).to be(nil)
+          expect(commands).to be_nil
         end
       end
 
@@ -330,7 +330,9 @@ RSpec.describe Atlassian::JiraConnect::Serializers::DeploymentEntity, feature_ca
           last_deploy.update!(ref: 'foo')
         end
 
-        it_behaves_like 'ignores that deployment'
+        it 'extracts issue keys from commits made since the last deploy regardless of ref' do
+          expect(subject.issue_keys).to contain_exactly('add a', 'add d')
+        end
       end
 
       context 'when the deploy was not successful' do

@@ -14,6 +14,11 @@ module EE
         @scalar_params ||= super + [:weight, :epic_id, :include_subepics, :iteration_id, :iteration_title]
       end
 
+      override :array_params
+      def array_params
+        @array_params ||= super.merge({ custom_field: {} })
+      end
+
       override :negatable_params
       def negatable_params
         @negatable_params ||= super + [:iteration_title, :weight]
@@ -26,6 +31,8 @@ module EE
       issues = by_epic(issues)
       issues = by_iteration(issues)
       issues = by_iteration_cadence(issues)
+      issues = by_custom_field(issues)
+      issues = by_status(issues)
       by_health_status(issues)
     end
 
@@ -79,6 +86,20 @@ module EE
       items.in_iteration_cadences(params.iteration_cadence_id)
     end
 
+    def by_custom_field(items)
+      ::WorkItems::CustomFieldFilter.new(
+        params: original_params,
+        parent: params.parent
+      ).filter(items)
+    end
+
+    def by_status(items)
+      ::WorkItems::StatusFilter.new(
+        params: original_params,
+        parent: params.parent
+      ).filter(items)
+    end
+
     def by_health_status(items)
       return items unless params.by_health_status?
 
@@ -98,7 +119,7 @@ module EE
       items = by_negated_weight(items)
       items = by_negated_health_status(items)
 
-      super(items)
+      super
     end
 
     def by_negated_weight(items)
@@ -132,12 +153,11 @@ module EE
     end
 
     def get_current_iteration
-      strong_memoize(:current_iteration) do
-        next unless params.parent
+      return unless params.parent
 
-        IterationsFinder.new(current_user, iterations_finder_params).execute
-      end
+      IterationsFinder.new(current_user, iterations_finder_params).execute
     end
+    strong_memoize_attr :get_current_iteration
 
     def iterations_finder_params
       {

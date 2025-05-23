@@ -1,6 +1,9 @@
 import { s__ } from '~/locale';
 import {
+  MERGE_REQUEST_APPROVAL_POLICY_TYPE_HEADER,
   PIPELINE_EXECUTION_POLICY_TYPE_HEADER,
+  PIPELINE_EXECUTION_SCHEDULE_POLICY_TYPE_HEADER,
+  SCAN_EXECUTION_POLICY_TYPE_HEADER,
   VULNERABILITY_MANAGEMENT_POLICY_TYPE_HEADER,
 } from 'ee/security_orchestration/components/constants';
 import { helpPagePath } from '~/helpers/help_page_helper';
@@ -27,15 +30,19 @@ export const POLICY_TYPE_FILTER_OPTIONS = {
   },
   SCAN_EXECUTION: {
     value: 'SCAN_EXECUTION',
-    text: s__('SecurityOrchestration|Scan execution'),
+    text: SCAN_EXECUTION_POLICY_TYPE_HEADER,
   },
   APPROVAL: {
     value: 'APPROVAL',
-    text: s__('SecurityOrchestration|Merge request approval'),
+    text: MERGE_REQUEST_APPROVAL_POLICY_TYPE_HEADER,
   },
   PIPELINE_EXECUTION: {
     value: 'PIPELINE_EXECUTION',
     text: PIPELINE_EXECUTION_POLICY_TYPE_HEADER,
+  },
+  PIPELINE_EXECUTION_SCHEDULE: {
+    value: 'PIPELINE_EXECUTION_SCHEDULE',
+    text: PIPELINE_EXECUTION_SCHEDULE_POLICY_TYPE_HEADER,
   },
   VULNERABILITY_MANAGEMENT: {
     value: 'VULNERABILITY_MANAGEMENT',
@@ -48,7 +55,7 @@ export const EMPTY_LIST_DESCRIPTION = s__(
 );
 
 export const EMPTY_POLICY_PROJECT_DESCRIPTION = s__(
-  'SecurityOrchestration|This %{namespaceType} is not linked to a security policy project',
+  'SecurityOrchestration|This %{namespaceType} is not linked to a security policy project. Either link it to an existing project or create a new policy, which will create a new project that you can use as a security policy project. For help, see %{linkStart}policies%{linkEnd}.',
 );
 
 export const DEPRECATED_CUSTOM_SCAN_PROPERTY = 'custom_scan';
@@ -78,4 +85,12 @@ export const BREAKING_CHANGES_POPOVER_CONTENTS = {
       anchor: 'scan-execution-policies-schema',
     }),
   },
+  exceedingScheduledRules: {
+    content: s__(
+      'SecurityOrchestration|A scan execution policy exceeds the limit of %{maxScanExecutionPolicySchedules} scheduled rules per policy. Remove or consolidate rules across policies to reduce the total number of rules.',
+    ),
+    link: helpPagePath('user/application_security/policies/scan_execution_policies'),
+  },
 };
+
+export const ACTION_LIMIT = 10;

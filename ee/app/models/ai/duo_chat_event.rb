@@ -3,6 +3,7 @@
 module Ai
   class DuoChatEvent < ApplicationRecord
     include PartitionedTable
+    include EachBatch
     include UsageEvent
 
     self.table_name = "ai_duo_chat_events"
@@ -13,7 +14,7 @@ module Ai
 
     attribute :timestamp, :datetime, default: -> { DateTime.current }
 
-    enum event: { request_duo_chat_response: 1 }
+    enum :event, { request_duo_chat_response: 1 }
 
     belongs_to :user
 

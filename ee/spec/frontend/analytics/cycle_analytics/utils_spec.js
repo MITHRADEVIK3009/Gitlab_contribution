@@ -14,11 +14,12 @@ import {
   flattenTaskByTypeSeries,
   orderByDate,
   toggleSelectedLabel,
-  prepareStageErrors,
   formatMedianValues,
   generateFilterTextDescription,
   groupDurationsByDay,
   formatDurationOverviewChartData,
+  getValueStreamGraphQLId,
+  getValueStreamStageGraphQLId,
 } from 'ee/analytics/cycle_analytics/utils';
 import {
   TASKS_BY_TYPE_SUBJECT_MERGE_REQUEST,
@@ -330,29 +331,6 @@ describe('Value Stream Analytics utils', () => {
     });
   });
 
-  describe('prepareStageErrors', () => {
-    const stages = [{ name: 'stage 1' }, { name: 'stage 2' }, { name: 'stage 3' }];
-    const nameError = { name: "Can't be blank" };
-    const stageErrors = { 1: nameError };
-
-    it('returns an object for each stage', () => {
-      const res = prepareStageErrors(stages, stageErrors);
-      expect(res[0]).toEqual({});
-      expect(res[1]).toEqual(nameError);
-      expect(res[2]).toEqual({});
-    });
-
-    it('returns the same number of error objects as stages', () => {
-      const res = prepareStageErrors(stages, stageErrors);
-      expect(res).toHaveLength(stages.length);
-    });
-
-    it('returns an empty object for each stage if there are no errors', () => {
-      const res = prepareStageErrors(stages, {});
-      expect(res).toEqual([{}, {}, {}]);
-    });
-  });
-
   describe('flattenTaskByTypeSeries', () => {
     const dummySeries = Object.fromEntries([
       ['2019-01-16', 40],
@@ -523,5 +501,21 @@ describe('Value Stream Analytics utils', () => {
         expect(str).toBe(text);
       },
     );
+  });
+
+  describe('getValueStreamGraphQLId', () => {
+    it(`returns the value stream's GraphQL ID as expected`, () => {
+      expect(getValueStreamGraphQLId(100)).toBe(
+        'gid://gitlab/Analytics::CycleAnalytics::ValueStream/100',
+      );
+    });
+  });
+
+  describe('getValueStreamStageGraphQLId', () => {
+    it(`returns the value stream stage's GraphQL ID as expected`, () => {
+      expect(getValueStreamStageGraphQLId(120)).toBe(
+        'gid://gitlab/Analytics::CycleAnalytics::Stage/120',
+      );
+    });
   });
 });

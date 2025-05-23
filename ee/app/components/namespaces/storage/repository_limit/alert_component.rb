@@ -4,12 +4,6 @@ module Namespaces
   module Storage
     module RepositoryLimit
       class AlertComponent < BaseAlertComponent
-        HIGH_LIMIT_USAGE_THRESHOLDS = {
-          none: 0,
-          warning: 0.9,
-          error: 1
-        }.freeze
-
         private
 
         def render?
@@ -21,16 +15,14 @@ module Namespaces
         end
 
         def alert_title
-          if show_approaching_high_limit_message?
-            safe_format(
-              s_(
-                "NamespaceStorageSize|We've noticed an unusually high storage usage on %{namespace_name}"
-              ),
-              { namespace_name: root_namespace.name }
-            )
-          else
-            super
-          end
+          return super unless show_approaching_high_limit_message?
+
+          safe_format(
+            s_(
+              "NamespaceStorageSize|We've noticed an unusually high storage usage on %{namespace_name}"
+            ),
+            { namespace_name: root_namespace.name }
+          )
         end
 
         def default_alert_title
@@ -84,25 +76,22 @@ module Namespaces
 
         def alert_message
           manage_storage_link = help_page_path('user/storage_usage_quotas.md', anchor: 'manage-storage-usage')
+          return super unless show_approaching_high_limit_message?
 
-          if show_approaching_high_limit_message?
-            [
-              safe_format(
-                s_(
-                  "NamespaceStorageSize|To manage your usage and prevent your projects " \
-                    "from being placed in a read-only state, you should immediately " \
-                    "%{manage_storage_link_start}reduce storage%{link_end}, or " \
-                    "%{support_link_start}contact support%{link_end} to help you manage your usage."
-                ),
-                {
-                  **tag_pair(link_to('', manage_storage_link), :manage_storage_link_start, :link_end),
-                  **tag_pair(link_to('', "https://support.gitlab.com"), :support_link_start, :link_end)
-                }
-              )
-            ]
-          else
-            super
-          end
+          [
+            safe_format(
+              s_(
+                "NamespaceStorageSize|To manage your usage and prevent your projects " \
+                  "from being placed in a read-only state, you should immediately " \
+                  "%{manage_storage_link_start}reduce storage%{link_end}, or " \
+                  "%{support_link_start}contact support%{link_end} to help you manage your usage."
+              ),
+              {
+                **tag_pair(link_to('', manage_storage_link), :manage_storage_link_start, :link_end),
+                **tag_pair(link_to('', "https://support.gitlab.com"), :support_link_start, :link_end)
+              }
+            )
+          ]
         end
 
         def alert_message_explanation
@@ -115,17 +104,17 @@ module Namespaces
             safe_format(
               s_(
                 "NamespaceStorageSize|You have consumed all available " \
-                  "%{storage_docs_link_start}storage%{link_end} and you can't " \
-                  "push or add large files to projects over the free tier limit (%{free_size_limit})."
+                  "%{storage_docs_link_start}storage%{link_end} and can't " \
+                  "push or add large files to projects over the included storage (%{free_size_limit})."
               ),
               text_args
             )
           else
             safe_format(
               s_(
-                "NamespaceStorageSize|If a project reaches 100%% of the " \
-                  "%{storage_docs_link_start}storage quota%{link_end} (%{free_size_limit}) the project will be " \
-                  "in a read-only state, and you won't be able to push to your repository or add large files."
+                "NamespaceStorageSize|When a project reaches 100%% of the " \
+                  "%{storage_docs_link_start}allocated storage%{link_end} (%{free_size_limit}) it will be placed " \
+                  "in a read-only state. You won't be able to push and add large files to your repository."
               ),
               text_args
             )
@@ -135,74 +124,77 @@ module Namespaces
         def alert_message_cta
           group_member_link = group_group_members_path(root_namespace)
           purchase_more_link = help_page_path('subscriptions/gitlab_com/_index.md', anchor: 'purchase-more-storage')
+          manage_storage_link = help_page_path('user/storage_usage_quotas.md', anchor: 'manage-storage-usage')
           text_args = {
             **tag_pair(link_to('', group_member_link), :group_member_link_start, :link_end),
-            **tag_pair(link_to('', purchase_more_link), :purchase_more_link_start, :link_end)
+            **tag_pair(link_to('', purchase_more_link), :purchase_more_link_start, :link_end),
+            **tag_pair(link_to('', manage_storage_link), :manage_storage_link_start, :link_end),
+            **tag_pair(link_to('', "https://support.gitlab.com"), :support_link_start, :link_end)
           }
 
-          if root_storage_size.above_size_limit?
-            if Ability.allowed?(user, :owner_access, context)
-              return safe_format(
-                s_(
-                  "NamespaceStorageSize|To remove the read-only state, reduce git repository and git LFS storage, " \
-                    "or %{purchase_more_link_start}purchase more storage%{link_end}."
-                ),
-                text_args
-              )
-            end
+          unless root_storage_size.above_size_limit?
+            return s_("NamespaceStorageSize|To reduce storage usage, reduce git repository and git LFS storage.")
+          end
 
-            safe_format(
+          if root_storage_size.subject_to_high_limit?
+            return safe_format(
               s_(
-                "NamespaceStorageSize|To remove the read-only state, reduce git repository and git LFS storage, " \
-                  "or contact a user with the %{group_member_link_start}owner role for this namespace%{link_end} " \
-                  "and ask them to %{purchase_more_link_start}purchase more storage%{link_end}."
+                "NamespaceStorageSize|To remove the read-only state, " \
+                  "%{manage_storage_link_start}manage your storage usage%{link_end} " \
+                  "or %{support_link_start}contact support%{link_end}."
               ),
               text_args
             )
-          else
-            s_("NamespaceStorageSize|To reduce storage usage, reduce git repository and git LFS storage.")
           end
+
+          if Ability.allowed?(user, :owner_access, context)
+            return safe_format(
+              s_(
+                "NamespaceStorageSize|To remove the read-only state, " \
+                  "%{manage_storage_link_start}manage your storage usage%{link_end} " \
+                  "or %{purchase_more_link_start}purchase more storage%{link_end}."
+              ),
+              text_args
+            )
+          end
+
+          safe_format(
+            s_(
+              "NamespaceStorageSize|To remove the read-only state " \
+                "contact a user with the %{group_member_link_start}owner role for this namespace%{link_end} " \
+                "and ask them to %{purchase_more_link_start}purchase more storage%{link_end}."
+            ),
+            text_args
+          )
         end
 
         def usage_thresholds
-          if show_approaching_high_limit_message?
-            HIGH_LIMIT_USAGE_THRESHOLDS
-          elsif namespace_has_additional_storage_purchased?
-            DEFAULT_USAGE_THRESHOLDS
-          else
-            DEFAULT_USAGE_THRESHOLDS.except(:warning, :alert)
-          end
+          return DEFAULT_USAGE_THRESHOLDS if namespace_has_additional_storage_purchased?
+
+          DEFAULT_USAGE_THRESHOLDS.except(:warning, :alert)
+        end
+
+        def alert_level
+          return :warning if show_approaching_high_limit_message?
+
+          super
+        end
+
+        def show_purchase_link?
+          return false if root_storage_size.subject_to_high_limit?
+
+          super
         end
 
         def limit
           root_namespace.actual_size_limit
         end
 
-        def usage_ratio
-          if show_approaching_high_limit_message?
-            included_storage_usage_ratio
-          else
-            super
-          end
-        end
-
-        def included_storage_usage_ratio
-          total_storage_limit = limit + root_namespace.additional_purchased_storage_size
-
-          BigDecimal(root_namespace.total_repository_size) / BigDecimal(total_storage_limit)
-        end
-
-        def show_purchase_link?
-          return false if root_namespace.actual_plan.paid_excluding_trials?
-
-          super
-        end
-
         def show_approaching_high_limit_message?
           return false unless root_storage_size.subject_to_high_limit?
+          return false if root_storage_size.above_size_limit?
 
-          included_storage_usage_ratio >= HIGH_LIMIT_USAGE_THRESHOLDS[:warning] &&
-            included_storage_usage_ratio < HIGH_LIMIT_USAGE_THRESHOLDS[:error]
+          root_storage_size.has_projects_over_high_limit_warning_threshold?
         end
       end
     end

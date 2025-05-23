@@ -3,6 +3,8 @@ import VueApollo from 'vue-apollo';
 import VueRouter from 'vue-router';
 import createDefaultClient from '~/lib/graphql';
 import { parseBoolean } from '~/lib/utils/common_utils';
+import { injectVueAppBreadcrumbs } from '~/lib/utils/breadcrumbs';
+import ComplianceDashboardBreadcrumbs from './components/compliance_dashboard_breadcrumbs.vue';
 import { createRouter } from './router';
 import {
   ROUTE_FRAMEWORKS,
@@ -17,9 +19,11 @@ export default () => {
   const {
     basePath,
     canAdminComplianceFrameworks,
+    frameworkImportUrl,
     mergeCommitsCsvExportPath,
     violationsCsvExportPath,
     projectFrameworksCsvExportPath,
+    complianceStatusReportExportPath,
     adherencesCsvExportPath,
     frameworksCsvExportPath,
     groupPath,
@@ -43,6 +47,7 @@ export default () => {
     featureProjectsReportEnabled,
     featureSecurityPoliciesEnabled,
     adherenceV2Enabled,
+    policyDisplayLimit,
     activeComplianceFrameworks,
   } = el.dataset;
 
@@ -59,7 +64,6 @@ export default () => {
     .map(([route]) => route);
 
   const router = createRouter(basePath, {
-    mergeCommitsCsvExportPath,
     projectPath,
     projectId,
     groupPath,
@@ -75,6 +79,14 @@ export default () => {
   const apolloProvider = new VueApollo({
     defaultClient: createDefaultClient(),
   });
+
+  injectVueAppBreadcrumbs(
+    router,
+    ComplianceDashboardBreadcrumbs,
+    null,
+    {},
+    { singleNavOptIn: true },
+  );
 
   return new Vue({
     el,
@@ -93,13 +105,16 @@ export default () => {
       mergeCommitsCsvExportPath,
       violationsCsvExportPath,
       projectFrameworksCsvExportPath,
+      complianceStatusReportExportPath,
       adherencesCsvExportPath,
       frameworksCsvExportPath,
       pipelineExecutionPolicyPath,
       migratePipelineToPolicyPath,
       groupSecurityPoliciesPath,
+      frameworkImportUrl,
       featureSecurityPoliciesEnabled: parseBoolean(featureSecurityPoliciesEnabled),
       adherenceV2Enabled: parseBoolean(adherenceV2Enabled),
+      policyDisplayLimit: Number(policyDisplayLimit),
       activeComplianceFrameworks: parseBoolean(activeComplianceFrameworks),
     },
 

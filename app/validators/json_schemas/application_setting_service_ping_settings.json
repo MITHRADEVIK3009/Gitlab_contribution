@@ -8,7 +8,7 @@
       "type": "boolean",
       "description": "Indicates whether the instance was provisioned with the GitLab Environment Toolkit for Service Ping reporting."
     },
-    "product_usage_data_enabled": {
+    "gitlab_product_usage_data_enabled": {
       "type": "boolean",
       "description": "Indicates whether the instance was provisioned with product usage data tracking."
     }

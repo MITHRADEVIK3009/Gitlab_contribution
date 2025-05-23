@@ -27,7 +27,7 @@ module Vulnerabilities
     def self.grades_for(vulnerables, filter: nil, include_subgroups: false)
       # collect vulnerability statistics as relations
       relations = vulnerables.map do |vulnerable|
-        if vulnerable.is_a?(Group) && Feature.enabled?(:remove_cross_join_from_vulnerabilities_projects_grade, vulnerable)
+        if vulnerable.is_a?(Group)
           if include_subgroups
             ::Vulnerabilities::Statistic.by_group(vulnerable).unarchived
           else

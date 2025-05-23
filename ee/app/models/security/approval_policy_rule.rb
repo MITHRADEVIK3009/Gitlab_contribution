@@ -7,7 +7,7 @@ module Security
 
     self.table_name = 'approval_policy_rules'
 
-    enum type: { scan_finding: 0, license_finding: 1, any_merge_request: 2 }, _prefix: true
+    enum :type, { scan_finding: 0, license_finding: 1, any_merge_request: 2 }, prefix: true
 
     belongs_to :security_policy, class_name: 'Security::Policy', inverse_of: :approval_policy_rules
 
@@ -28,6 +28,18 @@ module Security
           policy_index: policy_index
         }
       )
+    end
+
+    def licenses
+      typed_content['licenses']
+    end
+
+    def license_states
+      typed_content['license_states']
+    end
+
+    def license_types
+      typed_content['license_types']
     end
   end
 end

@@ -23,17 +23,19 @@ import {
   instanceAmazonS3DestinationCreateMutationPopulator,
   instanceAmazonS3DestinationUpdateMutationPopulator,
 } from '../../mock_data';
+import { mockAwsTypeDestination } from '../../mock_data/consolidated_api';
 
 jest.mock('~/alert');
 Vue.use(VueApollo);
 
-describe('StreamDestinationEditor', () => {
+describe('StreamAmazonS3DestinationEditor', () => {
   let wrapper;
   let groupPathProvide = groupPath;
 
   const createComponent = ({
     mountFn = mountExtended,
     props = {},
+    provide = {},
     apolloHandlers = [
       [
         amazonS3ConfigurationCreate,
@@ -46,6 +48,7 @@ describe('StreamDestinationEditor', () => {
       attachTo: document.body,
       provide: {
         groupPath: groupPathProvide,
+        ...provide,
       },
       propsData: {
         ...props,
@@ -57,7 +60,7 @@ describe('StreamDestinationEditor', () => {
   const findWarningMessage = () => wrapper.findByTestId('data-warning');
   const findAlertErrors = () => wrapper.findAllByTestId('alert-errors');
   const findDestinationForm = () => wrapper.findComponent(GlForm);
-  const findAddStreamBtn = () => wrapper.findByTestId('stream-destination-add-button');
+  const findSubmitStreamBtn = () => wrapper.findByTestId('stream-destination-submit-button');
   const findCancelStreamBtn = () => wrapper.findByTestId('stream-destination-cancel-button');
   const findDeleteBtn = () => wrapper.findByTestId('stream-destination-delete-button');
   const findDeleteModal = () => wrapper.findComponent(StreamDeleteModal);
@@ -80,7 +83,30 @@ describe('StreamDestinationEditor', () => {
     createAlert.mockClear();
   });
 
-  describe('Group amazon S3 StreamDestinationEditor', () => {
+  describe('when useConsolidatedAuditEventStreamDestApi is enabled', () => {
+    const item = mockAwsTypeDestination[0];
+
+    beforeEach(() => {
+      createComponent({
+        props: { item },
+        provide: {
+          glFeatures: { useConsolidatedAuditEventStreamDestApi: true },
+        },
+      });
+    });
+
+    it('renders the destination correctly', () => {
+      expect(findName().element.value).toBe('AWS Destination 1');
+      expect(findAccessKeyXid().element.value).toBe('myAwsAccessKey_needs_16_chars_min');
+      expect(findAwsRegion().element.value).toBe('us-test-1');
+      expect(findBucketName().element.value).toBe('bucket-name');
+      expect(findSecretAccessKey().exists()).toBe(false);
+      expect(findSecretAccessKeyAddButton().exists()).toBe(true);
+      expect(findSecretAccessKeyCancelButton().exists()).toBe(false);
+    });
+  });
+
+  describe('Group amazon S3 stream destination editor', () => {
     describe('when initialized', () => {
       beforeEach(() => {
         createComponent();
@@ -132,12 +158,14 @@ describe('StreamDestinationEditor', () => {
       });
 
       it('renders the add button text', () => {
-        expect(findAddStreamBtn().attributes('name')).toBe(ADD_STREAM_EDITOR_I18N.ADD_BUTTON_NAME);
-        expect(findAddStreamBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.ADD_BUTTON_TEXT);
+        expect(findSubmitStreamBtn().attributes('name')).toBe(
+          ADD_STREAM_EDITOR_I18N.ADD_BUTTON_NAME,
+        );
+        expect(findSubmitStreamBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.ADD_BUTTON_TEXT);
       });
 
       it('disables the add button at first', () => {
-        expect(findAddStreamBtn().props('disabled')).toBe(true);
+        expect(findSubmitStreamBtn().props('disabled')).toBe(true);
       });
     });
 
@@ -151,7 +179,7 @@ describe('StreamDestinationEditor', () => {
         await findBucketName().setValue(mockAmazonS3Destinations[0].bucketName);
         await findSecretAccessKey().setValue(mockAmazonS3Destinations[0].secretAccessKey);
 
-        expect(findAddStreamBtn().props('disabled')).toBe(false);
+        expect(findSubmitStreamBtn().props('disabled')).toBe(false);
 
         await findDestinationForm().vm.$emit('submit', { preventDefault: () => {} });
         await waitForPromises();
@@ -228,13 +256,9 @@ describe('StreamDestinationEditor', () => {
         });
 
         it('the destination fields', () => {
-          expect(findName().exists()).toBe(true);
           expect(findName().element.value).toBe(mockAmazonS3Destinations[0].name);
-          expect(findAccessKeyXid().exists()).toBe(true);
           expect(findAccessKeyXid().element.value).toBe(mockAmazonS3Destinations[0].accessKeyXid);
-          expect(findAwsRegion().exists()).toBe(true);
           expect(findAwsRegion().element.value).toBe(mockAmazonS3Destinations[0].awsRegion);
-          expect(findBucketName().exists()).toBe(true);
           expect(findBucketName().element.value).toBe(mockAmazonS3Destinations[0].bucketName);
           expect(findSecretAccessKey().exists()).toBe(false);
           expect(findSecretAccessKeyAddButton().exists()).toBe(true);
@@ -246,14 +270,14 @@ describe('StreamDestinationEditor', () => {
         });
 
         it('renders the save button text', () => {
-          expect(findAddStreamBtn().attributes('name')).toBe(
+          expect(findSubmitStreamBtn().attributes('name')).toBe(
             ADD_STREAM_EDITOR_I18N.SAVE_BUTTON_NAME,
           );
-          expect(findAddStreamBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.SAVE_BUTTON_TEXT);
+          expect(findSubmitStreamBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.SAVE_BUTTON_TEXT);
         });
 
         it('disables the save button at first', () => {
-          expect(findAddStreamBtn().props('disabled')).toBe(true);
+          expect(findSubmitStreamBtn().props('disabled')).toBe(true);
         });
 
         it('displays the secret access key field when adding', async () => {
@@ -284,11 +308,11 @@ describe('StreamDestinationEditor', () => {
       `('enable the save button when $name is edited', async ({ findInputFn }) => {
         createComponent({ props: { item: mockAmazonS3Destinations[0] } });
 
-        expect(findAddStreamBtn().props('disabled')).toBe(true);
+        expect(findSubmitStreamBtn().props('disabled')).toBe(true);
 
         await findInputFn().setValue('test');
 
-        expect(findAddStreamBtn().props('disabled')).toBe(false);
+        expect(findSubmitStreamBtn().props('disabled')).toBe(false);
       });
 
       it('should emit updated event after destination updated', async () => {
@@ -433,7 +457,7 @@ describe('StreamDestinationEditor', () => {
     });
   });
 
-  describe('Instance amazon S3 StreamDestinationEditor', () => {
+  describe('Instance amazon S3 stream destination editor', () => {
     beforeEach(() => {
       groupPathProvide = instanceGroupPath;
     });
@@ -496,12 +520,14 @@ describe('StreamDestinationEditor', () => {
       });
 
       it('renders the add button text', () => {
-        expect(findAddStreamBtn().attributes('name')).toBe(ADD_STREAM_EDITOR_I18N.ADD_BUTTON_NAME);
-        expect(findAddStreamBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.ADD_BUTTON_TEXT);
+        expect(findSubmitStreamBtn().attributes('name')).toBe(
+          ADD_STREAM_EDITOR_I18N.ADD_BUTTON_NAME,
+        );
+        expect(findSubmitStreamBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.ADD_BUTTON_TEXT);
       });
 
       it('disables the add button at first', () => {
-        expect(findAddStreamBtn().props('disabled')).toBe(true);
+        expect(findSubmitStreamBtn().props('disabled')).toBe(true);
       });
     });
 
@@ -524,7 +550,7 @@ describe('StreamDestinationEditor', () => {
           findSecretAccessKey().setValue(mockInstanceAmazonS3Destinations[0].secretAccessKey);
         });
         it('add stream button should be disabled to start', () => {
-          expect(findAddStreamBtn().props('disabled')).toBe(false);
+          expect(findSubmitStreamBtn().props('disabled')).toBe(false);
         });
 
         it('should emit add event after destination added', async () => {
@@ -565,7 +591,7 @@ describe('StreamDestinationEditor', () => {
         });
 
         it('add stream button should be disabled to start', () => {
-          expect(findAddStreamBtn().props('disabled')).toBe(false);
+          expect(findSubmitStreamBtn().props('disabled')).toBe(false);
         });
 
         it('should not emit add event after destination added', async () => {
@@ -672,14 +698,14 @@ describe('StreamDestinationEditor', () => {
         });
 
         it('renders the save button text', () => {
-          expect(findAddStreamBtn().attributes('name')).toBe(
+          expect(findSubmitStreamBtn().attributes('name')).toBe(
             ADD_STREAM_EDITOR_I18N.SAVE_BUTTON_NAME,
           );
-          expect(findAddStreamBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.SAVE_BUTTON_TEXT);
+          expect(findSubmitStreamBtn().text()).toBe(ADD_STREAM_EDITOR_I18N.SAVE_BUTTON_TEXT);
         });
 
         it('disables the save button at first', () => {
-          expect(findAddStreamBtn().props('disabled')).toBe(true);
+          expect(findSubmitStreamBtn().props('disabled')).toBe(true);
         });
 
         it('displays the secret access key field when adding', async () => {
@@ -713,13 +739,13 @@ describe('StreamDestinationEditor', () => {
         });
 
         it('should have save button disabled', () => {
-          expect(findAddStreamBtn().props('disabled')).toBe(true);
+          expect(findSubmitStreamBtn().props('disabled')).toBe(true);
         });
 
         it('should have save button enabled', async () => {
           await findInputFn().setValue('test');
 
-          expect(findAddStreamBtn().props('disabled')).toBe(false);
+          expect(findSubmitStreamBtn().props('disabled')).toBe(false);
         });
       });
 

@@ -55,7 +55,6 @@ export default {
       sidebarState,
       showPeekHint: false,
       isMouseover: false,
-      breakpoint: null,
     };
   },
   computed: {
@@ -71,6 +70,9 @@ export default {
         'super-sidebar-peek': this.showOverlay,
         'super-sidebar-has-peeked': this.sidebarState.hasPeeked,
       };
+    },
+    isAdmin() {
+      return this.sidebarData?.admin_mode?.user_is_admin;
     },
   },
   watch: {
@@ -169,7 +171,7 @@ export default {
       return this.$refs.userBar.$el.querySelector('a');
     },
     lastFocusableElement() {
-      if (this.sidebarData.is_admin) {
+      if (this.isAdmin) {
         return this.$refs.adminAreaLink.$el;
       }
       return this.$refs.helpCenter.$el.querySelector('button');
@@ -200,7 +202,7 @@ export default {
     <div ref="overlay" class="super-sidebar-overlay" @click="collapseSidebar"></div>
     <gl-button
       v-if="sidebarData.is_logged_in"
-      class="super-sidebar-skip-to gl-sr-only !gl-fixed gl-left-0 gl-m-3 focus:gl-not-sr-only"
+      class="super-sidebar-skip-to gl-sr-only !gl-fixed gl-left-0 !gl-m-3 !gl-px-4 focus:gl-not-sr-only"
       data-testid="super-sidebar-skip-to"
       href="#content-body"
       variant="confirm"
@@ -249,7 +251,7 @@ export default {
         <div class="gl-p-2">
           <help-center ref="helpCenter" :sidebar-data="sidebarData" />
           <gl-button
-            v-if="sidebarData.is_admin"
+            v-if="isAdmin"
             ref="adminAreaLink"
             class="gl-fixed gl-right-0 gl-mr-3 gl-mt-2"
             data-testid="sidebar-admin-link"

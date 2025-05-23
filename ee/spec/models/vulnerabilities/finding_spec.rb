@@ -40,7 +40,6 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       it { is_expected.to validate_presence_of(:scanner) }
       it { is_expected.to validate_presence_of(:project) }
       it { is_expected.to validate_presence_of(:uuid) }
-      it { is_expected.to validate_presence_of(:project_fingerprint) }
       it { is_expected.to validate_presence_of(:primary_identifier) }
       it { is_expected.to validate_presence_of(:location_fingerprint) }
       it { is_expected.to validate_presence_of(:name) }
@@ -1146,6 +1145,26 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       it { is_expected.to eq(expected_location) }
     end
 
+    describe '#token_type' do
+      subject { finding.token_type }
+
+      context 'with a secret detection finding with PAT' do
+        let(:finding) { build(:vulnerabilities_finding, :with_secret_detection_pat) }
+
+        it 'returns the gitleaks_rule_id value from metadata' do
+          is_expected.to eq('gitlab_personal_access_token')
+        end
+      end
+
+      context 'with a non-secret detection finding' do
+        let(:finding) { build(:vulnerabilities_finding, :sast) }
+
+        it 'returns nil' do
+          is_expected.to be_nil
+        end
+      end
+    end
+
     describe '#evidence' do
       subject { finding.evidence }
 
@@ -1531,7 +1550,9 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       expect(Vulnerabilities::Finding::HIGH_CONFIDENCE_AI_RESOLUTION_CWES).to match_array %w[
         CWE-23
         CWE-73
+        CWE-78
         CWE-80
+        CWE-89
         CWE-116
         CWE-118
         CWE-119
@@ -1574,7 +1595,7 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
         CWE-1275
       ]
 
-      expect(Vulnerabilities::Finding::HIGH_CONFIDENCE_AI_RESOLUTION_CWES.count).to be(43)
+      expect(Vulnerabilities::Finding::HIGH_CONFIDENCE_AI_RESOLUTION_CWES.count).to be(45)
     end
   end
 
@@ -1668,6 +1689,7 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
 
   context 'with loose foreign key on vulnerability_occurrences.initial_pipeline_id' do
     it_behaves_like 'cleanup by a loose foreign key' do
+      let(:lfk_column) { :initial_pipeline_id }
       let_it_be(:parent) { create(:ci_pipeline) }
       let_it_be(:model) { create(:vulnerabilities_finding, initial_pipeline_id: parent.id) }
     end
@@ -1675,6 +1697,7 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
 
   context 'with loose foreign key on vulnerability_occurrences.latest_pipeline_id' do
     it_behaves_like 'cleanup by a loose foreign key' do
+      let(:lfk_column) { :latest_pipeline_id }
       let_it_be(:parent) { create(:ci_pipeline) }
       let_it_be(:model) { create(:vulnerabilities_finding, latest_pipeline_id: parent.id) }
     end

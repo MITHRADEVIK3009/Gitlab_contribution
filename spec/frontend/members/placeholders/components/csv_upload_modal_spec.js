@@ -29,21 +29,23 @@ describe('CsvUploadModal', () => {
   const findUploadDropzone = () => wrapper.findComponent(UploadDropzone);
   const findUploadErrorAlert = () => wrapper.findByTestId('upload-error');
   const findGlModal = () => wrapper.findComponent(GlModal);
+  const findBypassConfirmationMessage = () => wrapper.findByTestId('bypass-confirmation-message');
 
-  function createComponent() {
-    return shallowMountExtended(CsvUploadModal, {
+  const createComponent = ({ provide = {} } = {}) => {
+    wrapper = shallowMountExtended(CsvUploadModal, {
       propsData: {
         modalId: 'csv-upload-modal',
       },
       provide: {
         ...defaultInjectedAttributes,
+        ...provide,
       },
     });
-  }
+  };
 
   beforeEach(() => {
     mockAxios = new MockAdapter(axios);
-    wrapper = createComponent();
+    createComponent();
   });
 
   afterEach(() => {
@@ -57,11 +59,23 @@ describe('CsvUploadModal', () => {
     expect(downloadLink.attributes('href')).toBe(defaultInjectedAttributes.reassignmentCsvPath);
   });
 
-  describe('CSV upload', () => {
-    beforeEach(() => {
-      jest.spyOn(FileReader.prototype, 'readAsText');
+  describe('allowBypassPlaceholderConfirmation', () => {
+    it('does not render bypass confirmation message when false', () => {
+      expect(findBypassConfirmationMessage().exists()).toBe(false);
     });
 
+    it('renders bypass confirmation message message when true', () => {
+      createComponent({
+        provide: {
+          allowBypassPlaceholderConfirmation: true,
+        },
+      });
+
+      expect(findBypassConfirmationMessage().exists()).toBe(true);
+    });
+  });
+
+  describe('CSV upload', () => {
     it('renders the upload dropzone', () => {
       expect(findUploadDropzone().exists()).toBe(true);
     });
@@ -90,18 +104,23 @@ describe('CsvUploadModal', () => {
     });
 
     describe('submitting the data', () => {
+      const preventDefault = jest.fn();
+      const file = new File(['test'], 'file.csv');
+
       beforeEach(() => {
         jest.spyOn(axios, 'post');
+
+        findUploadDropzone().vm.$emit('change', file);
+      });
+
+      it('prevents modal from getting closed', () => {
+        findGlModal().vm.$emit('primary', { preventDefault });
+
+        expect(preventDefault).toHaveBeenCalled();
       });
 
       it('calls the endpoint with the correct data', async () => {
-        const uploadDropzone = findUploadDropzone();
-        const file = new File(['test'], 'file.csv');
-
-        uploadDropzone.vm.$emit('change', file);
-        await waitForPromises();
-
-        findGlModal().vm.$emit('primary');
+        findGlModal().vm.$emit('primary', { preventDefault });
         await waitForPromises();
 
         const expectedFormData = new FormData();
@@ -118,7 +137,7 @@ describe('CsvUploadModal', () => {
             .onPost(MOCK_REASSIGNMENT_CSV_PATH)
             .reply(HTTP_STATUS_OK, { message: mockMessage });
 
-          findGlModal().vm.$emit('primary');
+          findGlModal().vm.$emit('primary', { preventDefault });
           await waitForPromises();
 
           expect(createAlert).toHaveBeenCalledWith({
@@ -136,7 +155,7 @@ describe('CsvUploadModal', () => {
             .onPost(MOCK_REASSIGNMENT_CSV_PATH)
             .reply(HTTP_STATUS_UNPROCESSABLE_ENTITY, { message: mockMessage });
 
-          findGlModal().vm.$emit('primary');
+          findGlModal().vm.$emit('primary', { preventDefault });
           await waitForPromises();
 
           expect(createAlert).toHaveBeenCalledWith({
@@ -149,7 +168,7 @@ describe('CsvUploadModal', () => {
             .onPost(MOCK_REASSIGNMENT_CSV_PATH)
             .reply(HTTP_STATUS_INTERNAL_SERVER_ERROR, { error: new Error('error uploading CSV') });
 
-          findGlModal().vm.$emit('primary');
+          findGlModal().vm.$emit('primary', { preventDefault });
           await waitForPromises();
 
           expect(createAlert).toHaveBeenCalledWith({

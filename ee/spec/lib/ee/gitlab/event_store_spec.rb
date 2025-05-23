@@ -14,6 +14,7 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::MergeRequests::ApprovedEvent,
         ::MergeRequests::MergedEvent,
         ::MergeRequests::JiraTitleDescriptionUpdateEvent,
+        ::MergeRequests::AutoMerge::TitleDescriptionUpdateEvent,
         ::MergeRequests::ApprovalsResetEvent,
         ::MergeRequests::DraftStateChangeEvent,
         ::MergeRequests::UnblockedStateEvent,
@@ -21,6 +22,11 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::MergeRequests::DiscussionsResolvedEvent,
         ::MergeRequests::MergeableEvent,
         ::MergeRequests::ViolationsUpdatedEvent,
+        ::MergeRequests::ClosedEvent,
+        ::MergeRequests::CreatedEvent,
+        ::MergeRequests::ReopenedEvent,
+        ::MergeRequests::UpdatedEvent,
+        ::MergeRequests::DraftNotePublishedEvent,
         ::GitlabSubscriptions::RenewedEvent,
         ::Repositories::DefaultBranchChangedEvent,
         ::NamespaceSettings::AiRelatedSettingsChangedEvent,
@@ -35,7 +41,6 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         Groups::GroupTransferedEvent,
         Projects::ProjectArchivedEvent,
         ::Pages::Domains::PagesDomainDeletedEvent,
-        Epics::EpicCreatedEvent,
         Epics::EpicUpdatedEvent,
         Vulnerabilities::LinkToExternalIssueTrackerCreated,
         Vulnerabilities::LinkToExternalIssueTrackerRemoved,
@@ -54,12 +59,11 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::Users::ActivityEvent,
         Sbom::VulnerabilitiesCreatedEvent,
         Sbom::SbomIngestedEvent,
-        Search::Zoekt::AdjustIndicesReservedStorageBytesEvent,
+        Search::Zoekt::ForceUpdateOverprovisionedIndexEvent,
         Search::Zoekt::IndexMarkedAsReadyEvent,
         Search::Zoekt::IndexMarkedAsToDeleteEvent,
         Search::Zoekt::IndexMarkPendingEvictionEvent,
         Search::Zoekt::IndexToEvictEvent,
-        Search::Zoekt::IndexWatermarkChangedEvent,
         Search::Zoekt::InitialIndexingEvent,
         Search::Zoekt::LostNodeEvent,
         Search::Zoekt::NodeWithNegativeUnclaimedStorageEvent,
@@ -76,7 +80,9 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         ::Members::MembershipModifiedByAdminEvent,
         Repositories::ProtectedBranchCreatedEvent,
         Repositories::ProtectedBranchDestroyedEvent,
-        Vulnerabilities::BulkDismissedEvent
+        Vulnerabilities::BulkDismissedEvent,
+        Vulnerabilities::BulkRedetectedEvent,
+        ::Analytics::ClickHouseForAnalyticsEnabledEvent
       ])
     end
   end

@@ -6,7 +6,7 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository, :public) }
   let_it_be(:pipeline) { create(:ci_pipeline, :success, project: project) }
-  let_it_be_with_refind(:finding) { create(:vulnerabilities_finding, :with_pipeline, :with_cve, project: project, severity: :high) }
+  let_it_be_with_refind(:finding) { create(:vulnerabilities_finding, :with_pipeline, :with_cve, :with_token_status, token_status: :active, project: project, severity: :high) }
   let_it_be(:advisory) { create(:pm_advisory, cve: finding.cve_value) }
   let_it_be(:cve_enrichment_object) { create(:pm_cve_enrichment, cve: finding.cve_value) }
 
@@ -48,7 +48,7 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
       )
     end
 
-    let(:desired_serializer_fields) { %i[metadata identifiers name issue_feedback merge_request_feedback project project_fingerprint scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links] }
+    let(:desired_serializer_fields) { %i[metadata identifiers name issue_feedback merge_request_feedback project scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links] }
 
     before do
       vulnerability_serializer_stub = instance_double("VulnerabilitySerializer")
@@ -124,6 +124,29 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
     end
 
     subject(:vulnerability_details) { helper.vulnerability_details(vulnerability, pipeline) }
+
+    describe '[:archival_information]' do
+      let(:expected_archival_date) { Time.zone.now.beginning_of_month }
+
+      subject { vulnerability_details[:archival_information] }
+
+      before do
+        allow(vulnerability).to receive(:about_to_be_archived?).and_return(about_to_be_archived?)
+        allow(vulnerability).to receive(:expected_to_be_archived_on).and_return(expected_archival_date)
+      end
+
+      context 'when the vulnerability is about to be archived' do
+        let(:about_to_be_archived?) { true }
+
+        it { is_expected.to match(about_to_be_archived: true, expected_to_be_archived_on: expected_archival_date) }
+      end
+
+      context 'when the vulnerability is not about to be archived' do
+        let(:about_to_be_archived?) { false }
+
+        it { is_expected.to match(about_to_be_archived: false, expected_to_be_archived_on: expected_archival_date) }
+      end
+    end
 
     describe '[:can_modify_related_issues]' do
       context 'with security dashboard feature enabled' do
@@ -249,6 +272,35 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
           )
           expect(severity_override[:created_at]).to be_present
         end
+      end
+    end
+
+    describe 'ai_resolution_enabled' do
+      subject(:ai_resolution_enabled) { vulnerability_details[:ai_resolution_enabled] }
+
+      context 'when vulnerability_read is present' do
+        let(:has_vulnerability_resolution) { true }
+
+        before do
+          vulnerability.vulnerability_read.update!(has_vulnerability_resolution: has_vulnerability_resolution)
+        end
+
+        it { is_expected.to be_truthy }
+
+        context 'when has_vulnerability_resolution is false' do
+          let(:has_vulnerability_resolution) { false }
+
+          it { is_expected.to be_falsey }
+        end
+      end
+
+      context 'when vulnerability_read is not present' do
+        before do
+          vulnerability.vulnerability_read.destroy!
+          vulnerability.reload
+        end
+
+        it { is_expected.to be_nil }
       end
     end
   end
@@ -427,7 +479,6 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         name: finding.name,
         merge_request_feedback: anything,
         project: kind_of(Grape::Entity::Exposure::NestingExposure::OutputBuilder),
-        project_fingerprint: finding.project_fingerprint,
         remediations: finding.remediations,
         solution: kind_of(String),
         solution_html: match(%r{p data-sourcepos.*?\<\/p}),
@@ -446,7 +497,6 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         merge_request_links: kind_of(Array),
         ai_explanation_available: finding.ai_explanation_available?,
         ai_resolution_available: finding.ai_resolution_available?,
-        ai_resolution_enabled: finding.ai_resolution_enabled?,
         belongs_to_public_project: vulnerability.project.public?,
         cve_enrichment: {
           epss_score: cve_enrichment_object.epss_score,
@@ -455,7 +505,8 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         cvss: [{
           overall_score: advisory.cvss_v3.overall_score,
           version: advisory.cvss_v3.version
-        }]
+        }],
+        finding_token_status: finding.finding_token_status
       )
 
       expect(subject[:location]['blob_path']).to match(kind_of(String))
@@ -539,6 +590,16 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         end
       end
     end
+
+    context 'when validity_checks feature flag is disabled' do
+      before do
+        stub_feature_flags(validity_checks: false)
+      end
+
+      it 'does not include finding_token_status in the result' do
+        expect(subject).not_to include(:finding_token_status)
+      end
+    end
   end
 
   describe '#vulnerability_scan_data?' do
@@ -603,6 +664,36 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         expect(subject[:resolved_in_commit_sha]).to be_nil
         expect(subject[:resolved_in_commit_sha_link]).to be_nil
         expect(subject[:created_at]).to eq(Date.yesterday)
+      end
+    end
+  end
+
+  describe '#vulnerabilities_exportable_link' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:url_builder) { Gitlab::UrlBuilder.instance }
+
+    subject(:exportable_link) { helper.vulnerabilities_exportable_link(export) }
+
+    context 'when exportable is a project' do
+      let(:project) { build_stubbed(:project) }
+      let(:export) { build_stubbed(:vulnerability_export, project: project) }
+
+      it { is_expected.to eq("project <a href=\"#{url_builder.project_url(project)}\">#{project.full_name}</a>") }
+    end
+
+    context 'when exportable is a group' do
+      let(:group) { build_stubbed(:group) }
+      let(:export) { build_stubbed(:vulnerability_export, group: group, project: nil) }
+
+      it { is_expected.to eq("group <a href=\"#{url_builder.group_canonical_url(group)}\">#{group.full_name}</a>") }
+    end
+
+    context 'when exportable is invalid' do
+      let(:export) { build_stubbed(:vulnerability_export, group: nil, project: nil) }
+
+      it 'raises a NoMethodError' do
+        expect { exportable_link }.to raise_error(NoMethodError, /undefined method `full_name'/)
       end
     end
   end

@@ -59,7 +59,6 @@ FactoryBot.define do
 
     name { 'Cipher with no integrity' }
     project
-    project_fingerprint { generate(:project_fingerprint) }
     primary_identifier { association(:vulnerabilities_identifier, project: project) }
     location_fingerprint { SecureRandom.hex(20) }
     report_type { :sast }
@@ -206,8 +205,7 @@ FactoryBot.define do
         create(
           :vulnerability_feedback,
           :issue,
-          project: finding.project,
-          project_fingerprint: finding.project_fingerprint
+          project: finding.project
         )
       end
     end
@@ -261,6 +259,21 @@ FactoryBot.define do
 
       after(:create) do |finding|
         create(:vulnerability, :detected, project: finding.project, findings: [finding])
+      end
+    end
+
+    trait :with_secret_detection_pat do
+      with_secret_detection
+
+      transient do
+        token_value { "glpat-00000000000000000000" }
+      end
+
+      after(:build) do |finding, evaluator|
+        metadata = Gitlab::Json.parse(finding.raw_metadata)
+        metadata['raw_source_code_extract'] = evaluator.token_value
+        metadata['identifiers'].first['value'] = "gitlab_personal_access_token"
+        finding.raw_metadata = metadata.to_json
       end
     end
 
@@ -682,6 +695,19 @@ FactoryBot.define do
       end
     end
 
+    trait :with_token_status do
+      transient do
+        token_status { :unknown } # Default to unknown, but can be overridden
+      end
+
+      after(:create) do |finding, evaluator|
+        create(:finding_token_status,
+          finding: finding,
+          status: evaluator.token_status
+        )
+      end
+    end
+
     trait :with_cluster_image_scanning_scanning_metadata do
       transient do
         location_image { "alpine:3.7" }
@@ -753,6 +779,28 @@ FactoryBot.define do
         )
 
         finding.identifiers = [identifier]
+      end
+    end
+
+    trait :with_severity_override do
+      transient do
+        original_severity { "low" }
+        new_severity { "high" }
+        override_author { association(:user) }
+        override_created_at { Time.current }
+      end
+
+      after(:create) do |finding, evaluator|
+        create(:vulnerability, :detected, project: finding.project, findings: [finding]) do |vulnerability|
+          create(:vulnerability_severity_override,
+            vulnerability: vulnerability,
+            project: finding.project,
+            author: evaluator.override_author,
+            original_severity: evaluator.original_severity,
+            new_severity: evaluator.new_severity,
+            created_at: evaluator.override_created_at
+          )
+        end
       end
     end
 

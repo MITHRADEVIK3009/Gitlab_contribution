@@ -28,6 +28,11 @@ export default {
     RoleSelect,
   },
   props: {
+    actionIndex: {
+      type: Number,
+      required: false,
+      default: 0,
+    },
     disabled: {
       type: Boolean,
       required: false,
@@ -98,7 +103,9 @@ export default {
       }));
     },
     isApproverFieldValid() {
-      return this.errors.every((error) => error.field !== 'approvers_ids');
+      return this.errors
+        .filter((error) => error.index === this.actionIndex)
+        .every((error) => error.field !== 'actions');
     },
   },
   methods: {
@@ -130,7 +137,7 @@ export default {
 
 <template>
   <section-layout
-    class="gl-w-full gl-items-end gl-rounded-none gl-bg-white gl-py-0 gl-pr-0 md:gl-items-start"
+    class="gl-w-full gl-items-end gl-rounded-none gl-bg-default gl-py-0 gl-pr-0 md:gl-items-start"
     content-classes="gl-flex gl-w-full "
     :show-remove-button="showRemoveButton"
     @remove="removeApprover"

@@ -1,13 +1,24 @@
 <script>
 import { GlSprintf, GlFormRadioGroup, GlFormRadio } from '@gitlab/ui';
-import { s__, __ } from '~/locale';
+import { s__ } from '~/locale';
+import { DUO_PRO, DUO_ENTERPRISE } from 'ee/usage_quotas/code_suggestions/constants';
 import CascadingLockIcon from '~/namespaces/cascading_settings/components/cascading_lock_icon.vue';
 import { AVAILABILITY_OPTIONS } from '../constants';
 
 export default {
   name: 'DuoAvailabilityForm',
+  availabilityOptions: {
+    defaultOn: AVAILABILITY_OPTIONS.DEFAULT_ON,
+    defaultOff: AVAILABILITY_OPTIONS.DEFAULT_OFF,
+    alwaysOff: AVAILABILITY_OPTIONS.NEVER_ON,
+  },
+
   i18n: {
-    sectionTitle: __('Availability'),
+    sectionTitle: {
+      [DUO_PRO]: s__('AiPowered|GitLab Duo Pro availability'),
+      [DUO_ENTERPRISE]: s__('AiPowered|GitLab Duo Enterprise availability'),
+      default: s__('AiPowered|Availability'),
+    },
     defaultOnText: s__('AiPowered|On by default'),
     defaultOnHelpText: s__(
       'AiPowered|Features are available. However, any group, subgroup, or project can turn them off.',
@@ -20,9 +31,6 @@ export default {
     alwaysOffHelpText: s__(
       'AiPowered|Features are not available and cannot be turned on for any group, subgroup, or project.',
     ),
-    defaultOnString: AVAILABILITY_OPTIONS.DEFAULT_ON,
-    defaultOffString: AVAILABILITY_OPTIONS.DEFAULT_OFF,
-    alwaysOffString: AVAILABILITY_OPTIONS.NEVER_ON,
   },
   components: {
     GlSprintf,
@@ -30,7 +38,11 @@ export default {
     GlFormRadio,
     CascadingLockIcon,
   },
-  inject: ['areDuoSettingsLocked', 'cascadingSettingsData'],
+  inject: {
+    areDuoSettingsLocked: { required: true },
+    cascadingSettingsData: { required: true },
+    duoProOrDuoEnterpriseTier: { default: null },
+  },
   props: {
     duoAvailability: {
       type: String,
@@ -43,6 +55,12 @@ export default {
     };
   },
   computed: {
+    title() {
+      return (
+        this.$options.i18n.sectionTitle[this.duoProOrDuoEnterpriseTier] ||
+        this.$options.i18n.sectionTitle.default
+      );
+    },
     showCascadingButton() {
       return (
         this.areDuoSettingsLocked &&
@@ -51,6 +69,7 @@ export default {
       );
     },
   },
+
   methods: {
     radioChanged() {
       this.$emit('change', this.duoAvailabilityState);
@@ -60,20 +79,23 @@ export default {
 </script>
 <template>
   <div>
-    <h5>{{ $options.i18n.sectionTitle }}</h5>
+    <h5>{{ title }}</h5>
     <gl-form-radio-group v-model="duoAvailabilityState">
       <gl-form-radio
-        :value="$options.i18n.defaultOnString"
+        :value="$options.availabilityOptions.defaultOn"
         :disabled="areDuoSettingsLocked"
         @change="radioChanged"
       >
         {{ $options.i18n.defaultOnText }}
+
         <template #help>
           <gl-sprintf :message="$options.i18n.defaultOnHelpText" />
         </template>
       </gl-form-radio>
+      <slot name="amazon-q-settings"></slot>
+
       <gl-form-radio
-        :value="$options.i18n.defaultOffString"
+        :value="$options.availabilityOptions.defaultOff"
         :disabled="areDuoSettingsLocked"
         @change="radioChanged"
       >
@@ -83,7 +105,7 @@ export default {
         </template>
       </gl-form-radio>
       <gl-form-radio
-        :value="$options.i18n.alwaysOffString"
+        :value="$options.availabilityOptions.alwaysOff"
         :disabled="areDuoSettingsLocked"
         @change="radioChanged"
       >

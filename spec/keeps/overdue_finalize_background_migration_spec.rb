@@ -3,7 +3,7 @@
 require 'spec_helper'
 require './keeps/overdue_finalize_background_migration'
 
-MigrationRecord = Struct.new(:id, :finished_at, :updated_at)
+MigrationRecord = Struct.new(:id, :finished_at, :updated_at, :gitlab_schema)
 
 RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :tooling do
   subject(:keep) { described_class.new }
@@ -11,7 +11,10 @@ RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :too
   describe '#initialize_change' do
     let(:migration) { { 'feature_category' => 'shared' } }
     let(:feature_category) { migration['feature_category'] }
-    let(:migration_record) { MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01") }
+    let(:migration_record) do
+      MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01", gitlab_schema: 'gitlab_main')
+    end
+
     let(:job_name) { "test_background_migration" }
     let(:last_migration_file) { "db/post_migrate/20200331140101_queue_test_background_migration.rb" }
     let(:groups_helper) { instance_double(::Keeps::Helpers::Groups) }
@@ -25,7 +28,7 @@ RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :too
         .and_return([])
 
       allow(groups_helper).to receive(:pick_reviewer_for_feature_category)
-        .with(feature_category, identifiers)
+        .with(feature_category, identifiers, fallback_feature_category: 'database')
         .and_return("random-engineer")
 
       allow(keep).to receive(:groups_helper).and_return(groups_helper)
@@ -33,7 +36,7 @@ RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :too
 
     it 'returns a Gitlab::Housekeeper::Change', :aggregate_failures do
       expect(change).to be_a(::Gitlab::Housekeeper::Change)
-      expect(change.title).to eq("Finalize migration #{job_name}")
+      expect(change.title).to eq("Finalize BBM #{job_name}")
       expect(change.identifiers).to eq(identifiers)
       expect(change.labels).to eq(['maintenance::removal'])
       expect(change.reviewers).to eq(['random-engineer'])
@@ -41,9 +44,13 @@ RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :too
   end
 
   describe '#change_description' do
-    let(:migration_record) { MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01") }
+    let(:migration_record) do
+      MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01", gitlab_schema: 'gitlab_main')
+    end
+
     let(:job_name) { "test_background_migration" }
     let(:last_migration_file) { "db/post_migrate/20200331140101_queue_test_background_migration.rb" }
+    let(:chatops_command) { %r{/chatops run batched_background_migrations status \d+ --database main} }
 
     subject(:description) { keep.change_description(migration_record, job_name, last_migration_file) }
 
@@ -54,6 +61,10 @@ RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :too
 
       it 'does not contain a warning' do
         expect(description).not_to match(/^### Warning/)
+      end
+
+      it 'contains the database name' do
+        expect(description).to match(chatops_command)
       end
     end
 
@@ -82,6 +93,44 @@ RSpec.describe Keeps::OverdueFinalizeBackgroundMigration, feature_category: :too
 
       it 'returns the name' do
         expect(truncated_name).to eq(migration_name)
+      end
+    end
+  end
+
+  describe '#database_name' do
+    let(:migration_record) do
+      MigrationRecord.new(id: 1, finished_at: "2020-04-01 12:00:01", gitlab_schema: gitlab_schema)
+    end
+
+    subject(:database_name) { keep.database_name(migration_record) }
+
+    context 'when schema is gitlab_main_cell' do
+      let(:gitlab_schema) { 'gitlab_main_cell' }
+
+      it 'returns the database name' do
+        expect(database_name).to eq('main')
+      end
+    end
+
+    context 'when schema is gitlab_main' do
+      let(:gitlab_schema) { 'gitlab_main' }
+
+      it 'returns the database name' do
+        expect(database_name).to eq('main')
+      end
+    end
+
+    context 'when using multiple databases' do
+      before do
+        skip_if_shared_database(:ci)
+      end
+
+      context 'when schema is gitlab_ci' do
+        let(:gitlab_schema) { 'gitlab_ci' }
+
+        it 'returns the database name' do
+          expect(database_name).to eq('ci')
+        end
       end
     end
   end

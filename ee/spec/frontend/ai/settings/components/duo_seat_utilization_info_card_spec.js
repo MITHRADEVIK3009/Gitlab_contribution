@@ -2,12 +2,7 @@ import { shallowMount } from '@vue/test-utils';
 import { GlCard, GlIcon, GlButton } from '@gitlab/ui';
 import UsageStatistics from 'ee/usage_quotas/components/usage_statistics.vue';
 import DuoSeatUtilizationInfoCard from 'ee/ai/settings/components/duo_seat_utilization_info_card.vue';
-import {
-  DUO_PRO,
-  DUO_ENTERPRISE,
-  CODE_SUGGESTIONS_TITLE,
-  DUO_ENTERPRISE_TITLE,
-} from 'ee/usage_quotas/code_suggestions/constants';
+import { DUO_PRO, DUO_ENTERPRISE, DUO_AMAZON_Q } from 'ee/usage_quotas/code_suggestions/constants';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
 
 jest.mock('~/lib/utils/url_utility');
@@ -20,6 +15,7 @@ describe('DuoSeatUtilizationInfoCard', () => {
       propsData: {
         usageValue: 5,
         totalValue: 10,
+        duoTier: DUO_PRO,
         ...props,
       },
       provide: {
@@ -95,10 +91,13 @@ describe('DuoSeatUtilizationInfoCard', () => {
 
     it('sets duoTitle correctly based on duoTier', () => {
       wrapper = createComponent({ duoTier: DUO_PRO });
-      expect(findSeatUtilizationDescription().text()).toContain(CODE_SUGGESTIONS_TITLE);
+      expect(findSeatUtilizationDescription().text()).toContain('GitLab Duo Pro');
 
       wrapper = createComponent({ duoTier: DUO_ENTERPRISE });
-      expect(findSeatUtilizationDescription().text()).toContain(DUO_ENTERPRISE_TITLE);
+      expect(findSeatUtilizationDescription().text()).toContain('GitLab Duo Enterprise');
+
+      wrapper = createComponent({ duoTier: DUO_AMAZON_Q });
+      expect(findSeatUtilizationDescription().text()).toContain('GitLab Duo with Amazon Q');
     });
 
     it('renders subscription dates correctly', () => {
@@ -113,7 +112,7 @@ describe('DuoSeatUtilizationInfoCard', () => {
       expect(findActionButtons().at(1).findComponent(GlIcon).props('name')).toBe('external-link');
     });
 
-    it('renders only assign seats button for duo enterprise', () => {
+    it('renders only assign seats button for non-Duo Pro add-ons', () => {
       wrapper = createComponent({ duoTier: DUO_ENTERPRISE });
 
       expect(findActionButtons()).toHaveLength(1);

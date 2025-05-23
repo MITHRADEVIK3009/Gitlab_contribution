@@ -13,6 +13,7 @@ import {
   HTTP_STATUS_INTERNAL_SERVER_ERROR,
   HTTP_STATUS_OK,
 } from '~/lib/utils/http_status';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
 
 const EVENT_TYPE_LABEL = 'label';
 
@@ -62,19 +63,6 @@ export const transformRawTasksByTypeData = (data = []) => {
   if (!data.length) return [];
   return data.map((d) => convertObjectPropsToCamelCase(d, { deep: true }));
 };
-
-/**
- * Prepares the stage errors for use in the create value stream form
- *
- * The JSON error response returns a key value pair, the key corresponds to the
- * index of the stage with errors and the value is the returned error(s)
- *
- * @param {Array} stages - Array of value stream stages
- * @param {Object} errors - Key value pair of stage errors
- * @returns {Array} Returns and array of stage error objects
- */
-export const prepareStageErrors = (stages, errors) =>
-  stages.length ? stages.map((_, index) => convertObjectPropsToCamelCase(errors[index]) || {}) : [];
 
 /**
  * Takes the duration data for selected stages, transforms the date values and returns
@@ -541,3 +529,21 @@ export const generateFilterTextDescription = ({
     groupName,
   });
 };
+
+/**
+ * Generates value stream's GraphQL ID
+ *
+ * @param id - Value stream's ID
+ * @returns {String} - Value stream's GraphQL ID
+ */
+export const getValueStreamGraphQLId = (id) =>
+  convertToGraphQLId('Analytics::CycleAnalytics::ValueStream', id);
+
+/**
+ * Generates value stream stage's GraphQL ID
+ *
+ * @param id - Value stream stage's ID
+ * @returns {String} - Value stream stage's GraphQL ID
+ */
+export const getValueStreamStageGraphQLId = (id) =>
+  convertToGraphQLId('Analytics::CycleAnalytics::Stage', id);

@@ -3,6 +3,7 @@ stage: Software Supply Chain Security
 group: Pipeline Security
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Pipeline security
+description: Secrets management, job tokens, secure files, and cloud security.
 ---
 
 {{< details >}}
@@ -49,13 +50,12 @@ Variable values:
 
 Information suitable for storage in a variable should be data that can be exposed without risk of exploitation (non-sensitive).
 
-Sensitive data should be stored in a secrets management solution. If there is low
-sensitivity data that you want to store in a CI/CD variable, be sure to always:
+Sensitive data should be stored in a secrets management solution. If you don't have
+a secrets management solution and want to store sensitive data in a CI/CD variable, be sure to always:
 
-- [Mask the variables](../variables/_index.md#mask-a-cicd-variable)
-  or [Mask and hide the variable](../variables/_index.md#hide-a-cicd-variable).
+- [Mask the variables](../variables/_index.md#mask-a-cicd-variable).
+- [Hide the variables](../variables/_index.md#hide-a-cicd-variable).
 - [Protect the variables](../variables/_index.md#protect-a-cicd-variable) when possible.
-- [Hide the variables](../variables/_index.md#hide-a-cicd-variable) when possible.
 
 ## Pipeline Integrity
 
@@ -200,6 +200,11 @@ Then you can include the local copy:
 include:
   - local: '/ci/security-scan.yml'  # Verified and stored in the repository
 ```
+
+### Automatic SLSA attestation generation
+
+GitLab offers a SLSA Level 1 compliant attestation that can be [automatically generated for all build artifacts produced by the GitLab Runner](../runners/configure_runners.md#artifact-provenance-metadata).
+This attestation is produced by the runner itself.
 
 ### Related topics
 

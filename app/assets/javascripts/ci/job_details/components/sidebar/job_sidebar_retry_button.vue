@@ -20,6 +20,7 @@ export default {
     GlModal: GlModalDirective,
     GlTooltip: GlTooltipDirective,
   },
+  inject: ['canSetPipelineVariables'],
   props: {
     modalId: {
       type: String,
@@ -93,6 +94,7 @@ export default {
   />
   <div v-else-if="isManualJob" class="gl-flex gl-gap-3">
     <gl-button
+      v-if="canSetPipelineVariables"
       v-gl-tooltip.bottom
       :title="$options.i18n.updateVariables"
       :aria-label="$options.i18n.updateVariables"

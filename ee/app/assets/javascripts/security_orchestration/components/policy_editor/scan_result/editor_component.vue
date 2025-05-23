@@ -1,6 +1,6 @@
 <script>
 import { isEmpty } from 'lodash';
-import { GlAlert, GlTooltipDirective, GlEmptyState, GlButton } from '@gitlab/ui';
+import { GlAlert, GlCollapse, GlTooltipDirective, GlEmptyState, GlButton } from '@gitlab/ui';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { setUrlFragment } from '~/lib/utils/url_utility';
 import { __, s__, n__, sprintf } from '~/locale';
@@ -10,7 +10,6 @@ import {
   isProject,
 } from 'ee/security_orchestration/components/utils';
 import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
-import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
 import {
   policyBodyToYaml,
   policyToYaml,
@@ -39,6 +38,7 @@ import ActionSection from './action/action_section.vue';
 import BotCommentAction from './action/bot_message_action.vue';
 import RuleSection from './rule/rule_section.vue';
 import FallbackAndEdgeCasesSection from './advanced_settings/fallback_and_edge_cases_section.vue';
+import PolicyExceptions from './advanced_settings/policy_exceptions/policy_exceptions.vue';
 import {
   ACTION_LISTBOX_ITEMS,
   BLOCK_GROUP_BRANCH_MODIFICATION,
@@ -68,7 +68,7 @@ export default {
     PARSING_ERROR_MESSAGE,
     RULE_SECTION_DISABLE_ERROR,
     SETTING_SECTION_DISABLE_ERROR,
-    createMergeRequest: __('Configure with a merge request'),
+    accordionTitle: __('Advanced'),
     filterHeaderText: s__('SecurityOrchestration|Choose an action'),
     notOwnerButtonText: __('Learn more'),
     notOwnerDescription: s__(
@@ -104,8 +104,10 @@ export default {
     FallbackAndEdgeCasesSection,
     GlAlert,
     GlButton,
+    GlCollapse,
     GlEmptyState,
     EditorLayout,
+    PolicyExceptions,
     RuleSection,
     ScanFilterSelector,
     SettingsSection,
@@ -172,6 +174,10 @@ export default {
       type: Boolean,
       required: true,
     },
+    selectedPolicyType: {
+      type: String,
+      required: true,
+    },
   },
   data() {
     const newPolicyYaml = getPolicyYaml({
@@ -179,13 +185,14 @@ export default {
     });
 
     const yamlEditorValue = this.existingPolicy
-      ? policyToYaml(this.existingPolicy, POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter)
+      ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
       : newPolicyYaml;
 
     const { policy, parsingError } = createPolicyObject(yamlEditorValue);
 
     return {
       errors: { action: [] },
+      isExpanded: false,
       invalidBranches: [],
       linkedSppGroups: [],
       parsingError,
@@ -199,6 +206,9 @@ export default {
     };
   },
   computed: {
+    hasBypassOptions() {
+      return this.glFeatures.securityPoliciesBypassOptions;
+    },
     actionError() {
       const actionErrors = this.errorSources.filter(([primaryKey]) => primaryKey === 'action');
       if (actionErrors.length) {
@@ -237,6 +247,12 @@ export default {
         this.approversActions.length === 1 &&
         this.approversActions[0].approvals_required === 0
       );
+    },
+    hasNewSplitView() {
+      return this.glFeatures.securityPoliciesSplitView;
+    },
+    icon() {
+      return this.isExpanded ? 'chevron-down' : 'chevron-right';
     },
     isProject() {
       return isProject(this.namespaceType);
@@ -330,6 +346,10 @@ export default {
     },
   },
   methods: {
+    areManifestsEqual(manifest) {
+      const policyManifest = policyToYaml(this.policy, this.selectedPolicyType);
+      return policyManifest === manifest && this.hasNewSplitView;
+    },
     ruleHasBranchesProperty(rule) {
       return BRANCHES_KEY in rule;
     },
@@ -438,8 +458,11 @@ export default {
        * policy body is extracted
        * and policy type is added to a policy body
        */
-      const type = POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter;
-      const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
+      const policy = extractPolicyContent({
+        manifest: this.yamlEditorValue,
+        type: this.selectedPolicyType,
+        withType: true,
+      });
 
       this.$emit('save', {
         action,
@@ -457,16 +480,17 @@ export default {
       this.updateYamlEditorValue(this.policy);
     },
     updateYaml(manifest) {
+      if (this.areManifestsEqual(manifest)) {
+        return;
+      }
+
       const { policy, parsingError } = createPolicyObject(manifest);
       this.yamlEditorValue = manifest;
       this.parsingError = parsingError;
       this.policy = policy;
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(
-        policy,
-        POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter,
-      );
+      this.yamlEditorValue = policyToYaml(policy, this.selectedPolicyType);
     },
     async changeEditorMode(mode) {
       this.mode = mode;
@@ -492,6 +516,9 @@ export default {
         !this.hasWarnAction && this.approversActions.length >= MAX_ALLOWED_APPROVER_ACTION_LENGTH
       );
     },
+    toggleCollapse() {
+      this.isExpanded = !this.isExpanded;
+    },
     customFilterSelectorTooltip(filter) {
       if (filter.value === BOT_MESSAGE_TYPE) {
         return this.$options.i18n.botActionTooltip;
@@ -506,7 +533,6 @@ export default {
 <template>
   <editor-layout
     v-if="!disableScanPolicyUpdate"
-    :custom-save-button-text="$options.i18n.createMergeRequest"
     :is-editing="isEditing"
     :is-removing-policy="isDeleting"
     :is-updating-policy="isCreating"
@@ -630,22 +656,36 @@ export default {
       </disabled-section>
     </template>
     <template #settings>
-      <disabled-section
-        :disabled="parsingError.settings"
-        :error="$options.i18n.SETTING_SECTION_DISABLE_ERROR"
-        data-testid="disabled-settings"
+      <gl-button
+        class="gl-mt-5"
+        variant="link"
+        :icon="icon"
+        data-testid="collapse-button"
+        @click="toggleCollapse"
       >
-        <template #title>
-          <h4>{{ $options.i18n.settingsTitle }}</h4>
-        </template>
+        <h4 class="gl-mr-3">{{ $options.i18n.accordionTitle }}</h4>
+      </gl-button>
+      <gl-collapse v-model="isExpanded" class="gl-ml-7 gl-mt-0">
+        <disabled-section
+          :disabled="parsingError.settings"
+          :error="$options.i18n.SETTING_SECTION_DISABLE_ERROR"
+          data-testid="disabled-settings"
+        >
+          <template #title>
+            <h4>{{ $options.i18n.settingsTitle }}</h4>
+          </template>
 
-        <settings-section :rules="policy.rules" :settings="settings" @changed="updateSettings" />
-      </disabled-section>
-      <fallback-and-edge-cases-section
-        :has-error="parsingError.fallback"
-        :policy="policy"
-        @changed="updateFallbackAndEdgeCases"
-      />
+          <settings-section :rules="policy.rules" :settings="settings" @changed="updateSettings" />
+        </disabled-section>
+
+        <policy-exceptions v-if="hasBypassOptions" />
+
+        <fallback-and-edge-cases-section
+          :has-error="parsingError.fallback"
+          :policy="policy"
+          @changed="updateFallbackAndEdgeCases"
+        />
+      </gl-collapse>
       <gl-alert
         v-if="showAlert"
         data-testid="empty-actions-alert"

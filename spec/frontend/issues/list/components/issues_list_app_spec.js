@@ -122,6 +122,7 @@ describe('CE IssuesListApp component', () => {
     hasAnyIssues: true,
     hasAnyProjects: true,
     hasBlockedIssuesFeature: true,
+    hasCustomFieldsFeature: true,
     hasIssueDateFilterFeature: true,
     hasIssuableHealthStatusFeature: true,
     hasIssueWeightsFeature: true,
@@ -143,6 +144,7 @@ describe('CE IssuesListApp component', () => {
     signInPath: 'sign/in/path',
     groupId: '',
     commentTemplatePaths: [],
+    timeTrackingLimitToHours: false,
   };
 
   let defaultQueryResponse = getIssuesQueryResponse;
@@ -155,6 +157,14 @@ describe('CE IssuesListApp component', () => {
     defaultQueryResponse.data.project.issues.nodes[0].weight = 5;
     defaultQueryResponse.data.project.issues.nodes[0].epic = {
       id: 'gid://gitlab/Epic/1',
+    };
+    defaultQueryResponse.data.project.issues.nodes[0].status = {
+      color: '#DD2B0E',
+      iconName: 'status-cancelled',
+      id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/4',
+      name: "Won't do",
+      position: 0,
+      __typename: 'WorkItemStatus',
     };
   }
 
@@ -460,6 +470,18 @@ describe('CE IssuesListApp component', () => {
     });
 
     describe('sort', () => {
+      describe('when sort is specified in the url params', () => {
+        getParameterByName.mockImplementation((args) =>
+          jest.requireActual('~/lib/utils/url_utility').getParameterByName(args),
+        );
+        it.each(Object.keys(urlSortParams))('sort is set to value %s', (sort) => {
+          setWindowLocation(`?sort=${sort}`);
+          wrapper = mountComponent();
+
+          expect(findIssuableList().props('initialSortBy')).toBe(sort);
+        });
+      });
+
       describe('when initial sort value uses old enum values', () => {
         const oldEnumSortValues = Object.values(urlSortParams);
 
@@ -610,7 +632,6 @@ describe('CE IssuesListApp component', () => {
             currentTabCount: 0,
             exportCsvPathWithQuery: defaultProvide.exportCsvPath,
             showCsvButtons: true,
-            showIssuableByEmail: false,
             showNewIssueDropdown: false,
           });
         });
@@ -658,7 +679,7 @@ describe('CE IssuesListApp component', () => {
         wrapper = mountComponent({ provide: { isSignedIn: false } });
       });
 
-      it('does not render My-Reaction or Confidential tokens', () => {
+      it('does not render My reaction or Confidential tokens', () => {
         expect(findIssuableList().props('searchTokens')).not.toMatchObject([
           { type: TOKEN_TYPE_AUTHOR, preloadedUsers: [mockCurrentUser] },
           { type: TOKEN_TYPE_ASSIGNEE, preloadedUsers: [mockCurrentUser] },
@@ -1113,7 +1134,7 @@ describe('CE IssuesListApp component', () => {
   });
 
   describe('when issue drawer is enabled', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
       wrapper = mountComponent({
         provide: {
           glFeatures: {
@@ -1121,6 +1142,7 @@ describe('CE IssuesListApp component', () => {
           },
         },
       });
+      await waitForPromises();
     });
 
     it('renders issuable drawer component', () => {
@@ -1230,6 +1252,7 @@ describe('CE IssuesListApp component', () => {
         });
 
         it('updates the milestone field of active issuable', async () => {
+          const { projectMilestone, ...updatedMockMilestone } = mockMilestone;
           const {
             data: { workItem },
           } = workItemResponseFactory({ id: 'gid://gitlab/WorkItem/123456', iid: '789' });
@@ -1238,7 +1261,7 @@ describe('CE IssuesListApp component', () => {
           await waitForPromises();
 
           expect(findIssuableList().props('issuables')[0].milestone).toEqual({
-            ...mockMilestone,
+            ...updatedMockMilestone,
             __persist: true,
             expired: undefined,
             state: undefined,
@@ -1394,6 +1417,20 @@ describe('CE IssuesListApp component', () => {
         );
         expect(findWorkItemDrawer().props('open')).toBe(true);
         await router.push({ query: { otherThing: true } });
+        expect(findWorkItemDrawer().props('open')).toBe(false);
+      });
+    });
+    describe('on window `popstate` event', () => {
+      it('sets the `activeIssuable` to null, closing the drawer if show parameter is not present', async () => {
+        findIssuableList().vm.$emit(
+          'select-issuable',
+          getIssuesQueryResponse.data.project.issues.nodes[0],
+        );
+        expect(findWorkItemDrawer().props('open')).toBe(true);
+
+        setWindowLocation('?otherThing=true');
+        window.dispatchEvent(new Event('popstate'));
+        await nextTick();
         expect(findWorkItemDrawer().props('open')).toBe(false);
       });
     });

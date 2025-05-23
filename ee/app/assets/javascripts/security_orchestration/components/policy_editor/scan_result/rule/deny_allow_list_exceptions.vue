@@ -1,7 +1,7 @@
 <script>
 import { debounce } from 'lodash';
 import { GlCollapsibleListbox, GlFormTextarea, GlSprintf } from '@gitlab/ui';
-import { s__, sprintf } from '~/locale';
+import { s__ } from '~/locale';
 import {
   EXCEPTION_KEY,
   EXCEPTION_TYPE_ITEMS,
@@ -17,12 +17,12 @@ import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 export default {
   i18n: {
     exceptionMessage: s__(
-      'ScanResultPolicy|Use purl format for package paths: %{schemaStart}scheme:type/namespace/name@version?qualifiers#subpath%{schemaEnd}. For multiple packages, separate paths with comma ",".',
-    ),
-    errorMessage: s__(
-      'SecurityOrchestration|Add project full path after @ to following exceptions: %{exceptions}',
+      'SecurityOrchestration|Use the format %{schemaStart}path-to-package@package-version%{schemaEnd}. For multiple packages, separate paths with commas. For example: npm/lodash@4.17.21, maven/org.apache.commons/commons-lang3@3.12.0, pypi/requests',
     ),
     duplicatesError: s__('ScanResultPolicy|Duplicates will be removed'),
+    exceptionsPlaceholder: s__(
+      'ScanResultPolicy|Specify the packages where this license requires approval before use',
+    ),
   },
   EXCEPTION_TYPE_ITEMS: [
     {
@@ -58,13 +58,10 @@ export default {
     },
   },
   data() {
-    const { parsedExceptions = [], parsedWithErrorsExceptions = [] } = parseExceptionsStringToItems(
-      this.exceptions,
-    );
+    const { parsedExceptions = [] } = parseExceptionsStringToItems(this.exceptions);
 
     return {
       parsedExceptions,
-      parsedWithErrorsExceptions,
     };
   },
   computed: {
@@ -82,14 +79,6 @@ export default {
 
       return items.size < this.parsedExceptions.length;
     },
-    hasValidationError() {
-      return this.parsedWithErrorsExceptions.length > 0;
-    },
-    errorMessage() {
-      return sprintf(this.$options.i18n.errorMessage, {
-        exceptions: this.parsedWithErrorsExceptions.join(' '),
-      });
-    },
   },
   created() {
     this.debouncedSetExceptions = debounce(this.setExceptions, DEFAULT_DEBOUNCE_AND_THROTTLE_MS);
@@ -99,11 +88,9 @@ export default {
   },
   methods: {
     parsePackages(packages) {
-      const { parsedExceptions = [], parsedWithErrorsExceptions = [] } =
-        parseExceptionsStringToItems(packages);
+      const { parsedExceptions = [] } = parseExceptionsStringToItems(packages);
 
       this.parsedExceptions = parsedExceptions;
-      this.parsedWithErrorsExceptions = parsedWithErrorsExceptions;
     },
     setExceptions(packages) {
       const split = splitItemsByCommaOrSpace(packages);
@@ -132,24 +119,13 @@ export default {
     <div v-if="withExceptions" class="gl-mt-4">
       <gl-form-textarea
         no-resize
+        :placeholder="$options.i18n.exceptionsPlaceholder"
         :value="convertedToStringPackages"
         @input="debouncedSetExceptions"
       />
 
-      <p
-        v-if="hasDuplicates && !hasValidationError"
-        data-testid="error-duplicates-message"
-        class="gl-my-2 gl-text-red-500"
-      >
+      <p v-if="hasDuplicates" data-testid="error-duplicates-message" class="gl-my-2 gl-text-danger">
         {{ $options.i18n.duplicatesError }}
-      </p>
-
-      <p
-        v-if="hasValidationError"
-        data-testid="error-validation-message"
-        class="gl-my-2 gl-text-red-500"
-      >
-        {{ errorMessage }}
       </p>
 
       <p data-testid="format-description" class="gl-mt-3">

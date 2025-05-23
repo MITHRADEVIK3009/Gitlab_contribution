@@ -150,8 +150,17 @@ RSpec.describe API::Environments, feature_category: :continuous_delivery do
         expect(json_response['description']).to eq('description')
         expect(json_response['slug']).to eq('mepmep')
         expect(json_response['tier']).to eq('staging')
-        expect(json_response['external']).to be nil
-        expect(json_response['auto_stop_setting']).to eq('always')
+        expect(json_response['external']).to be_nil
+        expect(json_response['auto_stop_setting']).to eq('with_action')
+      end
+
+      context 'when the tier is development' do
+        it 'creates an environment with auto_stop_setting set to always' do
+          post api("/projects/#{project.id}/environments", user), params: { name: "mepmep", tier: 'development' }
+
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['auto_stop_setting']).to eq('always')
+        end
       end
 
       context 'when associating a cluster agent' do
@@ -189,28 +198,28 @@ RSpec.describe API::Environments, feature_category: :continuous_delivery do
           post api("/projects/#{project.id}/environments", user), params: { name: "mepmep", kubernetes_namespace: 'flux-system' }
 
           expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response['message']['kubernetes_namespace']).to eq(['cannot be set without a cluster agent'])
+          expect(json_response['message']).to eq(['Kubernetes namespace cannot be set without a cluster agent'])
         end
 
         it 'fails to create environment with flux resource path but no cluster agent and kubernetes namespace' do
           post api("/projects/#{project.id}/environments", user), params: { name: "mepmep", flux_resource_path: 'HelmRelease/flux-system' }
 
           expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response['message']['flux_resource_path']).to eq(['cannot be set without a kubernetes namespace'])
+          expect(json_response['message']).to eq(['Flux resource path cannot be set without a kubernetes namespace'])
         end
 
         it 'fails to create environment with flux resource path but no cluster agent' do
           post api("/projects/#{project.id}/environments", user), params: { name: "mepmep", kubernetes_namespace: 'flux-system', flux_resource_path: 'HelmRelease/flux-system' }
 
           expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response['message']['kubernetes_namespace']).to eq(['cannot be set without a cluster agent'])
+          expect(json_response['message']).to eq(['Kubernetes namespace cannot be set without a cluster agent'])
         end
 
         it 'fails to create environment with cluster agent and flux resource path but no kubernetes namespace' do
           post api("/projects/#{project.id}/environments", user), params: { name: "mepmep", cluster_agent: cluster_agent.id, flux_resource_path: 'HelmRelease/flux-system' }
 
           expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response['message']['flux_resource_path']).to eq(['cannot be set without a kubernetes namespace'])
+          expect(json_response['message']).to eq(['Flux resource path cannot be set without a kubernetes namespace'])
         end
 
         it 'fails to create environment with a non existing cluster agent' do
@@ -605,6 +614,49 @@ RSpec.describe API::Environments, feature_category: :continuous_delivery do
             params: { job_token: job.token }
 
           expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        context 'when the environment cannot be stopped' do
+          before do
+            allow_next_instance_of(Environments::StopService) do |service|
+              allow(service).to receive(:execute).and_return(ServiceResponse.error(message: 'error message'))
+            end
+          end
+
+          it 'returns 400 status' do
+            post api("/projects/#{project.id}/environments/#{environment.id}/stop", user)
+
+            expect(response).to have_gitlab_http_status(:bad_request)
+            expect(json_response['message']).to eq('400 Bad request - error message')
+          end
+        end
+      end
+
+      context 'with a stopped environment' do
+        before do
+          environment.update!(state: :stopped)
+        end
+
+        it 'returns a 200' do
+          post api("/projects/#{project.id}/environments/#{environment.id}/stop", user)
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(response).to match_response_schema('public_api/v4/environment')
+          expect(environment.reload).to be_stopped
+        end
+      end
+
+      context 'with a stopping environment' do
+        before do
+          environment.update!(state: :stopping)
+        end
+
+        it 'returns a 200' do
+          post api("/projects/#{project.id}/environments/#{environment.id}/stop", user)
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(response).to match_response_schema('public_api/v4/environment')
+          expect(environment.reload).to be_stopping
         end
       end
 

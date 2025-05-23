@@ -53,10 +53,10 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
   end
 
   context 'for has_parent usage', :elastic do
-    shared_examples 'search does not use has_parent' do |scope|
+    shared_examples 'search does not use has_parent' do |scope, index_name|
       let(:results) { described_class.new(nil, search: '*').execute.objects(scope) }
       let(:es_host) { Gitlab::CurrentSettings.elasticsearch_url.first }
-      let(:search_url) { %r{#{es_host}/[\w-]+/_search} }
+      let(:search_url) { %r{#{es_host}/#{index_name}/_search} }
 
       it 'does not use joins to apply permissions' do
         request = a_request(:post, search_url).with do |req|
@@ -69,9 +69,9 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
       end
     end
 
-    it_behaves_like 'search does not use has_parent', 'merge_requests'
-    it_behaves_like 'search does not use has_parent', 'issues'
-    it_behaves_like 'search does not use has_parent', 'notes'
+    it_behaves_like 'search does not use has_parent', 'merge_requests', MergeRequest.index_name
+    it_behaves_like 'search does not use has_parent', 'issues', ::Search::Elastic::References::WorkItem.index
+    it_behaves_like 'search does not use has_parent', 'notes', Note.index_name
   end
 
   context 'when projects search has an empty search term', :elastic do
@@ -194,9 +194,11 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
     end
 
     context 'on epic', :sidekiq_inline do # sidekiq is needed for the group association worker updates
+      include_context 'for GroupPolicyTable context'
+
       let(:scope) { 'epics' }
       let(:search) { 'chosen epic title' }
-      let!(:epic) do
+      let_it_be(:epic) do
         create(:work_item, :group_level, :epic_with_legacy_epic, namespace: group, title: 'chosen epic title')
       end
 
@@ -208,6 +210,7 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
         it 'respects visibility' do
           enable_admin_mode!(user_in_group) if admin_mode
 
+          ::Elastic::ProcessBookkeepingService.track!(epic)
           group.update!(visibility_level: Gitlab::VisibilityLevel.level_value(group_level.to_s))
           ensure_elasticsearch_index!
           expect_search_results(user_in_group, scope, expected_count: expected_count) do |user|
@@ -424,9 +427,9 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
         stub_ee_application_setting(elasticsearch_limit_indexing: true)
       end
 
-      context 'when advanced_global_search_for_limited_indexing feature flag is disabled' do
+      context 'when global_search_limited_indexing_enabled admin setting is disabled' do
         before do
-          stub_feature_flags(advanced_global_search_for_limited_indexing: false)
+          stub_application_setting(global_search_limited_indexing_enabled: false)
         end
 
         it 'does not include ES-specific scopes' do
@@ -434,7 +437,11 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
         end
       end
 
-      context 'when advanced_global_search_for_limited_indexing feature flag is enabled' do
+      context 'when global_search_limited_indexing_enabled admin setting is enabled' do
+        before do
+          stub_application_setting(global_search_limited_indexing_enabled: true)
+        end
+
         it 'includes ES-specific scopes' do
           expect(described_class.new(user, {}).allowed_scopes).to include('commits')
         end
@@ -527,6 +534,12 @@ RSpec.describe Search::GlobalService, feature_category: :global_search do
       let_it_be(:noteable) { create(:issue, project: project) }
 
       it_behaves_like 'search confidential notes shared examples', :note_on_issue
+    end
+  end
+
+  describe '#search_level' do
+    it 'returns global' do
+      expect(described_class.new(user, {}).search_level).to eq :global
     end
   end
 end

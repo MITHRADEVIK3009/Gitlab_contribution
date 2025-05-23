@@ -7,11 +7,14 @@ import { stubCrypto } from 'helpers/crypto';
 import GlqlFacade from '~/glql/components/common/facade.vue';
 import { executeAndPresentQuery, presentPreview } from '~/glql/core';
 import Counter from '~/glql/utils/counter';
+import { eventHubByKey } from '~/glql/utils/event_hub_factory';
 
 jest.mock('~/glql/core');
 
 describe('GlqlFacade', () => {
   let wrapper;
+  const mockQueryKey = 'glql_key';
+  const mockEventHub = eventHubByKey(mockQueryKey);
 
   const { bindInternalEventDocument } = useMockInternalEventsTracking();
   const createComponent = async (props = {}, glFeatures = {}) => {
@@ -22,6 +25,7 @@ describe('GlqlFacade', () => {
       },
       provide: {
         glFeatures,
+        queryKey: mockQueryKey,
       },
     });
     await nextTick();
@@ -74,20 +78,77 @@ describe('GlqlFacade', () => {
       expect(wrapper.findComponent(MockComponent).exists()).toBe(true);
     });
 
-    // quarantine: https://gitlab.com/gitlab-org/gitlab/-/issues/498359
-    // eslint-disable-next-line jest/no-disabled-tests
-    it.skip('tracks GLQL render event', () => {
+    it('tracks GLQL render event', () => {
       const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
 
       expect(trackEventSpy).toHaveBeenCalledWith(
         'render_glql_block',
-        { label: '2962e3a32ad4bbe0d402e183b60ba858fe907e125df39f3221a01162959531b8' },
+        { label: 'glql_key' },
         undefined,
       );
     });
+
+    it('reloads the query when reload event is emitted on event hub', async () => {
+      jest.spyOn(wrapper.vm, 'reloadGlqlBlock');
+
+      mockEventHub.$emit('dropdownAction', 'reload');
+
+      await nextTick();
+
+      expect(wrapper.vm.reloadGlqlBlock).toHaveBeenCalled();
+    });
   });
 
-  describe('when the query results in an error', () => {
+  describe('when the query results in a timeout (503) error', () => {
+    beforeEach(async () => {
+      presentPreview.mockResolvedValue({ render: (h) => h(GlSkeletonLoader) });
+      executeAndPresentQuery.mockRejectedValue({ networkError: { statusCode: 503 } });
+
+      await createComponent();
+      await triggerIntersectionObserver();
+    });
+
+    it('displays timeout error alert', () => {
+      const alert = wrapper.findComponent(GlAlert);
+      expect(alert.exists()).toBe(true);
+      expect(alert.props('variant')).toBe('warning');
+      expect(alert.text()).toContain(
+        'GLQL view timed out. Add more filters to reduce the number of results.',
+      );
+      expect(alert.props('primaryButtonText')).toBe('Retry');
+    });
+
+    it('retries query execution when primary action of timeout error alert is triggered', async () => {
+      presentPreview.mockClear();
+      executeAndPresentQuery.mockClear();
+      executeAndPresentQuery.mockResolvedValue({ render: (h) => h('div') });
+
+      const alert = wrapper.findComponent(GlAlert);
+      alert.vm.$emit('primaryAction');
+      await nextTick();
+
+      expect(executeAndPresentQuery).toHaveBeenCalledWith('assignee = "foo"', 'glql_key');
+    });
+  });
+
+  describe('when the query results in a forbidden (403) error', () => {
+    beforeEach(async () => {
+      presentPreview.mockResolvedValue({ render: (h) => h(GlSkeletonLoader) });
+      executeAndPresentQuery.mockRejectedValue({ networkError: { statusCode: 403 } });
+
+      await createComponent();
+      await triggerIntersectionObserver();
+    });
+
+    it('displays forbidden error alert', () => {
+      const alert = wrapper.findComponent(GlAlert);
+      expect(alert.exists()).toBe(true);
+      expect(alert.props('variant')).toBe('danger');
+      expect(alert.text()).toContain('GLQL view timed out. Try again later.');
+    });
+  });
+
+  describe('when the query results in a syntax error', () => {
     beforeEach(async () => {
       presentPreview.mockRejectedValue(new Error('Syntax error: Unexpected `=`'));
       executeAndPresentQuery.mockRejectedValue(new Error('Syntax error: Unexpected `=`'));
@@ -99,6 +160,7 @@ describe('GlqlFacade', () => {
     it('displays error alert on query failure, formatted by marked', () => {
       const alert = wrapper.findComponent(GlAlert);
       expect(alert.exists()).toBe(true);
+      expect(alert.props('variant')).toBe('warning');
       expect(alert.find('ul li').html()).toMatchInlineSnapshot(`
 <li>
   Syntax error: Unexpected
@@ -138,6 +200,7 @@ describe('GlqlFacade', () => {
     it('displays limit error alert after exceeding GLQL block limit', () => {
       const alert = wrapper.findComponent(GlAlert);
       expect(alert.exists()).toBe(true);
+      expect(alert.props('variant')).toBe('warning');
       expect(alert.text()).toContain(
         'Only 20 GLQL views can be automatically displayed on a page. Click the button below to manually display this block.',
       );
@@ -154,7 +217,7 @@ describe('GlqlFacade', () => {
       alert.vm.$emit('primaryAction');
       await nextTick();
 
-      expect(executeAndPresentQuery).toHaveBeenCalledWith('assignee = "foo"');
+      expect(executeAndPresentQuery).toHaveBeenCalledWith('assignee = "foo"', 'glql_key');
     });
   });
 });

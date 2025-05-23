@@ -15,6 +15,15 @@ query projectWorkItems(
         iid
         title
         confidential
+        namespace {
+          id
+          fullPath
+        }
+        workItemType {
+          id
+          name
+          iconName
+        }
       }
     }
     workItemsByIid: workItems(iid: $iid, types: $types) @include(if: $searchByIid) {
@@ -23,6 +32,15 @@ query projectWorkItems(
         iid
         title
         confidential
+        namespace {
+          id
+          fullPath
+        }
+        workItemType {
+          id
+          name
+          iconName
+        }
       }
     }
   }

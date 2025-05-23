@@ -53,7 +53,11 @@ module Gitlab
         end
 
         def ai_request
-          ::Gitlab::Llm::Chain::Requests::AiGateway.new(user, tracking_context: tracking_context)
+          ::Gitlab::Llm::Chain::Requests::AiGateway.new(
+            user,
+            tracking_context: tracking_context,
+            root_namespace: resource.try(:resource_parent)&.root_ancestor || find_root_namespace
+          )
         end
 
         def execute
@@ -72,7 +76,8 @@ module Gitlab
               'process_gitlab_duo_question',
               label: tool::NAME,
               property: prompt_message.request_id,
-              namespace: context.container,
+              project: project_from_context(context),
+              namespace: project_from_context(context)&.namespace,
               user: user,
               value: response.status == :ok ? 1 : 0
             )
@@ -96,6 +101,13 @@ module Gitlab
         # allows conditional logic e.g. feature flagging
         def tools
           TOOLS
+        end
+
+        def find_root_namespace
+          return unless options[:root_namespace_id]
+
+          root_namespace_id = GlobalID.parse(options[:root_namespace_id])
+          ::Gitlab::Graphql::Lazy.force(GitlabSchema.find_by_gid(root_namespace_id))
         end
 
         def response_post_processing
@@ -135,7 +147,8 @@ module Gitlab
             'process_gitlab_duo_slash_command',
             label: slash_command.name,
             property: prompt_message.request_id,
-            namespace: context.container,
+            project: project_from_context(context),
+            namespace: project_from_context(context)&.namespace,
             user: user,
             value: slash_command.user_input.present? ? 1 : 0
           )
@@ -148,6 +161,10 @@ module Gitlab
           ).execute
         end
 
+        def project_from_context(context)
+          context.container.is_a?(Project) ? context.container : nil
+        end
+
         def slash_command
           return unless prompt_message.slash_command?
 
@@ -158,6 +175,10 @@ module Gitlab
         def push_feature_flags
           if Feature.enabled?(:enable_anthropic_prompt_caching, user)
             Gitlab::AiGateway.push_feature_flag(:enable_anthropic_prompt_caching, user)
+          end
+
+          if Feature.enabled?(:redirect_v1_chat_request, user)
+            Gitlab::AiGateway.push_feature_flag(:redirect_v1_chat_request, user)
           end
 
           return if ::CloudConnector.self_managed_cloud_connected?

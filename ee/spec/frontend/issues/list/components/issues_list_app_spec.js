@@ -14,6 +14,7 @@ import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_ro
 import IssuesListAppCE from '~/issues/list/components/issues_list_app.vue';
 import { CREATED_DESC } from '~/issues/list/constants';
 import {
+  OPERATORS_IS,
   TOKEN_TYPE_ASSIGNEE,
   TOKEN_TYPE_AUTHOR,
   TOKEN_TYPE_CONFIDENTIAL,
@@ -31,14 +32,21 @@ import {
   TOKEN_TYPE_WEIGHT,
   TOKEN_TYPE_CREATED,
   TOKEN_TYPE_CLOSED,
+  TOKEN_TYPE_CUSTOM_FIELD,
   TOKEN_TYPE_SUBSCRIBED,
+  TOKEN_TYPE_STATUS,
 } from 'ee/vue_shared/components/filtered_search_bar/constants';
 import BlockingIssuesCount from 'ee/issues/components/blocking_issues_count.vue';
 import IssuesListApp from 'ee/issues/list/components/issues_list_app.vue';
 import NewIssueDropdown from 'ee/issues/list/components/new_issue_dropdown.vue';
+import namespaceCustomFieldsQuery from 'ee/vue_shared/components/filtered_search_bar/queries/custom_field_names.query.graphql';
 import searchEpicsQuery from 'ee/vue_shared/components/filtered_search_bar/queries/search_epics.query.graphql';
 import ChildEpicIssueIndicator from 'ee/issuable/child_epic_issue_indicator/components/child_epic_issue_indicator.vue';
-import { mockGroupEpicsQueryResponse } from 'ee_jest/vue_shared/components/filtered_search_bar/mock_data';
+import WorkItemStatusBadge from 'ee/work_items/components/shared/work_item_status_badge.vue';
+import {
+  mockGroupEpicsQueryResponse,
+  mockNamespaceCustomFieldsResponse,
+} from 'ee_jest/vue_shared/components/filtered_search_bar/mock_data';
 
 describe('EE IssuesListApp component', () => {
   let wrapper;
@@ -59,6 +67,7 @@ describe('EE IssuesListApp component', () => {
     hasAnyIssues: true,
     hasAnyProjects: true,
     hasBlockedIssuesFeature: true,
+    hasCustomFieldsFeature: true,
     hasEpicsFeature: true,
     hasIssueDateFilterFeature: true,
     hasIssuableHealthStatusFeature: true,
@@ -82,6 +91,7 @@ describe('EE IssuesListApp component', () => {
     groupId: '',
     isGroup: false,
     commentTemplatePaths: [],
+    hasStatusFeature: true,
   };
 
   const defaultQueryResponse = cloneDeep(getIssuesQueryResponse);
@@ -91,27 +101,44 @@ describe('EE IssuesListApp component', () => {
   defaultQueryResponse.data.project.issues.nodes[0].epic = {
     id: 'gid://gitlab/Epic/1',
   };
+  defaultQueryResponse.data.project.issues.nodes[0].status = {
+    color: '#DD2B0E',
+    iconName: 'status-cancelled',
+    id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/4',
+    name: "Won't do",
+    position: 0,
+    __typename: 'WorkItemStatus',
+  };
 
   const findIssuableList = () => wrapper.findComponent(IssuableList);
   const findNewIssueDropdown = () => wrapper.findComponent(NewIssueDropdown);
   const findChildEpicIssueIndicator = () => wrapper.findComponent(ChildEpicIssueIndicator);
+  const findStatusBadge = () => wrapper.findComponent(WorkItemStatusBadge);
   const findIssuesListAppCE = () => wrapper.findComponent(IssuesListAppCE);
 
   const mountComponent = ({
+    noStatus = false,
     provide = {},
     okrsMvc = false,
+    workItemStatusFeatureFlag = true,
     issuesQueryResponse = jest.fn().mockResolvedValue(defaultQueryResponse),
     issuesCountsQueryResponse = jest.fn().mockResolvedValue(getIssuesCountsQueryResponse),
+    customFieldsQueryHandler = jest.fn().mockResolvedValue(mockNamespaceCustomFieldsResponse),
   } = {}) => {
+    if (noStatus) {
+      defaultQueryResponse.data.project.issues.nodes[0].status = null;
+    }
     return mount(IssuesListApp, {
       apolloProvider: createMockApollo([
         [getIssuesQuery, issuesQueryResponse],
         [getIssuesCountsQuery, issuesCountsQueryResponse],
         [searchEpicsQuery, jest.fn().mockResolvedValue(mockGroupEpicsQueryResponse)],
+        [namespaceCustomFieldsQuery, customFieldsQueryHandler],
       ]),
       provide: {
         glFeatures: {
           okrsMvc,
+          workItemStatusFeatureFlag,
         },
         ...defaultProvide,
         ...provide,
@@ -145,10 +172,12 @@ describe('EE IssuesListApp component', () => {
     };
 
     describe.each`
-      feature         | property                    | tokenName      | type
-      ${'iterations'} | ${'hasIterationsFeature'}   | ${'Iteration'} | ${TOKEN_TYPE_ITERATION}
-      ${'epics'}      | ${'groupPath'}              | ${'Epic'}      | ${TOKEN_TYPE_EPIC}
-      ${'weights'}    | ${'hasIssueWeightsFeature'} | ${'Weight'}    | ${TOKEN_TYPE_WEIGHT}
+      feature              | property                    | tokenName                      | type
+      ${'iterations'}      | ${'hasIterationsFeature'}   | ${'Iteration'}                 | ${TOKEN_TYPE_ITERATION}
+      ${'epics'}           | ${'groupPath'}              | ${'Epic'}                      | ${TOKEN_TYPE_EPIC}
+      ${'weights'}         | ${'hasIssueWeightsFeature'} | ${'Weight'}                    | ${TOKEN_TYPE_WEIGHT}
+      ${'custom fields'}   | ${'hasCustomFieldsFeature'} | ${'CustomField'}               | ${TOKEN_TYPE_CUSTOM_FIELD}
+      ${'custom statuses'} | ${'hasStatusFeature'}       | ${'WorkItemCustomStatusToken'} | ${TOKEN_TYPE_STATUS}
     `('when $feature are not available', ({ property, tokenName, type }) => {
       beforeEach(() => {
         wrapper = mountComponent({ provide: { [property]: '' } });
@@ -199,11 +228,63 @@ describe('EE IssuesListApp component', () => {
           { type: TOKEN_TYPE_ORGANIZATION },
           { type: TOKEN_TYPE_RELEASE },
           { type: TOKEN_TYPE_SEARCH_WITHIN },
+          { type: TOKEN_TYPE_STATUS },
           { type: TOKEN_TYPE_SUBSCRIBED },
           { type: TOKEN_TYPE_TYPE },
           { type: TOKEN_TYPE_WEIGHT },
         ]);
       });
+    });
+  });
+
+  describe('custom status token', () => {
+    it('does not render `WorkItemStatusToken` token when the `work_item_status_feature_flag` is off', () => {
+      wrapper = mountComponent({
+        provide: {
+          workItemStatusFeatureFlag: false,
+        },
+      });
+
+      expect(findIssuableList().props('searchTokens')).not.toContain([{ type: TOKEN_TYPE_STATUS }]);
+    });
+  });
+
+  describe('custom fields', () => {
+    const mockCustomFields = mockNamespaceCustomFieldsResponse.data.namespace.customFields.nodes;
+    const allowedFields = mockCustomFields.filter(
+      (field) =>
+        ['SINGLE_SELECT', 'MULTI_SELECT'].includes(field.fieldType) &&
+        field.workItemTypes.some((type) => type.name === 'Epic'),
+    );
+    const customFieldsQueryHandler = jest.fn().mockResolvedValue(mockNamespaceCustomFieldsResponse);
+
+    beforeEach(async () => {
+      wrapper = mountComponent({
+        customFieldsQueryHandler,
+      });
+      await waitForPromises();
+    });
+
+    it('fetches custom fields when component is mounted', () => {
+      expect(customFieldsQueryHandler).toHaveBeenCalledWith({
+        fullPath: 'path/to/project',
+        active: true,
+      });
+    });
+
+    it('passes custom field tokens to IssuesListApp', () => {
+      const expectedTokens = allowedFields.map((field) => ({
+        type: `${TOKEN_TYPE_CUSTOM_FIELD}[${field.id.split('/').pop()}]`,
+        title: field.name,
+        icon: 'multiple-choice',
+        field,
+        fullPath: 'path/to/project',
+        token: expect.any(Function),
+        operators: OPERATORS_IS,
+      }));
+
+      expect(findIssuesListAppCE().props('eeSearchTokens').length).toBe(6);
+      expect(findIssuesListAppCE().props('eeSearchTokens')[4]).toMatchObject(expectedTokens[0]);
     });
   });
 
@@ -254,6 +335,24 @@ describe('EE IssuesListApp component', () => {
       await waitForPromises();
 
       expect(findChildEpicIssueIndicator().exists()).toBe(false);
+    });
+  });
+
+  describe('WorkItemStatusBadge component', () => {
+    it('renders `WorkItemStatusBadge` when there is custom status', async () => {
+      wrapper = await mountComponent();
+
+      await waitForPromises();
+
+      expect(findStatusBadge().exists()).toBe(true);
+    });
+
+    it('does not render `WorkItemStatusBadge` when there is no custom status', async () => {
+      wrapper = await mountComponent({ noStatus: true });
+
+      await waitForPromises();
+
+      expect(findStatusBadge().exists()).toBe(false);
     });
   });
 

@@ -12,9 +12,9 @@ module Security
     POLICY_CONTENT_FIELDS = {
       approval_policy: %i[actions approval_settings fallback_behavior policy_tuning],
       scan_execution_policy: %i[actions skip_ci],
-      pipeline_execution_policy: %i[content pipeline_config_strategy suffix skip_ci],
+      pipeline_execution_policy: %i[content pipeline_config_strategy suffix skip_ci variables_override],
       vulnerability_management_policy: %i[actions],
-      pipeline_execution_schedule_policy: %i[content schedule]
+      pipeline_execution_schedule_policy: %i[content schedules]
     }.freeze
     APPROVAL_MERGE_REQUEST_RULES_BATCH_SIZE = 5000
 
@@ -36,13 +36,13 @@ module Security
     has_many :security_pipeline_execution_project_schedules, class_name: 'Security::PipelineExecutionProjectSchedule',
       foreign_key: :security_policy_id, inverse_of: :security_policy
 
-    enum type: {
+    enum :type, {
       approval_policy: 0,
       scan_execution_policy: 1,
       pipeline_execution_policy: 2,
       vulnerability_management_policy: 3,
       pipeline_execution_schedule_policy: 4
-    }, _prefix: true
+    }, prefix: true
 
     validates :security_orchestration_policy_configuration_id,
       uniqueness: { scope: %i[type policy_index] }
@@ -113,13 +113,18 @@ module Security
       id_in(ids).delete_all
     end
 
+    def self.next_deletion_index
+      (maximum("ABS(policy_index)") || 0) + 1
+    end
+
     def link_project!(project)
       transaction do
         security_policy_project_links.for_project(project).first_or_create!
         link_policy_rules_project!(project)
 
         if type_pipeline_execution_schedule_policy? && Feature.enabled?(:scheduled_pipeline_execution_policies, project)
-          security_pipeline_execution_project_schedules.for_project(project).first_or_create!
+          # Newly introduced columns will be written by https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180714
+          # security_pipeline_execution_project_schedules.for_project(project).first_or_create!
         end
       end
     end
@@ -149,12 +154,15 @@ module Security
     end
 
     def upsert_rule(rule_index, rule_hash)
-      Security::PolicyRule
+      rule = Security::PolicyRule
         .for_policy_type(type.to_sym)
         .find_or_initialize_by(security_policy_id: id, rule_index: rule_index)
-        .update!(
-          self.class.rule_attributes_from_rule_hash(type.to_sym, rule_hash, security_orchestration_policy_configuration)
-        )
+
+      rule.update!(
+        self.class.rule_attributes_from_rule_hash(type.to_sym, rule_hash, security_orchestration_policy_configuration)
+      )
+
+      rule
     end
 
     def to_policy_hash
@@ -167,27 +175,26 @@ module Security
       }.merge(content_by_type)
     end
 
-    def content_by_type
-      content_hash = content.deep_symbolize_keys.slice(*POLICY_CONTENT_FIELDS[type.to_sym])
-
-      case type
-      when 'approval_policy', 'scan_execution_policy', 'vulnerability_management_policy'
-        content_hash.merge(rules: rules.map(&:typed_content).map(&:deep_symbolize_keys))
-      when 'pipeline_execution_policy'
-        content_hash
+    def all_rules
+      if type_approval_policy?
+        approval_policy_rules
+      elsif type_scan_execution_policy?
+        scan_execution_policy_rules
+      elsif type_vulnerability_management_policy?
+        vulnerability_management_policy_rules
       end
     end
 
     def rules
-      if type_approval_policy?
-        approval_policy_rules.undeleted
-      elsif type_scan_execution_policy?
-        scan_execution_policy_rules.undeleted
-      elsif type_vulnerability_management_policy?
-        vulnerability_management_policy_rules.undeleted
-      else
-        []
-      end
+      Array.wrap(all_rules&.undeleted)
+    end
+
+    def max_rule_index
+      all_rules&.maximum("ABS(rule_index)") || 0
+    end
+
+    def next_rule_index
+      rules.empty? ? 0 : (rules.maximum(:rule_index) + 1)
     end
 
     def scope_applicable?(project)
@@ -201,6 +208,12 @@ module Security
       scope
         .deep_symbolize_keys[:compliance_frameworks].to_a
         .any? { |framework| framework[:id] == compliance_framework_id }
+    end
+
+    def framework_ids_from_scope
+      # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- pluck is used for hash
+      Array.wrap(scope.deep_symbolize_keys[:compliance_frameworks]).pluck(:id).uniq
+      # rubocop:enable Database/AvoidUsingPluckWithoutLimit
     end
 
     def delete_approval_policy_rules
@@ -285,6 +298,11 @@ module Security
       content&.dig('content', 'include', 0)
     end
 
+    def policy_content
+      content.deep_symbolize_keys
+    end
+    strong_memoize_attr :policy_content
+
     def warn_mode?
       actions = content&.dig('actions')
       return false unless actions
@@ -309,6 +327,17 @@ module Security
     end
 
     private
+
+    def content_by_type
+      content_hash = content.deep_symbolize_keys.slice(*POLICY_CONTENT_FIELDS[type.to_sym])
+
+      case type
+      when 'approval_policy', 'scan_execution_policy', 'vulnerability_management_policy'
+        content_hash.merge(rules: rules.map(&:typed_content).map(&:deep_symbolize_keys))
+      when 'pipeline_execution_policy', 'pipeline_execution_schedule_policy'
+        content_hash
+      end
+    end
 
     def link_policy_rules_project!(project, policy_rules = approval_policy_rules.undeleted)
       return if !type_approval_policy? || policy_rules.empty?

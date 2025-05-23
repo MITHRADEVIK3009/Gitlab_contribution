@@ -31,6 +31,7 @@ export default {
   },
   mixins: [Tracking.mixin(), glAbilitiesMixin()],
   inject: [
+    'complianceStatusReportExportPath',
     'mergeCommitsCsvExportPath',
     'projectFrameworksCsvExportPath',
     'violationsCsvExportPath',
@@ -64,6 +65,7 @@ export default {
     },
     hasAtLeastOneExportAvailable() {
       return (
+        this.complianceStatusReportExportPath ||
         this.projectFrameworksCsvExportPath ||
         this.mergeCommitsCsvExportPath ||
         this.violationsCsvExportPath ||
@@ -135,13 +137,19 @@ export default {
       <template #description>
         <gl-sprintf :message="$options.i18n.subheading">
           <template #link="{ content }">
-            <gl-link :href="$options.documentationPath" target="_blank">{{ content }}</gl-link>
+            <gl-link
+              :href="$options.documentationPath"
+              target="_blank"
+              data-testid="subheading-docs-link"
+              >{{ content }}</gl-link
+            >
           </template>
         </gl-sprintf>
       </template>
       <template #actions>
         <reports-export
           v-if="hasAtLeastOneExportAvailable"
+          :compliance-status-report-export-path="complianceStatusReportExportPath"
           :project-frameworks-csv-export-path="projectFrameworksCsvExportPath"
           :merge-commits-csv-export-path="mergeCommitsCsvExportPath"
           :violations-csv-export-path="violationsCsvExportPath"

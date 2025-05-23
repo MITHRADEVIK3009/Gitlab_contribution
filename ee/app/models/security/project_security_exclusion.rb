@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Security
-  class ProjectSecurityExclusion < Gitlab::Database::SecApplicationRecord
+  class ProjectSecurityExclusion < ::SecApplicationRecord
     self.inheritance_column = :_type_disabled
 
     # Maximum number of path-based exclusions per project. This is an arbitrary limit aimed to
@@ -13,8 +13,8 @@ module Security
 
     belongs_to :project
 
-    enum scanner: { secret_push_protection: 0 }
-    enum type: { path: 0, regex_pattern: 1, raw_value: 2, rule: 3 }
+    enum :scanner, { secret_push_protection: 0 }
+    enum :type, { path: 0, regex_pattern: 1, raw_value: 2, rule: 3 }
 
     validates :scanner, :type, :value, :project, presence: true
     validates :active, inclusion: { in: [true, false] }

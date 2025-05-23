@@ -42,9 +42,8 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
 
     with_them do
       before do
-        allow(search_service).to receive(:scope).and_return(scope)
-        allow(search_service).to receive(:use_zoekt?).and_return(use_zoekt)
-        allow(search_service).to receive(:use_elasticsearch?).and_return(use_elasticsearch)
+        allow(search_service).to receive_messages(scope: scope, use_zoekt?: use_zoekt,
+          use_elasticsearch?: use_elasticsearch)
       end
 
       it { is_expected.to eq(expected_type) }
@@ -100,13 +99,12 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
       )
     end
 
+    let_it_be(:zoekt_nodes_list) { create_list(:zoekt_node, 2) }
+    let(:zoekt_nodes) { Search::Zoekt::Node.id_in(zoekt_nodes_list) }
     let(:search_code_with_zoekt) { true }
     let(:user_preference_enabled_zoekt) { true }
     let(:scope) { 'blobs' }
     let(:advanced_search) { nil }
-    let_it_be(:zoekt_nodes) { create_list(:zoekt_node, 2) }
-    let(:circuit_breaker) { instance_double(::Search::Zoekt::CircuitBreaker) }
-    let(:circuit_breaker_operational) { true }
     let(:anonymous_user) { false }
     let(:source) { nil }
 
@@ -116,12 +114,10 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
       zoekt_ensure_namespace_indexed!(project.root_namespace)
 
       allow(service).to receive(:zoekt_nodes).and_return zoekt_nodes
-      allow(::Search::Zoekt::CircuitBreaker).to receive(:new).with(*zoekt_nodes).and_return(circuit_breaker)
-      allow(circuit_breaker).to receive(:operational?).and_return(circuit_breaker_operational)
     end
 
     it 'searches with Zoekt' do
-      expect(service.use_zoekt?).to eq(true)
+      expect(service.use_zoekt?).to be(true)
       expect(service.search_type).to eq('zoekt')
       expect(service.zoekt_searchable_scope).to eq(project)
       expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
@@ -133,7 +129,7 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
       end
 
       it 'returns a Search::Zoekt::SearchResults' do
-        expect(service.use_zoekt?).to eq(true)
+        expect(service.use_zoekt?).to be(true)
         expect(service.zoekt_searchable_scope).to eq(project)
         expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
@@ -143,21 +139,21 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
       let(:search_code_with_zoekt) { false }
 
       it 'does not search with Zoekt' do
-        expect(service.use_zoekt?).to eq(false)
+        expect(service.use_zoekt?).to be(false)
         expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
 
     context 'when project is archived' do
-      it 'sets include_archived and include_filtered filters to true' do
+      it 'sets include_archived and exclude_forks filters to false' do
         project.update!(archived: true)
 
-        expect(service.use_zoekt?).to eq(true)
+        expect(service.use_zoekt?).to be(true)
         expect(service.zoekt_searchable_scope).to eq(project)
         result = service.execute
         expect(result).to be_kind_of(::Search::Zoekt::SearchResults)
-        expect(result.filters[:include_archived]).to eq true
-        expect(result.filters[:include_forked]).to eq true
+        expect(result.filters[:include_archived]).to be(true)
+        expect(result.filters[:exclude_forks]).to be(false)
       end
     end
 
@@ -198,20 +194,11 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
       end
     end
 
-    context 'when circuit breaker is tripped' do
-      let(:circuit_breaker_operational) { false }
-
-      it 'does not search with Zoekt' do
-        expect(service).not_to be_use_zoekt
-        expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
-      end
-    end
-
     context 'when anonymous user' do
       let(:anonymous_user) { true }
 
       it 'searches with Zoekt' do
-        expect(service.use_zoekt?).to eq(true)
+        expect(service.use_zoekt?).to be(true)
         expect(service.zoekt_searchable_scope).to eq(project)
         expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
@@ -221,7 +208,7 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
       let(:source) { 'api' }
 
       it 'searches with Zoekt' do
-        expect(service.use_zoekt?).to eq(true)
+        expect(service.use_zoekt?).to be(true)
         expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
 
@@ -231,8 +218,27 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
         end
 
         it 'does not search with Zoekt' do
-          expect(service.use_zoekt?).to eq(false)
+          expect(service.use_zoekt?).to be(false)
           expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
+        end
+
+        context 'when search_type is zoekt' do
+          let(:service) do
+            described_class.new(
+              (anonymous_user ? nil : user),
+              project,
+              search: 'foobar',
+              scope: scope,
+              advanced_search: advanced_search,
+              source: source,
+              search_type: 'zoekt'
+            )
+          end
+
+          it 'searches with Zoekt' do
+            expect(service.use_zoekt?).to be(true)
+            expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
+          end
         end
       end
     end
@@ -243,7 +249,7 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
       end
 
       it 'does not search with Zoekt' do
-        expect(service.use_zoekt?).to eq(false)
+        expect(service.use_zoekt?).to be(false)
         expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
     end
@@ -608,6 +614,42 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
     it 'calls on Node.searchable_for_project' do
       expect(Search::Zoekt::Node).to receive(:searchable_for_project).with(project).and_return(:result)
       expect(service.zoekt_nodes).to eq(:result)
+    end
+  end
+
+  describe '#search_level' do
+    it 'returns project' do
+      expect(described_class.new(user, project, scope: 'notes').search_level).to eq :project
+    end
+  end
+
+  describe 'issues search', :elastic_delete_by_query do
+    let_it_be(:issue) { create(:issue, project: project, title: 'Hello world, here I am!') }
+    let_it_be(:note) { create(:note_on_issue, note: 'Goodbye moon', noteable: issue, project: issue.project) }
+
+    let(:service) { described_class.new(user, project, search: 'Goodbye').execute }
+
+    before do
+      Elastic::ProcessInitialBookkeepingService.track!(issue, note)
+      ensure_elasticsearch_index!
+    end
+
+    subject(:issues) { service.objects('issues') }
+
+    it 'return the issue when searching with note text' do
+      expect(issues).to contain_exactly(issue)
+      expect(service.issues_count).to eq 1
+    end
+
+    context 'when search_work_item_queries_notes is false' do
+      before do
+        stub_feature_flags(search_work_item_queries_notes: false)
+      end
+
+      it 'does not return the issue when searching with note text' do
+        expect(issues).to be_empty
+        expect(service.issues_count).to eq 0
+      end
     end
   end
 end

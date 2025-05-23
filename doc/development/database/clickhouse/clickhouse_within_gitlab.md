@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: ClickHouse within GitLab
 ---
 
@@ -63,6 +63,12 @@ ClickHouse::Client.select('SELECT 1', :main)
 ```
 
 ## Database schema and migrations
+
+To generate a ClickHouse database migration, execute:
+
+``` shell
+bundle exec rails generate gitlab:click_house:migration MIGRATION_CLASS_NAME
+```
 
 To run database migrations, execute:
 
@@ -364,4 +370,4 @@ Additionally, to view the executed ClickHouse queries in web interactions, on th
 
 ### Getting help
 
-For additional information or specific questions, please reach out to the ClickHouse Datastore working group in the `#f_clickhouse` Slack channel, or mention `@gitlab-org/maintainers/clickhouse` in a comment on GitLab.com.
+For additional information or specific questions, reach out to the ClickHouse Datastore working group in the `#f_clickhouse` Slack channel, or mention `@gitlab-org/maintainers/clickhouse` in a comment on GitLab.com.

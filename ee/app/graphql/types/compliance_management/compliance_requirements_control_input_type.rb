@@ -7,7 +7,7 @@ module Types
 
       argument :name,
         GraphQL::Types::String,
-        required: false,
+        required: true,
         description: 'New name for the compliance requirement control.'
 
       argument :expression,
@@ -19,6 +19,11 @@ module Types
         GraphQL::Types::String,
         required: false,
         description: 'Type of the compliance control.'
+
+      argument :external_control_name,
+        GraphQL::Types::String,
+        required: false,
+        description: 'Name of the external control.'
 
       argument :external_url,
         GraphQL::Types::String,

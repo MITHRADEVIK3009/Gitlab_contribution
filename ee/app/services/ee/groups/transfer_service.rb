@@ -3,6 +3,7 @@
 module EE
   module Groups
     module TransferService
+      include ::Search::Elastic::VulnerabilityManagementHelper
       extend ::Gitlab::Utils::Override
 
       PROJECT_QUERY_BATCH_SIZE = 1000
@@ -31,7 +32,7 @@ module EE
       end
 
       def saml_provider_or_scim_token_present?
-        group.saml_provider.present? || group.scim_oauth_access_token.present?
+        group.saml_provider.present? || group.scim_auth_access_token.present?
       end
 
       override :post_update_hooks
@@ -54,6 +55,7 @@ module EE
             end
 
             process_elasticsearch_project(project, elasticsearch_limit_indexing_enabled)
+            delete_vulnerabilities_with_old_routing(project)
           end
         end
 

@@ -45,6 +45,8 @@ module Gitlab
               )
             ].freeze
 
+            PROMPT_VERSION = '^1.0.0'
+
             SLASH_COMMANDS = {
               '/explain' => {
                 description: 'Explain the code',

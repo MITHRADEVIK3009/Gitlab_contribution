@@ -22,15 +22,15 @@ RSpec.describe 'Update a compliance requirement control', feature_category: :com
   let_it_be(:control_expression) do
     {
       operator: '=',
-      field: 'project_visibility',
-      value: 'private'
+      field: 'project_visibility_not_internal',
+      value: true
     }.to_json
   end
 
   let(:mutation_params) do
     {
       params: {
-        name: 'external_control',
+        name: 'project_visibility_not_internal',
         expression: control_expression
       }
     }
@@ -44,7 +44,7 @@ RSpec.describe 'Update a compliance requirement control', feature_category: :com
 
   shared_examples 'a mutation that updates a compliance requirement control' do
     it 'updates the requirement control' do
-      expect { mutate }.to change { control.reload.name }.to('external_control')
+      expect { mutate }.to change { control.reload.name }.to('project_visibility_not_internal')
                                                          .and change {
                                                            control.reload.expression
                                                          }.to(control_expression)
@@ -53,7 +53,7 @@ RSpec.describe 'Update a compliance requirement control', feature_category: :com
     it 'returns the updated requirement control', :aggregate_failures do
       mutate
 
-      expect(mutation_response['requirementsControl']['name']).to eq 'external_control'
+      expect(mutation_response['requirementsControl']['name']).to eq 'project_visibility_not_internal'
       expect(mutation_response['requirementsControl']['expression']).to eq control_expression
     end
 
@@ -103,7 +103,8 @@ RSpec.describe 'Update a compliance requirement control', feature_category: :com
         let(:mutation_params) do
           {
             params: {
-              name: 'invalid_name'
+              name: 'invalid_name',
+              expression: 'invalid_expression'
             }
           }
         end
@@ -130,7 +131,7 @@ RSpec.describe 'Update a compliance requirement control', feature_category: :com
               control_type: 'external',
               external_url: 'https://example.com',
               secret_token: 'secret_token',
-              expression: nil
+              expression: ""
             }
           }
         end
@@ -148,7 +149,7 @@ RSpec.describe 'Update a compliance requirement control', feature_category: :com
           mutate
 
           expect(mutation_response['requirementsControl']['name']).to eq 'external_control'
-          expect(mutation_response['requirementsControl']['expression']).to be_nil
+          expect(mutation_response['requirementsControl']['expression']).to be_empty
           expect(mutation_response['requirementsControl']['controlType']).to eq 'external'
           expect(mutation_response['requirementsControl']['externalUrl']).to eq 'https://example.com'
           expect(mutation_response['requirementsControl']['secretToken']).to be_nil

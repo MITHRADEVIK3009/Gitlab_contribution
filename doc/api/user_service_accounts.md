@@ -12,7 +12,8 @@ title: Service account users API
 
 {{< /details >}}
 
-Use this API to interact with service accounts. For more information, see [Service accounts](../user/profile/service_accounts.md).
+Use this API to interact with service accounts. Service accounts are a specific type of user, and many attributes of a service account can also be managed through the 
+[Users API](users.md) by administrators on GitLab Self Self-Managed instances. 
 
 ## List all service account users
 
@@ -116,6 +117,12 @@ Example response:
 ```
 
 ### Specify a custom email address
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/178689) in GitLab 17.9.
+
+{{< /history >}}
 
 You can specify a custom email address at service account creation to receive
 notifications on this service account's actions.

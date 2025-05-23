@@ -6,6 +6,8 @@
 module Search
   module Elastic
     module MigrationDeleteBasedOnSchemaVersion
+      include Search::Elastic::IndexName
+
       def migrate
         task_id = migration_state[:task_id]
         if task_id
@@ -35,21 +37,15 @@ module Search
 
         log 'Start deleting', index_name: index_name, batch_size: batch_size
         delete_documents
-        log 'Deletion batch has been processed', index_name: index_name, remaining_count: remaining_documents_count
+        log 'Deletion batch has been processed', index_name: index_name, documents_remaining: remaining_documents_count
       end
 
       def completed?
         doc_count = remaining_documents_count
 
-        log 'Checking the number of documents left with old schema_version', remaining_count: doc_count
+        log 'Checking the number of documents left with old schema_version', documents_remaining: doc_count
 
         doc_count == 0
-      end
-
-      def index_name
-        return self.class::DOCUMENT_TYPE.__elasticsearch__.index_name if self.class.const_defined?(:DOCUMENT_TYPE)
-
-        raise NotImplementedError
       end
 
       def schema_version

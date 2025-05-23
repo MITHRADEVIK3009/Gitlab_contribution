@@ -9,6 +9,11 @@ class MergeRequestDiff < ApplicationRecord
   include BulkInsertableAssociations
   include ShaAttribute
 
+  ignore_columns %i[
+    id_convert_to_bigint
+    merge_request_id_convert_to_bigint
+  ], remove_with: '18.3', remove_after: '2025-07-17'
+
   # Don't display more than 100 commits at once
   COMMITS_SAFE_SIZE = 100
   BATCH_SIZE = 1000
@@ -66,7 +71,7 @@ class MergeRequestDiff < ApplicationRecord
     state :overflow_diff_lines_limit
   end
 
-  enum diff_type: {
+  enum :diff_type, {
     regular: 1,
     merge_head: 2
   }
@@ -75,11 +80,18 @@ class MergeRequestDiff < ApplicationRecord
   scope :viewable, -> { without_state(:empty) }
   scope :by_head_commit_sha, ->(sha) { where(head_commit_sha: sha) }
   scope :by_commit_sha, ->(sha) do
+    if Feature.enabled?(:commit_sha_scope_logger, type: :ops) # rubocop:disable Gitlab/FeatureFlagWithoutActor  -- TODO: No actor needed
+      Gitlab::AppLogger.info(
+        event: 'merge_request_diff_by_commit_sha_call',
+        message: "MergeRequestDiff.by_commit_sha called via #{caller_locations.reject { |line| line.path.include?('/gems/') }.first}"
+      )
+    end
+
     joins(:merge_request_diff_commits).where(merge_request_diff_commits: { sha: sha }).reorder(nil)
   end
 
   scope :by_project_id, ->(project_id) do
-    joins(:merge_request).where(merge_requests: { target_project_id: project_id })
+    where(project_id: project_id)
   end
 
   scope :recent, ->(limit = 100) { order(id: :desc).limit(limit) }
@@ -205,6 +217,7 @@ class MergeRequestDiff < ApplicationRecord
   # All diff information is collected from repository after object is created.
   # It allows you to override variables like head_commit_sha before getting diff.
   after_create :save_git_content, unless: :importing?
+  after_create_commit :set_patch_id_sha, unless: :importing?
   after_create_commit :set_as_latest_diff, unless: :importing?
   after_create_commit :trigger_diff_generated_subscription, unless: :importing?
 
@@ -223,7 +236,6 @@ class MergeRequestDiff < ApplicationRecord
   # and save it to the database as serialized data
   def save_git_content
     ensure_commit_shas
-    set_patch_id_sha
 
     save_commits
     save_diffs
@@ -242,10 +254,12 @@ class MergeRequestDiff < ApplicationRecord
     return unless base_commit_sha && head_commit_sha
     return if base_commit_sha == head_commit_sha
 
-    self.patch_id_sha = project.repository&.get_patch_id(
+    patch_id_sha = project.repository&.get_patch_id(
       base_commit_sha,
       head_commit_sha
     )
+
+    update_column(:patch_id_sha, patch_id_sha)
   end
 
   def get_patch_id_sha
@@ -255,7 +269,6 @@ class MergeRequestDiff < ApplicationRecord
 
     return unless patch_id_sha.present?
 
-    save
     patch_id_sha
   end
 
@@ -345,7 +358,7 @@ class MergeRequestDiff < ApplicationRecord
   end
 
   def first_commit
-    if Feature.enabled?(:optimized_commit_storage, project)
+    if Feature.enabled?(:commits_from_gitaly, project)
       commits(load_from_gitaly: true).last
     else
       commits.last
@@ -353,7 +366,7 @@ class MergeRequestDiff < ApplicationRecord
   end
 
   def last_commit
-    if Feature.enabled?(:optimized_commit_storage, project)
+    if Feature.enabled?(:commits_from_gitaly, project)
       commits(load_from_gitaly: true).first
     else
       commits.first
@@ -441,6 +454,30 @@ class MergeRequestDiff < ApplicationRecord
     base_commit_sha? && head_commit_sha? && start_commit_sha?
   end
 
+  def diffs_for_streaming(diff_options = {})
+    fetching_repository_diffs(diff_options) do |comparison|
+      reorder_diff_files!
+
+      collection = Gitlab::Diff::FileCollection::MergeRequestDiffStream.new(
+        self,
+        diff_options: diff_options
+      )
+
+      if comparison
+        # Delete the offset_index from options since we don't want to offset
+        # the diffs we will request given that we are already requesting specific
+        # paths
+        diff_options.delete(:offset_index)
+        diff_options[:generated_files] = comparison.generated_files
+        diff_options[:paths] = collection.diff_paths
+
+        comparison.diffs(diff_options)
+      else
+        collection
+      end
+    end
+  end
+
   def diffs_in_batch(batch_page, batch_size, diff_options:)
     fetching_repository_diffs(diff_options) do |comparison|
       Gitlab::Metrics.measure(:diffs_reorder) do
@@ -473,24 +510,27 @@ class MergeRequestDiff < ApplicationRecord
     end
   end
 
-  def paginated_diffs(page, per_page)
-    fetching_repository_diffs({}) do |comparison|
+  def paginated_diffs(page, per_page, diff_options = {})
+    fetching_repository_diffs(diff_options) do |comparison|
       reorder_diff_files!
 
       collection = Gitlab::Diff::FileCollection::PaginatedMergeRequestDiff.new(
         self,
         page,
-        per_page
+        per_page,
+        diff_options
       )
 
       if comparison
-        comparison.diffs(
+        diff_options.merge!(
           generated_files: comparison.generated_files,
           paths: collection.diff_paths,
           page: collection.current_page,
           per_page: collection.limit_value,
           count: collection.total_count
         )
+
+        comparison.diffs(diff_options)
       else
         collection
       end

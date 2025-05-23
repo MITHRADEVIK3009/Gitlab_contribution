@@ -49,7 +49,10 @@ module QA
 
           page.visit imported_issue[:web_url]
 
-          Page::Project::Issue::Show.perform do |issue|
+          work_item_enabled = Page::Project::Issue::Show.perform(&:work_item_enabled?)
+          page_type = work_item_enabled ? Page::Project::WorkItem::Show : Page::Project::Issue::Show
+
+          page_type.perform do |issue|
             expect(issue).to have_author(placeholder_user.name)
             expect(issue).to have_comment_author(placeholder_user.name)
           end
@@ -91,6 +94,7 @@ module QA
           Page::Group::Members.perform do |members_page|
             members_page.click_tab("Placeholders")
             members_page.wait_until_reassignment_completed!
+            members_page.refresh
             members_page.click_tab("Reassigned")
 
             aggregate_failures do
@@ -102,7 +106,10 @@ module QA
 
           page.visit imported_issue[:web_url]
 
-          Page::Project::Issue::Show.perform do |issue|
+          work_item_enabled = Page::Project::Issue::Show.perform(&:work_item_enabled?)
+          page_type = work_item_enabled ? Page::Project::WorkItem::Show : Page::Project::Issue::Show
+
+          page_type.perform do |issue|
             expect(issue).to have_author(user.name)
             expect(issue).to have_comment_author(user.name)
           end

@@ -7,16 +7,26 @@ import {
   DEPRECATED_INJECT,
   OVERRIDE,
   CUSTOM_STRATEGY_OPTIONS,
+  SCHEDULE,
 } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/constants';
 
 describe('CodeBlockStrategySelector', () => {
   let wrapper;
 
-  const createComponent = ({ propsData = {} } = {}) => {
+  const defaultProvide = {
+    enabledExperiments: ['pipeline_execution_schedule_policy'],
+    glFeatures: { scheduledPipelineExecutionPolicies: true },
+  };
+
+  const createComponent = ({ propsData = {}, provide = {} } = {}) => {
     wrapper = shallowMount(CodeBlockStrategySelector, {
       propsData,
       stubs: {
         GlCollapsibleListbox,
+      },
+      provide: {
+        ...defaultProvide,
+        ...provide,
       },
     });
   };
@@ -55,18 +65,10 @@ describe('CodeBlockStrategySelector', () => {
       });
 
       expect(findListBox().props('items')).toEqual([
-        {
-          text: 'Inject',
-          value: INJECT,
-        },
-        {
-          text: 'Override',
-          value: OVERRIDE,
-        },
-        {
-          text: 'Inject without custom stages',
-          value: DEPRECATED_INJECT,
-        },
+        { text: 'Inject', value: INJECT },
+        { text: 'Override', value: OVERRIDE },
+        { text: 'Inject without custom stages', value: DEPRECATED_INJECT },
+        { text: 'Schedule a new', value: SCHEDULE },
       ]);
     });
 
@@ -78,14 +80,9 @@ describe('CodeBlockStrategySelector', () => {
       });
 
       expect(findListBox().props('items')).toEqual([
-        {
-          text: 'Inject',
-          value: INJECT,
-        },
-        {
-          text: 'Override',
-          value: OVERRIDE,
-        },
+        { text: 'Inject', value: INJECT },
+        { text: 'Override', value: OVERRIDE },
+        { text: 'Schedule a new', value: SCHEDULE },
       ]);
     });
 
@@ -103,5 +100,26 @@ describe('CodeBlockStrategySelector', () => {
 
       expect(findDeprecatedBadge().exists()).toBe(expectedExists);
     });
+  });
+  describe('schedule strategy with feature flag and enabledExperiments', () => {
+    it.each([
+      [[], false],
+      [[], true],
+      [['pipeline_execution_schedule_policy'], false],
+    ])(
+      "does not render the 'schedule' strategy in the listbox items when enabledExperiments: %s and glFeatures: %s",
+      (enabledExperiments, glFeatures) => {
+        createComponent({
+          provide: {
+            enabledExperiments,
+            glFeatures: { scheduledPipelineExecutionPolicies: glFeatures },
+          },
+        });
+        expect(findListBox().props('items')).toEqual([
+          { text: 'Inject', value: INJECT },
+          { text: 'Override', value: OVERRIDE },
+        ]);
+      },
+    );
   });
 });

@@ -17,13 +17,23 @@ module EE
         end
 
         record_onboarding_progress(merge_request)
-        schedule_sync_for(merge_request)
+        merge_request.schedule_policy_synchronization
         schedule_fetch_suggested_reviewers(merge_request)
         schedule_approval_notifications(merge_request)
+        schedule_duo_code_review(merge_request)
         track_usage_event if merge_request.project.scan_result_policy_reads.any?
+        publish_event(merge_request)
       end
 
       private
+
+      def publish_event(merge_request)
+        ::Gitlab::EventStore.publish(
+          ::MergeRequests::CreatedEvent.new(data: {
+            merge_request_id: merge_request.id
+          })
+        )
+      end
 
       def record_onboarding_progress(merge_request)
         ::Onboarding::ProgressService
@@ -34,36 +44,18 @@ module EE
         ::MergeRequests::NotifyApproversWorker.perform_in(APPROVERS_NOTIFICATION_DELAY, merge_request.id)
       end
 
-      def schedule_sync_for(merge_request)
-        if merge_request.project.scan_result_policy_reads.targeting_commits.any?
-          # We need to make sure to run the merge request worker after hooks were called to
-          # get correct commit signatures
-          ::Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker.perform_async(merge_request.id)
-        end
-
-        if merge_request.approval_rules.by_report_types([:scan_finding, :license_scanning]).any?
-          ::Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker.perform_async(merge_request.id)
-        end
-
-        pipeline_id = merge_request.head_pipeline_id
-
-        if pipeline_id
-          ::Ci::SyncReportsToReportApprovalRulesWorker.perform_async(pipeline_id)
-
-          # This is needed here to avoid inconsistent state when the scan result policy is updated after the
-          # head pipeline completes and before the merge request is created, we might have inconsistent state.
-          ::Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker.perform_async(pipeline_id)
-          ::Security::UnenforceablePolicyRulesPipelineNotificationWorker.perform_async(pipeline_id)
-        else
-          ::Security::UnenforceablePolicyRulesNotificationWorker.perform_async(merge_request.id)
-        end
-      end
-
       def schedule_fetch_suggested_reviewers(merge_request)
         return unless merge_request.project.can_suggest_reviewers?
         return unless merge_request.can_suggest_reviewers?
 
         ::MergeRequests::FetchSuggestedReviewersWorker.perform_async(merge_request.id)
+      end
+
+      # NOTE: If it was requested, Duo Code Review needs to be triggered after merge_request_diff gets created.
+      def schedule_duo_code_review(merge_request)
+        return unless merge_request.reviewers.duo_code_review_bot.any?
+
+        request_duo_code_review(merge_request)
       end
 
       def track_usage_event

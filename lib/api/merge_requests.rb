@@ -13,8 +13,7 @@ module API
     before { authenticate_non_get! }
 
     allow_access_with_scope :ai_workflows, if: ->(request) do
-      request.get? || request.head? ||
-        (request.put? && request.path.match?(%r{/api/v\d+/projects/\d+/merge_requests/\d+$})) # Only allow basic MR updates
+      request.get? || request.head? || mr_update?(request) || mr_create?(request)
     end
 
     rescue_from ActiveRecord::QueryCanceled do |_e|
@@ -48,6 +47,14 @@ module API
       def ci_params
         {}
       end
+    end
+
+    def self.mr_update?(request)
+      request.put? && request.path.match?(%r{/api/v\d+/projects/\d+/merge_requests/\d+$})
+    end
+
+    def self.mr_create?(request)
+      request.post? && request.path.match?(%r{/api/v\d+/projects/\d+/merge_requests$})
     end
 
     def self.update_params_at_least_one_of
@@ -120,15 +127,15 @@ module API
         ::Ci::PipelinesForMergeRequestFinder.new(mr, current_user).execute
       end
 
-      def automatically_mergeable?(merge_when_pipeline_succeeds, merge_request)
+      def automatically_mergeable?(auto_merge, merge_request)
         available_strategies = AutoMergeService.new(merge_request.project,
           current_user).available_strategies(merge_request)
 
-        merge_when_pipeline_succeeds && available_strategies.include?(merge_request.default_auto_merge_strategy)
+        auto_merge && available_strategies.include?(merge_request.default_auto_merge_strategy)
       end
 
-      def immediately_mergeable?(merge_when_pipeline_succeeds, merge_request)
-        if merge_when_pipeline_succeeds
+      def immediately_mergeable?(auto_merge, merge_request)
+        if auto_merge
           merge_request.diff_head_pipeline_success?
         else
           merge_request.mergeable_state?
@@ -603,7 +610,7 @@ module API
       get ':id/merge_requests/:merge_request_iid/diffs', feature_category: :code_review_workflow, urgency: :low do
         merge_request = find_merge_request_with_access(params[:merge_request_iid])
 
-        present paginate(merge_request.merge_request_diff.paginated_diffs(params[:page], params[:per_page])).diffs, with: Entities::Diff, enable_unidiff: declared_params[:unidiff]
+        present paginate(merge_request.merge_request_diff.paginated_diffs(params[:page], params[:per_page]), skip_pagination_check: true).diffs, with: Entities::Diff, enable_unidiff: declared_params[:unidiff]
       end
 
       desc 'Get the merge request raw diffs' do
@@ -738,7 +745,9 @@ module API
         optional :should_remove_source_branch, type: Boolean,
           desc: 'If `true`, removes the source branch.'
         optional :merge_when_pipeline_succeeds, type: Boolean,
-          desc: 'If `true`, the merge request is merged when the pipeline succeeds.'
+          desc: 'Deprecated: Use auto_merge instead.'
+        optional :auto_merge, type: Boolean,
+          desc: 'If `true`, the merge request is set to auto merge.'
         optional :sha, type: String, desc: 'If present, then this SHA must match the HEAD of the source branch, otherwise the merge fails.'
         optional :squash, type: Grape::API::Boolean, desc: 'If `true`, the commits are squashed into a single commit on merge.'
 
@@ -753,9 +762,9 @@ module API
         #   permissions to push into target branch.
         unauthorized! unless merge_request.can_be_merged_by?(current_user)
 
-        merge_when_pipeline_succeeds = to_boolean(params[:merge_when_pipeline_succeeds])
-        automatically_mergeable = automatically_mergeable?(merge_when_pipeline_succeeds, merge_request)
-        immediately_mergeable = immediately_mergeable?(merge_when_pipeline_succeeds, merge_request)
+        auto_merge = to_boolean(params[:merge_when_pipeline_succeeds]) || to_boolean(params[:auto_merge])
+        automatically_mergeable = automatically_mergeable?(auto_merge, merge_request)
+        immediately_mergeable = immediately_mergeable?(auto_merge, merge_request)
 
         not_allowed! if !immediately_mergeable && !automatically_mergeable
 

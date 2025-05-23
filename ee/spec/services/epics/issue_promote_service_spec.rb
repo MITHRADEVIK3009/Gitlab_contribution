@@ -74,18 +74,6 @@ RSpec.describe Epics::IssuePromoteService, :aggregate_failures, feature_category
               .to publish_event(WorkItems::WorkItemCreatedEvent)
                     .with({ id: an_instance_of(Integer), namespace_id: group.id })
           end
-
-          context 'when work_item_epics_ssot feature flag is disabled' do
-            before do
-              stub_feature_flags(work_item_epics_ssot: false)
-            end
-
-            it 'publishes an EpicCreatedEvent' do
-              expect { subject.execute(issue) }
-                .to publish_event(Epics::EpicCreatedEvent)
-                      .with({ id: an_instance_of(Integer), group_id: group.id })
-            end
-          end
         end
 
         it 'counts a usage ping event' do
@@ -99,9 +87,7 @@ RSpec.describe Epics::IssuePromoteService, :aggregate_failures, feature_category
           let_it_be(:epic_issue) { create(:epic_issue, :with_parent_link, epic: parent_epic, issue: issue) }
 
           it 'schedules update of cached metadata for the epic' do
-            # first it's scheduled from the newly created epic
-            # then it's scheduled from the original issue (because it changes state to closed)
-            expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([epic_issue.epic_id]).twice
+            expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([epic_issue.epic_id]).once
 
             subject.execute(issue)
           end
@@ -303,7 +289,7 @@ RSpec.describe Epics::IssuePromoteService, :aggregate_failures, feature_category
 
             it 'does not promote to epic and raises error' do
               expect { subject.execute(issue, new_group) }
-                .to raise_error(Epics::IssuePromoteService::PromoteError, /No matching work item found/)
+                .to raise_error(Epics::IssuePromoteService::PromoteError, /No matching epic found/)
 
               expect(issue.reload.state).to eq("opened")
               expect(issue.reload.promoted_to_epic_id).to be_nil
@@ -333,24 +319,6 @@ RSpec.describe Epics::IssuePromoteService, :aggregate_failures, feature_category
             expect(epic.notes.count).to eq(issue.notes.count)
             expect(epic.notes.where(discussion_id: discussion.discussion_id).count).to eq(0)
             expect(issue.notes.where(discussion_id: discussion.discussion_id).count).to eq(1)
-            expect_snowplow_event(
-              category: 'epics',
-              action: 'promote',
-              property: 'issue_id',
-              value: issue.id,
-              project: project,
-              user: user,
-              namespace: group,
-              weight: 3
-            )
-          end
-
-          it 'copies note attachments' do
-            create(:discussion_note_on_issue, :with_attachment, noteable: issue, project: issue.project)
-
-            epic = subject.execute(issue)
-
-            expect(epic.notes.user.first.attachment).to be_kind_of(AttachmentUploader)
             expect_snowplow_event(
               category: 'epics',
               action: 'promote',
@@ -409,16 +377,21 @@ RSpec.describe Epics::IssuePromoteService, :aggregate_failures, feature_category
                 .and change { Note.where(noteable_type: 'Issue').count }.by(3)
                 .and change { Note.where(noteable_type: 'Epic').count }.by(1)
             end
+          end
+        end
 
-            context 'when work_item_epics_ssot feature flag is disabled' do
-              before do
-                stub_feature_flags(work_item_epics_ssot: false)
-              end
+        context 'for milestones' do
+          let_it_be(:project_milestone) { create(:milestone, project: project) }
 
-              it_behaves_like 'syncs all data from an epic to a work item', notes_on_work_item: true do
-                let(:epic) { Epic.last }
-              end
-            end
+          it 'successfully retains the group level Milestone on the new epic' do
+            epic = subject.execute(issue, group)
+            expect(WorkItem.find(epic.issue_id).milestone).to eq(milestone)
+          end
+
+          it 'does not retain project level milestones on the new epic' do
+            issue.milestone = project_milestone
+            epic = subject.execute(issue, group)
+            expect(WorkItem.find(epic.issue_id).milestone).to be_nil
           end
         end
       end

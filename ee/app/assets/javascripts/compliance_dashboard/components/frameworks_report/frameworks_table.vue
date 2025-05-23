@@ -15,6 +15,7 @@ import {
 import { __, s__ } from '~/locale';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import TimeAgo from '~/vue_shared/components/time_ago_tooltip.vue';
 import FrameworkBadge from '../shared/framework_badge.vue';
 import {
   ROUTE_EDIT_FRAMEWORK,
@@ -42,10 +43,12 @@ export default {
     GlDisclosureDropdown,
     GlButton,
     GlSprintf,
+    TimeAgo,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  inject: ['adherenceV2Enabled', 'policyDisplayLimit'],
   props: {
     groupPath: {
       type: String,
@@ -84,7 +87,6 @@ export default {
       // Search is not supported for project frameworks
       return !this.projectPath;
     },
-
     selectedFramework() {
       return this.$route.query.id
         ? this.frameworks.find(
@@ -92,16 +94,22 @@ export default {
           )
         : null;
     },
-    showDrawer() {
-      return this.selectedFramework !== null;
-    },
     showNoFrameworksAlert() {
       return !this.frameworks.length && !this.isLoading && !this.isTopLevelGroup;
     },
     tableFields() {
-      return this.projectPath || !this.isTopLevelGroup
-        ? this.$options.fields.filter((f) => f.key !== 'associatedProjects')
-        : this.$options.fields;
+      const omittedFields = [];
+      if (this.projectPath || !this.isTopLevelGroup) {
+        omittedFields.push('associatedProjects');
+      }
+
+      if (!this.adherenceV2Enabled) {
+        omittedFields.push('requirements');
+      }
+
+      return omittedFields.length === 0
+        ? this.$options.fields
+        : this.$options.fields.filter((f) => !omittedFields.includes(f.key));
     },
   },
   methods: {
@@ -231,9 +239,14 @@ export default {
       }
       return '';
     },
-
     remainingProjectsCount(projects) {
       return projects.count - projects.nodes.length;
+    },
+    remainingRequirementsCount(requirements) {
+      return requirements.nodes.length - this.policyDisplayLimit;
+    },
+    lastVisiblePolicyIndex(requirements) {
+      return Math.min(requirements.length, this.policyDisplayLimit) - 1;
     },
   },
   fields: [
@@ -243,6 +256,13 @@ export default {
       thClass: 'md:gl-max-w-26 !gl-align-middle',
       tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: true,
+    },
+    {
+      key: 'requirements',
+      label: __('Requirements'),
+      thClass: 'md:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
+      sortable: false,
     },
     {
       key: 'associatedProjects',
@@ -257,6 +277,13 @@ export default {
       thClass: 'md:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
       tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: false,
+    },
+    {
+      key: 'updatedAt',
+      label: __('Last updated'),
+      thClass: 'md:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
+      sortable: true,
     },
     {
       key: 'action',
@@ -346,6 +373,22 @@ export default {
       <template #cell(frameworkName)="{ item }">
         <framework-badge :framework="item" :popover-mode="isTopLevelGroup ? 'edit' : 'details'" />
       </template>
+      <template #cell(requirements)="{ item: { complianceRequirements: requirements } }">
+        <div
+          v-for="(requirement, index) in requirements.nodes.slice(0, policyDisplayLimit)"
+          :key="requirement.id"
+          class="gl-inline-block"
+          data-testid="requirement-item"
+        >
+          {{ requirement.name
+          }}<span v-if="index < lastVisiblePolicyIndex(requirements.nodes)">,&nbsp;</span>
+        </div>
+        <template v-if="remainingRequirementsCount(requirements) > 0">
+          <gl-sprintf :message="$options.i18n.andMore">
+            <template #count>{{ remainingRequirementsCount(requirements) }}</template>
+          </gl-sprintf>
+        </template>
+      </template>
       <template #cell(associatedProjects)="{ item: { projects } }">
         <div
           v-for="(associatedProject, index) in projects.nodes"
@@ -363,6 +406,9 @@ export default {
       </template>
       <template #cell(policies)="{ item }">
         {{ getPoliciesList(item) }}
+      </template>
+      <template #cell(updatedAt)="{ item }">
+        <time-ago :time="item.updatedAt" />
       </template>
       <template #table-busy>
         <gl-loading-icon size="lg" color="dark" class="gl-my-5" />

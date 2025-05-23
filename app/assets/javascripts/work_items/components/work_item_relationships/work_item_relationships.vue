@@ -78,6 +78,16 @@ export default {
       required: false,
       default: null,
     },
+    hasBlockedWorkItemsFeature: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    contextualViewEnabled: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   apollo: {
     linkedWorkItems: {
@@ -146,6 +156,13 @@ export default {
     isEmptyRelatedWorkItems() {
       return !this.error && this.linkedWorkItems.length === 0;
     },
+    emptyStateMessage() {
+      return this.hasBlockedWorkItemsFeature
+        ? s__(
+            "WorkItem|Link items together to show that they're related or that one is blocking others.",
+          )
+        : s__("WorkItem|Link items together to show that they're related.");
+    },
     displayableLinksCount() {
       return this.displayableLinks(this.linkedWorkItems)?.length;
     },
@@ -180,6 +197,9 @@ export default {
     },
     toggleClosedItemsClasses() {
       return { '!gl-px-3 gl-pb-3 gl-pt-2': !this.hasAllLinkedItemsHidden };
+    },
+    shouldShowRelationshipsWidget() {
+      return this.linkedWorkItems.length > 0 || this.canAdminWorkItemLink;
     },
   },
   mounted() {
@@ -307,9 +327,6 @@ export default {
   i18n: {
     title: s__('WorkItem|Linked items'),
     fetchError: s__('WorkItem|Something went wrong when fetching items. Please refresh this page.'),
-    emptyStateMessage: s__(
-      "WorkItem|Link items together to show that they're related or that one is blocking others.",
-    ),
     noLinkedItemsOpen: s__('WorkItem|No linked items are currently open.'),
     removeLinkedItemErrorMessage: s__(
       'WorkItem|Something went wrong when removing item. Please refresh this page.',
@@ -324,6 +341,7 @@ export default {
 </script>
 <template>
   <crud-component
+    v-if="shouldShowRelationshipsWidget"
     ref="widget"
     :anchor-id="widgetName"
     :title="$options.i18n.title"
@@ -371,13 +389,14 @@ export default {
         :work-item-full-path="workItemFullPath"
         :children-ids="childrenIds"
         :work-item-type="workItemType"
+        :has-blocked-work-items-feature="hasBlockedWorkItemsFeature"
         @submitted="hideLinkItemForm"
         @cancel="hideLinkItemForm"
       />
     </template>
 
     <template v-if="isEmptyRelatedWorkItems" #empty>
-      {{ $options.i18n.emptyStateMessage }}
+      {{ emptyStateMessage }}
     </template>
 
     <template #default>
@@ -388,7 +407,6 @@ export default {
       <work-item-relationship-list
         v-if="openBlocksLinks.length"
         :parent-work-item-id="workItemId"
-        :parent-work-item-iid="workItemIid"
         :linked-items="openBlocksLinks"
         :relationship-type="$options.linkedCategories.BLOCKS"
         :heading="$options.i18n.blockingTitle"
@@ -396,6 +414,7 @@ export default {
         :show-labels="showLabels"
         :work-item-full-path="workItemFullPath"
         :active-child-item-id="activeChildItemId"
+        :contextual-view-enabled="contextualViewEnabled"
         @showModal="
           $emit('showModal', {
             event: $event.event,
@@ -409,7 +428,6 @@ export default {
       <work-item-relationship-list
         v-if="openIsBlockedByLinks.length"
         :parent-work-item-id="workItemId"
-        :parent-work-item-iid="workItemIid"
         :linked-items="openIsBlockedByLinks"
         :relationship-type="$options.linkedCategories.IS_BLOCKED_BY"
         :heading="$options.i18n.blockedByTitle"
@@ -417,6 +435,7 @@ export default {
         :show-labels="showLabels"
         :work-item-full-path="workItemFullPath"
         :active-child-item-id="activeChildItemId"
+        :contextual-view-enabled="contextualViewEnabled"
         @showModal="
           $emit('showModal', {
             event: $event.event,
@@ -430,7 +449,6 @@ export default {
       <work-item-relationship-list
         v-if="openRelatesToLinks.length"
         :parent-work-item-id="workItemId"
-        :parent-work-item-iid="workItemIid"
         :linked-items="openRelatesToLinks"
         :relationship-type="$options.linkedCategories.RELATES_TO"
         :heading="$options.i18n.relatedToTitle"
@@ -438,6 +456,7 @@ export default {
         :show-labels="showLabels"
         :work-item-full-path="workItemFullPath"
         :active-child-item-id="activeChildItemId"
+        :contextual-view-enabled="contextualViewEnabled"
         @showModal="
           $emit('showModal', {
             event: $event.event,

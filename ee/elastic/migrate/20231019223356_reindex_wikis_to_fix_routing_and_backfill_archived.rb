@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class ReindexWikisToFixRoutingAndBackfillArchived < Elastic::Migration
-  include Elastic::MigrationHelper
+  include ::Search::Elastic::MigrationHelper
 
   batched!
   throttle_delay 5.minutes
@@ -63,4 +63,4 @@ class ReindexWikisToFixRoutingAndBackfillArchived < Elastic::Migration
   end
 end
 
-ReindexWikisToFixRoutingAndBackfillArchived.prepend ::Elastic::MigrationObsolete
+ReindexWikisToFixRoutingAndBackfillArchived.prepend ::Search::Elastic::MigrationObsolete

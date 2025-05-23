@@ -3,17 +3,20 @@
 module Ai
   class CodeSuggestionEvent < ApplicationRecord
     include PartitionedTable
+    include EachBatch
     include UsageEvent
 
     self.table_name = "ai_code_suggestion_events"
-    self.clickhouse_table_name = "code_suggestion_usages"
+    self.clickhouse_table_name = "code_suggestion_events"
     self.primary_key = :id
 
     partitioned_by :timestamp, strategy: :monthly, retain_for: 3.months
 
+    populate_sharding_key(:organization_id) { Gitlab::Current::Organization.new(user: user).organization&.id }
+
     attribute :timestamp, :datetime, default: -> { DateTime.current }
 
-    enum event: {
+    enum :event, {
       code_suggestions_requested: 1, # old data https://gitlab.com/gitlab-org/gitlab/-/issues/462809
       code_suggestion_shown_in_ide: 2,
       code_suggestion_accepted_in_ide: 3,
@@ -27,8 +30,6 @@ module Ai
     validates :user_id, :timestamp, :organization_id, presence: true
     validates :payload, json_schema: { filename: "code_suggestion_event" }, allow_blank: true
     validate :validate_recent_timestamp, on: :create
-
-    before_validation :populate_sharding_key
 
     def to_clickhouse_csv_row
       super.merge({
@@ -46,10 +47,6 @@ module Ai
     end
 
     private
-
-    def populate_sharding_key
-      self.organization_id ||= Gitlab::Current::Organization.new(user: user).organization&.id
-    end
 
     def validate_recent_timestamp
       return unless timestamp && timestamp < self.class.partitioning_strategy.retain_for.ago

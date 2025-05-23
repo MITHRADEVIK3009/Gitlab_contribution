@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddAssigneesToMergeRequests < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   DOCUMENT_TYPE = MergeRequest
 
@@ -11,3 +11,5 @@ class AddAssigneesToMergeRequests < Elastic::Migration
     { assignee_ids: { type: 'keyword' } }
   end
 end
+
+AddAssigneesToMergeRequests.prepend ::Search::Elastic::MigrationObsolete

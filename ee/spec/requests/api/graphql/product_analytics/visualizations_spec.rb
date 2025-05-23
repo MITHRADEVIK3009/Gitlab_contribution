@@ -39,7 +39,7 @@ RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_
   end
 
   before do
-    stub_licensed_features(product_analytics: true)
+    stub_licensed_features(product_analytics: true, project_merge_request_analytics: false)
   end
 
   context 'when current user is a developer' do
@@ -120,10 +120,11 @@ RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_
           graphql_data_at(:project, :customizable_dashboards, :nodes, 0,
             :panels, :nodes, 0, :visualization, :errors, 0))
           .to eq("property '/type' is not one of: " \
-                 "[\"LineChart\", \"ColumnChart\", \"DataTable\", \"SingleStat\", " \
+                 "[\"AreaChart\", \"LineChart\", \"ColumnChart\", \"DataTable\", \"SingleStat\", " \
                  "\"DORAChart\", \"UsageOverview\", \"DoraPerformersScore\", " \
                  "\"DoraProjectsComparison\", \"AiImpactTable\", \"ContributionsByUserTable\", " \
-                 "\"ContributionsPushesChart\", \"ContributionsIssuesChart\", \"ContributionsMergeRequestsChart\"]")
+                 "\"ContributionsPushesChart\", \"ContributionsIssuesChart\", " \
+                   "\"ContributionsMergeRequestsChart\", \"NamespaceMetadata\", \"MergeRequestsThroughputTable\"]")
       end
     end
   end

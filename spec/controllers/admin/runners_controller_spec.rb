@@ -35,6 +35,10 @@ RSpec.describe Admin::RunnersController, feature_category: :fleet_visibility do
   end
 
   describe '#new' do
+    before do
+      stub_feature_flags(runner_create_wizard_admin: false)
+    end
+
     it 'renders a :new template' do
       get :new
 
@@ -43,11 +47,15 @@ RSpec.describe Admin::RunnersController, feature_category: :fleet_visibility do
     end
   end
 
-  describe '#register' do
+  describe '#register', :freeze_time do
     subject(:register) { get :register, params: { id: new_runner.id } }
 
+    let(:new_runner) do
+      create(:ci_runner, :unregistered, *runner_traits, registration_type: :authenticated_user)
+    end
+
     context 'when runner can be registered after creation' do
-      let_it_be(:new_runner) { create(:ci_runner, registration_type: :authenticated_user) }
+      let(:runner_traits) { [:created_before_registration_deadline] }
 
       it 'renders a :register template' do
         register
@@ -58,7 +66,7 @@ RSpec.describe Admin::RunnersController, feature_category: :fleet_visibility do
     end
 
     context 'when runner cannot be registered after creation' do
-      let_it_be(:new_runner) { runner }
+      let(:runner_traits) { [:created_after_registration_deadline] }
 
       it 'returns :not_found' do
         register
@@ -71,13 +79,20 @@ RSpec.describe Admin::RunnersController, feature_category: :fleet_visibility do
   describe '#edit' do
     render_views
 
-    let_it_be(:project) { create(:project) }
-    let_it_be(:project_two) { create(:project) }
+    let_it_be(:project) { create(:project, name: 'My project 1') }
+    let_it_be(:project_two) { create(:project, name: 'My project 2') }
 
     it 'shows a runner edit page' do
       get :edit, params: { id: runner.id }
 
       expect(response).to have_gitlab_http_status(:ok)
+    end
+
+    it 'shows a list of projects in runner edit page' do
+      get :edit, params: { id: runner.id, search: 'My project' }
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(assigns(:projects)).to match_array([project, project_two])
     end
 
     it 'shows 404 for unknown runner' do

@@ -21,7 +21,7 @@ import {
   updateWorkItemMutationResponse,
   workItemByIidResponseFactory,
   workItemQueryResponse,
-} from '../mock_data';
+} from 'ee_else_ce_jest/work_items/mock_data';
 
 jest.mock('~/lib/utils/confirm_via_gl_modal/confirm_via_gl_modal');
 jest.mock('~/lib/utils/autosave');
@@ -60,6 +60,8 @@ describe('WorkItemDescription', () => {
     },
   });
 
+  const mockFullPath = 'test-project-path';
+
   const createComponent = async ({
     mutationHandler = mutationSuccessHandler,
     isCreateFlow = false,
@@ -68,16 +70,16 @@ describe('WorkItemDescription', () => {
     workItemResponseHandler = jest.fn().mockResolvedValue(workItemResponse),
     isEditing = false,
     isGroup = false,
+    newWorkItemType = workItemQueryResponse.data.workItem.workItemType.name,
     workItemId = workItemQueryResponse.data.workItem.id,
     workItemIid = '1',
     workItemTypeId = workItemQueryResponse.data.workItem.workItemType.id,
-    workItemTypeName = workItemQueryResponse.data.workItem.workItemType.name,
     editMode = false,
     showButtonsBelowField,
     descriptionTemplateHandler = successfulTemplateHandler,
     routeName = '',
     routeQuery = {},
-    fullPath = 'test-project-path',
+    fullPath = mockFullPath,
     hideFullscreenMarkdownButton = false,
   } = {}) => {
     router = {
@@ -95,11 +97,12 @@ describe('WorkItemDescription', () => {
         workItemId,
         workItemIid,
         workItemTypeId,
-        workItemTypeName,
+        newWorkItemType,
         editMode,
         showButtonsBelowField,
         isCreateFlow,
         hideFullscreenMarkdownButton,
+        uploadsPath: 'http://127.0.0.1:3000/test-project-path/uploads',
       },
       provide: {
         isGroup,
@@ -161,6 +164,7 @@ describe('WorkItemDescription', () => {
                 fullPath: 'gitlab-org',
                 name: 'Gitlab Org',
                 fullName: 'Gitlab Org',
+                webUrl: 'http://127.0.0.1:3000/test-project-path',
                 __typename: 'Namespace',
               },
             },
@@ -201,6 +205,7 @@ describe('WorkItemDescription', () => {
                 fullPath: 'gitlab-org',
                 name: 'Gitlab Org',
                 fullName: 'Gitlab Org',
+                webUrl: 'http://127.0.0.1:3000/test-project-path',
                 __typename: 'Namespace',
               },
             },
@@ -395,6 +400,28 @@ describe('WorkItemDescription', () => {
           expect(findDescriptionTemplateWarning().exists()).toBe(true);
           expect(findCancelApplyTemplate().exists()).toBe(true);
           expect(findApplyTemplate().exists()).toBe(true);
+        });
+
+        it('does not display a warning when a description is pre-populated in create mode', async () => {
+          // Mimic component mount with a pre-populated description
+          await createComponent({
+            editMode: true,
+            workItemResponseHandler: jest
+              .fn()
+              .mockResolvedValue(
+                workItemByIidResponseFactory({ description: 'Pre-filled description' }),
+              ),
+            workItemId: newWorkItemId(workItemQueryResponse.data.workItem.workItemType.name),
+          });
+          await nextTick();
+          await waitForPromises();
+
+          expect(findDescriptionTemplateWarning().exists()).toBe(false);
+          expect(findCancelApplyTemplate().exists()).toBe(false);
+          expect(findApplyTemplate().exists()).toBe(false);
+
+          // No template is selected when description is pre-filled
+          expect(findDescriptionTemplateListbox().props('template')).toBeNull();
         });
 
         it('hides the warning when the cancel button is clicked', async () => {

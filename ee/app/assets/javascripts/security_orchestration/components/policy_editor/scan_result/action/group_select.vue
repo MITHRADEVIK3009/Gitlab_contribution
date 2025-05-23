@@ -1,5 +1,6 @@
 <script>
 import { GlCollapsibleListbox, GlAvatarLabeled } from '@gitlab/ui';
+import { uniqBy } from 'lodash';
 import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_GROUP } from '~/graphql_shared/constants';
 import searchNamespaceGroups from 'ee/security_orchestration/graphql/queries/get_namespace_groups.query.graphql';
@@ -7,6 +8,7 @@ import searchDescendantGroups from 'ee/security_orchestration/graphql/queries/ge
 import { renderMultiSelectText } from 'ee/security_orchestration/components/policy_editor/utils';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import { __ } from '~/locale';
+import { searchInItemsProperties } from '~/lib/utils/search_utils';
 
 const createGroupObject = (group) => ({
   ...group,
@@ -32,23 +34,36 @@ export default {
         };
       },
       update(data) {
-        if (!this.globalGroupApproversEnabled) {
-          const { __typename, avatarUrl, id, fullName, fullPath } = data.group;
-          const rootGroupMatches = fullName.includes(this.search);
-
-          const descendantGroups = (data?.group?.descendantGroups?.nodes || []).map(
-            createGroupObject,
-          );
-
-          if (!rootGroupMatches) return descendantGroups;
-
-          const rootGroup = createGroupObject({ __typename, avatarUrl, id, fullName, fullPath });
-          return [rootGroup, ...descendantGroups];
+        // Handle global group approvers case (searchNamespaceGroups query)
+        if (this.globalGroupApproversEnabled) {
+          const groups = (data?.groups?.nodes || [])
+            .filter((group) => group)
+            .map(createGroupObject);
+          return uniqBy([...this.groups, ...groups], 'id');
         }
 
-        return (data?.groups?.nodes || []).map(createGroupObject);
+        if (!data?.group) {
+          return [];
+        }
+
+        // Handle descendant groups case (searchDescendantGroups query)
+        const { __typename, avatarUrl, id, fullName, fullPath } = data.group;
+
+        const descendantGroups = (data?.group?.descendantGroups?.nodes || [])
+          .filter((group) => group)
+          .map(createGroupObject);
+
+        // If root group doesn't match search criteria, return only descendant groups
+        if (!fullName.includes(this.search)) return descendantGroups;
+
+        // Include root group with descendants when it matches search
+        const rootGroup = createGroupObject({ __typename, avatarUrl, id, fullName, fullPath });
+        return uniqBy([...this.groups, rootGroup, ...descendantGroups], 'id');
       },
       debounce: DEFAULT_DEBOUNCE_AND_THROTTLE_MS,
+      error() {
+        this.$emit('error');
+      },
     },
   },
   inject: ['globalGroupApproversEnabled', 'rootNamespacePath'],
@@ -76,6 +91,13 @@ export default {
     };
   },
   computed: {
+    listBoxItems() {
+      return searchInItemsProperties({
+        items: this.groups,
+        properties: ['text', 'fullPath', 'fullName'],
+        searchQuery: this.search,
+      });
+    },
     selectedGraphQlIds() {
       const getGraphQLIds = (ids) => ids.map((id) => convertToGraphQLId(TYPENAME_GROUP, id));
       const getGroupsByNames = (names) => {
@@ -140,12 +162,12 @@ export default {
 
 <template>
   <gl-collapsible-listbox
-    :items="groups"
     block
     searchable
     is-check-centered
     multiple
     :header-text="__('Groups')"
+    :items="listBoxItems"
     :reset-button-label="__('Clear all')"
     :toggle-class="[{ '!gl-shadow-inner-1-red-500': !state }]"
     :searching="$apollo.loading"

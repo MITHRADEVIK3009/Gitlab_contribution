@@ -270,7 +270,7 @@ RSpec::Matchers.define :trigger_internal_events do |*event_names|
       to_json: include(
         schema: Gitlab::Tracking::StandardContext::GITLAB_STANDARD_SCHEMA_URL,
         data: include(
-          user_id: id_for(:user),
+          user_id: user_id,
           project_id: id_for(:project),
           namespace_id: id_for(:namespace),
           feature_enabled_by_namespace_ids: @properties[:feature_enabled_by_namespace_ids],
@@ -278,6 +278,16 @@ RSpec::Matchers.define :trigger_internal_events do |*event_names|
         )
       )
     )
+  end
+
+  def user_id
+    # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- testing the existing logic in the standard context
+    if Gitlab.com?
+      id_for(:user)
+    else
+      id_for(:user) ? Gitlab::CryptoHelper.sha256(id_for(:user)) : nil
+    end
+    # rubocop:enable Gitlab/AvoidGitlabInstanceChecks
   end
 
   def service_ping_context_for(event_name)
@@ -418,9 +428,11 @@ RSpec::Matchers.define :increment_usage_metrics do |*key_paths|
 
   failure_message do
     increment = @chained_methods.flat_map { |*args| args }.join(' ')
+    tip = redis_trait_debugging_tip_if_applicable.to_s
+
     format_for_key_paths do |key_path, initial, final|
       "expected metric #{key_path} to be incremented #{increment}\n  ->  value went from #{initial} to #{final}"
-    end
+    end + tip
   end
 
   failure_message_when_negated do
@@ -488,6 +500,17 @@ RSpec::Matchers.define :increment_usage_metrics do |*key_paths|
 
       yield(key_path, initial, final)
     end.join("\n")
+  end
+
+  def redis_trait_debugging_tip_if_applicable
+    return if @values.none? do |key_path, values|
+      dirty_redis = values.first.nonzero?
+      unique_metric = get_metric_definition(key_path).event_selection_rules.any?(&:unique_identifier_name)
+
+      dirty_redis && unique_metric
+    end
+
+    "\n\nDebugging tip: Add the :clean_gitlab_redis_shared_state trait to reset event counters between examples."
   end
 end
 

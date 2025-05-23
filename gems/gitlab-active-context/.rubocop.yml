@@ -14,8 +14,7 @@ RSpec/MultipleMemoizedHelpers:
   Max: 25
 
 RSpec/VerifiedDoubles:
-  Exclude:
-  - 'spec/lib/active_context/tracker_spec.rb'
+  Enabled: false
 
 Naming/ClassAndModuleCamelCase:
   AllowedNames:
@@ -30,3 +29,9 @@ RSpec/VerifiedDoubleReference:
 Gitlab/ModuleWithInstanceVariables:
   Exclude:
   - 'lib/active_context/databases/concerns/elastic_indexer.rb'
+
+Database/EstablishConnection:
+  Enabled: false
+
+Database/MultipleDatabases:
+  Enabled: false

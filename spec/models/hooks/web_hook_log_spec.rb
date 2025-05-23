@@ -291,21 +291,17 @@ RSpec.describe WebHookLog, feature_category: :webhooks do
     end
   end
 
-  describe 'routing table switch' do
-    context 'with ff enabled' do
-      it 'returns daily partitioned table' do
-        expect(described_class.table_name).to eq('web_hook_logs_daily')
-      end
-    end
+  describe 'routing table' do
+    let(:tables_registered_for_sync) { Gitlab::Database::Partitioning.send(:registered_for_sync) }
 
-    context 'with ff disabled' do
-      before do
-        stub_feature_flags(web_hook_logs_daily_enabled: false)
-      end
-
-      it 'returns monthly partitioned table' do
-        expect(described_class.table_name).to eq('web_hook_logs')
-      end
+    it 'registers web_hook_logs_daily for daily partitioning' do
+      web_hook_logs_daily_entries = tables_registered_for_sync
+                                      .select { |model| model.table_name == 'web_hook_logs_daily' }
+      expect(web_hook_logs_daily_entries.count).to eq(1)
+      web_hook_logs_daily_entry = web_hook_logs_daily_entries.first
+      expect(web_hook_logs_daily_entry.partitioning_strategy)
+        .to be_a(Gitlab::Database::Partitioning::Time::DailyStrategy)
+      expect(web_hook_logs_daily_entry.partitioning_strategy.retain_for).to eq(14.days)
     end
   end
 end

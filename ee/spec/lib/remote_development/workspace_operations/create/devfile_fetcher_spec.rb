@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher, feature_category: :workspaces do
   include ResultMatchers
 
@@ -16,13 +17,12 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher,
   let_it_be(:agent) { create(:ee_cluster_agent, :with_existing_workspaces_agent_config) }
   let(:random_string) { 'abcdef' }
   let(:project_ref) { 'main' }
-  let(:workspace_root) { '/projects' }
   let(:params) do
     {
       agent: agent,
       user: user,
       project: project,
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING,
+      desired_state: states_module::RUNNING,
       project_ref: project_ref,
       devfile_path: devfile_path
     }
@@ -44,7 +44,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher,
 
     context 'when devfile_path is points to an existing file' do
       let(:devfile_path) { '.devfile.yaml' }
-      let(:devfile_fixture_name) { 'example.devfile.yaml' }
+      let(:devfile_fixture_name) { 'example.devfile.yaml.erb' }
       let(:devfile_yaml) { read_devfile_yaml(devfile_fixture_name) }
 
       before do

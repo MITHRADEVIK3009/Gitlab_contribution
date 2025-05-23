@@ -7,11 +7,12 @@ import {
   GlFormCheckbox,
   GlSprintf,
   GlTooltipDirective,
+  GlSkeletonLoader,
 } from '@gitlab/ui';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { STATUS_OPEN, STATUS_CLOSED } from '~/issues/constants';
 import { isScopedLabel } from '~/lib/utils/common_utils';
-import { isExternal, setUrlFragment, visitUrl } from '~/lib/utils/url_utility';
+import { isExternal, visitUrl } from '~/lib/utils/url_utility';
 import { __, n__, sprintf } from '~/locale';
 import IssuableAssignees from '~/issuable/components/issue_assignees.vue';
 
@@ -23,13 +24,16 @@ import {
   STATE_OPEN,
   STATE_CLOSED,
   LINKED_CATEGORIES_MAP,
-  WORK_ITEM_TYPE_VALUE_INCIDENT,
-  WORK_ITEM_TYPE_VALUE_ISSUE,
+  WORK_ITEM_TYPE_NAME_INCIDENT,
+  WORK_ITEM_TYPE_NAME_ISSUE,
   WORK_ITEM_TYPE_ENUM_INCIDENT,
+  WORK_ITEM_TYPE_ENUM_ISSUE,
+  WORK_ITEM_TYPE_NAME_TEST_CASE,
+  WORK_ITEM_TYPE_ENUM_TEST_CASE,
 } from '~/work_items/constants';
 import {
   isAssigneesWidget,
-  isLabelsWidget,
+  findLabelsWidget,
   findLinkedItemsWidget,
   canRouterNav,
 } from '~/work_items/utils';
@@ -43,6 +47,7 @@ export default {
     GlLabel,
     GlFormCheckbox,
     GlSprintf,
+    GlSkeletonLoader,
     IssuableAssignees,
     WorkItemTypeIcon,
     WorkItemPrefetch,
@@ -106,6 +111,11 @@ export default {
       required: false,
       default: false,
     },
+    detailLoading: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   computed: {
     issuableId() {
@@ -121,14 +131,21 @@ export default {
     },
     isIncident() {
       return (
-        this.issuable.workItemType?.name === WORK_ITEM_TYPE_VALUE_INCIDENT ||
-        this.issuable.type === WORK_ITEM_TYPE_ENUM_INCIDENT
+        this.issuable.workItemType?.name === WORK_ITEM_TYPE_NAME_INCIDENT ||
+        this.issuable?.type === WORK_ITEM_TYPE_ENUM_INCIDENT
       );
     },
     isServiceDeskIssue() {
       return (
-        this.issuable.workItemType?.name === WORK_ITEM_TYPE_VALUE_ISSUE &&
+        (this.issuable?.type === WORK_ITEM_TYPE_ENUM_ISSUE ||
+          this.issuable.workItemType?.name === WORK_ITEM_TYPE_NAME_ISSUE) &&
         this.issuable?.author?.username === SUPPORT_BOT_USERNAME
+      );
+    },
+    isTestCase() {
+      return (
+        this.issuable.workItemType?.name === WORK_ITEM_TYPE_NAME_TEST_CASE ||
+        this.issuable?.type === WORK_ITEM_TYPE_ENUM_TEST_CASE
       );
     },
     author() {
@@ -156,7 +173,7 @@ export default {
       return (
         this.issuable.labels?.nodes ||
         this.issuable.labels ||
-        this.issuable.widgets?.find(isLabelsWidget)?.labels.nodes ||
+        findLabelsWidget(this.issuable)?.labels?.nodes ||
         []
       );
     },
@@ -180,7 +197,7 @@ export default {
       });
     },
     createdAt() {
-      return this.timeFormatted(this.issuable.createdAt);
+      return this.issuable.createdAt ? this.timeFormatted(this.issuable.createdAt) : undefined;
     },
     isOpen() {
       return [STATUS_OPEN, STATE_OPEN].includes(this.issuable.state);
@@ -246,9 +263,6 @@ export default {
           this.issuable.assignees,
       );
     },
-    issuableNotesLink() {
-      return setUrlFragment(this.issuableLinkHref, 'notes');
-    },
     statusBadgeVariant() {
       if (this.isMergeRequest && this.isClosed) {
         return 'danger';
@@ -267,8 +281,9 @@ export default {
         // incidents and Service Desk issues
         !this.isIncident &&
         !this.isServiceDeskIssue &&
-        this.glFeatures.workItemsViewPreference &&
-        gon.current_user_use_work_items_view
+        !this.isTestCase &&
+        (this.glFeatures.workItemViewForIssues ||
+          (this.glFeatures.workItemsViewPreference && gon.current_user_use_work_items_view))
       );
     },
     hiddenIssuableTitle() {
@@ -282,6 +297,9 @@ export default {
       const availableFullPath = this.workItemFullPath || this.fullPath;
       return `listItem-${availableFullPath}/${getIdFromGraphQLId(this.issuable.id)}`;
     },
+    isClickableLink() {
+      return this.preventRedirect && !this.showCheckbox;
+    },
   },
   methods: {
     hasSlotContents(slotName) {
@@ -290,8 +308,7 @@ export default {
     },
     scopedLabel(label) {
       const allowsScopedLabels =
-        this.hasScopedLabelsFeature ||
-        this.issuable.widgets?.find(isLabelsWidget)?.allowsScopedLabels;
+        this.hasScopedLabelsFeature || findLabelsWidget(this.issuable)?.allowsScopedLabels;
       return allowsScopedLabels && isScopedLabel(label);
     },
     labelTitle(label) {
@@ -301,25 +318,14 @@ export default {
       const value = encodeURIComponent(this.labelTitle(label));
       return `?${this.labelFilterParam}[]=${value}`;
     },
-    /**
-     * This is needed as an independent method since
-     * when user changes current page, `$refs.authorLink`
-     * will be null until next page results are loaded & rendered.
-     */
-    getAuthorPopoverTarget() {
-      if (this.$refs.authorLink) {
-        return this.$refs.authorLink.$el;
-      }
-      return '';
-    },
     handleIssuableItemClick(e) {
-      if (e.metaKey || e.ctrlKey || this.showCheckbox || e.button === 1) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || this.showCheckbox || e.button === 1) {
         return;
       }
       e.preventDefault();
       // Unsupported types incidents and Service Desk issues
       // should not open in drawer
-      if (this.isIncident || this.isServiceDeskIssue || !this.preventRedirect) {
+      if (this.isIncident || this.isServiceDeskIssue || this.isTestCase || !this.preventRedirect) {
         this.navigateToIssuable();
         return;
       }
@@ -369,14 +375,21 @@ export default {
     :class="{
       closed: issuable.closedAt,
       '!gl-bg-feedback-info': isActive,
-      'gl-cursor-pointer': preventRedirect && !showCheckbox,
-      'hover:gl-bg-subtle': preventRedirect && !isActive && !showCheckbox,
+      'issue-clickable gl-relative gl-cursor-pointer': isClickableLink,
+      'hover:gl-bg-subtle': isClickableLink && !isActive,
     }"
     :data-labels="labelIdsString"
     :data-qa-issue-id="issuableId"
     data-testid="issuable-item-wrapper"
     @click="handleRowClick"
   >
+    <a
+      v-if="isClickableLink && issuableLinkHref"
+      :href="issuableLinkHref"
+      class="!gl-absolute gl-left-0 gl-top-0 !gl-z-1 !gl-flex gl-h-full gl-w-full"
+      data-testid="issuable-card-link-overlay"
+    ></a>
+
     <gl-form-checkbox
       v-if="showCheckbox"
       class="gl-pr-3 gl-pt-2"
@@ -407,6 +420,7 @@ export default {
         <gl-icon
           v-if="issuable.hidden"
           v-gl-tooltip
+          class="gl-mr-2"
           name="spam"
           :title="hiddenIssuableTitle"
           :aria-label="__('Hidden')"
@@ -467,6 +481,7 @@ export default {
             <gl-sprintf v-if="author.name" :message="__('created %{timeAgo} by %{author}')">
               <template #timeAgo>
                 <span
+                  v-if="issuable.createdAt"
                   v-gl-tooltip.bottom
                   :title="tooltipTitle(issuable.createdAt)"
                   data-testid="issuable-created-at"
@@ -497,6 +512,7 @@ export default {
             <gl-sprintf v-else :message="__('created %{timeAgo}')">
               <template #timeAgo>
                 <span
+                  v-if="issuable.createdAt"
                   v-gl-tooltip.bottom
                   :title="tooltipTitle(issuable.createdAt)"
                   data-testid="issuable-created-at"
@@ -551,6 +567,9 @@ export default {
             class="gl-flex gl-items-center"
           />
         </li>
+        <div v-else-if="detailLoading">
+          <gl-skeleton-loader :width="20" :lines="1" equal-width-lines />
+        </div>
         <slot name="reviewers"></slot>
         <slot name="approval-status"></slot>
         <slot name="discussions">
@@ -568,6 +587,9 @@ export default {
               {{ notesCount }}
             </div>
           </li>
+          <div v-else-if="detailLoading">
+            <gl-skeleton-loader :width="30" :lines="1" equal-width-lines />
+          </div>
         </slot>
         <slot name="statistics"></slot>
         <work-item-relationship-icons
@@ -578,12 +600,17 @@ export default {
           :work-item-iid="issuableIid"
           :work-item-web-url="issuableLinkHref"
         />
+        <div v-else-if="detailLoading">
+          <gl-skeleton-loader :width="45" :lines="1" equal-width-lines />
+        </div>
+        <slot name="custom-status"></slot>
       </ul>
       <div
         class="gl-hidden sm:gl-flex sm:gl-flex-col sm:gl-items-end md:gl-flex-row md:gl-items-center"
       >
         <slot name="health-status"></slot>
         <div
+          v-if="timestamp"
           v-gl-tooltip.bottom
           class="gl-text-subtle sm:gl-inline-block"
           :title="tooltipTitle(timestamp)"

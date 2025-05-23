@@ -1,14 +1,20 @@
 <script>
+import { groupBy } from 'lodash';
 import { s__ } from '~/locale';
 import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import { createAlert } from '~/alert';
 import { getParameterByName } from '~/lib/utils/url_utility';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
   exceedsActionLimit,
+  exceedsScheduleRulesLimit,
   extractSourceParameter,
   extractTypeParameter,
 } from 'ee/security_orchestration/components/policies/utils';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import projectSecurityPoliciesQuery from 'ee/security_orchestration/graphql/queries/project_security_policies.query.graphql';
+import groupSecurityPoliciesQuery from 'ee/security_orchestration/graphql/queries/group_security_policies.query.graphql';
 import { isGroup } from '../utils';
 import projectScanExecutionPoliciesQuery from '../../graphql/queries/project_scan_execution_policies.query.graphql';
 import groupScanExecutionPoliciesQuery from '../../graphql/queries/group_scan_execution_policies.query.graphql';
@@ -16,11 +22,17 @@ import projectScanResultPoliciesQuery from '../../graphql/queries/project_scan_r
 import groupScanResultPoliciesQuery from '../../graphql/queries/group_scan_result_policies.query.graphql';
 import projectPipelineExecutionPoliciesQuery from '../../graphql/queries/project_pipeline_execution_policies.query.graphql';
 import groupPipelineExecutionPoliciesQuery from '../../graphql/queries/group_pipeline_execution_policies.query.graphql';
+import projectPipelineExecutionSchedulePoliciesQuery from '../../graphql/queries/project_pipeline_execution_schedule_policies.query.graphql';
+import groupPipelineExecutionSchedulePoliciesQuery from '../../graphql/queries/group_pipeline_execution_schedule_policies.query.graphql';
 import projectVulnerabilityManagementPoliciesQuery from '../../graphql/queries/project_vulnerability_management_policies.query.graphql';
 import groupVulnerabilityManagementPoliciesQuery from '../../graphql/queries/group_vulnerability_management_policies.query.graphql';
 import ListHeader from './list_header.vue';
 import ListComponent from './list_component.vue';
-import { DEPRECATED_CUSTOM_SCAN_PROPERTY, POLICY_TYPE_FILTER_OPTIONS } from './constants';
+import {
+  DEPRECATED_CUSTOM_SCAN_PROPERTY,
+  POLICY_TYPE_FILTER_OPTIONS,
+  ACTION_LIMIT,
+} from './constants';
 
 const NAMESPACE_QUERY_DICT = {
   scanExecution: {
@@ -35,10 +47,19 @@ const NAMESPACE_QUERY_DICT = {
     [NAMESPACE_TYPES.PROJECT]: projectPipelineExecutionPoliciesQuery,
     [NAMESPACE_TYPES.GROUP]: groupPipelineExecutionPoliciesQuery,
   },
+  pipelineExecutionSchedule: {
+    [NAMESPACE_TYPES.PROJECT]: projectPipelineExecutionSchedulePoliciesQuery,
+    [NAMESPACE_TYPES.GROUP]: groupPipelineExecutionSchedulePoliciesQuery,
+  },
   vulnerabilityManagement: {
     [NAMESPACE_TYPES.PROJECT]: projectVulnerabilityManagementPoliciesQuery,
     [NAMESPACE_TYPES.GROUP]: groupVulnerabilityManagementPoliciesQuery,
   },
+};
+
+const NAMESPACE_QUERY_DICT_COMBINED_LIST = {
+  [NAMESPACE_TYPES.PROJECT]: projectSecurityPoliciesQuery,
+  [NAMESPACE_TYPES.GROUP]: groupSecurityPoliciesQuery,
 };
 
 const createPolicyFetchError = ({ gqlError, networkError }) => {
@@ -56,11 +77,14 @@ export default {
     ListHeader,
     ListComponent,
   },
+  mixins: [glFeatureFlagMixin()],
   inject: [
     'assignedPolicyProject',
+    'enabledExperiments',
     'namespacePath',
     'namespaceType',
     'maxScanExecutionPolicyActions',
+    'maxScanExecutionPolicySchedules',
   ],
   apollo: {
     linkedSppItems: {
@@ -83,6 +107,27 @@ export default {
       },
       error: createPolicyFetchError,
     },
+    securityPolicies: {
+      query() {
+        return NAMESPACE_QUERY_DICT_COMBINED_LIST[this.namespaceType];
+      },
+      variables() {
+        return {
+          fullPath: this.namespacePath,
+          relationship: this.selectedPolicySource,
+        };
+      },
+      result({ data }) {
+        this.pageInfo = data?.namespace?.securityPolicies?.pageInfo ?? {};
+      },
+      update(data) {
+        return data?.namespace?.securityPolicies?.nodes ?? [];
+      },
+      skip() {
+        return !this.hasCombinedList;
+      },
+      error: createPolicyFetchError,
+    },
     scanExecutionPolicies: {
       query() {
         return NAMESPACE_QUERY_DICT.scanExecution[this.namespaceType];
@@ -97,18 +142,10 @@ export default {
         return data?.namespace?.scanExecutionPolicies?.nodes ?? [];
       },
       result({ data }) {
-        const policies = data?.namespace?.scanExecutionPolicies?.nodes ?? [];
-        this.hasDeprecatedCustomScanPolicies = policies.some((policy) =>
-          policy.deprecatedProperties.includes(DEPRECATED_CUSTOM_SCAN_PROPERTY),
-        );
-
-        this.hasExceedingActionLimitPolicies = policies.some(({ yaml }) =>
-          exceedsActionLimit({
-            policyType: POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.text,
-            yaml,
-            maxScanExecutionPolicyActions: this.maxScanExecutionPolicyActions,
-          }),
-        );
+        return data?.namespace?.scanExecutionPolicies?.nodes ?? [];
+      },
+      skip() {
+        return this.hasCombinedList;
       },
       error: createPolicyFetchError,
     },
@@ -126,10 +163,10 @@ export default {
         return data?.namespace?.scanResultPolicies?.nodes ?? [];
       },
       result({ data }) {
-        const policies = data?.namespace?.scanResultPolicies?.nodes ?? [];
-        this.hasInvalidPolicies = policies.some((policy) =>
-          policy.deprecatedProperties.some((prop) => prop !== 'scan_result_policy'),
-        );
+        return data?.namespace?.scanResultPolicies?.nodes ?? [];
+      },
+      skip() {
+        return this.hasCombinedList;
       },
       error: createPolicyFetchError,
     },
@@ -146,6 +183,27 @@ export default {
       update(data) {
         return data?.namespace?.pipelineExecutionPolicies?.nodes ?? [];
       },
+      skip() {
+        return this.hasCombinedList;
+      },
+      error: createPolicyFetchError,
+    },
+    pipelineExecutionSchedulePolicies: {
+      query() {
+        return NAMESPACE_QUERY_DICT.pipelineExecutionSchedule[this.namespaceType];
+      },
+      variables() {
+        return {
+          fullPath: this.namespacePath,
+          relationship: this.selectedPolicySource,
+        };
+      },
+      update(data) {
+        return data?.namespace?.pipelineExecutionSchedulePolicies?.nodes ?? [];
+      },
+      skip() {
+        return this.hasCombinedList || !this.hasScheduledPoliciesEnabled;
+      },
       error: createPolicyFetchError,
     },
     vulnerabilityManagementPolicies: {
@@ -161,6 +219,9 @@ export default {
       update(data) {
         return data?.namespace?.vulnerabilityManagementPolicies?.nodes ?? [];
       },
+      skip() {
+        return this.hasCombinedList;
+      },
       error: createPolicyFetchError,
     },
   },
@@ -169,35 +230,119 @@ export default {
     const selectedPolicyType = extractTypeParameter(getParameterByName('type'));
 
     return {
-      hasExceedingActionLimitPolicies: false,
-      hasInvalidPolicies: false,
-      hasDeprecatedCustomScanPolicies: false,
       hasPolicyProject: Boolean(this.assignedPolicyProject?.id),
       selectedPolicySource,
       selectedPolicyType,
       shouldUpdatePolicyList: false,
       linkedSppItems: [],
       pipelineExecutionPolicies: [],
+      pipelineExecutionSchedulePolicies: [],
       scanExecutionPolicies: [],
       scanResultPolicies: [],
       vulnerabilityManagementPolicies: [],
+      pageInfo: {},
+      securityPolicies: [],
     };
   },
   computed: {
-    policiesByType() {
+    hasExceedingScheduledLimitPolicies() {
+      return this.policiesByType[POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value]?.some(
+        ({ yaml }) =>
+          exceedsScheduleRulesLimit({
+            policyType: POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.text,
+            yaml,
+            maxScanExecutionPolicySchedules: this.maxScanExecutionPolicySchedules,
+          }),
+      );
+    },
+    hasDeprecatedCustomScanPolicies() {
+      return this.policiesByType[POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value]?.some((policy) =>
+        policy.deprecatedProperties.includes(DEPRECATED_CUSTOM_SCAN_PROPERTY),
+      );
+    },
+    hasExceedingActionLimitPolicies() {
+      return this.policiesByType[POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value]?.some(
+        ({ yaml }) =>
+          exceedsActionLimit({
+            policyType: POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.text,
+            yaml,
+            maxScanExecutionPolicyActions: ACTION_LIMIT,
+          }),
+      );
+    },
+    hasInvalidPolicies() {
+      return this.policiesByType[POLICY_TYPE_FILTER_OPTIONS.APPROVAL.value]?.some((policy) =>
+        policy.deprecatedProperties?.some((prop) => prop !== 'scan_result_policy'),
+      );
+    },
+    hasCombinedList() {
+      return Boolean(this.glFeatures.securityPoliciesCombinedList);
+    },
+    hasScheduledPoliciesEnabled() {
+      return (
+        this.enabledExperiments.includes('pipeline_execution_schedule_policy') &&
+        this.glFeatures.scheduledPipelineExecutionPolicies
+      );
+    },
+    flattenedPolicies() {
+      return (
+        this.securityPolicies?.map(({ policyAttributes = {}, ...policy }) => ({
+          ...policy,
+          ...policyAttributes,
+        })) || []
+      );
+    },
+    policiesByTypeCombinedList() {
+      const groupedPolicies = groupBy(this.flattenedPolicies, 'type');
+
+      const policiesByType = {
+        [POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value]:
+          groupedPolicies[POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter] || [],
+        [POLICY_TYPE_FILTER_OPTIONS.APPROVAL.value]:
+          groupedPolicies[POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter] || [],
+        [POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION.value]:
+          groupedPolicies[POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter] || [],
+        [POLICY_TYPE_FILTER_OPTIONS.VULNERABILITY_MANAGEMENT.value]:
+          groupedPolicies[POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.urlParameter] || [],
+      };
+
+      if (this.hasScheduledPoliciesEnabled) {
+        return {
+          ...policiesByType,
+          [POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION_SCHEDULE.value]:
+            groupedPolicies[POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecutionSchedule.urlParameter] ||
+            [],
+        };
+      }
+
+      return policiesByType;
+    },
+    policiesByTypeMultipleLists() {
       return {
         [POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value]: this.scanExecutionPolicies,
         [POLICY_TYPE_FILTER_OPTIONS.APPROVAL.value]: this.scanResultPolicies,
         [POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION.value]: this.pipelineExecutionPolicies,
+        [POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION_SCHEDULE.value]:
+          this.pipelineExecutionSchedulePolicies,
         [POLICY_TYPE_FILTER_OPTIONS.VULNERABILITY_MANAGEMENT.value]:
           this.vulnerabilityManagementPolicies,
       };
     },
+    policiesByType() {
+      return this.hasCombinedList
+        ? this.policiesByTypeCombinedList
+        : this.policiesByTypeMultipleLists;
+    },
     isLoadingPolicies() {
+      if (this.hasCombinedList) {
+        return this.$apollo.queries.securityPolicies.loading;
+      }
+
       return (
         this.$apollo.queries.scanExecutionPolicies.loading ||
         this.$apollo.queries.scanResultPolicies.loading ||
         this.$apollo.queries.pipelineExecutionPolicies.loading ||
+        this.$apollo.queries.pipelineExecutionSchedulePolicies.loading ||
         this.$apollo.queries.vulnerabilityManagementPolicies.loading
       );
     },
@@ -215,6 +360,9 @@ export default {
 
       this.$apollo.queries.scanExecutionPolicies.refetch();
       this.$apollo.queries.scanResultPolicies.refetch();
+      this.$apollo.queries.pipelineExecutionPolicies.refetch();
+      this.$apollo.queries.pipelineExecutionSchedulePolicies.refetch();
+      this.$apollo.queries.vulnerabilityManagementPolicies.refetch();
     },
     handleUpdatePolicySource(value) {
       this.selectedPolicySource = value;
@@ -228,6 +376,7 @@ export default {
 <template>
   <div>
     <list-header
+      :has-exceeding-scheduled-limit-policies="hasExceedingScheduledLimitPolicies"
       :has-exceeding-action-limit-policies="hasExceedingActionLimitPolicies"
       :has-invalid-policies="hasInvalidPolicies"
       :has-deprecated-custom-scan-policies="hasDeprecatedCustomScanPolicies"

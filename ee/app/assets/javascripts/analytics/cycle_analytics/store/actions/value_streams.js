@@ -1,41 +1,5 @@
-import {
-  createValueStream as apiCreateValueStream,
-  updateValueStream as apiUpdateValueStream,
-  deleteValueStream as apiDeleteValueStream,
-  getValueStreams,
-} from 'ee/api/analytics_api';
+import { deleteValueStream as apiDeleteValueStream, getValueStreams } from 'ee/api/analytics_api';
 import * as types from '../mutation_types';
-
-export const receiveCreateValueStreamSuccess = ({ commit }, valueStream = {}) => {
-  commit(types.RECEIVE_CREATE_VALUE_STREAM_SUCCESS, valueStream);
-  commit(types.SET_CREATING_AGGREGATION, true);
-};
-
-export const createValueStream = ({ commit, dispatch, getters }, data) => {
-  const { namespaceRestApiRequestPath } = getters;
-  commit(types.REQUEST_CREATE_VALUE_STREAM);
-
-  return apiCreateValueStream(namespaceRestApiRequestPath, data)
-    .then(({ data: newValueStream }) => dispatch('receiveCreateValueStreamSuccess', newValueStream))
-    .catch(({ response } = {}) => {
-      const { data: { message, payload: { errors } } = null } = response;
-      commit(types.RECEIVE_CREATE_VALUE_STREAM_ERROR, { message, errors, data });
-    });
-};
-
-export const updateValueStream = ({ commit, getters }, { id: valueStreamId, ...data }) => {
-  const { namespaceRestApiRequestPath: namespacePath } = getters;
-  commit(types.REQUEST_UPDATE_VALUE_STREAM);
-
-  return apiUpdateValueStream({ namespacePath, valueStreamId, data })
-    .then(({ data: newValueStream }) => {
-      return commit(types.RECEIVE_UPDATE_VALUE_STREAM_SUCCESS, newValueStream);
-    })
-    .catch(({ response } = {}) => {
-      const { data: { message, payload: { errors } } = null } = response;
-      commit(types.RECEIVE_UPDATE_VALUE_STREAM_ERROR, { message, errors, data });
-    });
-};
 
 export const deleteValueStream = ({ commit, dispatch, getters }, valueStreamId) => {
   const { namespaceRestApiRequestPath } = getters;
@@ -52,7 +16,7 @@ export const deleteValueStream = ({ commit, dispatch, getters }, valueStreamId) 
 
 export const fetchValueStreamData = ({ dispatch }) =>
   Promise.resolve()
-    .then(() => dispatch('fetchGroupStagesAndEvents'))
+    .then(() => dispatch('fetchGroupStages'))
     .then(() => dispatch('fetchStageMedianValues'));
 
 export const setSelectedValueStream = ({ commit, dispatch }, valueStream) => {
@@ -67,7 +31,7 @@ export const receiveValueStreamsSuccess = (
   commit(types.RECEIVE_VALUE_STREAMS_SUCCESS, data);
 
   if (!selectedValueStream && !data.length) {
-    return dispatch('fetchGroupStagesAndEvents');
+    return dispatch('fetchGroupStages');
   }
 
   if (!selectedValueStream && data.length) {

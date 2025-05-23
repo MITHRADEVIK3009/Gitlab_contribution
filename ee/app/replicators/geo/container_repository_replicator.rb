@@ -6,19 +6,25 @@ module Geo
 
     extend ActiveSupport::Concern
 
-    EVENT_CREATED = 'created'
-    EVENT_UPDATED = 'updated'
-    EVENT_DELETED = 'deleted'
-
-    event EVENT_CREATED
-    event EVENT_UPDATED
-    event EVENT_DELETED
+    event ::Geo::ReplicatorEvents::EVENT_CREATED
+    event ::Geo::ReplicatorEvents::EVENT_DELETED
+    event ::Geo::ReplicatorEvents::EVENT_UPDATED
 
     class << self
       extend ::Gitlab::Utils::Override
 
       def model
         ::ContainerRepository
+      end
+
+      # @return [String] human-readable title.
+      def replicable_title
+        s_('Geo|Container Repository')
+      end
+
+      # @return [String] pluralized human-readable title.
+      def replicable_title_plural
+        s_('Geo|Container Repositories')
       end
 
       # ContainerRepository replication is a bit different in a way that it's not enough
@@ -88,7 +94,11 @@ module Geo
     end
 
     def enqueue_sync
-      Geo::EventWorker.perform_async(replicable_name, EVENT_UPDATED, { 'model_record_id' => model_record.id })
+      Geo::EventWorker.perform_async(
+        replicable_name,
+        ::Geo::ReplicatorEvents::EVENT_UPDATED,
+        event_params
+      )
     end
 
     # Schedules a verification job after a model record is created/updated

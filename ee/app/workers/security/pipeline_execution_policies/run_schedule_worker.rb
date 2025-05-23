@@ -6,6 +6,8 @@ module Security
       include ApplicationWorker
 
       idempotent!
+      deduplicate :until_executing, including_scheduled: true,
+        ttl: Security::PipelineExecutionProjectSchedule::MAX_TIME_WINDOW
 
       data_consistency :sticky
       feature_category :security_policy_management
@@ -18,6 +20,14 @@ module Security
 
         return if Feature.disabled?(:scheduled_pipeline_execution_policies, schedule.project)
 
+        return unless experiment_enabled?(schedule)
+
+        if schedule.snoozed?
+          ::Gitlab::InternalEvents.track_event('scheduled_pipeline_execution_policy_snoozed', project: schedule.project)
+
+          return
+        end
+
         result = execute(schedule)
 
         log_pipeline_creation_failure(result, schedule) if result.error?
@@ -28,11 +38,21 @@ module Security
       def execute(schedule)
         ci_content = schedule.ci_content.deep_stringify_keys.to_yaml
 
-        Ci::CreatePipelineService.new(
+        result = Ci::CreatePipelineService.new(
           schedule.project,
           schedule.project.security_policy_bot,
           ref: schedule.project.default_branch_or_main
         ).execute(PIPELINE_SOURCE, content: ci_content, ignore_skip_ci: true)
+
+        ::Gitlab::InternalEvents.track_event(
+          'execute_job_scheduled_pipeline_execution_policy',
+          project: schedule.project,
+          additional_properties: {
+            label: result.status.to_s
+          }
+        )
+
+        result
       end
 
       def log_pipeline_creation_failure(result, schedule)
@@ -44,6 +64,13 @@ module Security
             project_id: schedule.project_id,
             schedule_id: schedule.id,
             policy_id: schedule.security_policy.id))
+      end
+
+      def experiment_enabled?(schedule)
+        schedule
+          .security_policy
+          .security_orchestration_policy_configuration
+          .experiment_enabled?(:pipeline_execution_schedule_policy)
       end
     end
   end

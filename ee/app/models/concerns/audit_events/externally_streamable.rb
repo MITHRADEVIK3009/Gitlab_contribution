@@ -9,11 +9,14 @@ module AuditEvents
     STREAMING_TOKEN_HEADER_KEY = "X-Gitlab-Event-Streaming-Token"
 
     included do
+      include Gitlab::EncryptedAttribute
+
+      before_validation :ensure_config_is_hash
       before_validation :assign_default_name
       before_validation :assign_secret_token_for_http
       before_validation :assign_default_log_id, if: :gcp?
 
-      enum category: {
+      enum :category, {
         http: 0,
         gcp: 1,
         aws: 2
@@ -21,6 +24,8 @@ module AuditEvents
 
       validates :name, length: { maximum: 72 }
       validates :category, presence: true
+
+      validate :config_is_properly_formatted
 
       validates :config, presence: true,
         json_schema: { filename: 'audit_events_http_external_streaming_destination_config' }, if: :http?
@@ -37,7 +42,7 @@ module AuditEvents
 
       attr_encrypted :secret_token,
         mode: :per_attribute_iv,
-        key: Settings.attr_encrypted_db_key_base_32,
+        key: :db_key_base_32,
         algorithm: 'aes-256-gcm',
         encode: false,
         encode_iv: false
@@ -45,6 +50,18 @@ module AuditEvents
       scope :configs_of_parent, ->(record_id, category) {
         where.not(id: record_id).where(category: category).limit(MAXIMUM_DESTINATIONS_PER_ENTITY).pluck(:config)
       }
+
+      def config
+        stored_config = super
+
+        return stored_config unless stored_config.is_a?(String)
+
+        begin
+          ::Gitlab::Json.parse(stored_config)
+        rescue JSON::ParserError
+          stored_config
+        end
+      end
 
       def headers_hash
         return {} unless http?
@@ -56,6 +73,24 @@ module AuditEvents
       end
 
       private
+
+      def config_is_properly_formatted
+        return unless config_changed? || new_record?
+
+        return if config.is_a?(Hash)
+
+        errors.add(:config, "must be a hash")
+      end
+
+      def ensure_config_is_hash
+        return unless config.is_a?(String)
+
+        begin
+          self.config = ::Gitlab::Json.parse(config)
+        rescue JSON::ParserError
+          # Let validation handle this
+        end
+      end
 
       def assign_default_name
         self.name ||= "Destination_#{SecureRandom.uuid}"

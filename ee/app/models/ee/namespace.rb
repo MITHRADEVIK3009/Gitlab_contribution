@@ -39,11 +39,14 @@ module EE
         inverse_of: :namespace
       has_one :upcoming_reconciliation, inverse_of: :namespace,
         class_name: "GitlabSubscriptions::UpcomingReconciliation"
+      has_one :system_access_microsoft_application,
+        class_name: '::SystemAccess::GroupMicrosoftApplication',
+        foreign_key: :group_id,
+        inverse_of: :group
       has_one :group_system_access_microsoft_application,
         class_name: '::SystemAccess::GroupMicrosoftApplication',
         foreign_key: :group_id,
         inverse_of: :group
-      has_one :legacy_system_access_microsoft_application, class_name: '::SystemAccess::MicrosoftApplication'
       has_one :onboarding_progress, class_name: 'Onboarding::Progress'
 
       has_many :gitlab_subscription_histories, class_name: "GitlabSubscriptions::SubscriptionHistory"
@@ -66,8 +69,8 @@ module EE
 
       has_one :zoekt_enabled_namespace, class_name: '::Search::Zoekt::EnabledNamespace',
         foreign_key: :root_namespace_id, inverse_of: :namespace
-      has_many :remote_development_namespace_cluster_agent_mappings,
-        class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
+      has_many :namespace_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::NamespaceClusterAgentMapping',
         foreign_key: 'namespace_id',
         inverse_of: :namespace
       has_many :hosted_runner_monthly_usages,
@@ -96,20 +99,6 @@ module EE
           .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/419988")
       end
 
-      scope :by_subscription_history_for_expired_duo_enterprise_add_on, ->(latest_history) do
-        subscription_add_on_purchases = GitlabSubscriptions::AddOnPurchase.arel_table
-        add_ons = GitlabSubscriptions::AddOn.arel_table
-
-        joins(subscription_add_on_purchases: :add_on)
-           .joins(
-             arel_table.join(latest_history, Arel::Nodes::InnerJoin)
-                       .on(latest_history[:namespace_id].eq(arel_table[:id]))
-                       .join_sources
-           )
-           .where(latest_history[:last_created_at].gt(subscription_add_on_purchases[:expires_on]))
-           .where(add_ons[:name].eq(:duo_enterprise))
-      end
-
       scope :not_duo_pro_or_no_add_on, -> do
         # We return any namespace that does not have a duo pro add on.
         # We get all namespaces that do not have an add on from the left_joins and the
@@ -134,19 +123,6 @@ module EE
             ).or(GitlabSubscriptions::AddOnPurchase.arel_table[:subscription_add_on_id].eq(nil)))
       end
 
-      scope :no_active_duo_pro_trial, -> do
-        today = Date.current
-        add_on_purchases = GitlabSubscriptions::AddOnPurchase.arel_table
-        no_add_on = add_on_purchases[:subscription_add_on_id].eq(nil)
-        not_started_yet = add_on_purchases[:started_at].gt(today)
-        not_a_trial = add_on_purchases[:trial].eq(false)
-        not_duo_pro = GitlabSubscriptions::AddOn.arel_table[:name].not_eq(:code_suggestions)
-        is_expired = add_on_purchases[:expires_on].lteq(today)
-
-        left_joins(subscription_add_on_purchases: :add_on)
-          .where(no_add_on.or(not_started_yet.or(not_a_trial.or(not_duo_pro.or(is_expired)))))
-      end
-
       scope :with_feature_available_in_plan, ->(feature) do
         plans = GitlabSubscriptions::Features.saas_plans_with_feature(feature)
         matcher = ::Plan.by_name(plans)
@@ -161,6 +137,11 @@ module EE
         joins("INNER JOIN \"namespace_settings\" \
           ON \"namespace_settings\".\"namespace_id\" = \"namespaces\".traversal_ids[1]")
           .where(namespace_settings: { experiment_features_enabled: true })
+      end
+
+      scope :namespace_settings_with_duo_core_features_enabled, -> do
+        joins(:namespace_settings)
+          .where(namespace_settings: { duo_nano_features_enabled: true })
       end
 
       scope :with_ai_supported_plan, ->(feature = :ai_features) do
@@ -185,8 +166,12 @@ module EE
       delegate :eligible_additional_purchased_storage_size, :additional_purchased_storage_size=,
         :additional_purchased_storage_ends_on, :additional_purchased_storage_ends_on=,
         to: :namespace_limit, allow_nil: true
-      delegate :duo_features_enabled, :lock_duo_features_enabled, :duo_availability, to: :namespace_settings,
-        allow_nil: true
+      delegate :duo_core_features_enabled, :duo_core_features_enabled=, :duo_features_enabled,
+        :lock_duo_features_enabled, :duo_availability,
+        to: :namespace_settings, allow_nil: true
+      delegate :pipeline_execution_policies_per_configuration_limit,
+        :pipeline_execution_policies_per_configuration_limit=,
+        to: :namespace_settings, allow_nil: true
 
       # `eligible_additional_purchased_storage_size` uses a FF to start checking `additional_purchased_storage_ends_on`
       # if the FF is enabled before returning `additional_purchased_storage_size`
@@ -247,9 +232,15 @@ module EE
       end
     end
 
-    # Only groups can be marked for deletion
-    def marked_for_deletion?
-      false
+    def has_active_add_on_purchase?(add_on)
+      ::GitlabSubscriptions::AddOnPurchase
+        .joins(:add_on)
+        .where(
+          namespace_id: self_and_ancestor_ids,
+          subscription_add_ons: { name: GitlabSubscriptions::AddOn.names[add_on] }
+        )
+        .active
+        .any?
     end
 
     def namespace_limit
@@ -365,10 +356,11 @@ module EE
     def actual_repository_size_limit
       return repository_size_limit if repository_size_limit.present?
 
-      setting_limit = ::Gitlab::CurrentSettings.repository_size_limit
-      return setting_limit unless ::Feature.enabled?(:plan_limits_repository_size, self)
+      settings_limit = ::Gitlab::CurrentSettings.repository_size_limit
 
-      actual_plan.actual_limits.repository_size || setting_limit
+      return settings_limit unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      actual_plan.actual_limits.repository_size || settings_limit
     end
 
     ##
@@ -442,7 +434,7 @@ module EE
     # Be sure to call this on root_ancestor since plans are only associated
     # with the top-level namespace, not with subgroups.
     def trial_active?
-      trial? && trial_starts_on.present? && trial_ends_on.present? && trial_ends_on >= Date.today
+      trial? && trial_starts_on.present? && trial_ends_on.present? && trial_ends_on > Date.current
     end
 
     def never_had_trial?
@@ -450,7 +442,7 @@ module EE
     end
 
     def trial_expired?
-      trial_ends_on.present? && trial_ends_on < Date.today
+      trial_ends_on.present? && trial_ends_on <= Date.current
     end
 
     # A namespace may not have a file template project
@@ -569,6 +561,16 @@ module EE
       end
     end
 
+    def seat_control_available?
+      user_cap_available? || block_overages_available?
+    end
+
+    def block_overages_available?
+      group_namespace? &&
+        ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
+        has_paid_hosted_plan? && subscription_not_expired?
+    end
+
     def user_cap_available?
       return false unless group_namespace?
       return false unless ::Gitlab.com?
@@ -610,7 +612,7 @@ module EE
     end
 
     def all_projects_pages_domains(only_verified: false)
-      domains = ::PagesDomain.where(project_id: all_projects)
+      domains = ::PagesDomain.for_project(all_project_ids)
       domains = domains.verified if only_verified
 
       domains
@@ -618,6 +620,10 @@ module EE
 
     def domain_verification_available?
       ::Gitlab.com? && root? && licensed_feature_available?(:domain_verification)
+    end
+
+    def any_enterprise_users?
+      domain_verification_available? && enterprise_users.any?
     end
 
     def enforce_ssh_certificates?
@@ -632,6 +638,14 @@ module EE
       root_ancestor.licensed_feature_available?(:custom_roles)
     end
 
+    # This method is used to optimize preloading of custom roles on SaaS
+    # where custom roles are required to be defined at the root group.
+    # If there are no roles defined for the group, we return false and custom role queries are skipped.
+    def should_process_custom_roles?
+      custom_roles_enabled? && MemberRole.should_query_custom_roles?(root_ancestor)
+    end
+    strong_memoize_attr :should_process_custom_roles?
+
     def okrs_mvc_feature_flag_enabled?
       ::Feature.enabled?(:okrs_mvc, self)
     end
@@ -644,15 +658,24 @@ module EE
       self
     end
 
-    def system_access_microsoft_application
-      if ::Feature.enabled?(:group_microsoft_applications_table, self)
-        group_system_access_microsoft_application
-      else
-        legacy_system_access_microsoft_application
-      end
+    def projects_with_repository_size_limit_usage_ratio_greater_than(ratio:)
+      projects_subject_to_repository_size_limits
+        .with_total_repository_size_greater_than(repository_size_usage_ratio_arel(ratio))
+    end
+
+    def duo_core_features_enabled?
+      !!root_ancestor.duo_core_features_enabled
     end
 
     private
+
+    def has_paid_hosted_plan?
+      has_subscription? && gitlab_subscription.has_a_paid_hosted_plan?
+    end
+
+    def subscription_not_expired?
+      has_subscription? && !gitlab_subscription.expired?
+    end
 
     def security_orchestration_policies_for_namespaces(namespace_ids, include_invalid: false)
       validated_security_orchestration_policies(
@@ -754,6 +777,11 @@ module EE
     end
 
     def projects_for_repository_size_excess
+      projects_subject_to_repository_size_limits
+        .with_total_repository_size_greater_than(repository_size_limit_arel)
+    end
+
+    def projects_subject_to_repository_size_limits
       projects_with_limits = ::Project.without_unlimited_repository_size_limit
 
       if actual_repository_size_limit.to_i > 0
@@ -761,9 +789,7 @@ module EE
         projects_with_limits = projects_with_limits.or(::Project.without_repository_size_limit)
       end
 
-      all_projects
-        .merge(projects_with_limits)
-        .with_total_repository_size_greater_than(repository_size_limit_arel)
+      all_projects.merge(projects_with_limits)
     end
 
     def repository_size_limit_arel
@@ -777,6 +803,13 @@ module EE
       else
         ::Project.arel_table[:repository_size_limit]
       end
+    end
+
+    def repository_size_usage_ratio_arel(ratio)
+      Arel::Nodes::Multiplication.new(
+        repository_size_limit_arel,
+        Arel::Nodes::SqlLiteral.new(ratio.to_s)
+      )
     end
 
     def hosted_plan_for(subscription)

@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
 class IssuePolicy < IssuablePolicy
-  # This class duplicates the same check of Issue#readable_by? for performance reasons
-  # Make sure to sync this class checks with issue.rb to avoid security problems.
-  # Check commit 002ad215818450d2cbbc5fa065850a953dc7ada8 for more information.
-
-  include CrudPolicyHelpers
-
   # In FOSS there is no license.
   # This method is overridden in EE
   def epics_license_available?
+    false
+  end
+
+  # Not available in FOSS.
+  # This method is Overridden in EE
+  def project_work_item_epics_available?
     false
   end
 
@@ -21,7 +21,7 @@ class IssuePolicy < IssuablePolicy
   # rubocop:enable Cop/UserAdmin
 
   desc "Project belongs to a group, crm is enabled and user can read contacts in source group"
-  condition(:can_read_crm_contacts, scope: :subject) do
+  condition(:can_read_crm_contacts) do
     subject_container&.crm_enabled? &&
       (@user&.can?(:read_crm_contact, subject_container.crm_group) || @user&.support_bot?)
   end
@@ -47,19 +47,25 @@ class IssuePolicy < IssuablePolicy
     end
   end
 
-  # group level issues license for now is equivalent to epics license. We'll have to migrate epics license to
-  # work items context once epics are fully migrated to work items.
-  condition(:group_level_issues_license_available) do
-    epics_license_available?
-  end
-
   # this is temporarily needed until we rollout implementation of move and clone for all work item types
   condition(:supports_move_and_clone, scope: :subject) do
     @subject.supports_move_and_clone?
   end
 
+  condition(:work_item_type_available, scope: :subject) do
+    if group_issue?
+      # For now all work item types at group-level require the epics licensed feature
+      epics_license_available?
+    elsif @subject.epic_work_item?
+      project_work_item_epics_available?
+    else
+      true
+    end
+  end
+
   rule { group_issue & can?(:read_group) }.policy do
     enable :create_note
+    enable :award_emoji
   end
 
   rule { ~notes_widget_enabled }.policy do
@@ -76,8 +82,16 @@ class IssuePolicy < IssuablePolicy
   end
 
   rule { confidential & ~can_read_confidential }.policy do
-    prevent(*create_read_update_admin_destroy(:issue))
-    prevent(*create_read_update_admin_destroy(:work_item))
+    prevent :read_issue
+    prevent :create_issue
+    prevent :update_issue
+    prevent :admin_issue
+    prevent :destroy_issue
+    prevent :read_work_item
+    prevent :create_work_item
+    prevent :update_work_item
+    prevent :admin_work_item
+    prevent :destroy_work_item
     prevent :read_issue_iid
   end
 
@@ -168,9 +182,9 @@ class IssuePolicy < IssuablePolicy
     prevent :destroy_issue
   end
 
-  # IMPORTANT: keep the prevent rules as last rules defined in the policy, as these are based on
+  # IMPORTANT: keep the prevention rules as last rules defined in the policy, as these are based on
   # all abilities defined up to this point.
-  rule { group_issue & ~group_level_issues_license_available }.policy do
+  rule { ~work_item_type_available }.policy do
     prevent(*::IssuePolicy.ability_map.map.keys)
   end
 end

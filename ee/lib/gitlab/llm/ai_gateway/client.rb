@@ -9,7 +9,7 @@ module Gitlab
         include ::Gitlab::Llm::Concerns::Logger
         include Langsmith::RunHelpers
 
-        DEFAULT_TIMEOUT = 30.seconds
+        DEFAULT_TIMEOUT = 60.seconds
 
         ConnectionError = Class.new(StandardError)
 
@@ -18,6 +18,25 @@ module Gitlab
           @service = ::CloudConnector::AvailableServices.find_by_name(service_name)
           @access_token = @service.access_token(user)
           @tracking_context = tracking_context
+        end
+
+        def complete_prompt(
+          base_url:,
+          prompt_name:,
+          inputs:,
+          timeout: DEFAULT_TIMEOUT,
+          prompt_version: nil,
+          model_metadata: nil
+        )
+          body = { 'inputs' => inputs, 'prompt_version' => prompt_version }
+
+          body['model_metadata'] = model_metadata if model_metadata.present?
+
+          complete(
+            url: "#{base_url}/v1/prompts/#{prompt_name}",
+            body: body,
+            timeout: timeout
+          )
         end
 
         def complete(url:, body:, timeout: DEFAULT_TIMEOUT)

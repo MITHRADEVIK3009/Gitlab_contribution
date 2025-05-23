@@ -9,9 +9,6 @@ module RemoteDevelopment
     # Errors - message name should describe the reason for the error
     #---------------------------------------------------------------
 
-    # License error
-    LicenseCheckFailed = Class.new(Gitlab::Fp::Message)
-
     # AgentConfigOperations errors
     AgentConfigUpdateFailed = Class.new(Gitlab::Fp::Message)
 
@@ -55,6 +52,9 @@ module RemoteDevelopment
     # AgentConfigOperations domain events
     AgentConfigUpdateSkippedBecauseNoConfigFileEntryFound = Class.new(Gitlab::Fp::Message)
     AgentConfigUpdateSuccessful = Class.new(Gitlab::Fp::Message)
+
+    # AgentPrerequisitesOperations domain events
+    AgentPrerequisitesSuccessful = Class.new(Gitlab::Fp::Message)
 
     # Workspace domain events
     WorkspaceCreateSuccessful = Class.new(Gitlab::Fp::Message)

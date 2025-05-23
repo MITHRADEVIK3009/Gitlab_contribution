@@ -77,7 +77,7 @@ module Elastic
         end
 
         migrations(exclude_skipped: true).reverse.any? do |migration|
-          !migration_has_finished?(migration.name_for_key)
+          !migration_has_finished_uncached?(migration.name_for_key)
         end
       end
 
@@ -89,7 +89,7 @@ module Elastic
         end
 
         migrations(exclude_skipped: true).select do |migration|
-          !migration_has_finished?(migration.name_for_key)
+          !migration_has_finished_uncached?(migration.name_for_key)
         end
       end
 

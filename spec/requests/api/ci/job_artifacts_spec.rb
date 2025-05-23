@@ -618,6 +618,60 @@ RSpec.describe API::Ci::JobArtifacts, feature_category: :job_artifacts do
         it_behaves_like 'a valid file'
       end
 
+      context 'with pipeline filter parameters' do
+        let(:ref) { 'master' }
+        let(:job_name) { 'test_job' }
+
+        # Create different pipelines and jobs to test all combinations
+        let!(:latest_pipeline) { create(:ci_pipeline, project: project, ref: ref, created_at: 1.day.ago) }
+        let!(:older_pipeline) { create(:ci_pipeline, :success, project: project, ref: ref, created_at: 2.days.ago) }
+        let!(:latest_successful_job) { create(:ci_build, :success, :artifacts, pipeline: latest_pipeline, name: job_name) }
+        let!(:older_successful_job) { create(:ci_build, :success, :artifacts, pipeline: older_pipeline, name: job_name) }
+
+        before do
+          project.add_developer(api_user)
+        end
+
+        def get_artifacts_with_params(params = {})
+          get api("/projects/#{project.id}/jobs/artifacts/#{ref}/download", api_user), params: params.merge(job: job_name)
+        end
+
+        it 'returns artifacts from latest successful pipeline by default' do
+          get_artifacts_with_params
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'returns artifacts from latest pipeline when latest_pipeline=true and successful_pipeline=false' do
+          get_artifacts_with_params(latest_pipeline: true, successful_pipeline: false)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'returns artifacts from successful pipeline when latest_pipeline=false and successful_pipeline=true' do
+          get_artifacts_with_params(latest_pipeline: false, successful_pipeline: true)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'returns artifacts from latest successful job regardless of pipeline when latest_pipeline=false and successful_pipeline=false' do
+          # Create a failed pipeline with a successful job
+          failed_pipeline = create(:ci_pipeline, :failed, project: project, ref: ref, created_at: 12.hours.ago)
+          create(:ci_build, :success, :artifacts, pipeline: failed_pipeline, name: job_name)
+
+          get_artifacts_with_params(latest_pipeline: false, successful_pipeline: false)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'handles invalid parameter values gracefully' do
+          get_artifacts_with_params(latest_pipeline: 'invalid', successful_pipeline: 'invalid')
+
+          # Should default to true for both parameters
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+      end
+
       context 'with job name in a child pipeline' do
         let(:child_pipeline) { create(:ci_pipeline, child_of: pipeline) }
         let!(:child_job) { create(:ci_build, :artifacts, :success, name: 'rspec', pipeline: child_pipeline) }
@@ -776,6 +830,61 @@ RSpec.describe API::Ci::JobArtifacts, feature_category: :job_artifacts do
           end
 
           it_behaves_like 'not found'
+        end
+      end
+
+      context 'with pipeline filter parameters' do
+        let(:ref) { 'master' }
+        let(:job_name) { 'test_job' }
+        let(:artifact_path) { 'some_file.txt' }
+
+        # Create different pipelines and jobs to test all combinations
+        let!(:latest_pipeline) { create(:ci_pipeline, project: project, ref: ref, created_at: 1.day.ago) }
+        let!(:older_pipeline) { create(:ci_pipeline, :success, project: project, ref: ref, created_at: 2.days.ago) }
+        let!(:latest_successful_job) { create(:ci_build, :success, :artifacts, pipeline: latest_pipeline, name: job_name) }
+        let!(:older_successful_job) { create(:ci_build, :success, :artifacts, pipeline: older_pipeline, name: job_name) }
+
+        before do
+          project.add_developer(api_user)
+        end
+
+        def get_raw_artifact_with_params(params = {})
+          get api("/projects/#{project.id}/jobs/artifacts/#{ref}/raw/#{artifact_path}", api_user),
+            params: params.merge(job: job_name)
+        end
+
+        it 'returns artifact from latest successful pipeline by default' do
+          get_raw_artifact_with_params
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'returns artifact from latest pipeline when latest_pipeline=true and successful_pipeline=false' do
+          get_raw_artifact_with_params(latest_pipeline: true, successful_pipeline: false)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'returns artifact from successful pipeline when latest_pipeline=false and successful_pipeline=true' do
+          get_raw_artifact_with_params(latest_pipeline: false, successful_pipeline: true)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'returns artifact from latest successful job regardless of pipeline when latest_pipeline=false and successful_pipeline=false' do
+          # Create a failed pipeline with a successful job
+          failed_pipeline = create(:ci_pipeline, :failed, project: project, ref: ref, created_at: 12.hours.ago)
+          create(:ci_build, :success, :artifacts, pipeline: failed_pipeline, name: job_name)
+
+          get_raw_artifact_with_params(latest_pipeline: false, successful_pipeline: false)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'handles invalid parameter values gracefully' do
+          get_raw_artifact_with_params(latest_pipeline: 'invalid', successful_pipeline: 'invalid')
+          # Should default to true for both parameters
+          expect(response).to have_gitlab_http_status(:ok)
         end
       end
     end

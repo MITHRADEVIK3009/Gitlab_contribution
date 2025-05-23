@@ -365,18 +365,19 @@ export default {
       if (!item.isGroup || !item.files) return;
       if (item.files.length === 0) return;
 
-      const filesToUpdate = item.files.filter(file => {
-        const isCurrentlySelected = this.isSelected(file);
-        return (selected && isCurrentlySelected) || (!selected && !isCurrentlySelected);
+      this.$nextTick(() => {
+        const allCheckboxes = document.querySelectorAll('[id^="file-checkbox-"]');
+        this.tableRows.forEach((tableItem, index) => {
+          if (tableItem.isFile && item.files.some((f) => f.id === tableItem.id)) {
+            const isCurrentlySelected = this.isSelected(tableItem);
+            if (selected && isCurrentlySelected) {
+              allCheckboxes[index]?.click();
+            } else if (!selected && !isCurrentlySelected) {
+              allCheckboxes[index]?.click();
+            }
+          }
+        });
       });
-      
-      if (selected) {
-        this.selectedReferences = this.selectedReferences.filter(ref => 
-          !filesToUpdate.some(file => file.id === ref.id)
-        );
-      } else {
-        this.selectedReferences = [...this.selectedReferences, ...filesToUpdate];
-      }
 
       this.track(SELECT_PACKAGE_FILE_TRACKING_ACTION);
     },

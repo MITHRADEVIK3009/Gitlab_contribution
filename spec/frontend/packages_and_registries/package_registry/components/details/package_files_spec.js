@@ -1010,141 +1010,112 @@ describe('Package Files', () => {
     });
 
     describe('selection behavior', () => {
-      describe('file selection', () => {
-        it('updates group state when files are selected individually', async () => {
-          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
-          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
-          const packageRevisionGroup = groupRows[2];
+      it('sets groups to indeterminate when individual files are selected', () => {
+        const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+        const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+        const packageRevisionGroup = groupRows[2];
 
-          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(false);
-          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(false);
+        expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(false);
 
-          const packageRevisionFiles = fileRows.filter((f) =>
-            packageRevisionGroup.files.some((gf) => gf.id === f.id),
-          );
+        const oneFileFromGroup = fileRows.find((f) =>
+          packageRevisionGroup.files.some((gf) => gf.id === f.id),
+        );
+        wrapper.vm.updateSelectedReferences([oneFileFromGroup]);
 
-          wrapper.vm.updateSelectedReferences([packageRevisionFiles[0]]);
-          await nextTick();
+        expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(true);
+        expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(false);
+      });
 
-          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(false);
-          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(true);
+      it('marks group as checked when all files for that group are selected', () => {
+        const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+        const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+        const packageRevisionGroup = groupRows[2];
 
-          wrapper.vm.updateSelectedReferences(packageRevisionFiles);
-          await nextTick();
+        expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(false);
 
-          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(true);
-          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(false);
+        const allFilesInGroup = fileRows.filter((f) =>
+          packageRevisionGroup.files.some((gf) => gf.id === f.id),
+        );
+        wrapper.vm.updateSelectedReferences(allFilesInGroup);
+
+        expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(true);
+        expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(false);
+      });
+
+      it('marks group as not checked when no files are selected', () => {
+        const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+
+        wrapper.vm.updateSelectedReferences([]);
+
+        groupRows.forEach((group) => {
+          expect(wrapper.vm.isGroupSelected(group)).toBe(false);
+          expect(wrapper.vm.isGroupIndeterminate(group)).toBe(false);
         });
       });
 
-      describe('group selection', () => {
-        it('sets groups to indeterminate when individual files are selected', () => {
-          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
-          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
-          const packageRevisionGroup = groupRows[2];
+      it('selects all files and subgroups when a group is selected', () => {
+        const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+        const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+        const recipeRevisionGroup = groupRows[0];
 
-          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(false);
+        const allFilesInRecipeRevision = fileRows.filter((f) =>
+          recipeRevisionGroup.files.some((gf) => gf.id === f.id),
+        );
 
-          const oneFileFromGroup = fileRows.find((f) =>
-            packageRevisionGroup.files.some((gf) => gf.id === f.id),
-          );
-          wrapper.vm.updateSelectedReferences([oneFileFromGroup]);
+        wrapper.vm.updateSelectedReferences(allFilesInRecipeRevision);
 
-          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(true);
-          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(false);
+        expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(true);
+
+        const packageReferenceGroup = groupRows[1];
+        const packageRevisionGroup = groupRows[2];
+        expect(wrapper.vm.isGroupSelected(packageReferenceGroup)).toBe(true);
+        expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(true);
+      });
+
+      it('deselects all files and subgroups when a group is unselected', () => {
+        const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+        const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+        const recipeRevisionGroup = groupRows[0];
+
+        const allFilesInRecipeRevision = fileRows.filter((f) =>
+          recipeRevisionGroup.files.some((gf) => gf.id === f.id),
+        );
+        wrapper.vm.updateSelectedReferences(allFilesInRecipeRevision);
+
+        expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(true);
+
+        wrapper.vm.updateSelectedReferences([]);
+
+        groupRows.forEach((group) => {
+          expect(wrapper.vm.isGroupSelected(group)).toBe(false);
+          expect(wrapper.vm.isGroupIndeterminate(group)).toBe(false);
         });
+      });
 
-        it('marks group as checked when all files for that group are selected', () => {
-          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
-          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
-          const packageRevisionGroup = groupRows[2];
+      it('selects all files and subgroups when an indeterminate group is clicked', () => {
+        const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
+        const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+        const recipeRevisionGroup = groupRows[0];
+        const packageRevisionGroup = groupRows[2];
 
-          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(false);
+        const someFilesFromPackageRevision = fileRows
+          .filter((f) => packageRevisionGroup.files.some((gf) => gf.id === f.id))
+          .slice(0, 1);
 
-          const allFilesInGroup = fileRows.filter((f) =>
-            packageRevisionGroup.files.some((gf) => gf.id === f.id),
-          );
-          wrapper.vm.updateSelectedReferences(allFilesInGroup);
+        wrapper.vm.updateSelectedReferences(someFilesFromPackageRevision);
 
-          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(true);
-          expect(wrapper.vm.isGroupIndeterminate(packageRevisionGroup)).toBe(false);
-        });
+        expect(wrapper.vm.isGroupIndeterminate(recipeRevisionGroup)).toBe(true);
+        expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(false);
 
-        it('marks group as not checked when no files are selected', () => {
-          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
+        const allFilesInRecipeRevision = fileRows.filter((f) =>
+          recipeRevisionGroup.files.some((gf) => gf.id === f.id),
+        );
+        wrapper.vm.updateSelectedReferences(allFilesInRecipeRevision);
 
-          wrapper.vm.updateSelectedReferences([]);
-
-          groupRows.forEach((group) => {
-            expect(wrapper.vm.isGroupSelected(group)).toBe(false);
-            expect(wrapper.vm.isGroupIndeterminate(group)).toBe(false);
-          });
-        });
-
-        it('selects all files and subgroups when a group is selected', () => {
-          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
-          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
-          const recipeRevisionGroup = groupRows[0];
-
-          const allFilesInRecipeRevision = fileRows.filter((f) =>
-            recipeRevisionGroup.files.some((gf) => gf.id === f.id),
-          );
-
-          wrapper.vm.updateSelectedReferences(allFilesInRecipeRevision);
-
-          expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(true);
-
-          const packageReferenceGroup = groupRows[1];
-          const packageRevisionGroup = groupRows[2];
-          expect(wrapper.vm.isGroupSelected(packageReferenceGroup)).toBe(true);
-          expect(wrapper.vm.isGroupSelected(packageRevisionGroup)).toBe(true);
-        });
-
-        it('deselects all files and subgroups when a group is unselected', () => {
-          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
-          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
-          const recipeRevisionGroup = groupRows[0];
-
-          const allFilesInRecipeRevision = fileRows.filter((f) =>
-            recipeRevisionGroup.files.some((gf) => gf.id === f.id),
-          );
-          wrapper.vm.updateSelectedReferences(allFilesInRecipeRevision);
-
-          expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(true);
-
-          wrapper.vm.updateSelectedReferences([]);
-
-          groupRows.forEach((group) => {
-            expect(wrapper.vm.isGroupSelected(group)).toBe(false);
-            expect(wrapper.vm.isGroupIndeterminate(group)).toBe(false);
-          });
-        });
-
-        it('selects all files and subgroups when an indeterminate group is clicked', () => {
-          const fileRows = wrapper.vm.tableRows.filter((row) => row.isFile);
-          const groupRows = wrapper.vm.tableRows.filter((row) => row.isGroup);
-          const recipeRevisionGroup = groupRows[0];
-          const packageRevisionGroup = groupRows[2];
-
-          const someFilesFromPackageRevision = fileRows
-            .filter((f) => packageRevisionGroup.files.some((gf) => gf.id === f.id))
-            .slice(0, 1);
-
-          wrapper.vm.updateSelectedReferences(someFilesFromPackageRevision);
-
-          expect(wrapper.vm.isGroupIndeterminate(recipeRevisionGroup)).toBe(true);
-          expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(false);
-
-          const allFilesInRecipeRevision = fileRows.filter((f) =>
-            recipeRevisionGroup.files.some((gf) => gf.id === f.id),
-          );
-          wrapper.vm.updateSelectedReferences(allFilesInRecipeRevision);
-
-          expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(true);
-          expect(wrapper.vm.isGroupIndeterminate(recipeRevisionGroup)).toBe(false);
-          expect(wrapper.vm.isGroupSelected(groupRows[1])).toBe(true);
-          expect(wrapper.vm.isGroupSelected(groupRows[2])).toBe(true);
-        });
+        expect(wrapper.vm.isGroupSelected(recipeRevisionGroup)).toBe(true);
+        expect(wrapper.vm.isGroupIndeterminate(recipeRevisionGroup)).toBe(false);
+        expect(wrapper.vm.isGroupSelected(groupRows[1])).toBe(true);
+        expect(wrapper.vm.isGroupSelected(groupRows[2])).toBe(true);
       });
     });
   });

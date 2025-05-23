@@ -21,7 +21,7 @@ module Issues
     end
 
     def execute(skip_system_notes: false)
-      return error(_('Operation not allowed'), 403) unless user_authorizated?
+      return error(_('Operation not allowed'), 403) unless user_authorized?
 
       assign_description_from_template
       # We should not initialize the callback classes during the build service execution because these will be
@@ -112,7 +112,7 @@ module Issues
       :create_issue
     end
 
-    def user_authorizated?
+    def user_authorized?
       return true unless perform_authorization
 
       @current_user.can?(authorization_action, container)

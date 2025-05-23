@@ -3913,7 +3913,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   end
 
   describe '#find_latest_successful_job_regardless_of_pipeline' do
-    let(:project) { create(:project, :repository) }
+    let_it_be(:project) { create(:project, :repository) }
     let(:ref_name) { 'master' }
     let(:job_name) { 'test_job' }
 

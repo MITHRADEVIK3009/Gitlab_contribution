@@ -232,6 +232,7 @@ export default {
     },
     updateSelectedReferences(selection) {
       this.track(SELECT_PACKAGE_FILE_TRACKING_ACTION);
+      // Only include file items in selection, as group items are just for organization
       this.selectedReferences = selection.filter((item) => item.isFile);
     },
     isSelected(packageFile) {
@@ -364,19 +365,18 @@ export default {
       if (!item.isGroup || !item.files) return;
       if (item.files.length === 0) return;
 
-      this.$nextTick(() => {
-        const allCheckboxes = document.querySelectorAll('[id^="file-checkbox-"]');
-        this.tableRows.forEach((tableItem, index) => {
-          if (tableItem.isFile && item.files.some((f) => f.id === tableItem.id)) {
-            const isCurrentlySelected = this.isSelected(tableItem);
-            if (selected && isCurrentlySelected) {
-              allCheckboxes[index]?.click();
-            } else if (!selected && !isCurrentlySelected) {
-              allCheckboxes[index]?.click();
-            }
-          }
-        });
+      const filesToUpdate = item.files.filter(file => {
+        const isCurrentlySelected = this.isSelected(file);
+        return (selected && isCurrentlySelected) || (!selected && !isCurrentlySelected);
       });
+      
+      if (selected) {
+        this.selectedReferences = this.selectedReferences.filter(ref => 
+          !filesToUpdate.some(file => file.id === ref.id)
+        );
+      } else {
+        this.selectedReferences = [...this.selectedReferences, ...filesToUpdate];
+      }
 
       this.track(SELECT_PACKAGE_FILE_TRACKING_ACTION);
     },
@@ -429,18 +429,21 @@ export default {
 
         const aRecipeRevision = aMeta.recipeRevision || '';
         const bRecipeRevision = bMeta.recipeRevision || '';
-        const recipeRevisionComparison = aRecipeRevision.localeCompare(bRecipeRevision);
-        if (recipeRevisionComparison !== 0) return recipeRevisionComparison;
+        if (aRecipeRevision !== bRecipeRevision) {
+          return aRecipeRevision.localeCompare(bRecipeRevision);
+        }
 
         const aPackageReference = aMeta.conanPackageReference || '';
         const bPackageReference = bMeta.conanPackageReference || '';
-        const packageReferenceComparison = aPackageReference.localeCompare(bPackageReference);
-        if (packageReferenceComparison !== 0) return packageReferenceComparison;
+        if (aPackageReference !== bPackageReference) {
+          return aPackageReference.localeCompare(bPackageReference);
+        }
 
         const aPackageRevision = aMeta.packageRevision || '';
         const bPackageRevision = bMeta.packageRevision || '';
-        const packageRevisionComparison = aPackageRevision.localeCompare(bPackageRevision);
-        if (packageRevisionComparison !== 0) return packageRevisionComparison;
+        if (aPackageRevision !== bPackageRevision) {
+          return aPackageRevision.localeCompare(bPackageRevision);
+        }
 
         return (a.fileName || '').localeCompare(b.fileName || '');
       });

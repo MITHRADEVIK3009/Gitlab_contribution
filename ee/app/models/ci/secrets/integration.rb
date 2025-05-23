@@ -62,7 +62,7 @@ module Ci
       end
 
       def aws_secrets_manager?
-        variable_value('AWS_ROLE_ARN').present?
+        variables['AWS_ROLE_ARN']&.value.present?
       end
 
       def gitlab_secrets_manager?

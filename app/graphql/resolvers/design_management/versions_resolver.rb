@@ -3,6 +3,8 @@
 module Resolvers
   module DesignManagement
     class VersionsResolver < BaseResolver
+      include Gitlab::Graphql::Authorize::AuthorizeResource
+      
       type Types::DesignManagement::VersionType.connection_type, null: false
 
       alias_method :design_or_collection, :object
@@ -27,7 +29,7 @@ module Resolvers
       def resolve(id: nil, sha: nil)
         version = cutoff(id, sha)
 
-        raise ::Gitlab::Graphql::Errors::ResourceNotAvailable, 'cutoff not found' unless version.present?
+        raise_resource_not_available_error! 'cutoff not found' unless version.present?
 
         if version == :unconstrained
           find

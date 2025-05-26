@@ -6,9 +6,10 @@ module GDK
     class Clickhouse < BaseCommand
       def run(args = [])
         unless GDK.config.clickhouse.enabled?
-          GDK::Output.error('ClickHouse is not enabled. Please check your gdk.yml configuration.', report_error: false)
-
-          exit(-1)
+          raise UserInteractionRequired.new(
+            'ClickHouse is not enabled.',
+            docs: 'https://docs.gitlab.com/development/database/clickhouse/clickhouse_within_gitlab/'
+          )
         end
 
         exec(*command(args), chdir: GDK.root)

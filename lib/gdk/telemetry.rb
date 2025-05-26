@@ -30,6 +30,9 @@ module GDK
       err = nil
       begin
         result = yield
+      rescue UserInteractionRequired => e
+        err = e
+        result = true
       rescue StandardError => e
         err = e
         result = false

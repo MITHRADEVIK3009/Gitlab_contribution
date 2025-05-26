@@ -848,18 +848,17 @@ production: &base
     # secret_file: /home/git/gitlab/.gitlab_workhorse_secret
 
   <%- if config.gitlab.topology_service.enabled -%>
-  topology_service:
-    enabled: true
-    address: <%= config.gitlab.topology_service.address %>
-    ca_file: <%= config.gitlab.topology_service.ca_file %>
-    private_key_file: <%= config.gitlab.topology_service.private_key_file %>
-    certificate_file: <%= config.gitlab.topology_service.certificate_file %>
-
   cell:
     enabled: true
     id: <%= config.gitlab.cell.id %>
     database:
       skip_sequence_alteration: <%= config.gitlab.cell.database.skip_sequence_alteration %>
+    topology_service_client:
+      enabled: true
+      address: <%= config.gitlab.topology_service.address %>
+      ca_file: <%= config.gitlab.topology_service.ca_file %>
+      private_key_file: <%= config.gitlab.topology_service.private_key_file %>
+      certificate_file: <%= config.gitlab.topology_service.certificate_file %>
   <%- end -%>
 
   gitlab_kas:

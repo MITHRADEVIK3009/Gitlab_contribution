@@ -21,7 +21,7 @@ _postgresql-seed-dbs-heading:
 
 .PHONY: _postgresql-environment
 _postgresql-environment: Procfile postgresql/data postgresql-geo/data postgresql-geo/data/gitlab.conf
-	$(Q)gdk start db --quiet
+	$(Q)gdk start db
 
 .PHONY: _postgresql-seed-rails
 _postgresql-seed-rails: _postgresql-environment

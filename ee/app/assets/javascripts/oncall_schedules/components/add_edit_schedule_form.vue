@@ -62,6 +62,9 @@ export default {
     },
   },
   methods: {
+    isTimezoneSelected(tz) {
+      return isEqual(tz, this.form.timezone);
+    },
     setTimezone(selectedTz) {
       this.$emit('update-schedule-form', { type: 'timezone', value: selectedTz });
       this.selectedDropdownTimezone = selectedTz;

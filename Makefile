@@ -132,7 +132,7 @@ gdk-reconfigure-task
 # This is used by `gdk install`
 #
 .PHONY: install
-install: start-task all post-install-task start
+install: all post-install-task start
 
 # This is used by `gdk update`
 #
@@ -149,16 +149,11 @@ update:
 reconfigure:
 	@rake reconfigure
 
-.PHONY: start-task
-start-task:
-	@support/dev/makefile-timeit start
-
 .PHONY: post-task
 post-task:
 	@echo
 	@echo "${DIVIDER}"
 	@echo "$(SUCCESS_MESSAGE) successfully as of $$(date +"%Y-%m-%d %T")"
-	@support/dev/makefile-timeit summarize
 	@echo "${DIVIDER}"
 
 .PHONY: post-install-task

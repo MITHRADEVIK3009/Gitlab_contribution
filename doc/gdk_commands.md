@@ -343,6 +343,8 @@ gdk send-telemetry <metric> <value>
 
 Use the `gdk send-telemetry` command to send custom telemetry metrics from GDK or GitLab monolith to track custom performance metrics and events.
 
+You can optionally pass one or more `--extra=key:value` arguments to include additional metadata with the event.
+
 GDK telemetry must be enabled. Use `gdk telemetry` to configure telemetry settings.
 
 ## Truncate Legacy Tables

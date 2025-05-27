@@ -4,7 +4,7 @@ title: Duo Workflow
 
 ## Prerequisites
 
-1. Setup [AI Gateway](gitlab_ai_gateway.md) locally.
+1. Set up [AI Gateway](gitlab_ai_gateway.md) locally.
    1. When you run the setup script, ensure you select SaaS mode; Duo Workflow is only available for GitLab.com
 
 1. Create an Ultimate group and project with experimental features and GitLab Duo turned on by running the following [Rake task](https://docs.gitlab.com/ee/development/ai_features) in your GitLab repository directory:
@@ -13,6 +13,8 @@ title: Duo Workflow
    cd gitlab
    GITLAB_SIMULATE_SAAS=1 bundle exec 'rake gitlab:duo:setup'
    ```
+
+1. For Remote Execution, set up and configure a [CI runner](runner.md#executing-a-runner-from-within-docker).
 
 ## Configure Duo Workflow components
 

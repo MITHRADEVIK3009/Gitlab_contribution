@@ -14,6 +14,8 @@ title: Duo Workflow
    GITLAB_SIMULATE_SAAS=1 bundle exec 'rake gitlab:duo:setup'
    ```
 
+1. For Remote Execution, setup and configure a [CI runner](runner.md#executing-a-runner-from-within-docker).
+
 ## Configure Duo Workflow components
 
 1. In the root of your `<gdk-dir>` enable `duo_workflow` and configure your GitLab instance to use this locally running instance:

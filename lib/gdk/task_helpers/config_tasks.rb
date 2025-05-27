@@ -60,7 +60,7 @@ module GDK
 
         tasks.add_template(name: 'gitaly/praefect.config.toml', post_render: lambda do |_task|
           GDK.config.praefect.__nodes.each_with_index do |node, _|
-            Rake::Task[node['config_file']].invoke
+            ::Rake::Task[node['config_file']].invoke
           end
         end)
 

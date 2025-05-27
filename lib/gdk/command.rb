@@ -31,6 +31,7 @@ module GDK
       'psql-geo' => -> { GDK::Command::PsqlGeo },
       'pristine' => -> { GDK::Command::Pristine },
       'rails' => -> { GDK::Command::Rails },
+      'rake' => -> { GDK::Command::Rake },
       'reconfigure' => -> { GDK::Command::Reconfigure },
       'redis-cli' => -> { GDK::Command::RedisCli },
       'report' => -> { GDK::Command::Report },
@@ -63,6 +64,8 @@ module GDK
 
         check_gem_version!
         validate_config! if klass.validate_config?
+        name = "gdk:rake" if klass == ::GDK::Command::Rake
+
         begin
           result = GDK::Telemetry.with_telemetry(name) { klass.new.run(argv) }
         rescue UserInteractionRequired => e

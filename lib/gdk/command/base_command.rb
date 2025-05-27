@@ -24,7 +24,7 @@ module GDK
       end
 
       def run_rake(name, *args)
-        Rake::Task[name].invoke(*args)
+        ::Rake::Task[name].invoke(*args)
         true
       rescue RuntimeError => e
         out.error(e.message, e)

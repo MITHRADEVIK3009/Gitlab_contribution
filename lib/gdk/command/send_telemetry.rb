@@ -7,10 +7,7 @@ module GDK
         metric = args[0]
         value = args[1]
 
-        unless metric && value
-          GDK::Output.puts 'Usage: gdk send-telemetry <metric> <value>'
-          return false
-        end
+        raise UserInteractionRequired, 'Usage: gdk send-telemetry <metric> <value>' unless metric && value
 
         GDK::Telemetry.send_custom_event(metric, value)
         GDK::Output.debug("Telemetry event sent: metric=#{metric}, value=#{value}")

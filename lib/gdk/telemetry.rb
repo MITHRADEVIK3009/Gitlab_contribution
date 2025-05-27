@@ -231,7 +231,7 @@ module GDK
       return unless telemetry_enabled?
 
       client.identify(GDK.config.telemetry.username)
-      client.track(metric, payload.merge(value: value))
+      client.track("Custom #{metric}", payload.merge(value: value))
     end
 
     # To reduce noise skip long backtraces for all system call errors like "connection refused".

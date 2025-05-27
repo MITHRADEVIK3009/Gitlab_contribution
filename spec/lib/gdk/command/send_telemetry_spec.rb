@@ -23,20 +23,12 @@ RSpec.describe GDK::Command::SendTelemetry do
       expect(result).to be(true)
     end
 
-    it 'prints usage and returns false when arguments are missing' do
-      result = command.run([])
-
-      expect(GDK::Output).to have_received(:puts).with('Usage: gdk send-telemetry <metric> <value>')
-      expect(GDK::Telemetry).not_to have_received(:send_custom_event)
-      expect(result).to be(false)
+    it 'raises UserInteractionRequired when arguments are missing' do
+      expect { command.run([]) }.to raise_error(GDK::UserInteractionRequired, 'Usage: gdk send-telemetry <metric> <value>')
     end
 
-    it 'prints usage and returns false when only metric is given' do
-      result = command.run([metric])
-
-      expect(GDK::Output).to have_received(:puts).with('Usage: gdk send-telemetry <metric> <value>')
-      expect(GDK::Telemetry).not_to have_received(:send_custom_event)
-      expect(result).to be(false)
+    it 'raises UserInteractionRequired when only metric is given' do
+      expect { command.run([metric]) }.to raise_error(GDK::UserInteractionRequired, 'Usage: gdk send-telemetry <metric> <value>')
     end
   end
 end

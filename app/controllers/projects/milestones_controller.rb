@@ -7,7 +7,8 @@ class Projects::MilestonesController < Projects::ApplicationController
   REDIRECT_TARGETS = [:new_release].freeze
 
   before_action :check_issuables_available!
-  before_action :milestone, only: [:edit, :update, :destroy, :show, :issues, :merge_requests, :participants, :labels, :promote]
+  before_action :milestone, 
+only: [:edit, :update, :destroy, :show, :issues, :merge_requests, :participants, :labels, :promote]
   before_action :redirect_path, only: [:new, :create]
 
   # Allow read any milestone
@@ -20,7 +21,8 @@ class Projects::MilestonesController < Projects::ApplicationController
   before_action :authorize_promote_milestone!, only: :promote
 
   before_action do
-    push_force_frontend_feature_flag(:work_item_epic_milestones, !!@project&.work_item_epic_milestones_feature_flag_enabled?)
+    push_force_frontend_feature_flag(:work_item_epic_milestones, 
+!!@project&.work_item_epic_milestones_feature_flag_enabled?)
   end
 
   respond_to :html

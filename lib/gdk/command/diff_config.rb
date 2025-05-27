@@ -75,7 +75,7 @@ module GDK
         end
 
         def update_config_file
-          Rake::Task[file].execute(destination: temporary_diff_file.to_s)
+          ::Rake::Task[file].execute(destination: temporary_diff_file.to_s)
         end
 
         def diff_with_unchanged

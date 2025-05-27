@@ -227,6 +227,13 @@ module GDK
       GDK.config.save_yaml! if changes_made
     end
 
+    def self.send_custom_event(metric, value)
+      return unless telemetry_enabled?
+
+      client.identify(GDK.config.telemetry.username)
+      client.track("Custom #{metric}", payload.merge(value: value))
+    end
+
     # To reduce noise skip long backtraces for all system call errors like "connection refused".
     module LoggerWithoutBacktrace
       def warn(message)

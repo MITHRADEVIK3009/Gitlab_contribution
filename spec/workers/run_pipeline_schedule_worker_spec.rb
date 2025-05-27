@@ -233,37 +233,48 @@ RSpec.describe RunPipelineScheduleWorker, feature_category: :pipeline_compositio
         user.destroy!
       end
 
-      it 'sends an email notification to the project owner and maintainers' do
-        expect(NotificationService).to receive_message_chain(:new, :pipeline_schedule_owner_unavailable)
-           .with(pipeline_schedule)
+      context 'when notify_pipeline_schedule_owner_unavailable is not enabled' do
+        before do
+          stub_feature_flags(notify_pipeline_schedule_owner_unavailable: false)
+        end
 
-        worker.perform(pipeline_schedule.id, maintainer.id)
+        it 'does not sent an email notification to the project owner and maintainers' do
+          expect(NotificationService).not_to receive(:pipeline_schedule_owner_unavailable)
+
+          worker.perform(pipeline_schedule.id, maintainer.id)
+        end
       end
 
-      it 'sends an email to correct recipients' do
-        expect do
-          perform_enqueued_jobs do
-            worker.perform(pipeline_schedule.id, maintainer.id)
-          end
-        end.to change { ActionMailer::Base.deliveries.count }.by(3)
+      context 'when notify_pipeline_schedule_owner_unavailable is enabled' do
+        it 'sends an email notification to the project owner and maintainers' do
+          expect(NotificationService).to receive_message_chain(:new, :pipeline_schedule_owner_unavailable)
+             .with(pipeline_schedule)
 
-        expect(ActionMailer::Base.deliveries.first.to).to include(maintainer.email)
-        expect(ActionMailer::Base.deliveries.last.to).to include(project_owner.email)
-      end
+          worker.perform(pipeline_schedule.id, maintainer.id)
+        end
 
-      it 'does not create a pipeline' do
-        expect(Ci::CreatePipelineService).not_to receive(:new)
+        it 'sends an email to correct recipients' do
+          expected_recipients = [maintainer.email, project_owner.email, maintainer_2.email]
+          expect do
+            perform_enqueued_jobs do
+              worker.perform(pipeline_schedule.id, maintainer.id)
+            end
+          end.to change { ActionMailer::Base.deliveries.count }.by(3)
 
-        worker.perform(pipeline_schedule.id, maintainer.id)
+          expect(ActionMailer::Base.deliveries.flat_map(&:to)).to match_array(expected_recipients)
+        end
+
+        it 'does not create a pipeline' do
+          expect(Ci::CreatePipelineService).not_to receive(:new)
+
+          worker.perform(pipeline_schedule.id, maintainer.id)
+        end
       end
     end
 
     context 'when the schedule owner is still available' do
       it 'does not send any email notifications' do
-        notification_service = instance_double(NotificationService)
-        allow(NotificationService).to receive(:new).and_return(notification_service)
-
-        expect(notification_service).not_to receive(:pipeline_schedule_owner_unavailable)
+        expect(NotificationService).not_to receive(:pipeline_schedule_owner_unavailable)
 
         worker.perform(pipeline_schedule.id, user.id)
       end

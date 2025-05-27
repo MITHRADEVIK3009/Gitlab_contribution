@@ -15,12 +15,16 @@ class RunPipelineScheduleWorker
 
   def perform(schedule_id, user_id, options = {})
     schedule = Ci::PipelineSchedule.find_by_id(schedule_id)
-
     return unless schedule&.project
+
+    if Feature.enabled?(:notify_pipeline_schedule_owner_unavailable,
+      schedule.project) && !schedule_owner_still_available?(schedule)
+      return
+    end
 
     user = User.find_by_id(user_id)
 
-    return unless user && schedule_owner_still_available?(schedule)
+    return unless user
 
     options.symbolize_keys!
 

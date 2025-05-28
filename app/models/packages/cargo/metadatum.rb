@@ -8,6 +8,7 @@ module Packages
       MAX_NAME_LENGTH = 64
 
       belongs_to :package, class_name: 'Packages::Cargo::Package', inverse_of: :cargo_metadatum
+      belongs_to :project
 
       validates :package, presence: true
 

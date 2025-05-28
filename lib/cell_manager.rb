@@ -138,7 +138,7 @@ class CellManager
       sh.execute
       return false unless sh.success?
 
-      sh = GDK::Shellout.new(*%w[git remote get-url origin], chdir: GDK.root)
+      sh = GDK::Shellout.new(*%w[git remote get-url origin])
       sh.execute
       original_origin = sh.success? ? sh.read_stdout.chomp : 'https://gitlab.com/gitlab-org/gitlab-development-kit.git'
 

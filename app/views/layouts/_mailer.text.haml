@@ -1,0 +1,12 @@
+
+= yield :preview_text
+
+= yield
+
+= render_if_exists 'layouts/mailer/additional_text'
+
+= yield :footer
+
+= yield :additional_footer
+
+= text_footer_message

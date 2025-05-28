@@ -81,6 +81,30 @@ or when using Geo-related console commands.
 | Terraform State Versions       | Versioned Terraform State              |
 | Uploads                        | User uploads                           |
 
+## Replicator, model and registry classes
+
+Geo
+
+| Replicator Class                            | Model Class                    | Registry Class                            |
+|:------------------------------------------- |:------------------------------ |:----------------------------------------- |
+| `Geo::CiSecureFileReplicator`               | `Ci::SecureFile`               | `Geo::CiSecureFileRegistry`               |
+| `Geo::ContainerRepositoryReplicator`        | `ContainerRepository`          | `Geo::ContainerRepositoryRegistry`        |
+| `Geo::DependencyProxyBlobReplicator`        | `DependencyProxy::Blob`        | `Geo::DependencyProxyBlobRegistry`        |
+| `Geo::DependencyProxyManifestReplicator`    | `DependencyProxy::Manifest`    | `Geo::DependencyProxyManifestRegistry`    |
+| `Geo::DesignManagementRepositoryReplicator` | `DesignManagement::Repository` | `Geo::DesignManagementRepositoryRegistry` |
+| `Geo::GroupWikiRepositoryReplicator`        | `GroupWikiRepository`          | `Geo::GroupWikiRepositoryRegistry`        |
+| `Geo::JobArtifactReplicator`                | `Ci::JobArtifact`              | `Geo::JobArtifactRegistry`                |
+| `Geo::LfsObjectReplicator`                  | `LfsObject`                    | `Geo::LfsObjectRegistry`                  |
+| `Geo::MergeRequestDiffReplicator`           | `MergeRequestDiff`             | `Geo::MergeRequestDiffRegistry`           |
+| `Geo::PackageFileReplicator`                | `Packages::PackageFile`        | `Geo::PackageFileRegistry`                |
+| `Geo::PagesDeploymentReplicator`            | `PagesDeployment`              | `Geo::PagesDeploymentRegistry`            |
+| `Geo::PipelineArtifactReplicator`           | `Ci::PipelineArtifact`         | `Geo::PipelineArtifactRegistry`           |
+| `Geo::ProjectRepositoryReplicator`          | `Project`                      | `Geo::ProjectRepositoryRegistry`          |
+| `Geo::ProjectWikiRepositoryReplicator`      | `Projects::WikiRepository`     | `Geo::ProjectWikiRepositoryRegistry`      |
+| `Geo::SnippetRepositoryReplicator`          | `SnippetRepository`            | `Geo::SnippetRepositoryRegistry`          |
+| `Geo::TerraformStateVersionReplicator`      | `Terraform::StateVersion`      | `Geo::TerraformStateVersionRegistry`      |
+| `Geo::UploadReplicator`                     | `Upload`                       | `Geo::UploadRegistry`                     |
+
 ## Examples
 
 ### Single-node site

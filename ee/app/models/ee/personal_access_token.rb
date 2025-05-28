@@ -22,10 +22,6 @@ module EE
       scope :expires_in, ->(within) { not_revoked.where('expires_at > CURRENT_DATE AND expires_at <= ?', within) }
       scope :created_on_or_after, ->(date) { active.where('created_at >= ?', date) }
       scope :owner_is_service_account, -> { includes(:user).references(:user).merge(::User.service_account) }
-
-      with_options if: :expiration_policy_enabled? do
-        validate :expires_at_before_max_expiry_date
-      end
     end
 
     class_methods do
@@ -79,8 +75,9 @@ module EE
       !EE::Gitlab::PersonalAccessTokens::ServiceAccountTokenValidator.new(user).expiry_enforced?
     end
 
+    override :expires_at_before_max_expiry_date
     def expires_at_before_max_expiry_date
-      return if expires_at.blank?
+      return super if expires_at.blank? || !expiration_policy_enabled?
       return unless expires_at > max_expiry_date
 
       errors.add(

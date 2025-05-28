@@ -79,6 +79,7 @@ RSpec.describe PersonalAccessToken, feature_category: :system_access do
           personal_access_token.expires_at = max_expiration_date + 1
 
           expect(personal_access_token).not_to be_valid
+          expect(personal_access_token.errors[:expires_at].size).to eq(1)
           expect(personal_access_token.errors.full_messages.to_sentence).to include(
             "Expiration date must be before #{max_expiration_date}"
           )

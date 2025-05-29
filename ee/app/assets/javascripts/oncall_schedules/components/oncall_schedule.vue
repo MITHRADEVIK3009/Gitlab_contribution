@@ -11,7 +11,6 @@ import {
   GlModalDirective,
   GlTooltipDirective,
 } from '@gitlab/ui';
-import { capitalize } from 'lodash';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import {
   getStartOfWeek,

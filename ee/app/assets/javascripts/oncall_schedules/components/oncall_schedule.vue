@@ -222,9 +222,6 @@ export default {
       this.timeframeStartDate =
         type === PRESET_TYPES.WEEKS ? getStartOfWeek(new Date()) : new Date();
     },
-    formatPresetType(type) {
-      return capitalize(type);
-    },
     updateToViewPreviousTimeframe() {
       switch (this.presetType) {
         case PRESET_TYPES.DAYS:

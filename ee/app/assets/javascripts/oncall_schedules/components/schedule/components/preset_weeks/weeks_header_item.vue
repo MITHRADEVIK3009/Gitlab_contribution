@@ -10,26 +10,12 @@ export default {
   },
   mixins: [CommonMixin],
   props: {
-    timeframeIndex: {
-      type: Number,
-      required: true,
-    },
     timeframeItem: {
       type: Date,
       required: true,
     },
-    timeframe: {
-      type: Array,
-      required: true,
-    },
   },
   computed: {
-    lastDayOfCurrentWeek() {
-      const lastDayOfCurrentWeek = new Date(this.timeframeItem.getTime());
-      lastDayOfCurrentWeek.setDate(lastDayOfCurrentWeek.getDate() + 7);
-
-      return lastDayOfCurrentWeek;
-    },
     timelineHeaderLabel() {
       return monthInWords(this.timeframeItem, true);
     },

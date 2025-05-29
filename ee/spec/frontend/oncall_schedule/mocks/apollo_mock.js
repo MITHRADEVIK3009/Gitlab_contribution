@@ -199,7 +199,6 @@ export const createRotationResponse = {
                 avatar__typename: 'User',
                 name: 'Bot 3',
               },
-              colorWeight: '500',
               colorPalette: 'blue',
               __typename: 'OncallParticipantType',
             },

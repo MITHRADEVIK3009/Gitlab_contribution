@@ -6,12 +6,6 @@ export default {
   PRESET_TYPES,
   HOURS_IN_DAY,
   mixins: [CommonMixin],
-  props: {
-    timeframeItem: {
-      type: Date,
-      required: true,
-    },
-  },
   methods: {
     getSubItemValueClass(hour) {
       // Show dark color text only for the current hour

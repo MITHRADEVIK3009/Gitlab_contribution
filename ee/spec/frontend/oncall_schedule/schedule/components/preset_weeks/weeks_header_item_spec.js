@@ -12,15 +12,11 @@ describe('WeeksHeaderItemComponent', () => {
   const mockTimeframeWeeks = getTimeframeForWeeksView(mockTimeframeInitialDate);
 
   function mountComponent({
-    timeframeIndex = mockTimeframeIndex,
     timeframeItem = mockTimeframeWeeks[mockTimeframeIndex],
-    timeframe = mockTimeframeWeeks,
   } = {}) {
     wrapper = shallowMountExtended(WeeksHeaderItemComponent, {
       propsData: {
-        timeframeIndex,
         timeframeItem,
-        timeframe,
       },
     });
   }
@@ -30,14 +26,6 @@ describe('WeeksHeaderItemComponent', () => {
   });
 
   const findHeaderLabel = () => wrapper.findByTestId('timeline-header-label');
-
-  describe('lastDayOfCurrentWeek', () => {
-    it('returns date object representing last day of the week as set in `timeframeItem`', () => {
-      expect(wrapper.vm.lastDayOfCurrentWeek.getDate()).toBe(
-        mockTimeframeWeeks[mockTimeframeIndex].getDate() + 7,
-      );
-    });
-  });
 
   describe('timelineHeaderLabel', () => {
     it('returns string containing Month item in the timeframe', () => {

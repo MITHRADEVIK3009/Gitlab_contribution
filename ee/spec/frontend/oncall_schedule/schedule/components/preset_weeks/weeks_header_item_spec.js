@@ -11,9 +11,7 @@ describe('WeeksHeaderItemComponent', () => {
   const mockTimeframeInitialDate = new Date(2018, 0, 1);
   const mockTimeframeWeeks = getTimeframeForWeeksView(mockTimeframeInitialDate);
 
-  function mountComponent({
-    timeframeItem = mockTimeframeWeeks[mockTimeframeIndex],
-  } = {}) {
+  function mountComponent({ timeframeItem = mockTimeframeWeeks[mockTimeframeIndex] } = {}) {
     wrapper = shallowMountExtended(WeeksHeaderItemComponent, {
       propsData: {
         timeframeItem,

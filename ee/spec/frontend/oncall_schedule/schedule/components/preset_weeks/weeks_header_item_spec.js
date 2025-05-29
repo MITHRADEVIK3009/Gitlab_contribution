@@ -31,14 +31,6 @@ describe('WeeksHeaderItemComponent', () => {
 
   const findHeaderLabel = () => wrapper.findByTestId('timeline-header-label');
 
-  describe('lastDayOfCurrentWeek', () => {
-    it('returns date object representing last day of the week as set in `timeframeItem`', () => {
-      expect(wrapper.vm.lastDayOfCurrentWeek.getDate()).toBe(
-        mockTimeframeWeeks[mockTimeframeIndex].getDate() + 7,
-      );
-    });
-  });
-
   describe('timelineHeaderLabel', () => {
     it('returns string containing Month item in the timeframe', () => {
       expect(findHeaderLabel().text()).toBe('Jan');

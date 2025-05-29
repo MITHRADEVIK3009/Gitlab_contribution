@@ -238,7 +238,6 @@ export const createRotationResponseWithErrors = {
                 __typename: 'User',
                 name: 'Bot 3',
               },
-              colorWeight: '500',
               colorPalette: 'blue',
               __typename: 'OncallParticipantType',
             },

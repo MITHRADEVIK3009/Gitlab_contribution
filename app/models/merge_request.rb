@@ -1987,7 +1987,7 @@ class MergeRequest < ApplicationRecord
   end
 
   def has_test_reports?
-    diff_head_pipeline&.has_reports?(Ci::JobArtifact.of_report_type(:test))
+    last_completed_pipeline&.has_reports?(Ci::JobArtifact.of_report_type(:test))
   end
 
   # rubocop: disable Metrics/AbcSize -- Despite being long, this method is quite straightforward. Splitting it in smaller chunks would likely reduce readability.
@@ -2016,6 +2016,12 @@ class MergeRequest < ApplicationRecord
   end
   # rubocop: enable Metrics/AbcSize
 
+  def last_completed_pipeline
+    return diff_head_pipeline if diff_head_pipeline&.self_and_project_descendants_complete?
+
+    all_pipelines.for_sha_or_source_sha(diff_head_sha).find { |i| i.status == "success" }
+  end
+
   def compare_test_reports
     unless has_test_reports?
       return { status: :error, status_reason: 'This merge request does not have test reports' }
@@ -2025,18 +2031,18 @@ class MergeRequest < ApplicationRecord
   end
 
   def has_accessibility_reports?
-    diff_head_pipeline.present? && diff_head_pipeline.complete_and_has_reports?(Ci::JobArtifact.of_report_type(:accessibility))
+    last_completed_pipeline.present? && last_completed_pipeline.complete_and_has_reports?(Ci::JobArtifact.of_report_type(:accessibility))
   end
 
   def has_coverage_reports?
-    diff_head_pipeline&.has_coverage_reports?
+    last_completed_pipeline&.has_coverage_reports?
   end
 
   def has_terraform_reports?
     if Feature.enabled?(:show_child_reports_in_mr_page, project)
-      !!diff_head_pipeline&.complete_and_has_self_or_descendant_reports?(Ci::JobArtifact.of_report_type(:terraform))
+      !!last_completed_pipeline&.complete_and_has_self_or_descendant_reports?(Ci::JobArtifact.of_report_type(:terraform))
     else
-      diff_head_pipeline&.has_reports?(Ci::JobArtifact.of_report_type(:terraform))
+      last_completed_pipeline&.has_reports?(Ci::JobArtifact.of_report_type(:terraform))
     end
   end
 
@@ -2061,7 +2067,7 @@ class MergeRequest < ApplicationRecord
   end
 
   def has_codequality_mr_diff_report?
-    diff_head_pipeline&.has_codequality_mr_diff_report?
+    last_completed_pipeline&.has_codequality_mr_diff_report?
   end
 
   # TODO: this method and compare_test_reports use the same
@@ -2077,7 +2083,7 @@ class MergeRequest < ApplicationRecord
   end
 
   def has_codequality_reports?
-    diff_head_pipeline&.complete_and_has_reports?(Ci::JobArtifact.of_report_type(:codequality))
+    last_completed_pipeline&.complete_and_has_reports?(Ci::JobArtifact.of_report_type(:codequality))
   end
 
   def compare_codequality_reports
@@ -2097,7 +2103,7 @@ class MergeRequest < ApplicationRecord
   end
 
   def has_exposed_artifacts?
-    diff_head_pipeline&.has_exposed_artifacts?
+    last_completed_pipeline&.has_exposed_artifacts?
   end
 
   # TODO: this method and compare_test_reports use the same
@@ -2118,7 +2124,7 @@ class MergeRequest < ApplicationRecord
   def compare_reports(service_class, current_user = nil, report_type = nil, additional_params = {})
     with_reactive_cache(service_class.name, current_user&.id, report_type) do |data|
       unless service_class.new(project, current_user, id: id, report_type: report_type, additional_params: additional_params)
-        .latest?(comparison_base_pipeline(service_class), diff_head_pipeline, data)
+        .latest?(comparison_base_pipeline(service_class), last_completed_pipeline, data)
         raise InvalidateReactiveCache
       end
 
@@ -2128,15 +2134,15 @@ class MergeRequest < ApplicationRecord
 
   def has_sast_reports?
     if Feature.enabled?(:show_child_reports_in_mr_page, project)
-      !!diff_head_pipeline&.complete_or_manual? &&
-        !!diff_head_pipeline&.latest_report_builds_in_self_and_project_descendants(Ci::JobArtifact.of_report_type(:sast))&.exists?
+      !!last_completed_pipeline&.complete_or_manual? &&
+        !!last_completed_pipeline&.latest_report_builds_in_self_and_project_descendants(Ci::JobArtifact.of_report_type(:sast))&.exists?
     else
-      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:sast))
+      !!last_completed_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:sast))
     end
   end
 
   def has_secret_detection_reports?
-    !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:secret_detection))
+    !!last_completed_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:secret_detection))
   end
 
   def compare_sast_reports(current_user)
@@ -2328,7 +2334,7 @@ class MergeRequest < ApplicationRecord
 
   def comparison_base_pipeline(service_class)
     target_shas = [
-      diff_head_pipeline&.target_sha,
+      last_completed_pipeline&.target_sha,
       diff_base_sha,
       diff_start_sha
     ]
@@ -2341,7 +2347,7 @@ class MergeRequest < ApplicationRecord
   end
 
   def merge_base_pipeline
-    target_sha = diff_head_pipeline&.target_sha
+    target_sha = last_completed_pipeline&.target_sha
 
     return unless target_sha
 
@@ -2667,11 +2673,11 @@ class MergeRequest < ApplicationRecord
 
   def report_type_enabled?(report_type)
     if report_type == :license_scanning
-      ::Gitlab::LicenseScanning.scanner_for_pipeline(project, diff_head_pipeline).has_data?
+      ::Gitlab::LicenseScanning.scanner_for_pipeline(project, last_completed_pipeline).has_data?
     elsif report_type == :sast && Feature.enabled?(:show_child_reports_in_mr_page, project)
-      !!diff_head_pipeline&.latest_report_builds_in_self_and_project_descendants(::Ci::JobArtifact.of_report_type(report_type))&.exists?
+      !!last_completed_pipeline&.latest_report_builds_in_self_and_project_descendants(::Ci::JobArtifact.of_report_type(report_type))&.exists?
     else
-      !!diff_head_pipeline&.batch_lookup_report_artifact_for_file_type(report_type)
+      !!last_completed_pipeline&.batch_lookup_report_artifact_for_file_type(report_type)
     end
   end
 

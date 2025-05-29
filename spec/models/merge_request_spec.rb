@@ -3137,6 +3137,40 @@ RSpec.describe MergeRequest, factory_default: :keep, feature_category: :code_rev
 
       it { is_expected.to be_falsey }
     end
+
+    context 'when a previous pipline has coverage reports' do
+      let(:merge_request) { create(:merge_request, :with_coverage_reports) }
+      let!(:failed_pipeline) do
+        create(
+          :ci_pipeline,
+          :failed,
+          project: project,
+          ref: merge_request.source_branch,
+          sha: merge_request.diff_head_sha
+        )
+      end
+
+      before do
+        merge_request.update!(head_pipeline_id: failed_pipeline.id)
+      end
+
+      context 'but a new pipeline is running' do
+        let!(:head_pipeline) do
+          create(
+            :ci_pipeline,
+            :running,
+            project: project,
+            ref: merge_request.source_branch,
+            sha: merge_request.diff_head_sha
+          )
+        end
+
+        it 'finds coverage data from the previous successful run' do
+          merge_request.update!(head_pipeline_id: head_pipeline.id)
+          expect(subject).to be_truthy
+        end
+      end
+    end
   end
 
   describe '#has_codequality_mr_diff_report?' do

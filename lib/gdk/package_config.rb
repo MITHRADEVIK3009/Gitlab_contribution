@@ -21,7 +21,7 @@ module GDK
         package_name: 'workhorse',
         project_path: 'gitlab/workhorse',
         upload_path: 'build',
-        download_paths: ['gitlab/workhorse'],
+        download_paths: ['gitlab/workhorse', 'gitlab/tmp/tests/gitlab-workhorse'],
         platform_specific: true
       },
       graphql_schema: {

@@ -47,6 +47,10 @@ ifeq ($(workhorse_skip_compile),true)
 	@echo "Downloading gitlab-workhorse binaries (workhorse.skip_compile set to true)"
 	@echo "${DIVIDER}"
 	$(Q)support/package-helper workhorse download
+# WORKHORSE_TREE is needed in gitlab/tmp/tests/gitlab-workhorse so RSpec can detect the Workhorse version.
+# We remove it from gitlab/workhorse to avoid it showing up as untracked, which would
+# cause RSpec to rebuild GitLab Workhorse unnecessarily.
+	$(Q)rm -f gitlab/workhorse/WORKHORSE_TREE
 else
 	$(Q)$(MAKE) gitlab-workhorse-clean-bin
 	@echo

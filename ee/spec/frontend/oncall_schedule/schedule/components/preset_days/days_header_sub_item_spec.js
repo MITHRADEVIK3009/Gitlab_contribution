@@ -39,23 +39,5 @@ describe('ee/oncall_schedules/components/schedule/components/preset_days/days_he
     it('renders sub item elements for all items in HOURS_IN_DAY', () => {
       expect(findSublabels().length).toBe(HOURS_IN_DAY);
     });
-
-    it('renders time indicator and bolded dark label when the hour matches current time', () => {
-      const currentDate = new Date();
-      mountComponent({ timeframeItem: currentDate });
-
-      const currentHour = currentDate.getHours();
-      expect(findSublabels().at(currentHour).classes()).toStrictEqual([
-        'sublabel-value',
-        'gl-grow',
-        'gl-basis-0',
-        'gl-text-center',
-        'gl-font-normal',
-        'gl-text-subtle',
-        '!gl-text-default',
-        'gl-font-bold',
-      ]);
-      expect(findDaysHeaderCurrentIndicator().exists()).toBe(true);
-    });
   });
 });

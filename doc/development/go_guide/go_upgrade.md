@@ -197,4 +197,4 @@ projects with:
   - Geo Deployment
 
 #### Upgrade process for components:
-- [Gitaly]()
+- [Gitaly](https://go.dev/doc/devel/release#policy)

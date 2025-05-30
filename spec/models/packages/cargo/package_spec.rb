@@ -41,6 +41,10 @@ RSpec.describe Packages::Cargo::Package, type: :model, feature_category: :packag
 
       it { is_expected.to match_array([cargo_package]) }
     end
+
+    describe '#version' do
+      it_behaves_like 'validating version to be SemVer compliant for', :cargo_package
+    end
   end
 
   describe '#normalize_cargo_name' do

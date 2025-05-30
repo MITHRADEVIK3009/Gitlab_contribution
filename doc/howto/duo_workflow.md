@@ -2,6 +2,8 @@
 title: Duo Workflow
 ---
 
+This guide will help you set up a local copy of Duo Workflow, within the GDK environment. For more information, see [development of GitLab Duo Workflow](https://docs.gitlab.com/development/duo_workflow/).
+
 ## Prerequisites
 
 1. Set up [AI Gateway](gitlab_ai_gateway.md) locally.
@@ -35,6 +37,40 @@ title: Duo Workflow
       the GitLab Workflow extension at the GDK URL in the new profile.
    1. Tip 2: When you authenticate the GitLab extension in VS Code by running `>Gitlab: Authenticate` in the
       [command palette](https://code.visualstudio.com/docs/getstarted/userinterface#:~:text=VS%20Code%20is%20equally%20accessible,for%20the%20most%20common%20operations.), the GDK URL automatically populates with `https`. If you aren't running GDK with SSL, select "Manually enter instance URL" and enter your GDK URL.
+
+## Remote Execution
+
+[Remote Execution](https://gitlab.com/groups/gitlab-org/-/epics/16050) tasks are executed in pipeline jobs in Rails. In the back end, these are identified/triggered by the parameter `start_workflow = true`.
+
+To set up Remote Execution:
+
+1. Follow the steps to [create and register a local runner](https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/runner.md#create-and-register-a-local-runner) to your GDK. Follow the instructions to add a `docker` executor. For the image name, you can use an [Ubuntu image](https://hub.docker.com/_/ubuntu).
+1. Ensure the runner you created in step 1 is the one that will used for Remote Execution. You can manage runners by going to **Admin > CI/CD > Runners**.
+1. Optional. To view workflow execution logs in CI job logs, enable debug logging:
+
+   ```shell
+   gdk config set duo_workflow.debug true
+   gdk reconfigure
+   ```
+
+### Testing Remote Execution
+
+#### Option 1 - Start a Remote Execution Workflow via API Call
+
+1. Get an `api` scoped personal access token in your local GDK.
+1. Start a Remote Execution workflow with the API. Set the `project_id` to a valid project ID in your GDK:
+
+   ```shell
+   curl -H "Private-Token: $GDK_PAT" -XPOST "http://$GDK_BASE_URL/api/v4/ai/duo_workflows/workflows?project_id=1000000&start_workflow=true&goal=Create+a+file+called+hello.sh+that+prints+hello."
+   ```
+
+1. Check that the job has started in your browser: Go to the project referenced in step 2, and select **Build > Jobs**. The workflow job should be running there.
+
+#### Option 2 - Migrate a JenkinsFile to GitLab CI/CD
+
+1. Have a `Jenkinsfile` in your project. For examples, see [migrating from Jenkins](https://docs.gitlab.com/ci/migration/jenkins/#configuration-file). 
+1. Go to the `Jenkinsfile` in your browser, and select **Convert to GitLab CI/CD**. You should see a `Workflow started successfully` message.
+1. Go to **Build > Jobs** to view the jobs, or go to your merge requests to view the merge request created by GitLab Duo Workflow.
 
 ## Optional: Run a different branch of Duo Workflow Service
 

@@ -195,3 +195,6 @@ projects with:
   - Single GitLab Node
   - Reference Architecture Deployment
   - Geo Deployment
+
+#### Upgrade process for components:
+- [Gitaly]()

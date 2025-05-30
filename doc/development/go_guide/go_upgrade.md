@@ -198,4 +198,4 @@ projects with:
 
 #### Upgrade process for components
 
-- [Gitaly](https://go.dev/doc/devel/release#policy)
+- [Gitaly](go_upgrade_gitlay.md)

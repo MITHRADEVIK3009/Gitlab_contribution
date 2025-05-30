@@ -72991,6 +72991,9 @@ msgstr ""
 msgid "is read-only"
 msgstr ""
 
+msgid "is reserved and cannot be used"
+msgstr ""
+
 msgid "is too long (%{current_value}). The maximum size is %{max_size}."
 msgstr ""
 

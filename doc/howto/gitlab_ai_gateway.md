@@ -71,6 +71,16 @@ To check if your GDK repo is using the correct AI Gateway, go to `http://<your-g
 
 If you do not set up Google Cloud Platform (GCP) correctly, you might not be able to boot AI Gateway because AI Gateway checks the GCP credentials and access at boot time.
 
+Prerequisites:
+
+- Install the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install).
+- Optional. If you're using [`mise`](mise.md) for runtime version management, install `gcloud` using the version defined in [.tool-versions file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions#L3). At the moment, that version is `517.0.0`:
+
+```shell
+   mise install gcloud@517.0.0
+   mise use gcloud@517.0.0
+```    
+
 To set up GCP, you can do either of the following:
 
 - Use the existing project.
@@ -91,12 +101,6 @@ To check if you have access to this existing project, go to the [Google Cloud co
 If you do not have access, complete the [GCP access request template](https://gitlab.com/gitlab-com/it/infra/issue-tracker/-/issues/new?issuable_template=gcp_group_account_iam_update_request).
 
 #### Create a sandbox Google Cloud project
-
-Prerequisites:
-
-- Install the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install).
-- Optional. If you use [`mise`](mise.md) for runtime version
-  management, install `gcloud` with the [`asdf gcloud` plugin](https://github.com/jthegedus/asdf-gcloud).
 
 To create a sandbox Google Cloud project:
 

@@ -32,6 +32,7 @@ omniauth:
   google_oauth2:
     client_id: <google-client-id>
     client_secret: <google-client-secret>
+    enabled: true
 ```
 
 Then, in the GDK root directory run:

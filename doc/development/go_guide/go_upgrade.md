@@ -196,5 +196,5 @@ projects with:
   - Reference Architecture Deployment
   - Geo Deployment
 
-#### Upgrade process for components:
+#### Upgrade process for components
 - [Gitaly](https://go.dev/doc/devel/release#policy)

@@ -6,6 +6,13 @@ export default {
   PRESET_TYPES,
   HOURS_IN_DAY,
   mixins: [CommonMixin],
+  props: {
+    // eslint-disable-next-line vue/no-unused-properties -- timeframeItem is used in CommonMixin
+    timeframeItem: {
+      type: Date,
+      required: true,
+    },
+  },
   methods: {
     getSubItemValueClass(hour) {
       // Show dark color text only for the current hour

@@ -102,6 +102,46 @@ name and token of the group deploy token.
 When `gitlab-deploy-token` is defined in a group, the `CI_DEPLOY_USER` and `CI_DEPLOY_PASSWORD`
 CI/CD variables are available only to immediate child projects of the group.
 
+## Deploy Token expiration
+
+{{< history >}}
+
+- Deploy token expiry email notifications introduced in GitLab 18.3 [with a flag](../../../administration/feature_flags/_index.md) named `deploy_token_expiring_notifications`. Disabled by default.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
+The availability of deploy token expiry email notifications is controlled by a feature flag.
+For more information, see the history.
+
+{{< /alert >}}
+
+Deploy tokens expire on the date you define, at midnight, 00:00 AM UTC. A token with the expiration date of 2024-01-01 expires at 00:00:00 UTC on 2024-01-01.
+
+- GitLab runs a check at 1:00 AM UTC every day to identify deploy tokens that expire in the next 60 days. The owners and maintainers of these project deploy tokens are [notified by email](#deploy-token-expiry-emails).
+
+### Deploy token expiry emails
+
+{{< history >}}
+
+- 60,30,7 day expiry notifications [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/512197) in GitLab 18.3 [with a flag](../../../administration/feature_flags/_index.md) named `deploy_token_expiring_notifications`. Disabled by default.
+
+{{< /history >}}
+
+GitLab runs a check every day at 1:00 AM UTC to identify deploy tokens that are expiring in the near future. The project owners and maintainers of these tokens are notified by email when these tokens expire in a certain number of days:
+
+In GitLab 18.3 and later, project owners and maintainers of deploy tokens are notified by email when deploy tokens expire in:
+
+- 60 days
+- 30 days  
+- 7 days
+
+The notification system ensures that:
+
+- Only active (non-revoked) deploy tokens are considered for notifications.
+- Notifications are sent only once per interval (60, 30, and 7 days).
+
 ### GitLab deploy token security
 
 GitLab deploy tokens are long-lived, making them attractive for attackers.

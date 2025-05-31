@@ -1721,7 +1721,6 @@
 - './ee/spec/requests/groups/clusters_controller_spec.rb'
 - './ee/spec/requests/groups/contribution_analytics_spec.rb'
 - './ee/spec/requests/groups_controller_spec.rb'
-- './ee/spec/requests/groups/epics/epic_links_controller_spec.rb'
 - './ee/spec/requests/groups/group_members_controller_spec.rb'
 - './ee/spec/requests/groups/hook_logs_controller_spec.rb'
 - './ee/spec/requests/groups/labels_spec.rb'

@@ -1387,17 +1387,10 @@
     core-js "^3.29.1"
     mitt "^3.0.1"
 
-<<<<<<< HEAD
 "@gitlab/duo-ui@10.21.0":
   version "10.21.0"
   resolved "https://registry.yarnpkg.com/@gitlab/duo-ui/-/duo-ui-10.21.0.tgz#dffb3113756c91b89388f24a99736588e81357f7"
   integrity sha512-+ewrw+o1L4CjFyDP7c3yA2m8TIyOKQSs4nFayiduppCLhizGNIrmelTygO8i50k2ud6OiJMipirSEpEuapp8hw==
-=======
-"@gitlab/duo-ui@^10.10.0":
-  version "10.10.0"
-  resolved "https://registry.yarnpkg.com/@gitlab/duo-ui/-/duo-ui-10.10.0.tgz#a38fffee481976bee94564591407e8243a72d7fd"
-  integrity sha512-77+/bHgHHAsrv93tm4z1ubDv0S76LLZV4skaGRK20umtmRCGjWPL3V3m0smVDSZ/1chFojlbekyF0zJEcqpYeA==
->>>>>>> 21bd0bab1f5a (Update dependency @gitlab/duo-ui to ^10.10.0)
   dependencies:
     "@floating-ui/dom" "1.7.4"
     echarts "^5.3.2"

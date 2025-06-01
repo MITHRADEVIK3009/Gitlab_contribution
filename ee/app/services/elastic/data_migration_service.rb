@@ -5,6 +5,7 @@ module Elastic
     MIGRATIONS_PATH = 'ee/elastic/migrate'
     MIGRATION_REGEXP = /\A([0-9]+)_([_a-z0-9]*)\.rb\z/
     CACHE_TIMEOUT = 30.minutes
+    MAX_MIGRATIONS = 1000
 
     class << self
       def migration_files
@@ -76,8 +77,9 @@ module Elastic
           return false
         end
 
+        migrations_from_index_hash = load_migrations_from_index
         migrations(exclude_skipped: true).reverse.any? do |migration|
-          !migration_has_finished_uncached?(migration.name_for_key)
+          !!migrations_from_index_hash[migration.version]&.dig('_source', 'completed')
         end
       end
 
@@ -88,8 +90,9 @@ module Elastic
           return []
         end
 
+        migrations_from_index_hash = load_migrations_from_index
         migrations(exclude_skipped: true).select do |migration|
-          !migration_has_finished_uncached?(migration.name_for_key)
+          !!migrations_from_index_hash[migration.version]&.dig('_source', 'completed')
         end
       end
 
@@ -130,6 +133,27 @@ module Elastic
 
       def migrations_full_path
         Rails.root.join(MIGRATIONS_PATH, '**', '[0-9]*_*.rb').to_s
+      end
+
+      def load_migrations_from_index
+        migrations = migrations(exclude_skipped: true)
+        ids = migrations.map(&:version)
+        query = {
+          query: {
+            bool: {
+              filter: [
+                {
+                  terms: { _id: ids }
+                }
+              ]
+            }
+          }
+        }
+        results = helper.client.search(index: helper.migrations_index_name, body: query, size: MAX_MIGRATIONS)
+
+        results.dig('hits', 'hits').each_with_object({}) do |migration, result|
+          result[migration['_id'].to_i] = migration['_source']
+        end
       end
 
       def helper

@@ -221,6 +221,38 @@ RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shar
     end
   end
 
+  describe '.load_migrations_from_index' do
+    let(:migration1) { described_class.migrations[1] }
+    let(:migration2) { described_class.migrations[2] }
+
+    before do
+      # Ensure migrations are in the index
+      migration1.save!(completed: true)
+      migration2.save!(completed: false)
+      refresh_index!
+    end
+
+    it 'loads all migrations from the index in a single query' do
+      expect(described_class.helper.client).to receive(:search).once.and_call_original
+
+      result = described_class.load_migrations_from_index
+
+      expect(result).to be_a(Hash)
+      expect(result.keys).to include(migration1.version, migration2.version)
+      expect(result[migration1.version]['completed']).to be(true)
+      expect(result[migration2.version]['completed']).to be(false)
+    end
+
+    it 'respects the MAX_MIGRATIONS limit' do
+      expect(described_class.helper.client).to receive(:search)
+        .with(hash_including(size: described_class::MAX_MIGRATIONS))
+        .once
+        .and_call_original
+
+      described_class.load_migrations_from_index
+    end
+  end
+
   describe '.migration_halted_uncached?' do
     let(:migration) { described_class.migrations.last }
     let(:halted_response) { { _source: { state: { halted: true } } }.with_indifferent_access }

@@ -61,6 +61,8 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
     newProjectPath,
     hasIssueDateFilterFeature,
     timeTrackingLimitToHours,
+    initialEmail,
+    canCreateIssue,
   } = el.dataset;
 
   const isGroup = workspaceType === WORKSPACE_GROUP;
@@ -134,6 +136,8 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
       newProjectPath,
       hasIssueDateFilterFeature: parseBoolean(hasIssueDateFilterFeature),
       timeTrackingLimitToHours: parseBoolean(timeTrackingLimitToHours),
+      initialEmail,
+      canCreateIssue: parseBoolean(canCreateIssue),
     },
     mounted() {
       performanceMarkAndMeasure({

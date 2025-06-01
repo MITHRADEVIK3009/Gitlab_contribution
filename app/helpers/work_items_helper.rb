@@ -10,6 +10,8 @@ module WorkItemsHelper
       autocomplete_award_emojis_path: autocomplete_award_emojis_path,
       can_admin_label: can?(current_user, :admin_label, resource_parent).to_s,
       can_bulk_update: can?(current_user, :admin_issue, resource_parent).to_s,
+      can_create_issue:
+        resource_parent.is_a?(Project) ? can?(current_user, :create_issue, resource_parent).to_s : false,
       full_path: resource_parent.full_path,
       group_path: group&.full_path,
       issues_list_path:
@@ -21,6 +23,8 @@ module WorkItemsHelper
       new_comment_template_paths: new_comment_template_paths(group).to_json,
       report_abuse_path: add_category_abuse_reports_path,
       default_branch: resource_parent.is_a?(Project) ? resource_parent.default_branch_or_main : nil,
+      initial_email:
+        resource_parent.is_a?(Project) ? resource_parent.new_issuable_address(current_user, 'issue') : nil,
       initial_sort: current_user&.user_preference&.issues_sort,
       is_signed_in: current_user.present?.to_s,
       show_new_work_item: can?(current_user, :create_work_item, group).to_s,

@@ -81,6 +81,7 @@ import DateToken from '~/vue_shared/components/filtered_search_bar/tokens/date_t
 import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_root.vue';
 import { DEFAULT_PAGE_SIZE, issuableListTabs } from '~/vue_shared/issuable/list/constants';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import IssuableByEmail from '~/issuable/components/issuable_by_email.vue';
 import CreateWorkItemModal from '../components/create_work_item_modal.vue';
 import WorkItemHealthStatus from '../components/work_item_health_status.vue';
 import WorkItemDrawer from '../components/work_item_drawer.vue';
@@ -133,6 +134,7 @@ export default {
     CreateWorkItemModal,
     LocalBoard,
     WorkItemListHeading,
+    IssuableByEmail,
   },
   mixins: [glFeatureFlagMixin()],
   inject: [
@@ -150,6 +152,8 @@ export default {
     'isSignedIn',
     'showNewWorkItem',
     'workItemType',
+    'initialEmail',
+    'canCreateIssue',
   ],
   props: {
     eeWorkItemUpdateCount: {
@@ -584,6 +588,9 @@ export default {
     },
     showPageSizeSelector() {
       return this.workItems.length > 0;
+    },
+    showIssuableByEmail() {
+      return this.initialEmail && this.canCreateIssue;
     },
     tabCounts() {
       const { all, closed, opened } = this.workItemStateCounts;
@@ -1108,6 +1115,12 @@ export default {
         </template>
       </issuable-list>
     </template>
+    <issuable-by-email
+      v-if="showIssuableByEmail"
+      class="gl-pb-7 gl-pt-5 gl-text-center"
+      data-track-action="click_email_issue_project_issues_empty_work_items_page"
+      data-track-label="email_issue_project_issues_empty_work_items"
+    />
   </div>
 
   <div v-else>
@@ -1122,5 +1135,11 @@ export default {
         </template>
       </empty-state-without-any-issues>
     </slot>
+    <issuable-by-email
+      v-if="showIssuableByEmail"
+      class="gl-pb-7 gl-pt-5 gl-text-center"
+      data-track-action="click_email_issue_project_issues_empty_work_items_page"
+      data-track-label="email_issue_project_issues_empty_work_items"
+    />
   </div>
 </template>

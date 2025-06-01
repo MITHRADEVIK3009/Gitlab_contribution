@@ -26,6 +26,8 @@ module WorkItemsHelper
       initial_email:
         resource_parent.is_a?(Project) ? resource_parent.new_issuable_address(current_user, 'issue') : nil,
       initial_sort: current_user&.user_preference&.issues_sort,
+      reset_path:
+      resource_parent.is_a?(Project) ? new_issuable_address_project_path(resource_parent, issuable_type: 'issue') : nil,
       is_signed_in: current_user.present?.to_s,
       show_new_work_item: can?(current_user, :create_work_item, group).to_s,
       can_create_projects: can?(current_user, :create_projects, group).to_s,

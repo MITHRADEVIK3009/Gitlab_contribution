@@ -63,6 +63,7 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
     timeTrackingLimitToHours,
     initialEmail,
     canCreateIssue,
+    resetPath,
   } = el.dataset;
 
   const isGroup = workspaceType === WORKSPACE_GROUP;
@@ -138,6 +139,7 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
       timeTrackingLimitToHours: parseBoolean(timeTrackingLimitToHours),
       initialEmail,
       canCreateIssue: parseBoolean(canCreateIssue),
+      resetPath,
     },
     mounted() {
       performanceMarkAndMeasure({

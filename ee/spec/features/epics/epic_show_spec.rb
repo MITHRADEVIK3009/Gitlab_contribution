@@ -106,7 +106,7 @@ RSpec.describe 'Epic show', :js, feature_category: :portfolio_management do
       it 'autocompletes issues when "#" is input in the add item form', :aggregate_failures do
         add_existing_issue
         page.within('#atwho-ground-add-related-issues-form-input') do
-          expect(page).to have_selector('#at-view-issues', visible: true)
+          expect(page).to have_selector('#at-view-issues', :visible)
           expect(page).not_to have_selector('#at-view-epics')
           expect(page).to have_selector('.atwho-view-ul li', count: 1)
         end
@@ -116,7 +116,7 @@ RSpec.describe 'Epic show', :js, feature_category: :portfolio_management do
         add_existing_epic
         page.within('#atwho-ground-add-related-issues-form-input') do
           expect(page).not_to have_selector('#at-view-issues')
-          expect(page).to have_selector('#at-view-epics', visible: true)
+          expect(page).to have_selector('#at-view-epics', :visible)
           expect(page).to have_selector('.atwho-view-ul li', count: 5)
         end
       end
@@ -141,7 +141,7 @@ RSpec.describe 'Epic show', :js, feature_category: :portfolio_management do
       end
 
       it 'does not show thread filter dropdown' do
-        expect(find('#notes')).to have_selector('.js-discussion-filter-container', visible: false)
+        expect(find('#notes')).to have_selector('.js-discussion-filter-container', :hidden)
       end
 
       it 'has no limit on container width' do
@@ -154,7 +154,7 @@ RSpec.describe 'Epic show', :js, feature_category: :portfolio_management do
       wait_for_all_requests
 
       page.within('.related-items-tree-container') do
-        expect(page).to have_selector('#roadmap', visible: true)
+        expect(page).to have_selector('#roadmap', :visible)
         expect(page).not_to have_selector('[data-testid="related-items-tree"]')
       end
 
@@ -162,7 +162,7 @@ RSpec.describe 'Epic show', :js, feature_category: :portfolio_management do
       wait_for_all_requests
 
       page.within('.related-items-tree-container') do
-        expect(page).to have_selector('[data-testid="related-items-tree"]', visible: true)
+        expect(page).to have_selector('[data-testid="related-items-tree"]', :visible)
         expect(page).not_to have_selector('#roadmap')
       end
     end
@@ -277,7 +277,7 @@ RSpec.describe 'Epic show', :js, feature_category: :portfolio_management do
           page.within('.js-labels-list [data-testid="dropdown-content"]') do
             click_button label1.title
 
-            expect(find('li', text: label1.title)).to have_selector('.gl-icon', visible: true)
+            expect(find('li', text: label1.title)).to have_selector('.gl-icon', :visible)
           end
         end
 
@@ -353,7 +353,7 @@ RSpec.describe 'Epic show', :js, feature_category: :portfolio_management do
           open_colors_dropdown
 
           page.within('.js-colors-list [data-testid="dropdown-content"]') do
-            expect(find('li', text: 'Green')).to have_selector('.gl-icon', visible: true)
+            expect(find('li', text: 'Green')).to have_selector('.gl-icon', :visible)
           end
         end
       end

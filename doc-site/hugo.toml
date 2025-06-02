@@ -17,8 +17,8 @@ enableGitInfo = true
 [params]
 displayUpdatedDate = true
 [params.navbar.logo]
-path = "/favicon.ico"
-dark = "/favicon.ico"
+path = "favicon.ico"
+dark = "favicon.ico"
 [params.search]
 enable = true
 type = "flexsearch"

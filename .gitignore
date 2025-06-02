@@ -152,3 +152,4 @@
 Brewfile.lock.json
 haproxy/haproxy.cfg
 node_modules/
+/.combined-tool-versions

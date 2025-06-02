@@ -15,7 +15,7 @@ title: asdf
 
 `asdf` defers the management of installing and updating software to [plugins](https://github.com/asdf-vm/asdf-plugins).
 
-The [GDK `.tool-versions` file](../.tool-versions) contains the specifics plugins and versions GDK requires.
+The GDK `.tool-versions` file contains the specifics plugins and versions GDK requires.
 
 ## `asdf` benefits
 

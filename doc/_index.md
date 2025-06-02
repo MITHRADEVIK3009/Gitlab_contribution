@@ -1,5 +1,7 @@
 ---
 title: Install and configure GDK
+cascade:
+  type: docs
 ---
 
 [[_TOC_]]
@@ -23,7 +25,7 @@ To install GDK, you must:
      1. Install dependencies [using `mise`](#install-dependencies-using-mise) or [manually](#install-dependencies-manually).
      1. [Use GDK to install GitLab](#use-gdk-to-install-gitlab).
 
-Use a [supported operating system](../README.md#supported-platforms).
+Use a [supported operating system](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/README.md#supported-platforms).
 
 ## Install prerequisites
 

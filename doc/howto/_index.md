@@ -13,7 +13,7 @@ to learn how to contribute to GitLab.
 - [Browse your development GitLab server](browse.md)
 - [GDK commands](../gdk_commands.md)
 - [Installation, configuration, and development troubleshooting](../troubleshooting/_index.md)
-- [Cheat sheet](../../HELP): `gdk help`
+- [Cheat sheet](http://gitlab.com/gitlab-org/gitlab-development-kit/-/tree/main/HELP): `gdk help`
 
 ## Tips and tricks
 

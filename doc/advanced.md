@@ -6,7 +6,7 @@ The following are dependency installation instructions for systems other than
 those covered in the [main dependency installation instructions](_index.md#install-prerequisites).
 
 These instructions may contain advanced configuration options that
-[may not be officially supported](../README.md#installation).
+[may not be officially supported](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/README.md#installation).
 
 ## macOS
 
@@ -71,7 +71,7 @@ LTS release (16.04, 18.04, 20.04, 22.04) or higher, and Debian:
    ```
 
 1. Install NodeJS and Yarn.
-   1. Check the required versions of NodeJS in the [`.tool-versions`](../.tool-versions) file.
+   1. Check the required versions of NodeJS in the [`.tool-versions`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.tool-versions) file.
    1. Install any of the required versions of NodeJS [using one of the installation methods](https://nodejs.org/en/download/package-manager/), for example by using the `nodesource` repository or `nvm`. The following example uses `nvm`:
       1. Install [`nvm`](https://github.com/nvm-sh/nvm#installing-and-updating). This should automatically configure it for your shell as well.
       1. Install the required version by using `nvm`:
@@ -87,7 +87,7 @@ LTS release (16.04, 18.04, 20.04, 22.04) or higher, and Debian:
       ```
 
 1. Run `make bootstrap-packages`. This is a light subset of `make bootstrap` that runs
-   `apt-get update` and then `apt-get install` on the packages found in [`packages_debian.txt`](../packages_debian.txt).
+   `apt-get update` and then `apt-get install` on the packages found in [`packages_debian.txt`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/packages_debian.txt).
 
    ```shell
    make bootstrap-packages
@@ -98,8 +98,8 @@ LTS release (16.04, 18.04, 20.04, 22.04) or higher, and Debian:
    it.
 
 1. Install PostgreSQL.
-   1. Check the required _major_ versions of PostgreSQL in the [`.tool-versions`](../.tool-versions) file.
-      - Installation methods for PostgreSQL are typically limited to the latest _major_ version. When you select the version of PostgreSQL to install, you should only select the _major_ version. For example, if the [`.tool-versions`](../.tool-versions) file lists PostgreSQL version 13.6, install the latest version of PostgreSQL 13.
+   1. Check the required _major_ versions of PostgreSQL in the [`.tool-versions`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.tool-versions) file.
+      - Installation methods for PostgreSQL are typically limited to the latest _major_ version. When you select the version of PostgreSQL to install, you should only select the _major_ version. For example, if the [`.tool-versions`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.tool-versions) file lists PostgreSQL version 13.6, install the latest version of PostgreSQL 13.
    1. Install the selected _major_ version of PostgreSQL by using its official repository - [Debian](https://www.postgresql.org/download/linux/debian/), [Ubuntu](https://www.postgresql.org/download/linux/ubuntu/).
 
 1. Install MinIO.
@@ -110,14 +110,14 @@ LTS release (16.04, 18.04, 20.04, 22.04) or higher, and Debian:
    ```
 
 1. Install Go.
-   1. Check the required versions of Go in the [`.tool-versions`](../.tool-versions) file.
+   1. Check the required versions of Go in the [`.tool-versions`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.tool-versions) file.
    1. Install any of the required versions of Go via the official instructions:
       1. [Download the correct Go package](https://go.dev/dl/) for your machine.
       1. [Install the package](https://go.dev/doc/install).
    1. Alternative methods of installing Go are available, for example [goenv](https://github.com/syndbg/goenv). You can use these if the version is correct and the Go binary is available on the PATH.
 
 1. Install Ruby.
-   1. Check the required versions of Ruby in the [`.tool-versions`](../.tool-versions) file.
+   1. Check the required versions of Ruby in the [`.tool-versions`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.tool-versions) file.
    1. Install any of the required versions of Ruby [using one of the installation methods](https://www.ruby-lang.org/en/documentation/installation/), for example `rbenv` or `RVM`. The following example uses `rbenv`:
       1. Install [`rbenv`](https://github.com/rbenv/rbenv#using-package-managers).
       1. Install the [`ruby-build` plugin](https://github.com/rbenv/ruby-build#installation).
@@ -127,7 +127,7 @@ LTS release (16.04, 18.04, 20.04, 22.04) or higher, and Debian:
          rbenv install <RUBY_VERSION>
          ```
 
-      1. A [`.ruby-version`](../.ruby-version) file is provided in the GDK for convenience. When Ruby has been installed via a manager like `rbenv` it [follows what's given in this file](https://github.com/rbenv/rbenv#choosing-the-ruby-version). If you've installed a supported version that differs from the one given in this file you should update it accordingly in your checkout before installing GDK.
+      1. A [`.ruby-version`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.ruby-version) file is provided in the GDK for convenience. When Ruby has been installed via a manager like `rbenv` it [follows what's given in this file](https://github.com/rbenv/rbenv#choosing-the-ruby-version). If you've installed a supported version that differs from the one given in this file you should update it accordingly in your checkout before installing GDK.
 
 1. Reload your chosen shell to ensure everything is picked up, for example with `bash`:
 
@@ -498,7 +498,7 @@ redis go node icu krb5 gmake re2 GraphicsMagick p5-Image-ExifTool git-lfs minio 
 
 You can set up GDK on Windows by using the Windows Subsystem for Linux (version 2 only).
 
-Once WSL is set up, you can follow the same instructions for your Linux system. See [supported platforms](../README.md#supported-platforms).
+Once WSL is set up, you can follow the same instructions for your Linux system. See [supported platforms](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/README.md#supported-platforms).
 
 The prerequisites for WSL, and the use of `mise` to manage dependencies, are the same as for any other Linux installation.
 
@@ -563,7 +563,7 @@ Additionally, using a directory path in Windows file system mount points (such a
 
 WSL allocates up to 50% of your RAM by default for the Linux OS.
 
-Increase the allocation to WSL to meet the minimum requirements. See [Supported methods](../README.md#supported-methods).
+Increase the allocation to WSL to meet the minimum requirements. See [Supported methods](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/README.md#supported-methods).
 
 ## Apply custom patches for Ruby
 

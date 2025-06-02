@@ -7,11 +7,11 @@ title: Managing Go versions
 
 ## Overview
 
-This document outlines the complete Go version upgrade process for Gitlay, including:
+This document outlines the complete Go version upgrade process for Gitaly, including:
 
 - Identifying all files that need to be updated (go.mod files, CI configuration, README, etc.)
 - Understanding dependencies on other repositories (like CNG)
-- Prerequisites for adding next versions in the gitaly config matrix
+- Prerequisites for adding next versions in the Gitaly config matrix
 
 ## List of files to be modified
 

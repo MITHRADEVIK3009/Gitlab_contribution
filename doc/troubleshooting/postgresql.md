@@ -171,6 +171,17 @@ To resolve this, reinstall PostgreSQL with:
 brew reinstall postgresql@12
 ```
 
+You might see the following error during PostreSQL reinstallation:
+
+```plaintext
+configure: error: ICU library not found
+If you have ICU already installed, see config.log for details on the
+failure.  It is possible the compiler isn't looking in the proper directory.
+Use --without-icu to disable ICU support.
+```
+
+If this happens, try running `gdk update`. It will use correct environment variables for the installation on macOS.
+
 ## ActiveRecord::PendingMigrationError at /
 
 After running the GitLab Development Kit using `gdk start` and browsing to `http://localhost:3000/`, you may see an error page that says `ActiveRecord::PendingMigrationError at /. Migrations are pending`.

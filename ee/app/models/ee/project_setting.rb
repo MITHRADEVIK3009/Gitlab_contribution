@@ -10,6 +10,8 @@ module EE
 
       belongs_to :push_rule
 
+      after_initialize :set_default_duo_features_enabled, if: :new_record?
+
       scope :has_vulnerabilities, -> { where('has_vulnerabilities IS TRUE') }
       scope :duo_features_set, ->(setting) { where(duo_features_enabled: setting) }
 
@@ -58,6 +60,15 @@ module EE
 
     def has_confluence?
       super && !::Integrations::Confluence.blocked_by_settings?(log: true)
+    end
+
+    private
+
+    def set_default_duo_features_enabled
+      return unless duo_features_enabled.nil?
+
+      # Inherit from application settings for new projects
+      self.duo_features_enabled = Gitlab::CurrentSettings.current_application_settings.duo_features_enabled
     end
   end
 end

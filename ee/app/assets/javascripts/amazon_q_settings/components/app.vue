@@ -244,7 +244,7 @@ export default {
     'AmazonQ|I understand that by selecting Save changes, GitLab creates a service account for Amazon Q and sends its credentials to AWS. Use of the Amazon Q Developer capabilities as part of GitLab Duo with Amazon Q is governed by the %{helpStart}AWS Customer Agreement%{helpEnd} or other written agreement between you and AWS governing your use of AWS services. Amazon Q Developer processes data across all US Regions and makes cross-region API calls when your requests require it.',
   ),
   I18N_WARNING_OFF_BY_DEFAULT: s__(
-    'AmazonQ|Amazon Q will be turned off by default, but still be available to any groups or projects that have previously enabled it.',
+    'AmazonQ|Amazon Q will be turned off by default for all groups, projects, and newly created projects.',
   ),
   I18N_WARNING_NEVER_ON: s__(
     'AmazonQ|Amazon Q will be turned off for all groups, subgroups, and projects, even if they have previously enabled it.',

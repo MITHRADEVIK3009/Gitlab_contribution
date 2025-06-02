@@ -10,6 +10,8 @@ module EE
 
       cascading_attr :duo_features_enabled, :model_prompt_cache_enabled
 
+      after_initialize :set_default_duo_features_enabled, if: :new_record?
+
       scope :requiring_dormant_member_review, ->(limit) do
         # look for settings that have not been reviewed in more than
         # 18 hours (catering for 6-hourly review schedule)
@@ -226,6 +228,13 @@ module EE
         return if experiment_settings_allowed?
 
         errors.add(:experiment_features_enabled, _("Experiment features' settings not allowed."))
+      end
+
+      def set_default_duo_features_enabled
+        return unless duo_features_enabled.nil?
+
+        # Inherit from application settings for new namespaces
+        self.duo_features_enabled = Gitlab::CurrentSettings.current_application_settings.duo_features_enabled
       end
     end
 

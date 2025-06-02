@@ -2,8 +2,6 @@
 title: Cells
 ---
 
-[[_TOC_]]
-
 ## GDK Cells numbering
 
 When you set up Cells locally on GDK. `cells.instance_count` represents the number additional cells, in additional

@@ -2,8 +2,6 @@
 title: GDK maintenance
 ---
 
-[[_TOC_]]
-
 ## Accessing CI/CD variables
 
 Project CI/CD variables are set in <https://gitlab.com/gitlab-org/gitlab-development-kit/-/settings/ci_cd>. All users with the Maintainer role

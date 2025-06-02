@@ -321,6 +321,8 @@ CREATE TABLE projects (
     project_namespace_id bigint,
     hidden boolean DEFAULT false NOT NULL,
     organization_id bigint,
+    repository_updated_at timestamp without time zone,
+    wiki_repository_updated_at timestamp without time zone,
     CONSTRAINT check_1a6f946a8a CHECK ((organization_id IS NOT NULL)),
     CONSTRAINT check_fa75869cb1 CHECK ((project_namespace_id IS NOT NULL))
 );

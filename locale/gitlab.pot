@@ -71504,6 +71504,9 @@ msgstr ""
 msgid "You can create a new one or check them in your %{link_start}access tokens%{link_end} settings."
 msgstr ""
 
+msgid "You can create a new one or check them in your %{link_start}deploy tokens%{link_end} settings."
+msgstr ""
+
 msgid "You can create a new one or check them in your %{pat_link_start}personal access tokens%{pat_link_end} settings."
 msgstr ""
 
@@ -71516,7 +71519,7 @@ msgstr ""
 msgid "You can create a new one or check them in your access token settings: %{target_url}"
 msgstr ""
 
-msgid "You can create a new one or check them in your deploy token settings: %{target_url}"
+msgid "You can create a new one or check them in your deploy tokens settings: %{target_url}"
 msgstr ""
 
 msgid "You can create a new one or check them in your personal access tokens settings %{pat_link}."
@@ -72337,9 +72340,6 @@ msgstr ""
 msgid "Your current password is required to register a two-factor authenticator app."
 msgstr ""
 
-msgid "Your deploy token %{token_name} for %{project_path} will expire in %{days_to_expire} or less."
-msgstr ""
-
 msgid "Your deploy token will expire in %{days_to_expire} days or less"
 msgstr ""
 
@@ -72478,6 +72478,12 @@ msgid "Your profile"
 msgstr ""
 
 msgid "Your project %{project_name} has been marked for deletion and will be removed in %{days}."
+msgstr ""
+
+msgid "Your project deploy token %{codeOpen}%{token_name}%{codeClose} for %{codeOpen}%{project_path}%{codeClose} will expire in %{days_to_expire} or less."
+msgstr ""
+
+msgid "Your project deploy token %{token_name} for %{project_path} will expire in %{days_to_expire} or less."
 msgstr ""
 
 msgid "Your projects"

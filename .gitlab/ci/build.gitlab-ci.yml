@@ -19,7 +19,7 @@ build-docs:
     expire_in: 1 week
   variables:
     GIT_SUBMODULE_STRATEGY: recursive
-    GIT_SUBMODULE_PATHS: doc-site/themes/hugo-geekdoc
+    GIT_SUBMODULE_PATHS: doc-site/themes/hextra
     GIT_SUBMODULE_DEPTH: 1
 
 release-image:

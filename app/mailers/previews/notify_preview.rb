@@ -112,6 +112,10 @@ class NotifyPreview < ActionMailer::Preview
     Notify.access_token_about_to_expire_email(user, ['%w', '%w']).message
   end
 
+  def deploy_token_about_to_expire_mail
+    Notify.deploy_token_about_to_expire_mail(user, 'token_name', project)
+  end
+
   def ssh_key_expired_email
     fingerprints = []
     Notify.ssh_key_expired_email(user, fingerprints).message

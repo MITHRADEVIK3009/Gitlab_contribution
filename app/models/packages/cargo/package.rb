@@ -36,10 +36,6 @@ module Packages
           errors.add(:name, _("is reserved and cannot be used"))
         end
       end
-
-      def normalized_cargo_name
-        name.gsub(/#{Gitlab::Regex::Packages::CARGO_NORMALIZED_NAME_REGEX_STRING}/o, '-').downcase
-      end
     end
   end
 end

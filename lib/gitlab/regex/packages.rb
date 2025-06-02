@@ -10,8 +10,6 @@ module Gitlab
 
       PYPI_NORMALIZED_NAME_REGEX_STRING = '[-_.]+'
 
-      CARGO_NORMALIZED_NAME_REGEX_STRING = '[_-]'
-
       # see https://github.com/apache/maven/blob/c1dfb947b509e195c75d4275a113598cf3063c3e/maven-artifact/src/main/java/org/apache/maven/artifact/Artifact.java#L46
       MAVEN_SNAPSHOT_DYNAMIC_PARTS = /\A.{0,1000}(-\d{8}\.\d{6}-\d+).{0,1000}\z/
 

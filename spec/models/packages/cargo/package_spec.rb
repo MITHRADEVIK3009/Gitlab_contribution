@@ -46,26 +46,4 @@ RSpec.describe Packages::Cargo::Package, type: :model, feature_category: :packag
       it_behaves_like 'validating version to be SemVer compliant for', :cargo_package
     end
   end
-
-  describe '#normalize_cargo_name' do
-    let_it_be(:cargo_package) { create(:cargo_package) }
-
-    subject { cargo_package.normalized_cargo_name }
-
-    where(:package_name, :normalized_name) do
-      [
-        ['ASDF',           'asdf'],
-        ['a-B_c-d',        'a-b-c-d'],
-        ['a-------b-c__d', 'a-------b-c--d']
-      ]
-    end
-
-    with_them do
-      before do
-        cargo_package.update_column(:name, package_name)
-      end
-
-      it { is_expected.to eq(normalized_name) }
-    end
-  end
 end

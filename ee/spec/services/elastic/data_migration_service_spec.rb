@@ -233,7 +233,7 @@ RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shar
     end
 
     it 'loads all migrations from the index in a single query' do
-      expect(described_class.helper.client).to receive(:search).once.and_call_original
+      expect(described_class.send(:helper).client).to receive(:search).once.and_call_original
 
       result = described_class.load_migrations_from_index
 
@@ -244,7 +244,7 @@ RSpec.describe Elastic::DataMigrationService, :elastic, :clean_gitlab_redis_shar
     end
 
     it 'respects the MAX_MIGRATIONS limit' do
-      expect(described_class.helper.client).to receive(:search)
+      expect(described_class.send(:helper).client).to receive(:search)
         .with(hash_including(size: described_class::MAX_MIGRATIONS))
         .once
         .and_call_original

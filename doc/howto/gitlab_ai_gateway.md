@@ -74,11 +74,11 @@ If you do not set up Google Cloud Platform (GCP) correctly, you might not be abl
 Prerequisites:
 
 - Install the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install).
-- Optional. If you're using [`mise`](mise.md) for runtime version management, install `gcloud` using the version defined in [.tool-versions file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions#L3). At the moment, that version is `517.0.0`:
+- Optional. If you're using [`mise`](mise.md) for runtime version management, install `gcloud` using the version defined in [.tool-versions file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions#L3) :
 
 ```shell
-   mise install gcloud@517.0.0
-   mise use gcloud@517.0.0
+   mise install gcloud@_VERSION_
+   mise use gcloud@_VERSION_
 ```    
 
 To set up GCP, you can do either of the following:

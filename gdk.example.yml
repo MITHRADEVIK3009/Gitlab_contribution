@@ -1,3 +1,8 @@
+# This file is auto-generated to act as reference for all the possible settings.
+#
+# DO NOT copy this file to gdk.yml!
+#
+# To configure GDK, start with an empty gdk.yml or use `gdk config` to manage your config.
 ---
 action_cable:
   worker_pool_size: 4

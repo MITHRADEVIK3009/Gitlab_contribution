@@ -4,8 +4,6 @@ cascade:
   type: docs
 ---
 
-[[_TOC_]]
-
 GitLab Development Kit (GDK) provides a local environment for developing GitLab and related projects. For example:
 
 - [Gitaly](https://gitlab.com/gitlab-org/gitaly).

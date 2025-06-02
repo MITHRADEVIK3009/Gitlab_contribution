@@ -2,8 +2,6 @@
 title: Troubleshooting PostgreSQL
 ---
 
-[[_TOC_]]
-
 The following are possible solutions to problems you might encounter with PostgreSQL and GDK.
 
 ## Postgres 16.8 installation

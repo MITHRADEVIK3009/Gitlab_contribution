@@ -24,6 +24,7 @@ class ProjectWiki < Wiki
     # Update activity columns, this is done synchronously to avoid
     # replication delays in Geo.
     project.touch(:last_activity_at, :last_repository_updated_at)
+    project.touch(:last_activity_at, :wiki_repository_updated_at)
   end
 
   override :after_post_receive

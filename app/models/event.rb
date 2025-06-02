@@ -474,6 +474,9 @@ class Event < ApplicationRecord
     Project.unscoped.where(id: project_id)
       .where("last_repository_updated_at < ? OR last_repository_updated_at IS NULL", REPOSITORY_UPDATED_AT_INTERVAL.ago)
       .touch_all(:last_repository_updated_at, time: created_at)
+    Project.unscoped.where(id: project_id)
+      .where("repository_updated_at < ? OR repository_updated_at IS NULL", REPOSITORY_UPDATED_AT_INTERVAL.ago)
+      .touch_all(:repository_updated_at, time: created_at)
   end
 
   def design_action_names

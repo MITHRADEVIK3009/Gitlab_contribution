@@ -1,3 +1,4 @@
+
 <%= _('Hi %{username}!') % { username: sanitize_name(@user.name) } %>
 
 <%= _('Your deploy token %{token_name} for %{project_path} will expire in %{days_to_expire} or less.') % { days_to_expire: pluralize(@days_to_expire, _('day')), token_name: @token_name, project_path: @project.full_path } %>

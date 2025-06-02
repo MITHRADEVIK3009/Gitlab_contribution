@@ -71343,6 +71343,9 @@ msgstr ""
 msgid "You can create a new one or check them in your %{link_start}access tokens%{link_end} settings."
 msgstr ""
 
+msgid "You can create a new one or check them in your %{link_start}deploy token settings%{link_end}."
+msgstr ""
+
 msgid "You can create a new one or check them in your %{pat_link_start}personal access tokens%{pat_link_end} settings."
 msgstr ""
 

@@ -71516,6 +71516,9 @@ msgstr ""
 msgid "You can create a new one or check them in your access token settings: %{target_url}"
 msgstr ""
 
+msgid "You can create a new one or check them in your deploy token settings: %{target_url}"
+msgstr ""
+
 msgid "You can create a new one or check them in your personal access tokens settings %{pat_link}."
 msgstr ""
 
@@ -72332,6 +72335,12 @@ msgid "Your current password is required to register a new device."
 msgstr ""
 
 msgid "Your current password is required to register a two-factor authenticator app."
+msgstr ""
+
+msgid "Your deploy token %{token_name} for %{project_path} will expire in %{days_to_expire} or less."
+msgstr ""
+
+msgid "Your deploy token will expire in %{days_to_expire} days or less"
 msgstr ""
 
 msgid "Your deployment services will be broken, you will need to manually fix the services after renaming."

@@ -13,6 +13,7 @@ cd doc-site/themes/hugo-geekdoc
 npm install
 npm run build
 cd ../..
+mise install
 ```
 
 To start the development server:

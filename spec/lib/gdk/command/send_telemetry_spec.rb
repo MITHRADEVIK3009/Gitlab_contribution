@@ -10,16 +10,30 @@ RSpec.describe GDK::Command::SendTelemetry do
 
   before do
     allow(GDK::Output).to receive(:puts)
-    allow(GDK::Output).to receive(:debug)
+    allow(GDK::Output).to receive(:warn)
     allow(GDK::Telemetry).to receive(:send_custom_event)
   end
 
   describe '#run' do
-    it 'returns true and sends telemetry when metric and value are given' do
+    it 'sends telemetry when metric and value are given' do
       result = command.run([metric, value])
 
-      expect(GDK::Telemetry).to have_received(:send_custom_event).with(metric, value)
-      expect(GDK::Output).to have_received(:debug).with("Telemetry event sent: metric=#{metric}, value=#{value}")
+      expect(GDK::Telemetry).to have_received(:send_custom_event).with(metric, value, extras: {})
+      expect(result).to be(true)
+    end
+
+    it 'sends telemetry with extras when extra arguments are given' do
+      result = command.run([metric, value, '--extra=foo:bar', '--extra=bar:baz'])
+
+      expect(GDK::Telemetry).to have_received(:send_custom_event).with(metric, value, extras: { 'foo' => 'bar', 'bar' => 'baz' })
+      expect(result).to be(true)
+    end
+
+    it 'warns and ignores invalid extra arguments' do
+      result = command.run([metric, value, '--extra=invalid', '--extra=foo:bar'])
+
+      expect(GDK::Telemetry).to have_received(:send_custom_event).with(metric, value, extras: { 'foo' => 'bar' })
+      expect(GDK::Output).to have_received(:warn).with('Invalid --extra format: --extra=invalid')
       expect(result).to be(true)
     end
 

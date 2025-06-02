@@ -171,6 +171,9 @@ compile_workhorse() {
   echo "Moving binaries to build directory..."
   mv gitlab-* build
 
+  echo "Writing WORKHORSE_TREE file..."
+  git rev-parse HEAD:workhorse > build/WORKHORSE_TREE
+
   generate_metadata build
   generate_checksums build
 

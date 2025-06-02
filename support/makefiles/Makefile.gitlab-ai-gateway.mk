@@ -34,7 +34,7 @@ gitlab-ai-gateway-gcloud-setup:
 	@echo "${DIVIDER}"
 	@echo "Logging into Google Cloud for ${gitlab_ai_gateway_dir}"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitlab_ai_gateway_dir} && gcloud auth application-default login
+	$(Q)support/asdf-exec ${gitlab_ai_gateway_dir} gcloud auth application-default login
 
 .PHONY: gitlab-ai-gateway-update
 ifeq ($(gitlab_ai_gateway_enabled),true)

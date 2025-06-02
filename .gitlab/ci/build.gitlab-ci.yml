@@ -11,11 +11,6 @@ build-docs:
     - .rules:deploy-pages
   image: ${GITLAB_DEPENDENCY_PROXY}hugomods/hugo:node-lts-${HUGO_VERSION}
   script:
-    # Build the theme assets
-    - cd doc-site/themes/hugo-geekdoc
-    - npm install
-    - npm run build
-    - cd ../../
     # Build the documentation site
     - hugo --minify --contentDir ../doc --destination ../public --baseURL "${CI_PAGES_URL}"
   artifacts:

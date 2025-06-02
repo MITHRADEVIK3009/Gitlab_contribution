@@ -1,6 +1,6 @@
 baseURL = "http://localhost"
-title = "GDK Docs"
-theme = "hugo-geekdoc"
+title = "GitLab Development Kit"
+theme = "hextra"
 contentDir = "../doc"
 
 pluralizeListTitles = false
@@ -12,27 +12,57 @@ disablePathToLower = true
 
 # Required if you want to render robots.txt template
 enableRobotsTXT = true
+enableGitInfo = true
 
 [params]
-  # Enable TOC globally
-  geekdocToC = true
+displayUpdatedDate = true
+[params.navbar.logo]
+path = "/favicon.ico"
+dark = "/favicon.ico"
+[params.search]
+enable = true
+type = "flexsearch"
+[params.search.flexsearch]
+index = "content"
 
-  # Set ToC level
-  geekdocToCLevel = 3
+[[menu.main]]
+name = "Install"
+pageRef = "/"
+weight = 1
+[[menu.main]]
+name = "Getting started"
+pageRef = "/howto"
+weight = 2
+[[menu.main]]
+name = "Troubleshooting"
+pageRef = "/troubleshooting"
+weight = 3
+[[menu.main]]
+name = "Search"
+weight = 4
+[menu.main.params]
+type = "search"
+[[menu.main]]
+name = "Source"
+weight = 5
+url = "https://gitlab.com/gitlab-org/gitlab-development-kit/"
+[menu.main.params]
+icon = "gitlab"
 
 # Needed for mermaid shortcodes
 [markup]
-  [markup.goldmark.renderer]
-    # Needed for mermaid shortcode or when nesting shortcodes (e.g. img within
-    # columns or tabs)
-    unsafe = true
-  [markup.tableOfContents]
-    startLevel = 1
-    endLevel = 9
+defaultMarkdownHandler = 'goldmark'
+[markup.goldmark.renderer]
+# Needed for mermaid shortcode or when nesting shortcodes (e.g. img within
+# columns or tabs)
+unsafe = true
+[markup.tableOfContents]
+startLevel = 1
+endLevel = 9
+[markup.goldmark.parser]
+autoHeadingID = true
+autoHeadingIDType = "github"
 
-  [markup.goldmark.parser]
-    autoHeadingID = true
-    autoHeadingIDType = "github"
 
 [taxonomies]
-   tag = "tags"
+tag = "tags"

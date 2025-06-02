@@ -33,7 +33,7 @@ GDK can be configured using [`gdk.yml`](#gdkyml) configuration file.
 You can override the GDK default settings with a `gdk.yml` in the GDK root,
 which is the only supported configuration method.
 
-To see available configuration settings, see [`gdk.example.yml`](../gdk.example.yml).
+To see available configuration settings, see [`gdk.example.yml`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/gdk.example.yml).
 
 This file contains all possible settings with example values. Note
 that these values may not be the default that GDK uses.

@@ -46,7 +46,7 @@ alt="Workspaces overview page">
 
 ### Run GDK in your workspace
 
-1. The _Bootstrap GDK_ task starts automatically when a workspace is opened, executing the [bootstrap script](../../support/gitlab-remote-development/setup_workspace.rb).
+1. The _Bootstrap GDK_ task starts automatically when a workspace is opened, executing the [bootstrap script](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/support/gitlab-remote-development/setup_workspace.rb).
 1. After the bootstrap script finishes, you'll see a prompt asking if you want to send duration data.
 1. After responding, enter any command to close the task terminal.
 

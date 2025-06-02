@@ -11,6 +11,7 @@ build-docs:
     - .rules:deploy-pages
   image: ${GITLAB_DEPENDENCY_PROXY}hugomods/hugo:node-lts-${HUGO_VERSION}
   script:
+    - apk add git
     # Build the documentation site
     - cd doc-site
     - hugo --minify --contentDir ../doc --destination ../public --baseURL "${CI_PAGES_URL}"

@@ -10,7 +10,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::AwsSecretsManager::Secret, feature_cat
   end
 
   describe 'validations' do
-    context 'when all config value is correct' do
+    context 'when all config values are correct' do
       let(:config) do
         {
           secret_id: 'name',

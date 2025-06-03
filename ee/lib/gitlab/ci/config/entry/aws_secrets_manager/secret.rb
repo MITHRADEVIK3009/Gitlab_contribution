@@ -17,7 +17,6 @@ module Gitlab
               validates :config, type: Hash, allowed_keys: ALLOWED_KEYS
               validate :validate_secret_id
               validate :validate_version_info
-              validate :validate_version_info
               validates :region, type: String, allow_nil: true
             end
 

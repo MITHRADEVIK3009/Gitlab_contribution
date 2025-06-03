@@ -55,6 +55,8 @@ class EnsureRunnerTaggingsExistTry2 < Gitlab::Database::Migration[2.2]
   # removed, but that is generally better than the alternative of
   # missing taggings altogether.
   def needs_migration?
+    return true if ENV.key?('FORCE_COPY_RUNNER_TAGGINGS')
+
     old_count = disable_statement_timeout do
       connection.select_value(%(SELECT COUNT(*) FROM taggings WHERE taggable_type = 'Ci::Runner'))
     end

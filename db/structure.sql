@@ -18956,12 +18956,10 @@ ALTER SEQUENCE packages_build_infos_id_seq OWNED BY packages_build_infos.id;
 
 CREATE TABLE packages_cargo_metadata (
     package_id bigint NOT NULL,
-    name text,
     index_content jsonb,
     project_id bigint NOT NULL,
     created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT check_a673254846 CHECK ((char_length(name) <= 64))
+    updated_at timestamp with time zone NOT NULL
 );
 
 CREATE TABLE packages_cleanup_policies (
@@ -38578,8 +38576,6 @@ CREATE UNIQUE INDEX p_ci_workloads_pipeline_id_idx ON ONLY p_ci_workloads USING 
 CREATE UNIQUE INDEX p_knowledge_graph_replicas_namespace_id_and_zoekt_node_id ON ONLY p_knowledge_graph_replicas USING btree (knowledge_graph_enabled_namespace_id, zoekt_node_id, namespace_id);
 
 CREATE INDEX package_name_index ON packages_packages USING btree (name);
-
-CREATE INDEX packages_cargo_medata_on_name ON packages_cargo_metadata USING btree (name);
 
 CREATE INDEX packages_packages_failed_verification ON packages_package_files USING btree (verification_retry_at NULLS FIRST) WHERE (verification_state = 3);
 

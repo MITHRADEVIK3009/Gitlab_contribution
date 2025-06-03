@@ -3,7 +3,6 @@
 FactoryBot.define do
   factory :cargo_metadatum, class: 'Packages::Cargo::Metadatum' do
     package { association(:cargo_package) }
-    name { package.name }
     project { package.project }
 
     index_content do

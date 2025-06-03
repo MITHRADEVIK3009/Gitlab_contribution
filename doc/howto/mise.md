@@ -28,7 +28,7 @@ To migrate to `mise`, follow these steps from your GDK directory:
 1. Run the migration command:
 
    ```shell
-   bundle exec rake mise:migrate
+   gdk rake mise:migrate
    ```
 
    This Rake task automatically:

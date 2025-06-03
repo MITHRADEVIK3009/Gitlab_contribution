@@ -57,7 +57,7 @@ conflicting port numbers.
 For example, to start GDK ports at `5000` instead of the default `3000`:
 
 1. Run `gdk config set port_offset 5000` to update `gdk.yml`.
-1. Run `bundle exec rake claimed_ports` to verify the change.
+1. Run `gdk rake claimed_ports` to verify the change.
 1. Run `gdk reconfigure` to apply the configuration changes.
 
 Now, GDK runs on port 5000, workhorse on 5007 etc.

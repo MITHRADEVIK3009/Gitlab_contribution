@@ -44,6 +44,7 @@ If you use `zsh` than this should do the trick:
 
 ```shell
 echo 'eval "$(mise activate zsh)"' >> ~/.zshrc
+source ~/.zshrc
 ```
 
 ## Mise not reading default configuration file

@@ -47,6 +47,11 @@ echo 'eval "$(mise activate zsh)"' >> ~/.zshrc
 source ~/.zshrc
 ```
 
+If you are seeing warnings like `mise WARN missing: ruby@3.3.8`, run `mise install` to install the missing Ruby versions.
+
+If after that, the `gdk` command is still missing, run `gem install gitlab-development-kit` and optionally `mise reshim`
+to install the [GDK gem](https://rubygems.org/gems/gitlab-development-kit) that includes the command.
+
 ## Mise not reading default configuration file
 
 In some cases, you may get into a situation where `mise` doesn't read/parse your existing config. In this state, `mise config` will return an empty list, despite your config being stored in a known config path (e.g. `~/.config/mise/config.toml`)

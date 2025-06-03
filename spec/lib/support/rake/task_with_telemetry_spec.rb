@@ -4,6 +4,7 @@ RSpec.describe Support::Rake::TaskWithTelemetry do
   let(:rake) { Rake::Application.new }
 
   before do
+    allow(GDK::Output).to receive(:warn).with('Please use "gdk rake [...]" instead of "bundle exec rake [...]".')
     rake.load_rakefile
   end
 

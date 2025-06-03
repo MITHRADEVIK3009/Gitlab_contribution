@@ -24,6 +24,10 @@ enable = true
 type = "flexsearch"
 [params.search.flexsearch]
 index = "content"
+[params.editURL]
+enable = true
+base = "https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc"
+baseCommunity = "https://gitlab.com/gitlab-community/gitlab-org/gitlab-development-kit/-/blob/main/doc"
 
 [[menu.main]]
 name = "Install"

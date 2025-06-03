@@ -1,15 +1,19 @@
 # frozen_string_literal: true
 
-require 'spec_helper'
+require "fast_spec_helper"
 
+# rubocop:disable RSpec/VerifiedDoubleReference -- We're using the quoted version so we can use fast_spec_helper
 RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::WorkspaceErrorsObserver, feature_category: :workspaces do
-  let_it_be(:user) { create(:user) }
-  let_it_be(:namespace) { create(:group, developers: user) }
-  let_it_be(:project) { create(:project, namespace: namespace) }
+  let(:user) { instance_double("User") }
+  let(:project) { instance_double("Project") }
+  let(:internal_events_class) { class_double("Gitlab::InternalEvents") }
+  let(:event_name) { "create_workspace_result" }
+  let(:label) { "failed" }
+  let(:category) { described_class.to_s }
   let(:context) do
     {
       user: user,
-      internal_events_class: Gitlab::InternalEvents,
+      internal_events_class: internal_events_class,
       params: {
         project: project
       }
@@ -23,15 +27,21 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::WorkspaceErrorsOb
     )
   end
 
-  describe '.observe' do
-    let(:err_message) { message.class.name.demodulize  }
+  subject(:returned_value) do
+    described_class.observe(message)
+  end
 
-    it 'tracks a failed event with the error class and increases failure metric' do
-      expect { described_class.observe(message) }
-        .to trigger_internal_events('create_workspace_result')
-        .with(user: user, project: project, additional_properties: { label: 'failed',
-                                                                     property: err_message })
-        .and increment_usage_metrics('counts.count_total_failed_workspaces_created')
+  describe ".observe" do
+    let(:err_message) { message.class.name.demodulize }
+
+    it "tracks a failed event" do
+      expect(internal_events_class)
+        .to receive(:track_event)
+              .with(event_name, category: category, user: user, project: project,
+                additional_properties: { label: label, property: err_message })
+
+      expect(returned_value).to be_nil
     end
   end
 end
+# rubocop:enable RSpec/VerifiedDoubleReference

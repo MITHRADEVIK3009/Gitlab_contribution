@@ -10,12 +10,9 @@ module Gitlab
 
           DRAFT_NOTES_COUNT_LIMIT = 50
           PRIORITY_THRESHOLD = 3
+          UNIT_PRIMITIVE = 'review_merge_request'
 
           class << self
-            def review_queued_msg
-              s_("DuoCodeReview|is reviewing your merge request and will let you know when it's finished")
-            end
-
             def resource_not_found_msg
               s_("DuoCodeReview|Can't access the merge request. When SAML single sign-on is enabled " \
                 "on a group or its parent, Duo Code Reviews can't be requested from the API. Request a " \
@@ -41,7 +38,8 @@ module Gitlab
 
             unless progress_note.present?
               Gitlab::ErrorTracking.track_exception(
-                StandardError.new("Unable to perform Duo Code Review: progress_note and resource not found")
+                StandardError.new("Unable to perform Duo Code Review: progress_note and resource not found"),
+                unit_primitive: UNIT_PRIMITIVE
               )
               return # Cannot proceed without both progress note and resource
             end
@@ -60,7 +58,7 @@ module Gitlab
             end
 
           rescue StandardError => error
-            Gitlab::ErrorTracking.track_exception(error)
+            Gitlab::ErrorTracking.track_exception(error, unit_primitive: UNIT_PRIMITIVE)
 
             update_progress_note(self.class.error_msg, with_todo: true) if progress_note.present?
 
@@ -81,7 +79,13 @@ module Gitlab
 
           override :prompt_version
           def prompt_version
-            '1.0.0' # Claude 3.7 Sonnet
+            version = '1.0.0' # Claude 3.7 Sonnet
+
+            if Feature.enabled?(:duo_code_review_claude_4_0_rollout, user)
+              version = '1.1.0' # Claude 4.0 Sonnet
+            end
+
+            version
           end
 
           def user
@@ -105,7 +109,7 @@ module Gitlab
             process_files(diff_files, mr_diff_refs)
 
             if @draft_notes_by_priority.empty?
-              update_progress_note(self.class.no_comment_msg, with_todo: true)
+              update_progress_note(review_summary, with_todo: true)
             else
               publish_draft_notes
             end
@@ -117,8 +121,8 @@ module Gitlab
 
             diff_files.each do |diff_file|
               diffs_and_paths[diff_file.new_path] = diff_file.raw_diff
-              # Skip newly added files since their content is already in the diff
-              next if diff_file.new_file?
+              # Skip newly added files and deleted files since their full content is already in the diff
+              next if diff_file.new_file? || diff_file.deleted_file?
               next unless include_file_content?
 
               content = diff_file.old_blob&.data
@@ -132,6 +136,7 @@ module Gitlab
             parsed_body = ::Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::ResponseBodyParser
               .new(response.response_body)
             comments_by_file = parsed_body.comments.group_by(&:file)
+            @review_description = parsed_body.review_description
 
             diff_files.each do |diff_file|
               file_comments = comments_by_file[diff_file.new_path]
@@ -153,6 +158,7 @@ module Gitlab
                 Gitlab::AppLogger.info(
                   message: "Review request failed with files content, retrying without file content",
                   event: "review_merge_request_retry_without_content",
+                  unit_primitive: UNIT_PRIMITIVE,
                   merge_request_id: merge_request&.id,
                   error: response.errors
                 )
@@ -214,7 +220,7 @@ module Gitlab
           def ai_client
             @ai_client ||= ::Gitlab::Llm::Anthropic::Client.new(
               user,
-              unit_primitive: "review_merge_request",
+              unit_primitive: UNIT_PRIMITIVE,
               tracking_context: tracking_context
             )
           end
@@ -222,6 +228,7 @@ module Gitlab
           def review_bot
             Users::Internal.duo_code_review_bot
           end
+          strong_memoize_attr :review_bot
 
           def merge_request
             # Fallback is needed to handle review state change as much as possible
@@ -296,13 +303,11 @@ module Gitlab
           def create_progress_note
             return unless merge_request.present?
 
-            ::Notes::CreateService.new(
-              merge_request.project,
-              review_bot,
+            ::SystemNotes::MergeRequestsService.new(
               noteable: merge_request,
-              note: self.class.review_queued_msg,
-              system: true
-            ).execute
+              container: merge_request.project,
+              author: review_bot
+            ).duo_code_review_started
           end
 
           def update_progress_note(note, with_todo: false)
@@ -332,14 +337,21 @@ module Gitlab
 
           # rubocop: disable CodeReuse/ActiveRecord -- NOT a ActiveRecord object
           def trimmed_draft_note_params
-            # Filter out lower priority comments (< 3) and take only a limited
-            # number of reviews to minimize the review volume
-            @draft_notes_by_priority
-              .select { |note| note.first >= PRIORITY_THRESHOLD }
-              .take(DRAFT_NOTES_COUNT_LIMIT)
-              .map(&:last)
+            notes = @draft_notes_by_priority
+
+            unless Feature.enabled?(:duo_code_review_show_all_comments, user)
+              # Filter out lower priority comments (< 3) and take only a limited
+              # number of reviews to minimize the review volume
+              notes = notes.select { |note| note.first >= PRIORITY_THRESHOLD }
+            end
+
+            notes.take(DRAFT_NOTES_COUNT_LIMIT).map(&:last)
           end
           # rubocop: enable CodeReuse/ActiveRecord
+
+          def review_summary
+            [self.class.no_comment_msg, @review_description].compact.join("\n\n")
+          end
 
           def publish_draft_notes
             return unless Ability.allowed?(user, :create_note, merge_request)
@@ -349,7 +361,7 @@ module Gitlab
             end
 
             if draft_notes.empty?
-              update_progress_note(self.class.no_comment_msg, with_todo: true)
+              update_progress_note(review_summary, with_todo: true)
 
               return
             end

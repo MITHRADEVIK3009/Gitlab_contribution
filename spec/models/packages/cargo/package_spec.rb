@@ -42,6 +42,18 @@ RSpec.describe Packages::Cargo::Package, type: :model, feature_category: :packag
       it { is_expected.to match_array([cargo_package]) }
     end
 
+    context 'for package name uniqueness' do
+      let_it_be(:package) { create(:cargo_package) }
+
+      let(:new_package) do
+        build(:cargo_package, project: package.project, name: package.name)
+      end
+
+      it 'does not allow cargo package with same name' do
+        expect(new_package).not_to be_valid
+      end
+    end
+
     describe '#version' do
       it_behaves_like 'validating version to be SemVer compliant for', :cargo_package
     end

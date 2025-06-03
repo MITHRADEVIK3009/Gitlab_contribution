@@ -34,7 +34,7 @@ module EE
         isSecretsManagerAvailable: project.licensed_feature_available?(:native_secrets_management),
         requirementsAvailable: project.feature_available?(:requirements),
         licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
-        amazonQAvailable: Ai::AmazonQ.connected?,
+        amazonQAvailable: Ai::AmazonQ.feature_enabled_for_project?(project: project),
         amazonQAutoReviewEnabled: project.amazon_q_integration&.auto_review_enabled.present?,
         duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
         requestCveAvailable: ::Gitlab.com?,

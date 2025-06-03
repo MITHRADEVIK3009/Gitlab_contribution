@@ -15,6 +15,29 @@ module Ai
         end
       end
 
+      def feature_available_for_project?(project:)
+        Rails.cache.fetch(["amazon_q_available", project.id, project.updated_at], expires_in: 1.hour) do
+          return false unless enabled?
+          return false if application_settings.duo_never_on?
+
+          if project.group
+            return false if project.group.self_and_ancestors.any? do |group|
+              group.namespace_settings&.duo_availability == :never_on
+            end
+          end
+
+          return true if project.project_setting.duo_features_enabled
+
+          if project.group
+            return false if project.group.self_and_ancestors.any? do |group|
+              group.namespace_settings&.duo_availability == :default_off
+            end
+          end
+
+          true
+        end
+      end
+
       def connected?
         return false unless feature_available?
 
@@ -57,6 +80,10 @@ module Ai
 
       def ai_settings
         Ai::Setting.instance
+      end
+
+      def application_settings
+        ::Gitlab::CurrentSettings.current_application_settings
       end
     end
   end

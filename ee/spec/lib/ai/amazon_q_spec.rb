@@ -58,6 +58,135 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
     end
   end
 
+  describe '#feature_available_for_project?' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+
+    context 'with various combinations of settings' do
+      where(:enabled, :app_duo_availability, :group_duo_availability, :project_duo_features_enabled, :result) do
+        false | :default_on  | :default_on  | true  | false
+        true  | :never_on    | :default_on  | true  | false
+        true  | :default_on  | :never_on    | true  | false
+        true  | :default_on  | :default_on  | true  | true
+        true  | :default_off | :default_on  | true  | true
+        true  | :default_on  | :default_off | true  | true
+        true  | :default_off | :default_off | true  | true
+        true  | :default_on  | :default_on  | false | true
+        true  | :default_off | :default_on  | false | false
+        true  | :default_on  | :default_off | false | false
+        true  | :default_off | :default_off | false | false
+      end
+
+      with_them do
+        before do
+          allow(described_class).to receive(:enabled?).and_return(enabled)
+          allow(::Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:duo_availability).and_return(app_duo_availability)
+          allow(group.namespace_settings).to receive(:duo_availability).and_return(group_duo_availability)
+          allow(project.project_setting).to receive(:duo_features_enabled).and_return(project_duo_features_enabled)
+          allow(Rails.cache).to receive(:fetch).and_yield
+        end
+
+        it 'returns the expected result' do
+          expect(described_class.feature_available_for_project?(project: project)).to eq(result)
+        end
+      end
+    end
+
+    context 'with edge cases' do
+      context 'when project has no group' do
+        let(:project_without_group) { build(:project, group: nil) }
+
+        before do
+          allow(described_class).to receive(:enabled?).and_return(true)
+          allow(::Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:duo_availability).and_return(:default_on)
+          allow(project_without_group.project_setting).to receive(:duo_features_enabled).and_return(false)
+          allow(Rails.cache).to receive(:fetch).and_yield
+        end
+
+        it 'does not raise an error' do
+          expect { described_class.feature_available_for_project?(project: project_without_group) }.not_to raise_error
+        end
+
+        it 'returns true when app settings are default_on' do
+          expect(described_class.feature_available_for_project?(project: project_without_group)).to be(true)
+        end
+
+        it 'returns false when app settings are default_off' do
+          allow(::Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:duo_availability).and_return(:default_off)
+          expect(described_class.feature_available_for_project?(project: project_without_group)).to be(false)
+        end
+      end
+
+      context 'when parent group has duo_availability set to default_off but direct group has default_on' do
+        let_it_be(:parent_group) { create(:group) }
+        let_it_be(:child_group) { create(:group, parent: parent_group) }
+        let_it_be(:project_in_child) { create(:project, group: child_group) }
+
+        before do
+          allow(described_class).to receive(:enabled?).and_return(true)
+          allow(::Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:duo_availability).and_return(:default_on)
+          allow(parent_group.namespace_settings).to receive(:duo_availability).and_return(:default_off)
+          allow(child_group.namespace_settings).to receive(:duo_availability).and_return(:default_on)
+          allow(project_in_child.project_setting).to receive(:duo_features_enabled).and_return(false)
+          allow(Rails.cache).to receive(:fetch).and_yield
+        end
+
+        it 'checks all ancestors and returns false' do
+          expect(described_class.feature_available_for_project?(project: project_in_child)).to be_falsey
+        end
+      end
+    end
+
+    context 'with caching' do
+      before do
+        allow(described_class).to receive(:enabled?).and_return(true)
+        allow(::Gitlab::CurrentSettings.current_application_settings)
+          .to receive(:duo_availability).and_return(:default_on)
+        allow(group.namespace_settings).to receive(:duo_availability).and_return(:default_on)
+        allow(project.project_setting).to receive(:duo_features_enabled).and_return(false)
+      end
+
+      it 'caches the result' do
+        expect(Rails.cache).to receive(:fetch).with(
+          ["amazon_q_available", project.id, project.updated_at],
+          expires_in: 1.hour
+        ).and_return(true)
+
+        expect(described_class.feature_available_for_project?(project: project)).to be_truthy
+      end
+
+      it 'uses the cached result on subsequent calls' do
+        expect(Rails.cache).to receive(:fetch).once.and_return(true)
+
+        2.times { described_class.feature_available_for_project?(project: project) }
+      end
+    end
+
+    context 'with performance optimizations', :performance do
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:child_group) { create(:group, parent: parent_group) }
+      let_it_be(:project_in_child) { create(:project, group: child_group) }
+
+      before do
+        allow(described_class).to receive(:enabled?).and_return(true)
+        allow(::Gitlab::CurrentSettings.current_application_settings)
+          .to receive(:duo_availability).and_return(:default_on)
+        allow(Rails.cache).to receive(:fetch).and_yield
+      end
+
+      it 'efficiently checks ancestors' do
+        expect(child_group).to receive(:self_and_ancestors).once.and_call_original
+
+        described_class.feature_available_for_project?(project: project_in_child)
+      end
+    end
+  end
+
+
   describe '#enabled?' do
     context 'with args' do
       let(:namespace) { build(:project_namespace) }

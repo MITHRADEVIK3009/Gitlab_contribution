@@ -10,7 +10,7 @@ by default on the GDK. To develop these features, you must:
 
 ## Enable PMDB synchronization features on your GDK
 
-1. Add `export PM_SYNC_IN_DEV=true` to your GDK [`env.runit` file](../runit.md#modify-service-configuration).
+1. Add `export PM_SYNC_IN_DEV=true` to your GDK [`env.runit` file](../contributing/runit.md#modify-service-configuration).
 
 ## Populate local PMDB
 
@@ -63,7 +63,7 @@ by inspecting the application logs.
 grep -F 'Evaluating data for advisories' log/application_json.log
 
 # Filter application logs for license ingestion events.
-grep -F 'Evaluating data for licenses' log/application_json.log 
+grep -F 'Evaluating data for licenses' log/application_json.log
 
 # Filter application logs for cve_enrichment ingestion events.
 grep -F 'Evaluating data for cve_enrichment' log/application_json.log

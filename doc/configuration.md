@@ -723,7 +723,7 @@ So what options do you have to make this work? You can either:
 The GitLab application exposes various configuration options for webpack via
 environment variables. These can be modified to improve performance or enable debugging.
 
-These settings can be configured using [`env.runit`](runit.md#modify-service-configuration).
+These settings can be configured using [`env.runit`](contributing/runit.md#modify-service-configuration).
 
 <!-- markdownlint-disable MD044 -->
 
@@ -799,4 +799,4 @@ This is useful for testing or short-term changes:
 
 1. Run `gdk restart`.
 
-For environment variables to persist across sessions, you can use [`env.runit`](runit.md#using-environment-variables).
+For environment variables to persist across sessions, you can use [`env.runit`](contributing/runit.md#using-environment-variables).

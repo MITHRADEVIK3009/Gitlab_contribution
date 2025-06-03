@@ -25,4 +25,4 @@ Some troubleshooting solutions are detailed in the [feedback issue](https://gitl
 ## Building GDK-in-a-box
 
 This isn't necessary to use GDK-in-box.
-Follow the [instructions to build a new version of GDK-in-a-box](build_gdk_in_a_box.md).
+Follow the [instructions to build a new version of GDK-in-a-box](contributing/build_gdk_in_a_box.md).

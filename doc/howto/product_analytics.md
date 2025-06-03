@@ -57,7 +57,7 @@ Once set up, you can follow the [instructions](#onboarding-projects-to-product-a
 
 Follow the [instructions](https://docs.gitlab.com/ee/user/product_analytics/#onboard-a-gitlab-project) to onboard a project with your Product Analytics.
 
-For day-to-day local development, you can use the [self-managed provider](https://docs.gitlab.com/ee/user/product_analytics/?tab=Self-managed+provider#onboard-a-gitlab-project) 
+For day-to-day local development, you can use the [self-managed provider](https://docs.gitlab.com/ee/user/product_analytics/?tab=Self-managed+provider#onboard-a-gitlab-project)
 option. To use the instance-level Product Analytics settings, make sure **Use instance-level settings** is selected.
 
 For local development of the billing functionality, you should use the [GitLab-managed provider](https://docs.gitlab.com/ee/user/product_analytics/?tab=GitLab-managed+provider#onboard-a-gitlab-project)
@@ -123,7 +123,7 @@ To connect GDK to your Product Analytics DevKit:
 1. On the left sidebar, select **Settings > Analytics**.
 1. Expand the **Data sources** section.
 1. Copy the values of **SDK host** and **SDK application ID**.
-1. Using [`env.runit`](../runit.md#using-environment-variables) or your terminal runtime configuration (`.bashrc`, `.zshrc` etc), add the following (replacing the values):
+1. Using [`env.runit`](../contributing/runit.md#using-environment-variables) or your terminal runtime configuration (`.bashrc`, `.zshrc` etc), add the following (replacing the values):
 
    ```shell
    export GITLAB_ANALYTICS_URL="<SDK_HOST>"

@@ -1,5 +1,5 @@
 ---
-title: GDK maintenance
+title: Project maintenance
 ---
 
 ## Accessing CI/CD variables

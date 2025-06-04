@@ -152,10 +152,21 @@ class GeoSecondaryAdder
   def configure_secondary
     configure_secondary_gdk_yml
     run_command_arr(secondary_gdk, %w[make bootstrap])
-    run_command_arr(secondary_gdk, %W[gdk install gitlab_repo=#{primary_gitlab}]) unless secondary_gitlab.exist?
+    run_command_arr(secondary_gdk, %W[#{install_prefix} gdk install gitlab_repo=#{primary_gitlab}]) unless secondary_gitlab.exist?
     run_command_arr(secondary_gdk, %w[make geo-secondary-setup])
     copy_db_key_base_to_secondary
     setup_pg_replication
+  end
+
+  def install_prefix
+    # Determine the appropriate install prefix based on the tool version manager
+    if ENV['TOOL_VERSION_MANAGER'] == 'mise'
+      'mise exec --'
+    elsif ENV['TOOL_VERSION_MANAGER'] == 'asdf'
+      'asdf exec'
+    else
+      ''
+    end
   end
 
   def configure_primary_gdk_yml

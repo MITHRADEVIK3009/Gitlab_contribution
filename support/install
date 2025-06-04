@@ -10,6 +10,13 @@
 #
 # 1 = directory in which to clone into, default is gdk (GDK_INSTALL_DIR)
 # 2 = git SHA/branch to checkout once cloned, default is main (GDK_CLONE_BRANCH)
+# 3 = which tool version manager to use, default is mise (TOOL_VERSION_MANAGER)
+# 4 = enable telemetry, default is false (ENABLE_TELEMETRY)
+#
+# Example usage with arguments:
+#
+#   curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/install" | bash -s gdk my-gdk-branch-name mise true
+#
 _() {
 
 set -eo pipefail
@@ -51,7 +58,7 @@ clone_gdk_if_needed() {
   if [[ -d ${GDK_INSTALL_DIR} ]]; then
     echo "INFO: A ${GDK_INSTALL_DIR} directory already exists in the current working directory, resuming.."
   else
-      git clone "${GDK_REPO_URL}" "${GDK_INSTALL_DIR}"
+    git clone "${GDK_REPO_URL}" "${GDK_INSTALL_DIR}"
   fi
 }
 

@@ -201,7 +201,7 @@ setup_geo() {
   fi
 
   cd ..
-  GITLAB_LICENSE_MODE=test CUSTOMER_PORTAL_URL="https://customers.staging.gitlab.com" gdk/support/geo-install gdk gdk2 "${sha}"
+  GITLAB_LICENSE_MODE=test CUSTOMER_PORTAL_URL="https://customers.staging.gitlab.com" gdk/support/geo-install gdk gdk2 "${sha}" "${TOOL_VERSION_MANAGER}"
   output=$(cd gdk2/gitlab && bin/rake gitlab:geo:check)
 
   matchers=(

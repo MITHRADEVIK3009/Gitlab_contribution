@@ -19,19 +19,22 @@
 # 1 = directory in which to clone into, default is gdk (GDK_PRIMARY_INSTALL_DIR)
 # 2 = directory in which to clone into, default is gdk2 (GDK_SECONDARY_INSTALL_DIR)
 # 3 = git SHA/branch to checkout once cloned, default is main (GDK_CLONE_BRANCH)
+# 4 = which tool version manager to use, default is mise (TOOL_VERSION_MANAGER)
+# 5 = enable telemetry, default is false (ENABLE_TELEMETRY)
 #
 # Example usage with arguments:
 #
-#   curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/geo-install" | bash -s gdk-a gdk-b my-gdk-branch-name
+#   curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/geo-install" | bash -s gdk-a gdk-b my-gdk-branch-name mise true
 #
 _() {
 
 set -eo pipefail
 
-GDK_PRIMARY_INSTALL_DIR="${2-gdk}"
-GDK_SECONDARY_INSTALL_DIR="${3-gdk2}"
-GDK_CLONE_BRANCH="${4-main}"
-
+DEFAULT_GDK_PRIMARY_INSTALL_DIR="gdk"
+DEFAULT_GDK_SECONDARY_INSTALL_DIR="gdk2"
+DEFAULT_GDK_REPO_URL="https://gitlab.com/gitlab-org/gitlab-development-kit.git"
+DEFAULT_GITLAB_REPO_URL="https://gitlab.com/gitlab-org/gitlab.git"
+DEFAULT_TOOL_VERSION_MANAGER="mise"
 CURRENT_ASDF_DIR="${ASDF_DIR:-${HOME}/.asdf}"
 ASDF_SH_PATH="${CURRENT_ASDF_DIR}/asdf.sh"
 ASDF_FISH_PATH="${CURRENT_ASDF_DIR}/asdf.fish"
@@ -74,7 +77,7 @@ clone_gdk_if_needed() {
   if [[ -d ${GDK_PRIMARY_INSTALL_DIR} ]]; then
     echo "INFO: A ${GDK_PRIMARY_INSTALL_DIR} directory already exists in the current working directory, resuming.."
   else
-    git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git "${GDK_PRIMARY_INSTALL_DIR}"
+    git clone "${GDK_REPO_URL}" "${GDK_PRIMARY_INSTALL_DIR}"
   fi
 }
 
@@ -126,13 +129,8 @@ bootstrap() {
 }
 
 gdk_install() {
-  # shellcheck disable=SC1090
-
-  if [[ "${TOOL_VERSION_MANAGER}" == "asdf" ]]; then
-    source "${ASDF_SH_PATH}"
-  fi
-
-  gdk install
+  local install_prefix="$1"
+  $install_prefix gdk install gitlab_repo="$GITLAB_REPO_URL" telemetry_enabled="$ENABLE_TELEMETRY"
 }
 
 echo
@@ -143,12 +141,75 @@ echo "INFO: The source for the installation script can be viewed at:"
 echo "INFO: https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/support/geo-install"
 echo
 
+if [ $# -eq 1 ]; then
+  echo "Where would you like to install the primary GDK? [./${DEFAULT_GDK_PRIMARY_INSTALL_DIR}]"
+  read -r GDK_PRIMARY_INSTALL_DIR </dev/tty
+  echo
+  echo "Where would you like to install the secondary GDK? [./${DEFAULT_GDK_SECONDARY_INSTALL_DIR}]"
+  read -r GDK_SECONDARY_INSTALL_DIR </dev/tty
+  echo
+  echo "Which GitLab repo URL would you like to clone? [${DEFAULT_GITLAB_REPO_URL}]"
+  echo
+  echo "ATTENTION: For members of the wider community, it is recommended to use the community fork (https://gitlab.com/gitlab-community/gitlab.git)."
+  echo "See https://gitlab.com/gitlab-community/meta for instructions on how to join."
+  echo "If you'd prefer to use your own repository, please ensure that its visibility is set to public."
+  read -r GITLAB_REPO_URL </dev/tty
+  echo
+  echo "Which tool version manager would you like to use?"
+  echo "1) mise (default)"
+  echo "2) asdf"
+  echo "Enter your choice [1]: "
+  read -r choice </dev/tty
+  case "$choice" in
+    1|"") TOOL_VERSION_MANAGER="mise" ;;
+    2)    TOOL_VERSION_MANAGER="asdf" ;;
+    *)    echo "Invalid choice. Defaulting to ${DEFAULT_TOOL_VERSION_MANAGER}."; TOOL_VERSION_MANAGER=${DEFAULT_TOOL_VERSION_MANAGER} ;;
+  esac
+  echo
+  echo "To improve GDK, GitLab would like to collect basic error and usage, including your platform and architecture."
+  echo
+  echo "Would you like to send telemetry anonymously to GitLab? [y/N]:"
+  read -r consent </dev/tty
+  case "$consent" in
+    [yY]) ENABLE_TELEMETRY="true" ;;
+    *)    ENABLE_TELEMETRY="false" ;;
+  esac
+else
+  # Note: Passing arguments this way is meant for CI.
+  # If you're running this manually, don't rely on the argument order as it may change.
+  GDK_PRIMARY_INSTALL_DIR="${2-gdk}"
+  GDK_SECONDARY_INSTALL_DIR="${3-gdk2}"
+  GDK_CLONE_BRANCH="${4-main}"
+  TOOL_VERSION_MANAGER="${5-mise}"
+  ENABLE_TELEMETRY="${6-false}"
+fi
+
+# Set defaults for any unset variables.
+GDK_PRIMARY_INSTALL_DIR=${GDK_PRIMARY_INSTALL_DIR:-${DEFAULT_GDK_PRIMARY_INSTALL_DIR}}
+GDK_SECONDARY_INSTALL_DIR=${GDK_SECONDARY_INSTALL_DIR:-${DEFAULT_GDK_SECONDARY_INSTALL_DIR}}
+GDK_CLONE_BRANCH=${GDK_CLONE_BRANCH:-main}
+TOOL_VERSION_MANAGER=${TOOL_VERSION_MANAGER:-${DEFAULT_TOOL_VERSION_MANAGER}}
+GITLAB_REPO_URL=${GITLAB_REPO_URL:-${DEFAULT_GITLAB_REPO_URL}}
+GDK_REPO_URL=${GDK_REPO_URL:-${DEFAULT_GDK_REPO_URL}}
+
 if ! ensure_not_root; then
   error "Running as root is not supported."
 fi
 
 ensure_required_commands_exist
 ensure_required_env_vars_exist
+
+INSTALL_PREFIX=""
+
+if [[ "$TOOL_VERSION_MANAGER" == "mise" ]]; then
+  echo "Using mise for command execution..."
+  INSTALL_PREFIX="mise exec --"
+elif [[ "$TOOL_VERSION_MANAGER" == "asdf" ]]; then
+  echo "Using asdf for command execution..."
+  INSTALL_PREFIX="asdf exec"
+else
+  echo "Running without mise or asdf..."
+fi
 
 # Collapsible section for geo-install CI job. See https://docs.gitlab.com/ee/ci/jobs/index.html#custom-collapsible-sections
 echo -e "\e[0Ksection_start:$(date +%s):set_up_primary_gdk\r\e[0KSet up primary GDK"
@@ -157,14 +218,14 @@ ensure_gdk_clone_branch_checked_out
 cd "${GDK_PRIMARY_INSTALL_DIR}" || error "Clone of GDK should have created ${GDK_PRIMARY_INSTALL_DIR} directory."
 setup_tool_version_manager
 bootstrap
-gdk_install
+gdk_install "$INSTALL_PREFIX"
 cd gitlab || error "gdk install should have created gitlab directory."
+bundle install
 bin/rails runner 'License.create!(data: ENV["GITLAB_LICENSE_KEY"])'
 
 echo
 if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then
-  echo "INFO: To make sure GDK commands are available in this shell and ensure you're"
-  echo "INFO: in the newly installed GDK directory, please run the command corresponding to your shell."
+  echo "INFO: To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
   echo
   echo "sh / bash / zsh:"
   echo "source \"${ASDF_SH_PATH}\""
@@ -177,8 +238,9 @@ if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then
   echo
   echo "nushell:"
   echo "source \"${ASDF_NUSHELL_PATH}\""
+  echo
 fi
-echo
+
 echo "then:"
 echo "cd ${GDK_PRIMARY_INSTALL_DIR}"
 echo
@@ -190,12 +252,11 @@ clone_gdk2_if_needed
 cd "${GDK_SECONDARY_INSTALL_DIR}" || error "Clone of GDK should have created ${GDK_SECONDARY_INSTALL_DIR} directory."
 setup_tool_version_manager
 cd "../${GDK_PRIMARY_INSTALL_DIR}" || error "Sanity check for ${GDK_PRIMARY_INSTALL_DIR} directory failed."
-./support/geo-add-secondary --secondary_port 3001 --primary . "../${GDK_SECONDARY_INSTALL_DIR}"
+$INSTALL_PREFIX ./support/geo-add-secondary --secondary_port 3001 --primary . "../${GDK_SECONDARY_INSTALL_DIR}"
 
 echo
 if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then
-  echo "INFO: To make sure GDK commands are available in this shell and ensure you're"
-  echo "INFO: in the newly installed GDK directory, please run the command corresponding to your shell."
+  echo "INFO: To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
   echo
   echo "sh / bash / zsh:"
   echo "source \"${ASDF_SH_PATH}\""
@@ -208,8 +269,9 @@ if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then
   echo
   echo "nushell:"
   echo "source \"${ASDF_NUSHELL_PATH}\""
+  echo
 fi
-echo
+
 echo "then:"
 echo "cd ${GDK_SECONDARY_INSTALL_DIR}"
 echo

@@ -12,7 +12,7 @@ module ComplianceManagement
       belongs_to :requirement_status,
         class_name: '::ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus', optional: true
 
-      enum status: ::Enums::ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus.status
+      enum :status, ::Enums::ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus.status
 
       validates :project_id, uniqueness: { scope: :compliance_requirements_control_id }
       validates_presence_of :status, :project, :namespace, :compliance_requirement,
@@ -34,8 +34,6 @@ module ComplianceManagement
       scope :for_requirements, ->(requirement_ids) {
         where(compliance_requirement_id: requirement_ids)
       }
-
-      after_save :update_requirement_status_count
 
       def self.create_or_find_for_project_and_control(project, control)
         record = for_project_and_control(project.id, control.id).first
@@ -83,18 +81,6 @@ module ComplianceManagement
         return if namespace_id.nil? || project.nil? || project.namespace_id == namespace_id
 
         errors.add(:project, _("must belong to the same namespace."))
-      end
-
-      def update_requirement_status_count
-        old_status = status_before_last_save
-        new_status = status
-
-        return if old_status == new_status
-
-        requirement_status = ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus
-          .find_or_create_project_and_requirement(project, compliance_requirement)
-
-        requirement_status.update_status_count(old_status, new_status)
       end
 
       def validate_requirement_status

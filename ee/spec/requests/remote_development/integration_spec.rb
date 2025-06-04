@@ -129,6 +129,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   def expected_internal_variables(random_string:)
     # rubocop:disable Layout/LineLength -- keep them on one line for easier readability and editability
     [
+      { key: "GL_WORKSPACE_LOGS_DIR", type: :environment, value: workspace_operations_constants_module::WORKSPACE_LOGS_DIR },
       { key: create_constants_module::TOKEN_FILE_NAME, type: :file, value: /glpat-.+/ },
       { key: "GL_TOKEN_FILE_PATH", type: :environment, value: token_file_path },
       { key: git_credential_store_script_file_name, type: :file, value: git_credential_store_script },
@@ -139,9 +140,9 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       { key: "GIT_CONFIG_VALUE_0", type: :environment, value: git_credential_store_script_file_path },
       { key: "GIT_CONFIG_VALUE_1", type: :environment, value: "Workspaces User" },
       { key: "GIT_CONFIG_VALUE_2", type: :environment, value: "workspaces-user@example.org" },
-      { key: "GL_EDITOR_EXTENSIONS_GALLERY_ITEM_URL", type: :environment, value: "https://open-vsx.org/vscode/item" },
-      { key: "GL_EDITOR_EXTENSIONS_GALLERY_RESOURCE_URL_TEMPLATE", type: :environment, value: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{versionRaw}/{path}" },
-      { key: "GL_EDITOR_EXTENSIONS_GALLERY_SERVICE_URL", type: :environment, value: "https://open-vsx.org/vscode/gallery" },
+      { key: "GL_VSCODE_EXTENSION_MARKETPLACE_ITEM_URL", type: :environment, value: "https://open-vsx.org/vscode/item" },
+      { key: "GL_VSCODE_EXTENSION_MARKETPLACE_RESOURCE_URL_TEMPLATE", type: :environment, value: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{versionRaw}/{path}" },
+      { key: "GL_VSCODE_EXTENSION_MARKETPLACE_SERVICE_URL", type: :environment, value: "https://open-vsx.org/vscode/gallery" },
       { key: "GL_WORKSPACE_DOMAIN_TEMPLATE", type: :environment, value: "${PORT}-workspace-#{agent.id}-#{user.id}-#{random_string}.#{dns_zone}" },
       { key: "GITLAB_WORKFLOW_INSTANCE_URL", type: :environment, value: Gitlab::Routing.url_helpers.root_url },
       { key: "GITLAB_WORKFLOW_TOKEN_FILE", type: :environment, value: token_file_path }
@@ -237,6 +238,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
         organization_id: common_organization.to_global_id.to_s,
         cluster_agent_id: agent.to_global_id.to_s
       }
+    # noinspection RubyMismatchedArgumentType -- RubyMine is not detecting that FactoryBot returns a User type
     do_graphql_mutation_post(
       name: :organization_create_cluster_agent_mapping,
       input: organization_create_cluster_agent_mapping_create_mutation_args,

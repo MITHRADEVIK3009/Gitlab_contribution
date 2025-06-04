@@ -8,6 +8,7 @@ module GitlabSubscriptions
     columns_changing_default :organization_id
 
     CLEANUP_DELAY_PERIOD = 14.days
+    NORMALIZED_ADD_ON_NAME = { 'code_suggestions' => 'duo_pro' }.freeze
 
     belongs_to :add_on, foreign_key: :subscription_add_on_id, inverse_of: :add_on_purchases
     belongs_to :namespace, optional: true
@@ -46,6 +47,20 @@ module GitlabSubscriptions
     scope :for_duo_pro_or_duo_enterprise, -> { for_gitlab_duo_pro.or(for_duo_enterprise) }
     # this queries the `AddOn` table *once* for the duo add-ons (`code_suggestions` and `duo_enterprise`)
     scope :for_duo_add_ons, -> { where(subscription_add_on_id: AddOn.duo_add_ons.select(:id)) }
+    scope :for_active_add_ons, ->(add_on_names, resource: nil) do
+      scope = by_add_on_name(add_on_names).active
+
+      # On SM/Dedicated, we do not need to check namespace rules.
+      return scope.for_self_managed unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      # On gitlab.com, we support checking either via the user's billable group memberships,
+      # or via the group directly.
+      return scope.for_user(resource) if resource.is_a?(User)
+      return scope.by_namespace(resource.root_ancestor) if resource.is_a?(Group)
+
+      # Fall through to case that allows the caller to apply custom scopes.
+      scope
+    end
     scope :for_seat_assignable_duo_add_ons, -> do
       where(subscription_add_on_id: AddOn.seat_assignable_duo_add_ons.select(:id))
     end
@@ -84,12 +99,6 @@ module GitlabSubscriptions
 
     def self.uniq_namespace_ids
       pluck(:namespace_id).compact.uniq
-    end
-
-    def self.maximum_duo_seat_count(namespace_ids: [])
-      scope = active.for_duo_add_ons
-      scope = scope.by_namespace(namespace_ids) if namespace_ids.any?
-      scope.pluck(:quantity).max || 0
     end
 
     def already_assigned?(user)
@@ -135,6 +144,10 @@ module GitlabSubscriptions
 
     def lock_key_for_refreshing_user_assignments
       "#{self.class.name.underscore}:user_refresh:#{id}"
+    end
+
+    def normalized_add_on_name
+      NORMALIZED_ADD_ON_NAME[add_on_name] || add_on_name
     end
 
     private

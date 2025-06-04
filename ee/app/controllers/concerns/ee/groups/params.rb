@@ -70,10 +70,10 @@ module EE
 
           if licensed_ai_features_available?
             params_ee.push(%i[duo_features_enabled duo_core_features_enabled lock_duo_features_enabled
-              duo_availability])
+              duo_availability prompt_cache_enabled])
           end
 
-          params_ee << :disable_personal_access_tokens
+          params_ee << :disable_personal_access_tokens if current_group&.disable_personal_access_tokens_available?
           params_ee << :enable_auto_assign_gitlab_duo_pro_seats if allow_update_enable_auto_assign_gitlab_duo_pro_seats?
 
           if current_group&.can_manage_extensions_marketplace_for_enterprise_users?
@@ -89,6 +89,11 @@ module EE
               can?(current_user, :admin_group, current_group)
             params_ee << :require_dpop_for_manage_api_endpoints
           end
+
+          if current_group&.root? &&
+              can?(current_user, :owner_access, current_group)
+            params_ee << :disable_invite_members
+          end
         end
       end
       # rubocop:enable Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity, Metrics/AbcSize
@@ -101,6 +106,10 @@ module EE
 
       def experiment_settings_allowed?
         current_group&.experiment_settings_allowed?
+      end
+
+      def prompt_cache_settings_allowed?
+        current_group&.prompt_cache_settings_allowed?
       end
 
       def licensed_ai_features_available?

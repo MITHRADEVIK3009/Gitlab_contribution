@@ -154,29 +154,17 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
           end
 
           it 'calls search on Gitlab::Search::Zoekt::Client with correct parameters' do
-            expect(Gitlab::Search::Zoekt::Client).to receive(:search_multi_node).with(
+            expect(Gitlab::Search::Zoekt::Client).to receive(:search_zoekt_proxy).with(
               query,
-              hash_including(use_proxy: true, search_mode: search_mode_sent_to_client)
+              hash_including(
+                num: described_class::ZOEKT_COUNT_LIMIT,
+                search_mode: search_mode_sent_to_client,
+                targets: ::Search::Zoekt::RoutingService.execute(limit_projects)
+              )
             ).and_return(stubbed_response)
 
             described_class.new(user, query, limit_projects, search_level: :group,
               modes: { regex: param_regex_mode }).objects('blobs')
-          end
-
-          context 'when feature flag "zoekt_search_proxy" is disabled' do
-            before do
-              stub_feature_flags(zoekt_search_proxy: false)
-            end
-
-            it 'does not use proxy' do
-              expect(Gitlab::Search::Zoekt::Client).to receive(:search_multi_node).with(
-                query,
-                hash_including(use_proxy: false, search_mode: search_mode_sent_to_client)
-              ).and_return(stubbed_response)
-
-              described_class.new(user, query, limit_projects, search_level: :group,
-                modes: { regex: param_regex_mode }).objects('blobs')
-            end
           end
         end
       end
@@ -423,18 +411,14 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
       describe 'fork filters' do
         using RSpec::Parameterized::TableSyntax
 
-        where(:include_forked, :exclude_forks, :expected_project_ids) do
-          nil   | nil   | ref(:non_forked_project_ids) # forked excluded per default
-          true  | nil   | ref(:non_archived_project_ids)
-          false | nil   | ref(:non_forked_project_ids)
-          nil   | true  | ref(:non_forked_project_ids)
-          nil   | false | ref(:non_archived_project_ids)
-          true  | true  | ref(:non_forked_project_ids) # prefer new param
-          false | false | ref(:non_archived_project_ids) # prefer new param
+        where(:exclude_forks, :expected_project_ids) do
+          nil   | ref(:non_forked_project_ids) # forked excluded per default
+          true  | ref(:non_forked_project_ids)
+          false | ref(:non_archived_project_ids)
         end
 
         with_them do
-          let(:filters) { { include_forked: include_forked, exclude_forks: exclude_forks } }
+          let(:filters) { { exclude_forks: exclude_forks } }
 
           it 'calls search on Gitlab::Search::Zoekt::Client with the correct list of project ids' do
             expect(Gitlab::Search::Zoekt::Client).to receive(:search).with(
@@ -526,16 +510,6 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt, feature_category: :global
       context 'when error is raised by client' do
         it 'returns zero when error is raised by client' do
           client_error = ::Search::Zoekt::Errors::ClientConnectionError.new('test')
-          allow(::Gitlab::Search::Zoekt::Client).to receive(:search).and_raise(client_error)
-
-          expect(blobs_count).to eq 0
-          expect(results.error).to eq(client_error.message)
-        end
-      end
-
-      context 'when node backoff occurs' do
-        it 'returns zero when a node backoff occurs' do
-          client_error = ::Search::Zoekt::Errors::BackoffError.new('test')
           allow(::Gitlab::Search::Zoekt::Client).to receive(:search).and_raise(client_error)
 
           expect(blobs_count).to eq 0

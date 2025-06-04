@@ -56,6 +56,31 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
       end
     end
 
+    context "when handling status" do
+      let(:status) { build(:work_item_system_defined_status, :wont_do) }
+
+      before do
+        project.add_developer(user)
+        stub_licensed_features(work_item_status: true)
+      end
+
+      context "without status params" do
+        let(:params) { {} }
+
+        it 'creates current_status record' do
+          expect { update_issue(params) }.not_to change { WorkItems::Statuses::CurrentStatus.count }
+        end
+      end
+
+      context "with status params" do
+        let(:params) { { status: status } }
+
+        it 'creates current_status record' do
+          expect { update_issue(params) }.to change { WorkItems::Statuses::CurrentStatus.count }.by(1)
+        end
+      end
+    end
+
     context 'update health_status' do
       before do
         stub_licensed_features(issuable_health_status: true)
@@ -987,14 +1012,6 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
         it_behaves_like 'does not call the clone service'
       end
 
-      context 'when work_item_move_and_clone feature flag is disabled' do
-        before do
-          stub_feature_flags(work_item_move_and_clone: false)
-        end
-
-        it_behaves_like 'does not call the clone service'
-      end
-
       context 'clone an epic with notes' do
         it 'calls the move service with the proper issue and group' do
           expect_next_instance_of(clone_service_class) do |service|
@@ -1047,14 +1064,6 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
       context "when licensed feature epics is not available" do
         before do
           stub_licensed_features(epics: false)
-        end
-
-        it_behaves_like 'does not call the move service'
-      end
-
-      context "when work_item_move_and_clone feature flag is disabled" do
-        before do
-          stub_feature_flags(work_item_move_and_clone: false)
         end
 
         it_behaves_like 'does not call the move service'

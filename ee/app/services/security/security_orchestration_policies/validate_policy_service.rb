@@ -20,7 +20,8 @@ module Security
 
         return error_with_title(s_('SecurityOrchestration|Invalid policy type')) if invalid_policy_type?
         return error_with_title(format(s_('SecurityOrchestration|Policy exceeds the maximum of %{limit} actions'), limit: scan_execution_policies_action_limit)) if exceeds_action_limit?
-        return error_with_title(format(s_('SecurityOrchestration|Policy exceeds the maximum of %{limit} rule schedules'), limit: scan_execution_policies_schedule_limit)) if exceeds_schedule_limit?
+        return error_with_title(format(s_('SecurityOrchestration|Policy exceeds the maximum of %{limit} rule schedules'), limit: scan_execution_policies_schedule_limit)) if exceeds_scan_execution_policy_schedule_limit?
+        return error_with_title(format(s_('SecurityOrchestration|Policy exceeds the maximum of %{limit} pipeline execution schedules'), limit: pipeline_execution_schedule_policies_schedule_limit)) if exceeds_pipeline_execution_schedule_policy_schedule_limit?
         return error_with_title(format(s_('SecurityOrchestration|Policy exceeds the maximum of %{limit} approver actions'), limit: approval_action_limit)) if exceeds_approver_action_limit?
 
         return error_with_title(s_('SecurityOrchestration|Policy cannot be enabled without branch information'), field: :branches) if blank_branch_for_rule?
@@ -70,7 +71,7 @@ module Security
 
       def default_branch_unprotected?
         return false unless project_container?
-        return false unless policy_type.in?(Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES)
+        return false unless approval_policy?
         return false unless policy[:rules]&.any? { |rule| rule[:branch_type] == "default" }
 
         !ProtectedBranch.protected?(project, project.default_branch)
@@ -83,7 +84,7 @@ module Security
       end
 
       def exceeds_approver_action_limit?
-        return false unless scan_result_policy?
+        return false unless approval_policy?
 
         approver_actions_count = policy[:actions]&.count do |action|
           action[:type] == Security::ScanResultPolicy::REQUIRE_APPROVAL
@@ -99,15 +100,19 @@ module Security
         (policy[:actions]&.count || 0) > scan_execution_policies_action_limit
       end
 
-      def exceeds_schedule_limit?
+      def exceeds_scan_execution_policy_schedule_limit?
         return false if removing_policy?
         return false if !scan_execution_policy? || scan_execution_policies_schedule_limit == 0
+
+        schedule_rules = policy[:rules]&.select { |rule| rule[:type] == ::Security::ScanExecutionPolicy::RULE_TYPES[:schedule] }
 
         (schedule_rules&.size || 0) > scan_execution_policies_schedule_limit
       end
 
-      def schedule_rules
-        policy[:rules]&.select { |rule| rule[:type] == ::Security::ScanExecutionPolicy::RULE_TYPES[:schedule] }
+      def exceeds_pipeline_execution_schedule_policy_schedule_limit?
+        return false if removing_policy? || !pipeline_execution_schedule_policy?
+
+        (policy[:schedules]&.size || 0) > pipeline_execution_schedule_policies_schedule_limit
       end
 
       def blank_name?
@@ -152,7 +157,7 @@ module Security
 
       def multiple_approvals_failed_action_indices
         return [] if removing_policy?
-        return [] unless scan_result_policy?
+        return [] unless approval_policy?
         return [] if approval_requiring_actions.blank?
 
         result = ::Security::SecurityOrchestrationPolicies::FetchPolicyApproversService.new(
@@ -234,7 +239,7 @@ module Security
 
         policy[:rules].select { |rule| rule[:branch_type].present? }
                       .any? do |rule|
-          if scan_result_policy?
+          if approval_policy?
             service.scan_result_branches([rule]).empty?
           elsif scan_execution_policy? && !service.skip_validation?(rule)
             service.scan_execution_branches([rule]).empty?
@@ -255,7 +260,7 @@ module Security
       end
 
       def invalid_vulnerability_age?
-        return false unless scan_result_policy?
+        return false unless approval_policy?
 
         policy[:rules].select { |rule| rule[:vulnerability_age].present? }
                       .any? do |rule|
@@ -267,8 +272,8 @@ module Security
         policy[:type].to_sym
       end
 
-      def scan_result_policy?
-        Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES.include?(policy_type)
+      def approval_policy?
+        policy_type == :approval_policy
       end
 
       def scan_execution_policy?
@@ -277,6 +282,10 @@ module Security
 
       def pipeline_execution_policy?
         policy_type == :pipeline_execution_policy
+      end
+
+      def pipeline_execution_schedule_policy?
+        policy_type == :pipeline_execution_schedule_policy
       end
 
       def compliance_framework_ids
@@ -303,6 +312,11 @@ module Security
         Gitlab::CurrentSettings.scan_execution_policies_schedule_limit
       end
       strong_memoize_attr :scan_execution_policies_schedule_limit
+
+      def pipeline_execution_schedule_policies_schedule_limit
+        Security::PipelineExecutionSchedulePolicy::POLICY_LIMIT
+      end
+      strong_memoize_attr :pipeline_execution_schedule_policies_schedule_limit
 
       def approval_action_limit
         Security::ScanResultPolicy::APPROVERS_ACTIONS_LIMIT

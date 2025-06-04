@@ -19,7 +19,7 @@ export default {
     confirmButtonText: __('Save changes'),
     settingsBlockTitle: __('GitLab Duo features'),
     settingsBlockDescription: s__(
-      'AiPowered|Configure AI-powered GitLab Duo features. %{linkStart}Which features?%{linkEnd}',
+      'AiPowered|Configure AI-native GitLab Duo features. %{linkStart}Which features?%{linkEnd}',
     ),
     configurationPageTitle: s__('AiPowered|Configuration'),
   },
@@ -28,6 +28,7 @@ export default {
     'experimentFeaturesEnabled',
     'duoCoreFeaturesEnabled',
     'onGeneralSettingsPage',
+    'promptCacheEnabled',
   ],
   props: {
     hasParentFormChanged: {
@@ -41,6 +42,7 @@ export default {
       availability: this.duoAvailability,
       experimentsEnabled: this.experimentFeaturesEnabled,
       duoCoreEnabled: this.duoCoreFeaturesEnabled,
+      cacheEnabled: this.promptCacheEnabled,
     };
   },
   methods: {
@@ -49,6 +51,7 @@ export default {
         duoAvailability: this.availability,
         experimentFeaturesEnabled: this.experimentsEnabled,
         duoCoreFeaturesEnabled: this.duoCoreEnabled,
+        promptCacheEnabled: this.cacheEnabled,
       });
     },
     onRadioChanged(value) {
@@ -59,6 +62,9 @@ export default {
     },
     duoCoreCheckboxChanged(value) {
       this.duoCoreEnabled = value;
+    },
+    onCacheCheckboxChanged(value) {
+      this.cacheEnabled = value;
     },
   },
   aiFeaturesHelpPath: helpPagePath('user/ai_features'),
@@ -73,7 +79,7 @@ export default {
             data-testid="general-settings-subtitle"
             :message="
               s__(
-                'AiPowered|Configure AI-powered GitLab Duo features. %{linkStart}Which features?%{linkEnd}',
+                'AiPowered|Configure AI-native GitLab Duo features. %{linkStart}Which features?%{linkEnd}',
               )
             "
           >
@@ -92,6 +98,7 @@ export default {
             @radio-changed="onRadioChanged"
             @experiment-checkbox-changed="experimentCheckboxChanged"
             @duo-core-checkbox-changed="duoCoreCheckboxChanged"
+            @cache-checkbox-changed="onCacheCheckboxChanged"
           >
             <template #ai-common-settings-top>
               <slot name="ai-common-settings-top"></slot>
@@ -116,11 +123,13 @@ export default {
         :duo-availability="duoAvailability"
         :experiment-features-enabled="experimentFeaturesEnabled"
         :duo-core-features-enabled="duoCoreFeaturesEnabled"
+        :prompt-cache-enabled="promptCacheEnabled"
         :has-parent-form-changed="hasParentFormChanged"
         @submit="submitForm"
         @radio-changed="onRadioChanged"
         @experiment-checkbox-changed="experimentCheckboxChanged"
         @duo-core-checkbox-changed="duoCoreCheckboxChanged"
+        @cache-checkbox-changed="onCacheCheckboxChanged"
       >
         <template #ai-common-settings-top>
           <slot name="ai-common-settings-top"></slot>

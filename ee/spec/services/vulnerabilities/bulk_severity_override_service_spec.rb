@@ -21,6 +21,7 @@ RSpec.describe Vulnerabilities::BulkSeverityOverrideService, feature_category: :
 
     before do
       stub_licensed_features(security_dashboard: true)
+      stub_feature_flags(hide_vulnerability_severity_override: false)
     end
 
     context 'when the user is not authorized to update vulnerabilities from one of the projects' do
@@ -35,7 +36,7 @@ RSpec.describe Vulnerabilities::BulkSeverityOverrideService, feature_category: :
 
     context 'when vulnerability_severity_override feature flag is disabled' do
       before do
-        stub_feature_flags(vulnerability_severity_override: false)
+        stub_feature_flags(hide_vulnerability_severity_override: true)
       end
 
       it 'raises an error' do
@@ -44,6 +45,12 @@ RSpec.describe Vulnerabilities::BulkSeverityOverrideService, feature_category: :
     end
 
     context 'when the user is authorized' do
+      it_behaves_like 'sync vulnerabilities changes to ES' do
+        let(:expected_vulnerabilities) { vulnerability }
+
+        subject { service.execute }
+      end
+
       it 'updates the severity for each vulnerability', :freeze_time do
         service.execute
 

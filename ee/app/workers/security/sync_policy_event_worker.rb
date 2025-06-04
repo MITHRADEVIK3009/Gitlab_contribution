@@ -22,6 +22,8 @@ module Security
         sync_rules_for_protected_branch_event(event)
       when ::Repositories::DefaultBranchChangedEvent
         sync_rules_for_default_branch_changed_event(event)
+      when ::Projects::ComplianceFrameworkChangedEvent
+        sync_rules_for_compliance_framework_changed_event(event)
       else
         raise ArgumentError, "Unknown event: #{event.class}"
       end
@@ -33,6 +35,8 @@ module Security
       return if event.data[:container_type] != 'Project'
 
       project = Project.find_by_id(event.data[:container_id])
+
+      return unless project
       return unless project.licensed_feature_available?(:security_orchestration_policies)
       return unless use_approval_policy_rules_for_approval_rules(project)
 
@@ -52,6 +56,26 @@ module Security
           sync_rules_for_project(configuration, project_or_group, event, SYNC_SERVICE_DELAY_INTERVAL)
         end
       end
+    end
+
+    def sync_rules_for_compliance_framework_changed_event(event)
+      project = Project.find_by_id(event.data[:project_id])
+      framework = ComplianceManagement::Framework.find_by_id(event.data[:compliance_framework_id])
+      return unless project && framework
+
+      policy_configuration_ids = project.all_security_orchestration_policy_configuration_ids
+      return unless policy_configuration_ids.any?
+
+      framework
+        .security_orchestration_policy_configurations
+        .with_security_policies.id_in(policy_configuration_ids)
+        .find_each do |config|
+          Security::ProcessScanResultPolicyWorker.perform_async(project.id, config.id)
+
+          config.security_policies.undeleted.pluck_primary_key.each do |security_policy_id|
+            sync_project_policy(project, security_policy_id, event)
+          end
+        end
     end
 
     def sync_rules_for_group(configuration, group, event)
@@ -83,12 +107,8 @@ module Security
       # A project can have multiple inherited security policy project. But we want to
       # sync from read only once as we already store inherited security policies.
       strong_memoize_with(:sync_rules_for_project_from_read_model, project, event) do
-        project.approval_policies.undeleted.find_each do |security_policy|
-          Security::SecurityOrchestrationPolicies::SyncPolicyEventService.new(
-            project: project,
-            security_policy: security_policy,
-            event: event
-          ).execute
+        project.approval_policies.undeleted.pluck_primary_key.each do |security_policy_id|
+          sync_project_policy(project, security_policy_id, event)
         end
       end
     end
@@ -106,6 +126,13 @@ module Security
       else
         Group.find_by_id(parent_id)
       end
+    end
+
+    def sync_project_policy(project, security_policy_id, event)
+      Security::SyncProjectPolicyWorker.perform_async(
+        project.id, security_policy_id, {},
+        { event: { event_type: event.class.name, data: event.data } }
+      )
     end
   end
 end

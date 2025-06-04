@@ -330,7 +330,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
     # rubocop:enable GitlabSecurity/PublicSend
   end
 
-  # rubocop:disable Metrics/ParameterLists, Metrics/AbcSize -- Cleanup as part of https://gitlab.com/gitlab-org/gitlab/-/issues/421687
+  # rubocop:disable Metrics/ParameterLists, Metrics/AbcSize, Metrics/PerceivedComplexity -- Cleanup as part of https://gitlab.com/gitlab-org/gitlab/-/issues/421687
 
   # @param [RemoteDevelopment::Workspace] workspace
   # @param [Boolean] started
@@ -353,6 +353,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [String] project_name
   # @param [String] namespace_path
   # @param [Array<Hash>] image_pull_secrets
+  # @param [Boolean] include_scripts_resources
+  # @param [Boolean] legacy_scripts_in_container_command
+  # @param [String] shared_namespace
   # @param [Boolean] core_resources_only
   # @return [Array<Hash>]
   def create_config_to_apply_v3(
@@ -380,6 +383,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
     project_name: "test-project",
     namespace_path: "test-group",
     image_pull_secrets: [],
+    include_scripts_resources: true,
+    legacy_scripts_in_container_command: false,
+    shared_namespace: "",
     core_resources_only: false
   )
     spec_replicas = started ? 1 : 0
@@ -402,10 +408,11 @@ RSpec.shared_context 'with remote development shared fixtures' do
       Gitlab::Utils.deep_sort_hashes(
         common_annotations.merge({ "config.k8s.io/owning-inventory": "#{workspace.name}-workspace-inventory" })
       ).to_h
-    labels =
-      Gitlab::Utils.deep_sort_hashes(
-        agent_labels.merge({ "agent.gitlab.com/id": workspace.agent.id.to_s })
-      ).to_h
+
+    labels = agent_labels.merge({ "agent.gitlab.com/id": workspace.agent.id.to_s })
+    labels["workspaces.gitlab.com/id"] = workspace.id.to_s if shared_namespace.present?
+    labels = Gitlab::Utils.deep_sort_hashes(labels).to_h
+
     secrets_inventory_annotations =
       Gitlab::Utils.deep_sort_hashes(
         common_annotations.merge({ "config.k8s.io/owning-inventory": "#{workspace.name}-secrets-inventory" })
@@ -427,7 +434,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
       default_resources_per_workspace_container: default_resources_per_workspace_container,
       allow_privilege_escalation: allow_privilege_escalation,
       use_kubernetes_user_namespaces: use_kubernetes_user_namespaces,
-      default_runtime_class: default_runtime_class
+      default_runtime_class: default_runtime_class,
+      include_scripts_resources: include_scripts_resources,
+      legacy_scripts_in_container_command: legacy_scripts_in_container_command
     )
 
     workspace_service = workspace_service(
@@ -460,6 +469,13 @@ RSpec.shared_context 'with remote development shared fixtures' do
       egress_ip_rules: egress_ip_rules
     )
 
+    scripts_configmap = scripts_configmap(
+      workspace_name: workspace.name,
+      workspace_namespace: workspace.namespace,
+      labels: labels,
+      annotations: workspace_inventory_annotations
+    )
+
     secrets_inventory_config_map = secrets_inventory_config_map(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
@@ -485,10 +501,13 @@ RSpec.shared_context 'with remote development shared fixtures' do
       workspace_variables_file: workspace_variables_file ||
         get_workspace_variables_file(workspace_variables: workspace.workspace_variables),
       additional_data: workspace_variables_additional_data ||
-        { "#{reconcile_constants_module::WORKSPACE_RECONCILED_ACTUAL_STATE_FILE_NAME}": workspace.actual_state }
+        {
+          "#{workspace_operations_constants_module::WORKSPACE_RECONCILED_ACTUAL_STATE_FILE_NAME}":
+            workspace.actual_state
+        }
     )
 
-    if max_resources_per_workspace.present?
+    if max_resources_per_workspace.present? && shared_namespace.empty?
       workspace_resource_quota = workspace_resource_quota(
         workspace_name: workspace.name,
         workspace_namespace: workspace.namespace,
@@ -513,10 +532,11 @@ RSpec.shared_context 'with remote development shared fixtures' do
     unless core_resources_only
       resources << workspace_service_account
       resources << workspace_network_policy if include_network_policy
+      resources << scripts_configmap if include_scripts_resources
 
       if include_all_resources
         resources << secrets_inventory_config_map if include_inventory
-        resources << workspace_resource_quota unless max_resources_per_workspace.blank?
+        resources << workspace_resource_quota unless max_resources_per_workspace.blank? && shared_namespace.empty?
         resources << secret_environment
         resources << secret_file
       end
@@ -525,7 +545,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
     normalize_resources(namespace_path, project_name, resources)
   end
 
-  # rubocop:enable Metrics/ParameterLists, Metrics/CyclomaticComplexity, Metrics/AbcSize
+  # rubocop:enable Metrics/ParameterLists, Metrics/CyclomaticComplexity, Metrics/AbcSize, Metrics/PerceivedComplexity
 
   # @param [String] workspace_name
   # @param [String] workspace_namespace
@@ -555,24 +575,28 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
   # @param [String] workspace_name
   # @param [String] workspace_namespace
-  # @param [Hash] labels
-  # @param [Hash] annotations
-  # @param [Integer] spec_replicas
-  # @param [Hash] default_resources_per_workspace_container
   # @param [Boolean] allow_privilege_escalation
-  # @param [Boolean] use_kubernetes_user_namespaces
+  # @param [Hash] annotations
+  # @param [Hash] default_resources_per_workspace_container
   # @param [String] default_runtime_class
+  # @param [Boolean] include_scripts_resources
+  # @param [Boolean] legacy_scripts_in_container_command
+  # @param [Hash] labels
+  # @param [Integer] spec_replicas
+  # @param [Boolean] use_kubernetes_user_namespaces
   # @return [Hash]
   def workspace_deployment(
     workspace_name:,
     workspace_namespace:,
-    labels:,
-    annotations:,
-    spec_replicas:,
-    default_resources_per_workspace_container:,
-    allow_privilege_escalation:,
-    use_kubernetes_user_namespaces:,
-    default_runtime_class:
+    allow_privilege_escalation: false,
+    annotations: {},
+    default_resources_per_workspace_container: {},
+    default_runtime_class: "",
+    include_scripts_resources: true,
+    legacy_scripts_in_container_command: false,
+    labels: {},
+    spec_replicas: 1,
+    use_kubernetes_user_namespaces: false
   )
     container_security_context = {
       'allowPrivilegeEscalation' => allow_privilege_escalation,
@@ -580,9 +604,6 @@ RSpec.shared_context 'with remote development shared fixtures' do
       'runAsNonRoot' => true,
       'runAsUser' => reconcile_constants_module::RUN_AS_USER
     }
-
-    project_cloner_script_content = files_module::PROJECTS_CLONER_COMPONENT_INSERTER_CONTAINER_ARGS.dup
-    format_project_cloner_script!(project_cloner_script_content)
 
     deployment = {
       apiVersion: "apps/v1",
@@ -624,11 +645,11 @@ RSpec.shared_context 'with remote development shared fixtures' do
                       "#{create_constants_module::TOOLS_DIR_NAME}"
                   },
                   {
-                    name: "GL_EDITOR_LOG_LEVEL",
+                    name: "GL_VSCODE_LOG_LEVEL",
                     value: "info"
                   },
                   {
-                    name: "GL_EDITOR_PORT",
+                    name: "GL_VSCODE_PORT",
                     value: create_constants_module::WORKSPACE_EDITOR_PORT.to_s
                   },
                   {
@@ -636,7 +657,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
                     value: create_constants_module::WORKSPACE_SSH_PORT.to_s
                   },
                   {
-                    name: "GL_EDITOR_ENABLE_MARKETPLACE",
+                    name: "GL_VSCODE_ENABLE_MARKETPLACE",
                     value: "false"
                   },
                   {
@@ -672,6 +693,10 @@ RSpec.shared_context 'with remote development shared fixtures' do
                   {
                     mountPath: workspace_operations_constants_module::VARIABLES_VOLUME_PATH,
                     name: workspace_operations_constants_module::VARIABLES_VOLUME_NAME
+                  },
+                  {
+                    mountPath: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH,
+                    name: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
                   }
                 ],
                 securityContext: container_security_context,
@@ -681,7 +706,23 @@ RSpec.shared_context 'with remote development shared fixtures' do
                       name: "#{workspace_name}-env-var"
                     }
                   }
-                ]
+                ],
+                lifecycle: {
+                  postStart: {
+                    exec: {
+                      command: [
+                        "/bin/sh",
+                        "-c",
+                        format(
+                          files_module::KUBERNETES_POSTSTART_HOOK_COMMAND,
+                          run_poststart_commands_script_file_path:
+                            "#{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/" \
+                              "#{reconcile_constants_module::RUN_POSTSTART_COMMANDS_SCRIPT_NAME}" # rubocop:disable Layout/LineEndStringConcatenationIndentation -- Match default RubyMien formatting
+                        )
+                      ]
+                    }
+                  }
+                }
               },
               {
                 env: [
@@ -710,6 +751,10 @@ RSpec.shared_context 'with remote development shared fixtures' do
                   {
                     mountPath: workspace_operations_constants_module::VARIABLES_VOLUME_PATH,
                     name: workspace_operations_constants_module::VARIABLES_VOLUME_NAME
+                  },
+                  {
+                    mountPath: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH,
+                    name: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
                   }
                 ],
                 securityContext: container_security_context,
@@ -723,51 +768,6 @@ RSpec.shared_context 'with remote development shared fixtures' do
               }
             ],
             initContainers: [
-              {
-                args: [project_cloner_script_content],
-                command: %w[/bin/sh -c],
-                env: [
-                  {
-                    name: "PROJECTS_ROOT",
-                    value: workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
-                  },
-                  {
-                    name: "PROJECT_SOURCE",
-                    value: workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
-                  }
-                ],
-                image: "alpine/git:2.45.2",
-                imagePullPolicy: "Always",
-                name: "gl-project-cloner-gl-project-cloner-command-1",
-                resources: {
-                  limits: {
-                    cpu: "500m",
-                    memory: "1000Mi"
-                  },
-                  requests: {
-                    cpu: "100m",
-                    memory: "500Mi"
-                  }
-                },
-                volumeMounts: [
-                  {
-                    mountPath: workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH,
-                    name: create_constants_module::WORKSPACE_DATA_VOLUME_NAME
-                  },
-                  {
-                    mountPath: workspace_operations_constants_module::VARIABLES_VOLUME_PATH,
-                    name: workspace_operations_constants_module::VARIABLES_VOLUME_NAME
-                  }
-                ],
-                securityContext: container_security_context,
-                envFrom: [
-                  {
-                    secretRef: {
-                      name: "#{workspace_name}-env-var"
-                    }
-                  }
-                ]
-              },
               {
                 env: [
                   {
@@ -786,7 +786,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
                 ],
                 image: workspace_operations_constants_module::WORKSPACE_TOOLS_IMAGE,
                 imagePullPolicy: "Always",
-                name: "gl-tools-injector-gl-tools-injector-command-2",
+                name: "gl-tools-injector-gl-tools-injector-command-1",
                 resources: {
                   limits: {
                     cpu: "500m",
@@ -828,11 +828,24 @@ RSpec.shared_context 'with remote development shared fixtures' do
               {
                 name: workspace_operations_constants_module::VARIABLES_VOLUME_NAME,
                 projected: {
-                  defaultMode: 508,
+                  defaultMode: workspace_operations_constants_module::VARIABLES_VOLUME_DEFAULT_MODE,
                   sources: [
                     {
                       secret: {
                         name: "#{workspace_name}-file"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                name: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME,
+                projected: {
+                  defaultMode: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_DEFAULT_MODE,
+                  sources: [
+                    {
+                      configMap: {
+                        name: "#{workspace_name}-scripts-configmap"
                       }
                     }
                   ]
@@ -850,6 +863,80 @@ RSpec.shared_context 'with remote development shared fixtures' do
       },
       status: {}
     }
+
+    unless include_scripts_resources
+      deployment[:spec][:template][:spec][:containers].each do |container|
+        container[:volumeMounts].delete_if do |volume_mount|
+          volume_mount[:name] == reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
+        end
+      end
+      deployment[:spec][:template][:spec][:volumes].delete_if do |volume|
+        volume[:name] == reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
+      end
+      deployment[:spec][:template][:spec][:containers][0].delete(:lifecycle)
+    end
+
+    if legacy_scripts_in_container_command
+      # Add the container args for the container where tools are injected
+      deployment[:spec][:template][:spec][:containers][0][:args][0] =
+        <<~YAML.chomp
+          #{files_module::INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT}
+          #{files_module::INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT}
+        YAML
+
+      # Insert the project cloning as the first init container
+      project_cloner_script_content = files_module::INTERNAL_POSTSTART_COMMAND_CLONE_PROJECT_SCRIPT.dup
+      project_cloner_script_content.gsub!("#!/bin/sh\n", "")
+      format_clone_project_script!(project_cloner_script_content)
+
+      project_cloning_init_container = {
+        args: [project_cloner_script_content],
+        command: %w[/bin/sh -c],
+        env: [
+          {
+            name: "PROJECTS_ROOT",
+            value: workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
+          },
+          {
+            name: "PROJECT_SOURCE",
+            value: workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
+          }
+        ],
+        image: "alpine/git:2.45.2",
+        imagePullPolicy: "Always",
+        name: "gl-project-cloner-gl-project-cloner-command-1",
+        resources: {
+          limits: {
+            cpu: "500m",
+            memory: "1000Mi"
+          },
+          requests: {
+            cpu: "100m",
+            memory: "500Mi"
+          }
+        },
+        volumeMounts: [
+          {
+            mountPath: workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH,
+            name: create_constants_module::WORKSPACE_DATA_VOLUME_NAME
+          },
+          {
+            mountPath: workspace_operations_constants_module::VARIABLES_VOLUME_PATH,
+            name: workspace_operations_constants_module::VARIABLES_VOLUME_NAME
+          }
+        ],
+        securityContext: container_security_context,
+        envFrom: [
+          {
+            secretRef: {
+              name: "#{workspace_name}-env-var"
+            }
+          }
+        ]
+      }
+      deployment[:spec][:template][:spec][:initContainers].prepend(project_cloning_init_container)
+      deployment[:spec][:template][:spec][:initContainers][1][:name] = "gl-tools-injector-gl-tools-injector-command-2"
+    end
 
     deployment[:spec][:template][:spec].delete(:runtimeClassName) if default_runtime_class.empty?
     deployment[:spec][:template][:spec].delete(:hostUsers) unless use_kubernetes_user_namespaces
@@ -919,7 +1006,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
         annotations: annotations,
         creationTimestamp: nil,
         labels: labels,
-        name: "#{workspace_name}-gl-workspace-data",
+        name: "#{workspace_name}-#{create_constants_module::WORKSPACE_DATA_VOLUME_NAME}",
         namespace: workspace_namespace
       },
       spec: {
@@ -997,6 +1084,16 @@ RSpec.shared_context 'with remote development shared fixtures' do
         { to: [{ ipBlock: { cidr: symbolized_egress_rule[:allow], except: symbolized_egress_rule[:except] } }] }
       )
     end
+
+    # Use the workspace_id as a pod selector if it is present
+    workspace_id = labels.fetch("workspaces.gitlab.com/id", nil)
+    pod_selector = {}
+    if workspace_id.present?
+      pod_selector[:matchLabels] = {
+        "workspaces.gitlab.com/id": workspace_id
+      }
+    end
+
     {
       apiVersion: "networking.k8s.io/v1",
       kind: "NetworkPolicy",
@@ -1026,8 +1123,94 @@ RSpec.shared_context 'with remote development shared fixtures' do
             ]
           }
         ],
-        podSelector: {},
+        podSelector: pod_selector,
         policyTypes: %w[Ingress Egress]
+      }
+    }
+  end
+
+  # @return [String]
+  def postart_commands_script
+    <<~SCRIPT
+      #!/bin/sh
+      echo "$(date -Iseconds): Running #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command..."
+      #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command || true
+      echo "$(date -Iseconds): Running #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command..."
+      #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command || true
+      echo "$(date -Iseconds): Running #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command..."
+      #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command || true
+      echo "$(date -Iseconds): Running #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command..."
+      #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command || true
+    SCRIPT
+  end
+
+  # @return [String]
+  def clone_project_script
+    volume_path = workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
+    project_cloning_successful_file = "#{volume_path}/#{create_constants_module::PROJECT_CLONING_SUCCESSFUL_FILE_NAME}"
+    clone_dir = "#{workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH}/test-project"
+    project_ref = "master"
+    project_url = "#{root_url}test-group/test-project.git"
+    format(
+      RemoteDevelopment::Files::INTERNAL_POSTSTART_COMMAND_CLONE_PROJECT_SCRIPT,
+      project_cloning_successful_file: Shellwords.shellescape(project_cloning_successful_file),
+      clone_dir: Shellwords.shellescape(clone_dir),
+      project_ref: Shellwords.shellescape(project_ref),
+      project_url: Shellwords.shellescape(project_url)
+    )
+  end
+
+  # @return [String]
+  def sleep_until_container_is_running_script
+    format(
+      RemoteDevelopment::Files::INTERNAL_POSTSTART_COMMAND_SLEEP_UNTIL_CONTAINER_IS_RUNNING_SCRIPT,
+      workspace_reconciled_actual_state_file_path:
+        workspace_operations_constants_module::WORKSPACE_RECONCILED_ACTUAL_STATE_FILE_PATH
+    )
+  end
+
+  # @param [String] workspace_name
+  # @param [String] workspace_namespace
+  # @param [Hash] labels
+  # @param [Hash] annotations
+  # @return [Hash]
+  def scripts_configmap(workspace_name:, workspace_namespace:, labels:, annotations:)
+    {
+      apiVersion: "v1",
+      kind: "ConfigMap",
+      metadata: {
+        annotations: annotations,
+        labels: labels,
+        name: "#{workspace_name}-scripts-configmap",
+        namespace: workspace_namespace
+      },
+      data: {
+        "gl-clone-project-command": clone_project_script,
+        "gl-init-tools-command": files_module::INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT,
+        reconcile_constants_module::RUN_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym => postart_commands_script,
+        "gl-sleep-until-container-is-running-command": sleep_until_container_is_running_script,
+        "gl-start-sshd-command": files_module::INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT
+      }
+    }
+  end
+
+  # @param [String] workspace_name
+  # @param [String] workspace_namespace
+  # @param [Hash] labels
+  # @param [Hash] annotations
+  # @return [Hash]
+  def secrets_inventory_config_map(workspace_name:, workspace_namespace:, labels:, annotations:)
+    {
+      apiVersion: "v1",
+      kind: "ConfigMap",
+      metadata: {
+        annotations: annotations,
+        labels:
+          Gitlab::Utils.deep_sort_hashes(
+            labels.merge({ "cli-utils.sigs.k8s.io/inventory-id": "#{workspace_name}-secrets-inventory" })
+          ),
+        name: "#{workspace_name}-secrets-inventory",
+        namespace: workspace_namespace
       }
     }
   end
@@ -1072,27 +1255,6 @@ RSpec.shared_context 'with remote development shared fixtures' do
           "requests.cpu": requests_cpu,
           "requests.memory": requests_memory
         }
-      }
-    }
-  end
-
-  # @param [String] workspace_name
-  # @param [String] workspace_namespace
-  # @param [Hash] labels
-  # @param [Hash] annotations
-  # @return [Hash]
-  def secrets_inventory_config_map(workspace_name:, workspace_namespace:, labels:, annotations:)
-    {
-      apiVersion: "v1",
-      kind: "ConfigMap",
-      metadata: {
-        annotations: annotations,
-        labels:
-          Gitlab::Utils.deep_sort_hashes(
-            labels.merge({ "cli-utils.sigs.k8s.io/inventory-id": "#{workspace_name}-secrets-inventory" })
-          ),
-        name: "#{workspace_name}-secrets-inventory",
-        namespace: workspace_namespace
       }
     }
   end

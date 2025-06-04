@@ -253,6 +253,8 @@ module EE
         field :member_roles, ::Types::MemberRoles::MemberRoleType.connection_type,
           null: true, description: 'Custom roles available for the group.',
           resolver: ::Resolvers::MemberRoles::RolesResolver,
+          authorize: :read_member_role,
+          skip_type_authorization: :read_member_role,
           experiment: { milestone: '16.5' }
 
         field :standard_role, ::Types::Members::StandardRoleType,
@@ -313,7 +315,6 @@ module EE
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
-          experiment: { milestone: '17.3' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::MemberApprovalResolver,
           description: 'Pending member promotions of the group.'
 
@@ -365,6 +366,18 @@ module EE
           authorize: :read_compliance_adherence_report,
           experiment: { milestone: '17.10' }
 
+        field :analyzer_statuses, [::Types::Security::AnalyzerGroupStatusType],
+          null: true,
+          description: 'Status for all analyzers in the group.',
+          experiment: { milestone: '18.0' }
+
+        field :maven_virtual_registries,
+          EE::Types::VirtualRegistries::Packages::Maven::MavenVirtualRegistryType.connection_type,
+          null: true,
+          description: 'Maven virtual registries registered to the group.',
+          resolver: ::Resolvers::VirtualRegistries::Packages::Maven::MavenVirtualRegistryResolver,
+          experiment: { milestone: '18.1' }
+
         def epics_enabled
           object.licensed_feature_available?(:epics)
         end
@@ -386,6 +399,21 @@ module EE
           return unless object.licensed_feature_available?(:security_inventory)
 
           object.vulnerability_namespace_statistic
+        end
+
+        def analyzer_statuses
+          BatchLoader::GraphQL.for(object).batch do |groups, loader|
+            ::Namespaces::Preloaders::GroupRootAncestorPreloader.new(groups).execute if groups.present?
+
+            groups.each do |group|
+              unless ::Feature.enabled?(:security_inventory_dashboard, group.root_ancestor) &&
+                  group.licensed_feature_available?(:security_inventory)
+                next loader.call(group, nil)
+              end
+
+              loader.call(group, group.analyzer_group_statuses)
+            end
+          end
         end
       end
     end

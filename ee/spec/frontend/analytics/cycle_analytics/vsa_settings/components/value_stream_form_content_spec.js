@@ -34,6 +34,7 @@ describe('ValueStreamFormContent', () => {
   let trackingSpy = null;
 
   const mockValueStream = { id: 13 };
+  const valueStreamGid = 'gid://gitlab/ValueStream/13';
   const namespacePath = 'fake/group/path';
   const streamName = 'Cool stream';
   const formSubmissionErrors = {
@@ -51,13 +52,15 @@ describe('ValueStreamFormContent', () => {
     name: 'Editable value stream',
   };
 
-  const createComponent = ({ props = {} } = {}) =>
+  const createComponent = ({ props = {}, provide = {} } = {}) =>
     shallowMountExtended(ValueStreamFormContent, {
       provide: {
         vsaPath: '/mockPath',
         namespaceFullPath: namespacePath,
         stageEvents,
         defaultStages,
+        valueStreamGid: '',
+        ...provide,
       },
       propsData: props,
       stubs: {
@@ -108,7 +111,6 @@ describe('ValueStreamFormContent', () => {
     it('has the form actions', () => {
       expect(findFormActions().props()).toMatchObject({
         isLoading: false,
-        isEditing: false,
       });
     });
 
@@ -338,19 +340,17 @@ describe('ValueStreamFormContent', () => {
     const stageCount = initialData.stages.length;
     beforeEach(() => {
       wrapper = createComponent({
+        provide: {
+          valueStreamGid,
+        },
         props: {
           initialData,
-          isEditing: true,
         },
       });
     });
 
     it('does not have the preset button', () => {
       expect(findPresetSelector().exists()).toBe(false);
-    });
-
-    it('passes isEditing=true to form actions', () => {
-      expect(findFormActions().props().isEditing).toBe(true);
     });
 
     it('does not display any hidden stages', () => {
@@ -392,9 +392,11 @@ describe('ValueStreamFormContent', () => {
 
       beforeEach(() => {
         wrapper = createComponent({
+          provide: {
+            valueStreamGid,
+          },
           props: {
             initialData: { ...initialData, stages: [...initialData.stages, ...hiddenStages] },
-            isEditing: true,
           },
         });
       });
@@ -431,9 +433,11 @@ describe('ValueStreamFormContent', () => {
     describe('Add stage button', () => {
       beforeEach(() => {
         wrapper = createComponent({
+          provide: {
+            valueStreamGid,
+          },
           props: {
             initialData,
-            isEditing: true,
           },
         });
       });
@@ -470,9 +474,11 @@ describe('ValueStreamFormContent', () => {
           mock.onPut(endpoints.valueStreamData).replyOnce(HTTP_STATUS_OK, mockValueStream);
 
           wrapper = createComponent({
+            provide: {
+              valueStreamGid,
+            },
             props: {
               initialData,
-              isEditing: true,
             },
           });
 
@@ -521,9 +527,11 @@ describe('ValueStreamFormContent', () => {
           });
 
           wrapper = createComponent({
+            provide: {
+              valueStreamGid,
+            },
             props: {
               initialData,
-              isEditing: true,
             },
           });
 

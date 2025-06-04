@@ -8,7 +8,6 @@ module Search
 
       DEFAULT_CONCURRENCY_LIMIT = 20
       MAX_CONCURRENCY_LIMIT = 200
-      LOST_DURATION_THRESHOLD = 12.hours
       ONLINE_DURATION_THRESHOLD = 1.minute
       WATERMARK_LIMIT_LOW = 0.6
       WATERMARK_LIMIT_HIGH = 0.75
@@ -29,22 +28,37 @@ module Search
         through: :indices, source: :zoekt_enabled_namespace, class_name: '::Search::Zoekt::EnabledNamespace'
       has_many :tasks,
         foreign_key: :zoekt_node_id, inverse_of: :node, class_name: '::Search::Zoekt::Task'
+      has_many :knowledge_graph_tasks,
+        foreign_key: :zoekt_node_id, inverse_of: :node, class_name: '::Ai::KnowledgeGraph::Task'
       has_many :zoekt_repositories,
         through: :indices, source: :zoekt_repositories, class_name: '::Search::Zoekt::Repository'
+
+      has_many :knowledge_graph_replicas,
+        foreign_key: :zoekt_node_id, inverse_of: :zoekt_node, class_name: '::Ai::KnowledgeGraph::Replica'
 
       validates :index_base_url, presence: true
       validates :search_base_url, presence: true
       validates :uuid, presence: true, uniqueness: true
       validates :last_seen_at, presence: true
+      validates :indexed_bytes, presence: true
       validates :used_bytes, presence: true
       validates :total_bytes, presence: true
       validates :metadata, json_schema: { filename: 'zoekt_node_metadata' }
       validates :usable_storage_bytes, presence: true, numericality: { only_integer: true }
+      validates :schema_version, presence: true
 
       attribute :metadata, ::Gitlab::Database::Type::IndifferentJsonb.new # for indifferent access
 
       scope :by_name, ->(*names) { where("metadata->>'name' IN (?)", names) }
-      scope :lost, -> { where(last_seen_at: ..LOST_DURATION_THRESHOLD.ago) }
+      scope :lost, -> {
+        threshold = ::Search::Zoekt::Settings.lost_node_threshold
+
+        if threshold
+          where(last_seen_at: ...threshold.ago)
+        else
+          none
+        end
+      }
       scope :online, -> { where(last_seen_at: ONLINE_DURATION_THRESHOLD.ago..) }
       scope :searchable, -> { online }
       scope :searchable_for_project, ->(project) do
@@ -91,7 +105,7 @@ module Search
       def self.marking_lost_enabled?
         return false if Gitlab::CurrentSettings.zoekt_indexing_paused?
         return false unless Gitlab::CurrentSettings.zoekt_indexing_enabled?
-        return false unless Gitlab::CurrentSettings.zoekt_auto_delete_lost_nodes?
+        return false unless ::Search::Zoekt::Settings.lost_node_threshold.present?
 
         true
       end
@@ -104,10 +118,6 @@ module Search
         return DEFAULT_CONCURRENCY_LIMIT if calculated_limit == 0
 
         [calculated_limit, MAX_CONCURRENCY_LIMIT].min
-      end
-
-      def backoff
-        @backoff ||= ::Search::Zoekt::NodeBackoff.new(self)
       end
 
       def metadata_json
@@ -156,7 +166,10 @@ module Search
       end
 
       def lost?
-        last_seen_at <= LOST_DURATION_THRESHOLD.ago
+        threshold = ::Search::Zoekt::Settings.lost_node_threshold
+        return false unless threshold
+
+        last_seen_at <= threshold.ago
       end
 
       def task_pull_frequency

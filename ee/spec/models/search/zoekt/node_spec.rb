@@ -19,6 +19,17 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
   end
 
   describe 'validations' do
+    it { is_expected.to validate_presence_of(:index_base_url) }
+    it { is_expected.to validate_presence_of(:search_base_url) }
+    it { is_expected.to validate_presence_of(:uuid) }
+    it { is_expected.to validate_presence_of(:last_seen_at) }
+    it { is_expected.to validate_presence_of(:indexed_bytes) }
+    it { is_expected.to validate_presence_of(:used_bytes) }
+    it { is_expected.to validate_presence_of(:total_bytes) }
+    it { is_expected.to validate_presence_of(:usable_storage_bytes) }
+    it { is_expected.to validate_presence_of(:schema_version) }
+    it { is_expected.to validate_uniqueness_of(:uuid).case_insensitive }
+
     describe 'metadata JSON schema validation' do
       it 'allows null values in version field' do
         node = build(:zoekt_node)
@@ -34,6 +45,7 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
     it { is_expected.to have_many(:tasks).inverse_of(:node) }
     it { is_expected.to have_many(:enabled_namespaces).through(:indices) }
     it { is_expected.to have_many(:zoekt_repositories).through(:indices) }
+    it { is_expected.to have_many(:knowledge_graph_replicas) }
   end
 
   describe 'scopes' do
@@ -41,8 +53,24 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
       let_it_be(:offline_node) { create(:zoekt_node, last_seen_at: 10.minutes.ago) }
       let_it_be(:lost_node) { create(:zoekt_node, :lost) }
 
-      it 'returns all the lost nodes' do
-        expect(described_class.lost).to contain_exactly(lost_node)
+      context 'when there is lost node threshold' do
+        before do
+          allow(::Search::Zoekt::Settings).to receive(:lost_node_threshold).and_return(30.minutes)
+        end
+
+        it 'returns all the lost nodes' do
+          expect(described_class.lost).to contain_exactly(lost_node)
+        end
+      end
+
+      context 'when there is no node threshold' do
+        before do
+          allow(::Search::Zoekt::Settings).to receive(:lost_node_threshold).and_return(nil)
+        end
+
+        it 'returns all the lost nodes' do
+          expect(described_class.lost).to be_empty
+        end
       end
     end
 
@@ -228,6 +256,15 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
         end
       end
     end
+
+    describe '.order_by_unclaimed_space' do
+      let_it_be(:node2) { create(:zoekt_node, :enough_free_space) }
+      let_it_be(:node3) { create(:zoekt_node, :not_enough_free_space) }
+
+      it 'returns nodes with positive unclaimed storage_bytes in ascending order' do
+        expect(described_class.order_by_unclaimed_space.to_a).to eq([node3, node2])
+      end
+    end
   end
 
   describe '.find_or_initialize_by_task_request', :freeze_time do
@@ -295,7 +332,7 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
         it 'allows creation of another node with the same URL' do
           node.update!(index_base_url: params['node.url'], search_base_url: params['node.url'])
 
-          expect(tasked_node.save).to eq(true)
+          expect(tasked_node.save).to be(true)
         end
       end
     end
@@ -318,8 +355,12 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
   end
 
   describe '.marking_lost_enabled?', :zoekt_settings_enabled do
+    before do
+      allow(::Search::Zoekt::Settings).to receive(:lost_node_threshold).and_return(12.hours)
+    end
+
     it 'returns true' do
-      expect(described_class.marking_lost_enabled?).to eq true
+      expect(described_class.marking_lost_enabled?).to be true
     end
 
     context 'when application setting zoekt_indexing_paused? is enabled' do
@@ -328,7 +369,7 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
       end
 
       it 'returns false' do
-        expect(described_class.marking_lost_enabled?).to eq false
+        expect(described_class.marking_lost_enabled?).to be false
       end
     end
 
@@ -338,25 +379,18 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
       end
 
       it 'returns false' do
-        expect(described_class.marking_lost_enabled?).to eq false
+        expect(described_class.marking_lost_enabled?).to be false
       end
     end
 
-    context 'when application setting zoekt_auto_delete_lost_nodes? is disabled' do
+    context 'when application setting zoekt_lost_node_threshold is disabled' do
       before do
-        stub_ee_application_setting(zoekt_auto_delete_lost_nodes: false)
+        allow(::Search::Zoekt::Settings).to receive(:lost_node_threshold).and_return(nil)
       end
 
       it 'returns false' do
-        expect(described_class.marking_lost_enabled?).to eq false
+        expect(described_class.marking_lost_enabled?).to be false
       end
-    end
-  end
-
-  describe '#backoff' do
-    it 'returns a NodeBackoff' do
-      expect(::Search::Zoekt::NodeBackoff).to receive(:new).with(node).and_return(:backoff)
-      expect(node.backoff).to eq(:backoff)
     end
   end
 

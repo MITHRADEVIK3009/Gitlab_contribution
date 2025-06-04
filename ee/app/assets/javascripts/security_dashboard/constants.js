@@ -73,7 +73,8 @@ export const DOC_PATH_VULNERABILITY_REPORT = helpPagePath(
   'user/application_security/vulnerability_report/_index',
 );
 export const DOC_PATH_SECURITY_CONFIGURATION = helpPagePath(
-  'user/application_security/configuration/_index',
+  'user/application_security/detect/security_configuration',
+  { anchor: 'with-the-ui' },
 );
 export const DOC_PATH_SECURITY_SCANNER_INTEGRATION_REPORT = helpPagePath(
   'development/integrations/secure',
@@ -129,3 +130,7 @@ export const SEVERITY_GROUPS = [
 ];
 
 export const VULNERABILITY_DETAIL_CODE_FLOWS = 'VulnerabilityDetailCodeFlows';
+
+export const EXPORT_ALERT_SUCCESS_MESSAGE = s__(
+  'SecurityReports|Report export in progress. After the report is generated, an email will be sent with the download link.',
+);

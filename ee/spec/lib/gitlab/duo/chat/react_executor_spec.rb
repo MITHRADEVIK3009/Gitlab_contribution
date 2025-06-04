@@ -549,6 +549,10 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       let_it_be(:self_hosted_model) { create(:ai_self_hosted_model, api_token: 'test_token') }
       let_it_be(:ai_feature) { create(:ai_feature_setting, self_hosted_model: self_hosted_model, feature: :duo_chat) }
 
+      before do
+        stub_feature_flags(ai_model_switching: false)
+      end
+
       it 'sends the self-hosted model metadata' do
         params = step_params
         params[:model_metadata] = {
@@ -565,6 +569,74 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         end
 
         agent.execute
+      end
+    end
+
+    context 'for model selection at the namespace level' do
+      let_it_be(:root_namespace) { create(:group) }
+      let(:ai_request) { instance_double(::Gitlab::Llm::Chain::Requests::AiGateway, root_namespace: root_namespace) }
+      let(:context) do
+        Gitlab::Llm::Chain::GitlabContext.new(
+          current_user: user,
+          container: nil,
+          resource: resource,
+          ai_request: ai_request,
+          extra_resource: extra_resource,
+          started_at: started_at_timestamp,
+          current_file: current_file,
+          agent_version: nil,
+          additional_context: additional_context
+        )
+      end
+
+      shared_examples_for 'sends a request with identifier and feature_setting' do
+        specify do
+          params = step_params
+          params[:model_metadata] = {
+            provider: 'gitlab',
+            identifier: model_ref,
+            feature_setting: 'duo_chat'
+          }
+
+          expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+            expect(react_agent).to receive(:step).with(params)
+              .and_yield(action_event).and_return([action_event])
+          end
+
+          agent.execute
+        end
+      end
+
+      context 'when a model is explicitly selected' do
+        let(:model_ref) { 'claude-3-7-sonnet-20250219' }
+
+        before do
+          create(:ai_namespace_feature_setting,
+            namespace: root_namespace,
+            feature: :duo_chat,
+            offered_model_ref: model_ref)
+        end
+
+        it_behaves_like 'sends a request with identifier and feature_setting'
+      end
+
+      context 'when the model is explicitly set to GitLab Default' do
+        let(:model_ref) { nil }
+
+        before do
+          create(:ai_namespace_feature_setting,
+            namespace: root_namespace,
+            feature: :duo_chat,
+            offered_model_ref: model_ref)
+        end
+
+        it_behaves_like 'sends a request with identifier and feature_setting'
+      end
+
+      context 'when no model is explicitly set, and hence the feature should fallback to GitLab Default' do
+        let(:model_ref) { nil }
+
+        it_behaves_like 'sends a request with identifier and feature_setting'
       end
     end
 

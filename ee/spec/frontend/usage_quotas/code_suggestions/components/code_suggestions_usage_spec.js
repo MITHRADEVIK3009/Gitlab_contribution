@@ -15,7 +15,7 @@ import CodeSuggestionsUsageLoader from 'ee/usage_quotas/code_suggestions/compone
 import DuoAmazonQInfoCard from 'ee/ai/settings/components/duo_amazon_q_info_card.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import { DUO_PRO, DUO_ENTERPRISE } from 'ee/usage_quotas/code_suggestions/constants';
+import { DUO_PRO, DUO_ENTERPRISE } from 'ee/constants/duo';
 import {
   ADD_ON_ERROR_DICTIONARY,
   ADD_ON_PURCHASE_FETCH_ERROR_CODE,
@@ -104,7 +104,6 @@ describe('GitLab Duo Usage', () => {
     wrapper = shallowMountExtended(CodeSuggestionsUsage, {
       provide: {
         isSaaS: true,
-        isDuoBaseAccessAllowed: true,
         duoPagePath: '/gitlab_duo',
         ...provideProps,
       },
@@ -268,54 +267,6 @@ describe('GitLab Duo Usage', () => {
           expect(findSaasAddOnEligibleUserList().exists()).toBe(false);
           expect(findErrorAlert().exists()).toBe(false);
         });
-
-        describe('with feature flag isDuoBaseAccessAllowed set to false', () => {
-          beforeEach(() => {
-            return createComponent({
-              addOnPurchasesHandler: noAssignedDuoCoreAddOnDataHandler,
-              provideProps: {
-                isSaaS: true,
-                isStandalonePage: true,
-                isDuoBaseAccessAllowed: false,
-              },
-            });
-          });
-
-          it('renders the intro', () => {
-            expect(findCodeSuggestionsIntro().exists()).toBe(true);
-          });
-
-          it('hides everything else', () => {
-            expect(findCodeSuggestionsTitle().exists()).toBe(false);
-            expect(findCodeSuggestionsSubtitle().exists()).toBe(false);
-            expect(findCodeSuggestionsInfo().exists()).toBe(false);
-            expect(findCodeSuggestionsStatistics().exists()).toBe(false);
-          });
-        });
-      });
-
-      describe('with non Duo Base add-on enabled', () => {
-        describe('with feature flag isDuoBaseAccessAllowed set to false', () => {
-          beforeEach(() => {
-            return createComponent({
-              addOnPurchasesHandler: noAssignedDuoProAddOnDataHandler,
-              provideProps: {
-                isSaaS: true,
-                isStandalonePage: true,
-                isDuoBaseAccessAllowed: false,
-              },
-            });
-          });
-
-          it('hides intro', () => {
-            expect(findCodeSuggestionsIntro().exists()).toBe(false);
-          });
-
-          it('shows add-on information', () => {
-            expect(findCodeSuggestionsTitle().exists()).toBe(true);
-            expect(findCodeSuggestionsSubtitle().exists()).toBe(true);
-          });
-        });
       });
 
       describe('with Duo Pro add-on enabled', () => {
@@ -435,52 +386,6 @@ describe('GitLab Duo Usage', () => {
         expect(findCodeSuggestionsStatistics().exists()).toBe(false);
         expect(findErrorAlert().exists()).toBe(false);
         expect(findSaasAddOnEligibleUserList().exists()).toBe(false);
-      });
-
-      describe('with feature flag isDuoBaseAccessAllowed set to false', () => {
-        beforeEach(() => {
-          return createComponent({
-            addOnPurchasesHandler: noAssignedDuoCoreAddOnDataHandler,
-            provideProps: {
-              isSaaS: false,
-              isDuoBaseAccessAllowed: false,
-            },
-          });
-        });
-
-        it('renders the intro', () => {
-          expect(findCodeSuggestionsIntro().exists()).toBe(true);
-        });
-
-        it('hides everything else', () => {
-          expect(findCodeSuggestionsTitle().exists()).toBe(false);
-          expect(findCodeSuggestionsSubtitle().exists()).toBe(false);
-          expect(findCodeSuggestionsInfo().exists()).toBe(false);
-          expect(findCodeSuggestionsStatistics().exists()).toBe(false);
-        });
-      });
-
-      describe('with non Duo Base add-on enabled', () => {
-        describe('with feature flag isDuoBaseAccessAllowed set to false', () => {
-          beforeEach(() => {
-            return createComponent({
-              addOnPurchasesHandler: noAssignedDuoProAddOnDataHandler,
-              provideProps: {
-                isSaaS: false,
-                isDuoBaseAccessAllowed: false,
-              },
-            });
-          });
-
-          it('hides intro', () => {
-            expect(findCodeSuggestionsIntro().exists()).toBe(false);
-          });
-
-          it('shows add-on information', () => {
-            expect(findCodeSuggestionsTitle().exists()).toBe(true);
-            expect(findCodeSuggestionsSubtitle().exists()).toBe(true);
-          });
-        });
       });
 
       describe('with Duo Pro add-on enabled', () => {

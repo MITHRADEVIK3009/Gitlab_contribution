@@ -86,49 +86,64 @@ describe('DependencyPathDrawer component', () => {
   });
 
   describe('with project dropdown', () => {
-    const locationOne = {
-      name: 'Project 1',
-      value: 100,
-      dependencyPaths: [{ name: 'one', version: 'v1' }],
-    };
-
-    const locationTwo = {
-      name: 'Project 2',
-      value: 200,
-      dependencyPaths: [{ name: 'two', version: 'v2' }],
-    };
-
-    const createLocation = ({ name, value, dependencyPaths }) => ({
-      project: { name },
-      value,
-      location: {
-        dependency_paths: dependencyPaths.map((dependency) => ({
-          is_cyclic: true,
-          path: [{ name: dependency.name, version: dependency.version }],
-        })),
+    const locations = [
+      {
+        name: 'Project 1',
+        value: 100,
+        dependencyPaths: [],
       },
-    });
+      {
+        name: 'Project 2',
+        value: 200,
+        dependencyPaths: [{ name: 'two', version: 'v2' }],
+      },
+      {
+        name: 'Project 3',
+        value: 300,
+        dependencyPaths: [{ name: 'three', version: 'v3' }],
+      },
+    ];
+
+    const createLocations = (locationsData) =>
+      locationsData.map(({ name, value, dependencyPaths }) => ({
+        project: { name },
+        value,
+        location: {
+          dependency_paths: dependencyPaths.map((dependency) => ({
+            is_cyclic: true,
+            path: [{ name: dependency.name, version: dependency.version }],
+          })),
+        },
+      }));
 
     beforeEach(() => {
       createComponent({
         showDrawer: true,
-        locations: [createLocation(locationOne), createLocation(locationTwo)],
+        locations: createLocations(locations),
       });
     });
 
-    it('renders the first selected project and its path', () => {
-      const {
-        value,
-        dependencyPaths: [{ name, version }],
-      } = locationOne;
+    it('renders the first project with dependency paths and its path', () => {
+      const firstLocationWithDependencyPaths = locations.find(
+        (location) => location.dependencyPaths.length > 0,
+      );
+      const { value, dependencyPaths } = firstLocationWithDependencyPaths;
+      const { name, version } = dependencyPaths[0];
 
       expect(findProjectList().props('selected')).toBe(value);
       expect(wrapper.text()).toContain(`${name} @${version}`);
-      expect(findAllListItem()).toHaveLength(locationOne.dependencyPaths.length);
+      expect(findAllListItem()).toHaveLength(dependencyPaths.length);
+    });
+
+    it('does not render for projects with empty dependency paths', () => {
+      const locationsWithDependencyPaths = locations.filter(
+        (location) => location.dependencyPaths.length > 0,
+      );
+      expect(findProjectList().props('items')).toHaveLength(locationsWithDependencyPaths.length);
     });
 
     it('displays loading on change', async () => {
-      const { value } = locationOne;
+      const { value } = locations[0];
       expect(wrapper.findComponent(GlSkeletonLoader).exists()).toBe(false);
 
       findProjectList().vm.$emit('select', value);
@@ -138,18 +153,21 @@ describe('DependencyPathDrawer component', () => {
     });
 
     it('updates the dependency path list', async () => {
-      const {
-        value,
-        dependencyPaths: [{ name, version }],
-      } = locationTwo;
+      const locationsWithPaths = locations.filter(
+        (location) => location.dependencyPaths.length > 0,
+      );
 
-      findProjectList().vm.$emit('select', value);
+      const [initialLocation, targetLocation] = locationsWithPaths;
+      const { name, version } = targetLocation.dependencyPaths[0];
+
+      expect(findProjectList().props('selected')).toBe(initialLocation.value);
+
+      findProjectList().vm.$emit('select', targetLocation.value);
       jest.advanceTimersByTime(300);
       await nextTick();
 
-      expect(findProjectList().props('selected')).toBe(value);
+      expect(findProjectList().props('selected')).toBe(targetLocation.value);
       expect(wrapper.text()).toContain(`${name} @${version}`);
-      expect(findAllListItem()).toHaveLength(locationOne.dependencyPaths.length);
     });
   });
 

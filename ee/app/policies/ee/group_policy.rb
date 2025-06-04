@@ -7,7 +7,6 @@ module EE
 
     prepended do
       include ::Gitlab::Utils::StrongMemoize
-      include CrudPolicyHelpers
       include RemoteDevelopment::GroupPolicy
       include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
 
@@ -20,6 +19,7 @@ module EE
       condition(:iterations_available, scope: :subject) { @subject.feature_available?(:iterations) }
       condition(:subepics_available, scope: :subject) { @subject.feature_available?(:subepics) }
       condition(:custom_fields_available, scope: :subject) { @subject.feature_available?(:custom_fields) }
+      condition(:work_item_statuses_available, scope: :subject) { @subject.feature_available?(:work_item_status) }
       condition(:external_audit_events_available, scope: :subject) do
         @subject.feature_available?(:external_audit_events)
       end
@@ -290,13 +290,7 @@ module EE
         Ability.allowed?(@user, :access_duo_chat)
       end
 
-      condition(:duo_core_available_for_user, scope: :user) do
-        @user.any_root_namespace_with_duo_core_add_on?
-      end
-
       condition(:duo_features_enabled, scope: :subject) { @subject.namespace_settings&.duo_features_enabled }
-
-      condition(:duo_core_features_enabled, scope: :subject) { @subject.duo_core_features_enabled? }
 
       condition(:runner_performance_insights_available, scope: :subject) do
         @subject.licensed_feature_available?(:runner_performance_insights_for_namespace)
@@ -355,7 +349,6 @@ module EE
         enable :read_runner_usage
         enable :admin_push_rules
         enable :admin_security_testing
-        enable :read_vulnerability_statistics
       end
 
       rule { (admin | maintainer) & group_analytics_dashboards_available & ~has_parent }.policy do
@@ -410,7 +403,7 @@ module EE
       end
 
       condition(:user_allowed_to_use_ai_review_mr) do
-        @user&.allowed_to_use?(:review_merge_request, licensed_feature: :ai_review_mr)
+        @user&.allowed_to_use?(:review_merge_request, licensed_feature: :review_merge_request)
       end
 
       rule do
@@ -513,6 +506,10 @@ module EE
         enable :admin_custom_field
       end
 
+      rule { can?(:read_work_item) & work_item_statuses_available }.policy do
+        enable :read_lifecycle
+      end
+
       rule { ~can?(:read_cross_project) }.policy do
         prevent :read_group_contribution_analytics
         prevent :read_epic
@@ -575,6 +572,7 @@ module EE
         enable :create_wiki
         enable :admin_merge_request
         enable :read_group_audit_events
+        enable :read_vulnerability_statistics
       end
 
       rule { security_orchestration_policies_enabled & can?(:developer_access) }.policy do
@@ -762,6 +760,7 @@ module EE
         enable :read_group_security_dashboard
         enable :create_vulnerability_export
         enable :read_security_resource
+        enable :read_vulnerability_statistics
       end
 
       rule { can?(:read_security_resource) & resolve_vulnerability_allowed }.policy do
@@ -778,7 +777,6 @@ module EE
 
       rule { can?(:admin_vulnerability) }.policy do
         enable :read_vulnerability
-        enable :read_vulnerability_statistics
       end
 
       rule { can?(:read_dependency) }.policy do
@@ -847,8 +845,12 @@ module EE
       end
 
       rule { wiki_disabled }.policy do
-        prevent(*create_read_update_admin_destroy(:wiki))
-        prevent(:download_wiki_code)
+        prevent :read_wiki
+        prevent :create_wiki
+        prevent :update_wiki
+        prevent :admin_wiki
+        prevent :destroy_wiki
+        prevent :download_wiki_code
       end
 
       rule { can?(:admin_push_rules) }.policy do
@@ -920,8 +922,6 @@ module EE
 
       rule { can?(:read_group) & duo_features_enabled }.enable :access_duo_features
 
-      rule { can?(:read_group) & duo_core_features_enabled & duo_core_available_for_user }.enable :access_duo_core_features
-
       rule { can?(:admin_group_member) & sso_enforced }.policy do
         enable :read_saml_user
       end
@@ -970,8 +970,27 @@ module EE
         @subject.licensed_feature_available?(:group_bulk_edit)
       end
 
+      condition(:disable_invite_members_for_group, scope: :subject) do
+        ::Gitlab::Saas.feature_available?(:group_disable_invite_members) &&
+          @subject.licensed_feature_available?(:disable_invite_members) &&
+          @subject.root_ancestor.disable_invite_members?
+      end
+
+      condition(:disable_invite_members, scope: :global) do
+        ::License.feature_available?(:disable_invite_members) &&
+          ::Gitlab::CurrentSettings.current_application_settings.disable_invite_members?
+      end
+
       rule { can?(:admin_epic) & bulk_edit_feature_available }.policy do
         enable :bulk_admin_epic
+      end
+
+      rule { ~admin & (~is_gitlab_com & disable_invite_members) }.policy do
+        prevent :invite_group_members
+      end
+
+      rule { ~admin & disable_invite_members_for_group }.policy do
+        prevent :invite_group_members
       end
 
       rule { duo_workflow_token & ~duo_features_enabled }.prevent_all
@@ -983,6 +1002,16 @@ module EE
       rule do
         generate_description_enabled & can?(:create_work_item)
       end.enable :generate_description
+
+      with_scope :subject
+      condition(:group_model_selection_enabled) do
+        next false unless subject.root?
+        next false unless ::Feature.enabled?(:ai_model_switching, subject)
+
+        subject.namespace_settings&.duo_features_enabled?
+      end
+
+      rule { can?(:admin_group) & group_model_selection_enabled }.enable :admin_group_model_selection
     end
 
     override :lookup_access_level!

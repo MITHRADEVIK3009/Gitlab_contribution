@@ -1,6 +1,6 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlCollapsibleListbox, GlListboxItem, GlAlert, GlIcon } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlListboxItem, GlAlert, GlIcon, GlSkeletonLoader } from '@gitlab/ui';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -8,7 +8,7 @@ import AdminRoleDropdown from 'ee/admin/users/components/user_type/admin_role_dr
 import adminRolesQuery from 'ee/admin/users/graphql/admin_roles.query.graphql';
 import { visitUrl } from '~/lib/utils/url_utility';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import { adminRoles } from '../mock_data';
+import { adminRoles, adminRole, ldapRole } from '../mock_data';
 
 Vue.use(VueApollo);
 jest.mock('~/lib/utils/url_utility');
@@ -20,11 +20,14 @@ describe('AdminRoleDropdown component', () => {
     jest.fn().mockResolvedValue({ data: { adminMemberRoles: { nodes: roles } } });
   const defaultAdminRolesHandler = getAdminRolesHandler(adminRoles);
 
-  const createWrapper = ({ adminRolesHandler = defaultAdminRolesHandler, roleId = 1 } = {}) => {
+  const createWrapper = ({
+    adminRolesHandler = defaultAdminRolesHandler,
+    role = adminRole,
+  } = {}) => {
     wrapper = mountExtended(AdminRoleDropdown, {
       apolloProvider: createMockApollo([[adminRolesQuery, adminRolesHandler]]),
       provide: { manageRolesPath: 'manage/roles/path' },
-      propsData: { roleId },
+      propsData: { role },
     });
 
     return waitForPromises();
@@ -32,38 +35,89 @@ describe('AdminRoleDropdown component', () => {
 
   const findDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
   const findDropdownItemAt = (index) => wrapper.findAllComponents(GlListboxItem).at(index);
-  const findPermissionAt = (index) => wrapper.findByTestId('permissions').findAll('li').at(index);
+  const findPermissions = () => wrapper.findByTestId('permissions');
+  const findPermissionAt = (index) => findPermissions().findAll('li').at(index);
   const getHiddenInputValue = () => wrapper.find('input[type="hidden"]').element.value;
   const findAlert = () => wrapper.findComponent(GlAlert);
+  const findSkeletonLoader = () => wrapper.findComponent(GlSkeletonLoader);
 
-  describe('on page load', () => {
+  describe('on page load before roles are loaded', () => {
     beforeEach(() => {
       createWrapper();
     });
 
-    it('shows header text', () => {
-      expect(findDropdown().props('headerText')).toBe('Change access');
-    });
-
-    it('shows reset button label', () => {
-      expect(findDropdown().props('resetButtonLabel')).toBe('Manage roles');
-    });
-
-    it('sets dropdown as loading', () => {
-      expect(findDropdown().props('loading')).toBe(true);
-    });
-
-    it('shows loading message in dropdown button', () => {
-      expect(findDropdown().props('toggleText')).toBe('Loading...');
+    it('shows dropdown', () => {
+      expect(findDropdown().props()).toMatchObject({
+        headerText: 'Change access',
+        resetButtonLabel: 'Manage roles',
+        infiniteScrollLoading: true,
+      });
     });
 
     it('runs admin roles query', () => {
       expect(defaultAdminRolesHandler).toHaveBeenCalledTimes(1);
     });
+
+    it('shows loading spinner in dropdown', () => {
+      expect(findDropdown().props('infiniteScrollLoading')).toBe(true);
+    });
+
+    it('does not show empty roles message in dropdown footer', () => {
+      expect(findDropdown().text()).not.toContain('Create admin role to populate this list.');
+    });
+  });
+
+  describe('when there is no role', () => {
+    beforeEach(() => {
+      createWrapper({ role: null });
+    });
+
+    it('uses default text behavior for dropdown button', () => {
+      expect(findDropdown().props('toggleText')).toBe('');
+    });
+
+    it('does not show permissions skeleton loader', () => {
+      // No role means that No access is selected by default, which does not have permissions to show.
+      expect(findSkeletonLoader().exists()).toBe(false);
+    });
+
+    it('does not show permissions after roles are loaded', async () => {
+      await waitForPromises();
+
+      expect(findPermissions().exists()).toBe(false);
+    });
+  });
+
+  describe('when there is a role', () => {
+    beforeEach(() => {
+      createWrapper({ role: adminRole });
+    });
+
+    it('shows role name in dropdown button', () => {
+      expect(findDropdown().props('toggleText')).toBe('Custom admin role');
+    });
+
+    it('enables dropdown', () => {
+      expect(findDropdown().props('disabled')).toBe(false);
+    });
+
+    it('shows permissions loading skeleton', () => {
+      expect(findSkeletonLoader().exists()).toBe(true);
+    });
+  });
+
+  it('disables dropdown when the role is LDAP assigned', () => {
+    createWrapper({ role: ldapRole });
+
+    expect(findDropdown().props('disabled')).toBe(true);
   });
 
   describe('after roles are loaded', () => {
     beforeEach(() => createWrapper());
+
+    it('does not show permissions skeleton loader', () => {
+      expect(findSkeletonLoader().exists()).toBe(false);
+    });
 
     it('shows roles in dropdown', () => {
       const roles = adminRoles.map((role) => ({
@@ -82,9 +136,12 @@ describe('AdminRoleDropdown component', () => {
       ]);
     });
 
+    it('shows permissions for selected role', () => {
+      expect(findPermissionAt(0).text()).toBe('A');
+      expect(findPermissionAt(1).text()).toBe('B');
+    });
+
     it('clears dropdown button text override', () => {
-      // When the dropdown is loading, we set toggleText to the loading message. After it's done loading, we clear
-      // toggleText so that the button reverts to its default behavior of showing the selected item's text.
       expect(findDropdown().props('toggleText')).toBe('');
     });
 
@@ -139,7 +196,7 @@ describe('AdminRoleDropdown component', () => {
         });
 
         it('does not show permissions list', () => {
-          expect(wrapper.findByTestId('permissions').exists()).toBe(false);
+          expect(findPermissions().exists()).toBe(false);
         });
       });
     });
@@ -180,15 +237,19 @@ describe('AdminRoleDropdown component', () => {
   });
 
   describe('when there are no roles', () => {
-    it('shows no roles help message', () => {
-      createWrapper({ adminRolesHandler: getAdminRolesHandler([]) });
+    it('shows empty roles message in dropdown footer', async () => {
+      await createWrapper({ adminRolesHandler: getAdminRolesHandler([]) });
 
       expect(findDropdown().text()).toContain('Create admin role to populate this list.');
     });
   });
 
   describe('when roles could not be loaded', () => {
-    beforeEach(() => createWrapper({ adminRolesHandler: jest.fn().mockRejectedValue() }));
+    beforeEach(() => {
+      createWrapper({ adminRolesHandler: jest.fn().mockRejectedValue() });
+      findDropdown().vm.$emit('shown');
+      return waitForPromises();
+    });
 
     it('shows alert', () => {
       expect(findAlert().text()).toBe('Could not load custom admin roles.');

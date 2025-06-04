@@ -11,6 +11,12 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
       .execute
   end
 
+  def persist_with_force_resync!
+    described_class
+      .new(policy_configuration: policy_configuration, policies: policies, policy_type: policy_type, force_resync: true)
+      .execute
+  end
+
   shared_examples "persists attributes" do
     before do
       persist
@@ -35,15 +41,15 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
     let(:policy_type) { :approval_policy }
 
     let(:scan_finding_policy) do
-      build(:scan_result_policy, :with_approval_settings, :with_policy_scope)
+      build(:approval_policy, :with_approval_settings, :with_policy_scope)
     end
 
     let(:license_finding_policy) do
-      build(:scan_result_policy, :license_finding, :with_approval_settings)
+      build(:approval_policy, :license_finding, :with_approval_settings)
     end
 
     let(:any_merge_request_policy) do
-      build(:scan_result_policy, :any_merge_request, :with_policy_scope)
+      build(:approval_policy, :any_merge_request, :with_policy_scope)
     end
 
     let(:policies) do
@@ -83,9 +89,11 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
 
       it 'calls EventPublisher with created policies' do
         expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+          db_policies: policy_configuration.security_policies.reload.type_approval_policy.undeleted,
           created_policies: policy_configuration.security_policies.reload.type_approval_policy,
           policies_changes: [],
-          deleted_policies: []
+          deleted_policies: [],
+          force_resync: false
         }).and_call_original
 
         persist
@@ -300,12 +308,28 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
 
         it 'calls EventPublisher with deleted policies' do
           expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+            db_policies: policy_configuration.security_policies.reload.type_approval_policy.undeleted,
             created_policies: [],
             policies_changes: [],
-            deleted_policies: [Security::Policy.first]
+            deleted_policies: [Security::Policy.first],
+            force_resync: false
           }).and_call_original
 
           persist
+        end
+
+        context 'with force_resync' do
+          it 'calls EventPublisher with force_resync set to true' do
+            expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+              db_policies: policy_configuration.security_policies.reload.type_approval_policy.undeleted,
+              created_policies: [],
+              policies_changes: [],
+              deleted_policies: [Security::Policy.first],
+              force_resync: true
+            }).and_call_original
+
+            persist_with_force_resync!
+          end
         end
 
         it 'sets negative index for deleted policies' do
@@ -317,8 +341,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
       end
 
       context 'with updated policy name' do
-        let(:policy_before) { build(:scan_result_policy) }
-        let(:policy_after) { build(:scan_result_policy, name: "#{policy_before[:name]} updated") }
+        let(:policy_before) { build(:approval_policy) }
+        let(:policy_after) { build(:approval_policy, name: "#{policy_before[:name]} updated") }
 
         let(:pre_existing_policies) { [policy_before] }
         let(:policies) { [policy_after] }
@@ -367,8 +391,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
         let(:default_rule) { { type: 'any_merge_request', branch_type: 'default', commits: 'any' } }
         let(:protected_rule) { { type: 'any_merge_request', branch_type: 'protected', commits: 'any' } }
 
-        let(:policy_before) { build(:scan_result_policy, rules: [default_rule, protected_rule]) }
-        let(:policy_after) { build(:scan_result_policy, name: policy_before[:name], rules: [protected_rule]) }
+        let(:policy_before) { build(:approval_policy, rules: [default_rule, protected_rule]) }
+        let(:policy_after) { build(:approval_policy, name: policy_before[:name], rules: [protected_rule]) }
 
         let(:pre_existing_policies) { [policy_before] }
         let(:policies) { [policy_after] }
@@ -382,12 +406,28 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
 
         it 'calls EventPublisher with deleted policies' do
           expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+            db_policies: policy_configuration.security_policies.reload.type_approval_policy.undeleted,
             created_policies: [],
             policies_changes: [an_instance_of(Security::SecurityOrchestrationPolicies::PolicyComparer)],
-            deleted_policies: []
+            deleted_policies: [],
+            force_resync: false
           }).and_call_original
 
           persist
+        end
+
+        context 'with force_resync' do
+          it 'calls EventPublisher with force_resync set to true' do
+            expect(Security::SecurityOrchestrationPolicies::EventPublisher).to receive(:new).with({
+              db_policies: policy_configuration.security_policies.reload.type_approval_policy.undeleted,
+              created_policies: [],
+              policies_changes: [an_instance_of(Security::SecurityOrchestrationPolicies::PolicyComparer)],
+              deleted_policies: [],
+              force_resync: true
+            }).and_call_original
+
+            persist_with_force_resync!
+          end
         end
       end
     end
@@ -671,7 +711,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
   end
 
   describe "successive calls with differing policy types" do
-    let(:approval_policy) { build(:scan_result_policy) }
+    let(:approval_policy) { build(:approval_policy) }
     let(:scan_execution_policy) { build(:scan_execution_policy) }
 
     subject(:execute) do

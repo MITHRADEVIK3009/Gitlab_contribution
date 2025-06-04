@@ -120,9 +120,15 @@ export const findHierarchyWidgetAncestors = (workItem) =>
   findHierarchyWidget(workItem)?.ancestors?.nodes || [];
 
 export const formatLabelForListbox = (label) => ({
-  text: label.title || label.text,
-  value: label.id || label.value,
+  text: label.title,
+  value: label.id,
   color: label.color,
+});
+
+export const formatUserForListbox = (user) => ({
+  ...user,
+  text: user.name,
+  value: user.id,
 });
 
 export const convertTypeEnumToName = (workItemTypeEnum) =>
@@ -269,7 +275,8 @@ export const autocompleteDataSources = ({ fullPath, iid, workItemTypeId, isGroup
 export const markdownPreviewPath = ({ fullPath, iid, isGroup = false }) => {
   const domain = gon.relative_url_root || '';
   const basePath = isGroup ? `groups/${fullPath}` : fullPath;
-  return `${domain}/${basePath}/-/preview_markdown?target_type=WorkItem&target_id=${iid}`;
+  const targetId = iid === NEW_WORK_ITEM_IID ? '' : `&target_id=${iid}`;
+  return `${domain}/${basePath}/-/preview_markdown?target_type=WorkItem${targetId}`;
 };
 
 // the path for creating a new work item of that type, e.g. /groups/gitlab-org/-/epics/new

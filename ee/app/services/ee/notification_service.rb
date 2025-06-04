@@ -33,12 +33,6 @@ module EE
       epic_status_change_email(epic, current_user, 'reopened')
     end
 
-    def project_mirror_user_changed(new_mirror_user, deleted_user_name, project)
-      return if project.emails_disabled?
-
-      mailer.project_mirror_user_changed_email(new_mirror_user.id, deleted_user_name, project.id).deliver_later
-    end
-
     def removed_iteration_issue(issue, current_user)
       removed_iteration_resource_email(issue, current_user)
     end
@@ -107,6 +101,21 @@ module EE
 
       recipients.each do |recipient|
         ::Notify.no_more_seats(recipient.id, user.id, namespace, requested_member_list).deliver_later
+      end
+    end
+
+    def pipeline_finished(pipeline, ref_status: nil, recipients: nil)
+      return if super.nil? || !pipeline.user&.service_account? || recipients.present?
+
+      status = pipeline_notification_status(ref_status, pipeline)
+      email_template = email_template_name(status)
+
+      recipients = NotificationRecipients::BuildService
+        .build_service_account_recipients(pipeline.project, pipeline.user, status)
+
+      recipients.uniq.map do |user|
+        recipient = user.notification_email_for(pipeline.project.group)
+        mailer.public_send(email_template, pipeline, recipient).deliver_later # rubocop:disable GitlabSecurity/PublicSend -- not a security issue
       end
     end
 

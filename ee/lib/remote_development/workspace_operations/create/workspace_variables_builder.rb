@@ -31,6 +31,15 @@ module RemoteDevelopment
           internal_variables = [
 
             #-------------------------------------------------------------------
+            # The directory to which logs related to the creation and management of the workspace are written.
+            # For example, logs from the poststart events.
+            {
+              key: "GL_WORKSPACE_LOGS_DIR",
+              value: WORKSPACE_LOGS_DIR,
+              variable_type: ENVIRONMENT_TYPE,
+              workspace_id: workspace_id
+            },
+            #-------------------------------------------------------------------
             # The user's workspace-specific personal access token which is injected into the workspace, and used for
             # authentication. For example, in the credential.helper script below.
             {
@@ -50,6 +59,7 @@ module RemoteDevelopment
             #-------------------------------------------------------------------
             # Standard git ENV vars which configure git on the workspace. See https://git-scm.com/docs/git-config
             {
+              # TODO: Move this entry to the scripts volume: https://gitlab.com/gitlab-org/gitlab/-/issues/539045
               # This script is set as the value of `credential.helper` below in `GIT_CONFIG_VALUE_0`
               key: GIT_CREDENTIAL_STORE_SCRIPT_FILE_NAME,
               value: GIT_CREDENTIAL_STORE_SCRIPT,
@@ -112,24 +122,22 @@ module RemoteDevelopment
             #-------------------------------------------------------------------
 
             #-------------------------------------------------------------------
-            # Variables with prefix `GL_EDITOR_EXTENSIONS_GALLERY` are used for configuring the
+            # Variables with prefix `GL_VSCODE_EXTENSION_MARKETPLACE` are used for configuring the
             # GitLab fork of VS Code which is injected into the workspace.
-            # TODO: Rename these to be `GL_VSCODE_EXTENSION_MARKETPLACE_*` to be consistent with the new naming standard
-            #       See https://gitlab.com/gitlab-org/gitlab/-/issues/520884
             {
-              key: "GL_EDITOR_EXTENSIONS_GALLERY_SERVICE_URL",
+              key: "GL_VSCODE_EXTENSION_MARKETPLACE_SERVICE_URL",
               value: vscode_extension_marketplace_service_url,
               variable_type: ENVIRONMENT_TYPE,
               workspace_id: workspace_id
             },
             {
-              key: "GL_EDITOR_EXTENSIONS_GALLERY_ITEM_URL",
+              key: "GL_VSCODE_EXTENSION_MARKETPLACE_ITEM_URL",
               value: vscode_extension_marketplace_item_url,
               variable_type: ENVIRONMENT_TYPE,
               workspace_id: workspace_id
             },
             {
-              key: "GL_EDITOR_EXTENSIONS_GALLERY_RESOURCE_URL_TEMPLATE",
+              key: "GL_VSCODE_EXTENSION_MARKETPLACE_RESOURCE_URL_TEMPLATE",
               value: vscode_extension_marketplace_resource_url_template,
               variable_type: ENVIRONMENT_TYPE,
               workspace_id: workspace_id

@@ -46,8 +46,7 @@ RSpec.describe Observability::AlertQueryWorker, feature_category: :observability
         body: expected_response.to_json
       )
 
-    allow(CloudConnector::AvailableServices).to receive_message_chain(:find_by_name,
-      :access_token).and_return(expected_access_token)
+    allow(CloudConnector::Tokens).to receive(:get).and_return(expected_access_token)
 
     stub_licensed_features(observability: true, observability_alerts: true)
     stub_feature_flags(observability_features: true)
@@ -70,7 +69,7 @@ RSpec.describe Observability::AlertQueryWorker, feature_category: :observability
 
     it 'does not create duplicate alerts for the same event' do
       expect { worker.perform }.to change { ::AlertManagement::Alert.count }.by(1)
-      expect { worker.perform }.to change { ::AlertManagement::Alert.count }.by(0)
+      expect { worker.perform }.not_to change { ::AlertManagement::Alert.count }
     end
   end
 

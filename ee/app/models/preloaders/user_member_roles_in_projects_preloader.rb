@@ -50,7 +50,7 @@ module Preloaders
         ) AS custom_permissions
       SQL
 
-      grouped_by_project = ApplicationRecord.connection.execute(sql).to_a.group_by do |h|
+      grouped_by_project = ApplicationRecord.connection.select_all(sql).to_a.group_by do |h|
         h['project_id']
       end
 
@@ -111,7 +111,7 @@ module Preloaders
 
     def custom_roles_enabled_on
       Hash.new do |hash, namespace|
-        hash[namespace] = namespace&.custom_roles_enabled?
+        hash[namespace] = namespace&.should_process_custom_roles?
       end
     end
     strong_memoize_attr :custom_roles_enabled_on

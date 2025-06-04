@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
   let(:user) { create(:user) }
   let(:another_user) { create(:user) }
+  let(:workflow) { create(:duo_workflows_workflow) }
   let(:owned_workflow) { create(:duo_workflows_workflow, user: user) }
   let(:not_owned_workflow) { create(:duo_workflows_workflow, user: another_user) }
 
@@ -41,7 +42,7 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
 
   describe 'validations' do
     it { is_expected.to validate_presence_of(:status) }
-    it { is_expected.to validate_length_of(:goal).is_at_most(4096) }
+    it { is_expected.to validate_length_of(:goal).is_at_most(16_384) }
 
     describe '#only_known_agent_priviliges' do
       it 'is valid with a valid privilege' do
@@ -58,6 +59,20 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
         workflow = described_class.new(agent_privileges: [999])
         expect(workflow).not_to be_valid
         expect(workflow.errors[:agent_privileges]).to include("contains an invalid value 999")
+      end
+    end
+
+    describe '.with_workflow_definition' do
+      let!(:chat_workflow) { create(:duo_workflows_workflow, workflow_definition: 'chat') }
+      let!(:dev_workflow) { create(:duo_workflows_workflow, workflow_definition: 'software_development') }
+
+      it 'finds workflows with the given workflow definition' do
+        expect(described_class.with_workflow_definition('chat')).to contain_exactly(chat_workflow)
+        expect(described_class.with_workflow_definition('software_development')).to contain_exactly(dev_workflow)
+      end
+
+      it 'returns empty when no workflows match the definition' do
+        expect(described_class.with_workflow_definition('nonexistent')).to be_empty
       end
     end
 
@@ -196,6 +211,31 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
         expect(owned_workflow.can_require_plan_approval?).to eq(can_require_plan_approval)
         expect(owned_workflow.can_require_tool_call_approval?).to eq(can_require_tool_call_approval)
       end
+    end
+  end
+
+  it 'has_many workloads' do
+    workload1 = create(:ci_workload)
+    workload2 = create(:ci_workload)
+    create(:duo_workflows_workload, workflow: workflow, workload: workload1)
+    create(:duo_workflows_workload, workflow: workflow, workload: workload2)
+
+    expect(workflow.reload.workloads).to contain_exactly(workload1, workload2)
+  end
+
+  describe '#chat?' do
+    subject { workflow.chat? }
+
+    context 'when workflow_definition is chat' do
+      let(:workflow) { build(:duo_workflows_workflow, workflow_definition: 'chat') }
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when workflow_definition is different from chat' do
+      let(:workflow) { build(:duo_workflows_workflow, workflow_definition: 'awesome workflow') }
+
+      it { is_expected.to be_falsey }
     end
   end
 end

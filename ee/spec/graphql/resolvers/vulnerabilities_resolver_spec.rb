@@ -6,7 +6,7 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
   include GraphqlHelpers
 
   describe '#resolve' do
-    subject { resolve(described_class, obj: vulnerable, args: params, ctx: { current_user: current_user, **extra_context }) }
+    subject(:resolved) { resolve(described_class, obj: vulnerable, args: params, ctx: { current_user: current_user, **extra_context }) }
 
     let_it_be(:group) { create(:group) }
     let_it_be_with_reload(:project) { create(:project, namespace: group) }
@@ -29,6 +29,21 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
     let(:params) { {} }
     let(:extra_context) { {} }
     let(:vulnerable) { project }
+
+    shared_examples_for "a resolver with proper association preloading" do
+      it "preloads necessary associations" do
+        records = resolved.to_a
+
+        expect do
+          records.first.project.namespace
+          records.first.project.group
+          records.first.project.route
+          records.first.finding.scanner
+          records.first.finding.identifiers
+          records.first.vulnerability_read
+        end.not_to exceed_query_limit(0)
+      end
+    end
 
     context 'when given sort' do
       context 'when sorting descending by severity' do
@@ -188,30 +203,6 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
           is_expected.to contain_exactly(low_vulnerability, high_vulnerability)
         end
       end
-
-      context 'when vulnerability_report_vr_filter FF is disabled' do
-        let(:all_vulnerabilities) { [critical_vulnerability, low_vulnerability, high_vulnerability] }
-
-        before do
-          stub_feature_flags(vulnerability_report_vr_filter: false)
-        end
-
-        context 'with has_ai_resolution true' do
-          let(:has_ai_resolution) { true }
-
-          it 'ignores the filter and returns all vulnerabilities' do
-            is_expected.to match_array(all_vulnerabilities)
-          end
-        end
-
-        context 'with has_ai_resolution false' do
-          let(:has_ai_resolution) { false }
-
-          it 'ignores the filter and returns all vulnerabilities' do
-            is_expected.to match_array(all_vulnerabilities)
-          end
-        end
-      end
     end
 
     context 'when given project IDs' do
@@ -272,6 +263,17 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
 
         it 'returns no vulnerabilities' do
           is_expected.to be_empty
+        end
+      end
+
+      context 'when filtering vulnerabilities with owasp_top_10_2021', :elastic do
+        let(:params) { { owasp_top_ten_2021: ['A1:2021-Broken Access Control'] } }
+        let(:error_msg) { "Feature is not supported for InstanceSecurityDashboard" }
+
+        it 'raises an error' do
+          expect_graphql_error_to_be_created(Gitlab::Graphql::Errors::ArgumentError, s_(error_msg)) do
+            resolved
+          end
         end
       end
     end
@@ -371,6 +373,84 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
       end
     end
 
+    context 'when filtering vulnerabilities with owasp_top_10_2021', :elastic do
+      let(:params) do
+        { owasp_top_ten_2021: ['A1:2021-Broken Access Control'] }
+      end
+
+      let_it_be(:vuln_read_with_owasp_top_10_first) do
+        create(:vulnerability_read, :with_owasp_top_10, severity: :high, project: project,
+          identifier_names: ['A1:2021-Broken Access Control'])
+      end
+
+      let_it_be(:vuln_read_with_owasp_top_10_second) do
+        create(:vulnerability_read, :with_owasp_top_10,
+          owasp_top_10: 'A1:2021-Broken Access Control', severity: :low, project: project,
+          identifier_names: ['A1:2021-Broken Access Control'])
+      end
+
+      let_it_be(:vuln_read) { create(:vulnerability_read, severity: :medium) }
+
+      context 'without elasticsearch' do
+        before do
+          allow(::Search::Elastic::VulnerabilityIndexingHelper).to receive(:vulnerability_indexing_allowed?).and_return(false)
+        end
+
+        it_behaves_like 'raises ES errors'
+      end
+
+      context 'with advanced_vulnerability_management FF disabled' do
+        before do
+          allow(::Search::Elastic::VulnerabilityIndexingHelper).to receive(:vulnerability_indexing_allowed?).and_return(true)
+          stub_feature_flags(advanced_vulnerability_management: false)
+        end
+
+        it_behaves_like 'raises ES errors'
+      end
+
+      context 'with elastic search' do
+        before do
+          stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+
+          Elastic::ProcessBookkeepingService.track!(
+            low_vulnerability.vulnerability_read,
+            critical_vulnerability.vulnerability_read,
+            high_vulnerability.vulnerability_read,
+            vuln_read_with_owasp_top_10_first,
+            vuln_read_with_owasp_top_10_second
+          )
+          ensure_elasticsearch_index!
+
+          allow(current_user).to receive(:can?).with(:access_advanced_vulnerability_management, vulnerable).and_return(true)
+        end
+
+        it 'only returns vulnerabilities with matching owasp_top_10_2021 values in identifier_names' do
+          expect(Gitlab::Search::Client).to receive(:execute_search).and_call_original
+
+          results = resolved.to_a
+
+          expect(results).to match_array([
+            vuln_read_with_owasp_top_10_first,
+            vuln_read_with_owasp_top_10_second
+          ].map(&:vulnerability))
+        end
+
+        it 'avoids N+1 queries', :use_sql_query_cache do
+          control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+            resolve(described_class, obj: vulnerable, args: params, ctx: { current_user: current_user }).to_a
+          end
+
+          create(:vulnerability, :with_findings, project: project)
+          .tap { |v| v.vulnerability_read.update!(identifier_names: ['A1:2021-Broken Access Control']) }
+          ensure_elasticsearch_index!
+
+          expect do
+            resolve(described_class, obj: vulnerable, args: params, ctx: { current_user: current_user }).to_a
+          end.not_to exceed_query_limit(control)
+        end
+      end
+    end
+
     context 'when identifer_name is given' do
       let_it_be(:identifier_name) { 'CVE-2024-1234' }
 
@@ -386,8 +466,32 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
 
       let(:params) { { identifier_name: identifier_name } }
 
-      it 'only returns vulnerabilities with matching identifier_name alone' do
-        is_expected.to contain_exactly(vuln_read_with_identifier_name_first.vulnerability)
+      shared_examples_for 'when elasticsearch is available', :elastic do
+        before do
+          stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+
+          Elastic::ProcessBookkeepingService.track!(
+            vuln_read_with_identifier_name_first, vuln_read_with_identifier_name_second
+          )
+          ensure_elasticsearch_index!
+
+          allow(current_user).to receive(:can?).with(:access_advanced_vulnerability_management, vulnerable).and_return(true)
+        end
+
+        it 'retuns vulnerabilities from elasticsearch' do
+          expect(Gitlab::Search::Client).to receive(:execute_search).and_call_original
+          results = resolved.to_a
+
+          expect(results).to match_array([vuln_read_with_identifier_name_first].map(&:vulnerability))
+        end
+      end
+
+      context 'when vulnerable is a project' do
+        it 'only returns vulnerabilities with matching identifier_name alone' do
+          is_expected.to contain_exactly(vuln_read_with_identifier_name_first.vulnerability)
+        end
+
+        it_behaves_like 'when elasticsearch is available'
       end
 
       context 'when vulnerable is a group' do
@@ -413,6 +517,8 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
             end
             expect(::Security::ProjectStatistics).to have_received(:sum_vulnerability_count_for_group).once
           end
+
+          it_behaves_like 'when elasticsearch is available'
         end
 
         context 'when the group has fewer vulnerabilities than the max' do
@@ -462,6 +568,36 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
     end
 
     it_behaves_like 'vulnerability filterable', :params
+
+    describe "association preloading" do
+      context "when filtering by postgres" do
+        it_behaves_like "a resolver with proper association preloading"
+      end
+
+      context "when filtering by elasticsearch", :elastic do
+        let(:params) do
+          { owasp_top_ten_2021: ['A1:2021-Broken Access Control'] }
+        end
+
+        let_it_be(:vuln) do
+          create(:vulnerability, :with_findings, project: project)
+          .tap { |v| v.vulnerability_read.update!(identifier_names: ['A1:2021-Broken Access Control']) }
+        end
+
+        before do
+          stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+
+          Elastic::ProcessBookkeepingService.track!(
+            vuln.vulnerability_read
+          )
+          ensure_elasticsearch_index!
+
+          allow(current_user).to receive(:can?).with(:access_advanced_vulnerability_management, vulnerable).and_return(true)
+        end
+
+        it_behaves_like "a resolver with proper association preloading"
+      end
+    end
   end
 
   describe 'event tracking' do

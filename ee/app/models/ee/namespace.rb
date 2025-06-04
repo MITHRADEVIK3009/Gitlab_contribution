@@ -48,6 +48,7 @@ module EE
         foreign_key: :group_id,
         inverse_of: :group
       has_one :onboarding_progress, class_name: 'Onboarding::Progress'
+      has_one :ai_settings, inverse_of: :namespace, class_name: 'Ai::NamespaceSetting', autosave: true
 
       has_many :gitlab_subscription_histories, class_name: "GitlabSubscriptions::SubscriptionHistory"
       has_many :ci_minutes_additional_packs, class_name: "Ci::Minutes::AdditionalPack"
@@ -69,6 +70,8 @@ module EE
 
       has_one :zoekt_enabled_namespace, class_name: '::Search::Zoekt::EnabledNamespace',
         foreign_key: :root_namespace_id, inverse_of: :namespace
+      has_one :knowledge_graph_enabled_namespace, class_name: '::Ai::KnowledgeGraph::EnabledNamespace',
+        foreign_key: :namespace_id, inverse_of: :namespace
       has_many :namespace_cluster_agent_mappings,
         class_name: 'RemoteDevelopment::NamespaceClusterAgentMapping',
         foreign_key: 'namespace_id',
@@ -79,6 +82,7 @@ module EE
       has_many :instance_runner_monthly_usages,
         class_name: 'Ci::Minutes::InstanceRunnerMonthlyUsage',
         inverse_of: :root_namespace
+      has_many :custom_lifecycles, class_name: 'WorkItems::Statuses::Custom::Lifecycle'
 
       scope :include_gitlab_subscription, -> { includes(:gitlab_subscription) }
       scope :include_gitlab_subscription_with_hosted_plan, -> { includes(gitlab_subscription: :hosted_plan) }
@@ -141,7 +145,7 @@ module EE
 
       scope :namespace_settings_with_duo_core_features_enabled, -> do
         joins(:namespace_settings)
-          .where(namespace_settings: { duo_nano_features_enabled: true })
+          .where(namespace_settings: { duo_core_features_enabled: true })
       end
 
       scope :with_ai_supported_plan, ->(feature = :ai_features) do
@@ -232,9 +236,15 @@ module EE
       end
     end
 
-    # Only groups can be marked for deletion
-    def marked_for_deletion?
-      false
+    def has_active_add_on_purchase?(add_on)
+      ::GitlabSubscriptions::AddOnPurchase
+        .joins(:add_on)
+        .where(
+          namespace_id: self_and_ancestor_ids,
+          subscription_add_ons: { name: GitlabSubscriptions::AddOn.names[add_on] }
+        )
+        .active
+        .any?
     end
 
     def namespace_limit
@@ -584,10 +594,31 @@ module EE
       false
     end
 
-    def all_security_orchestration_policy_configurations(include_invalid: false)
-      return Array.wrap(security_orchestration_policy_configuration) if self_and_ancestor_ids.blank?
+    def designated_as_csp?
+      return false unless csp_enabled?(self)
 
-      security_orchestration_policies_for_namespaces(self_and_ancestor_ids, include_invalid: include_invalid)
+      ::Security::PolicySetting.instance.csp_namespace_id == id
+    end
+    strong_memoize_attr :designated_as_csp?
+
+    def self_and_ancestor_ids_with_csp
+      return self_and_ancestor_ids unless csp_enabled?(self)
+
+      [::Security::PolicySetting.instance.csp_namespace_id, *self_and_ancestor_ids].compact.uniq
+    end
+    strong_memoize_attr :self_and_ancestor_ids_with_csp
+
+    def ancestor_ids_with_csp
+      return ancestor_ids unless csp_enabled?(self)
+
+      [::Security::PolicySetting.instance.csp_namespace_id, *ancestor_ids].compact.uniq
+    end
+    strong_memoize_attr :ancestor_ids_with_csp
+
+    def all_security_orchestration_policy_configurations(include_invalid: false)
+      return Array.wrap(security_orchestration_policy_configuration) if self_and_ancestor_ids_with_csp.blank?
+
+      security_orchestration_policies_for_namespaces(self_and_ancestor_ids_with_csp, include_invalid: include_invalid)
     end
 
     def all_descendant_security_orchestration_policy_configurations(include_invalid: false)
@@ -600,9 +631,9 @@ module EE
     end
 
     def all_inherited_security_orchestration_policy_configurations(include_invalid: false)
-      return [] if ancestor_ids.blank?
+      return [] if ancestor_ids_with_csp.blank?
 
-      security_orchestration_policies_for_namespaces(ancestor_ids, include_invalid: include_invalid)
+      security_orchestration_policies_for_namespaces(ancestor_ids_with_csp, include_invalid: include_invalid)
     end
 
     def all_projects_pages_domains(only_verified: false)
@@ -616,6 +647,10 @@ module EE
       ::Gitlab.com? && root? && licensed_feature_available?(:domain_verification)
     end
 
+    def any_enterprise_users?
+      domain_verification_available? && enterprise_users.any?
+    end
+
     def enforce_ssh_certificates?
       root? && namespace_settings&.enforce_ssh_certificates?
     end
@@ -627,6 +662,14 @@ module EE
     def custom_roles_enabled?
       root_ancestor.licensed_feature_available?(:custom_roles)
     end
+
+    # This method is used to optimize preloading of custom roles on SaaS
+    # where custom roles are required to be defined at the root group.
+    # If there are no roles defined for the group, we return false and custom role queries are skipped.
+    def should_process_custom_roles?
+      custom_roles_enabled? && MemberRole.should_query_custom_roles?(root_ancestor)
+    end
+    strong_memoize_attr :should_process_custom_roles?
 
     def okrs_mvc_feature_flag_enabled?
       ::Feature.enabled?(:okrs_mvc, self)
@@ -649,7 +692,13 @@ module EE
       !!root_ancestor.duo_core_features_enabled
     end
 
+    def lifecycles
+      custom_lifecycles.exists? ? custom_lifecycles : ::WorkItems::Statuses::SystemDefined::Lifecycle.all
+    end
+
     private
+
+    delegate :csp_enabled?, to: ::Security::PolicySetting
 
     def has_paid_hosted_plan?
       has_subscription? && gitlab_subscription.has_a_paid_hosted_plan?

@@ -20,6 +20,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:prevent_merge_without_jira_issue=).to(:project_setting).with_arguments(true) }
     it { is_expected.to delegate_method(:only_allow_merge_if_all_status_checks_passed).to(:project_setting) }
     it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
+    it { is_expected.to delegate_method(:auto_duo_code_review_enabled).to(:project_setting) }
+    it { is_expected.to delegate_method(:auto_duo_code_review_enabled=).to(:project_setting).with_arguments(true) }
 
     it { is_expected.to have_one(:import_state).class_name('ProjectImportState') }
     it { is_expected.to have_one(:wiki_repository).class_name('Projects::WikiRepository').inverse_of(:project) }
@@ -101,12 +103,16 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:approval_policies).through(:security_policy_project_links).source(:security_policy) }
 
     it { is_expected.to have_many(:security_exclusions).class_name('Security::ProjectSecurityExclusion') }
+    it { is_expected.to have_many(:analyzer_statuses).class_name('Security::AnalyzerProjectStatus') }
 
     it { is_expected.to have_many(:project_control_compliance_statuses) }
     it { is_expected.to have_many(:project_requirement_compliance_statuses) }
 
     it { is_expected.to have_many(:instance_runner_monthly_usages).class_name('Ci::Minutes::InstanceRunnerMonthlyUsage') }
     it { is_expected.to have_many(:hosted_runner_monthly_usages).class_name('Ci::Minutes::GitlabHostedRunnerMonthlyUsage') }
+
+    it { is_expected.to have_many(:workspaces).class_name('RemoteDevelopment::Workspace') }
+    it { is_expected.to have_many(:workspace_agentk_states).class_name('RemoteDevelopment::WorkspaceAgentkState') }
 
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
@@ -595,6 +601,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
 
     describe '.with_feature_available', :saas do
+      let(:premium_feature) { GitlabSubscriptions::Features::PREMIUM_FEATURES.first }
       let_it_be(:user) { create(:user) }
 
       let_it_be(:ultimate_group) { create(:group_with_plan, :private, plan: :ultimate_plan) }
@@ -614,7 +621,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let_it_be(:no_plan_private_project) { create(:project, :private, :archived, creator: user, namespace: no_plan_group) }
       let_it_be(:no_plan_subgroup_private_project) { create(:project, :private, :archived, creator: user, namespace: no_plan_subgroup) }
 
-      subject(:result) { described_class.with_feature_available(:adjourned_deletion_for_projects_and_groups) }
+      subject(:result) { described_class.with_feature_available(premium_feature) }
 
       it 'lists projects with the feature available' do
         is_expected.to contain_exactly(
@@ -4020,8 +4027,14 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#designated_as_csp?' do
+    subject { project.designated_as_csp? }
+
+    it { is_expected.to be(false) }
+  end
+
   describe '#all_security_orchestration_policy_configurations' do
-    subject { project.all_security_orchestration_policy_configurations }
+    subject(:configurations) { project.all_security_orchestration_policy_configurations }
 
     context 'when security orchestration policy is configured for project only' do
       let!(:project_security_orchestration_policy_configuration) do
@@ -4045,23 +4058,47 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       context 'when configuration is valid' do
         before do
           allow(project_security_orchestration_policy_configuration).to receive(:policy_configuration_valid?).and_return(true)
+          allow_next_found_instance_of(Security::OrchestrationPolicyConfiguration) do |configuration|
+            allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
+          end
         end
 
-        it { is_expected.to match_array([project_security_orchestration_policy_configuration]) }
+        it { is_expected.to contain_exactly(project_security_orchestration_policy_configuration) }
+
+        context 'with a designated CSP group' do
+          include_context 'with csp group configuration'
+
+          it 'returns security policy configurations including the CSP configuration' do
+            expect(configurations).to contain_exactly(
+              csp_security_orchestration_policy_configuration,
+              project_security_orchestration_policy_configuration
+            )
+          end
+
+          context 'when feature flag "security_policies_csp" is disabled' do
+            before do
+              stub_feature_flags(security_policies_csp: false)
+            end
+
+            it 'does not include the CSP configuration' do
+              expect(configurations).to contain_exactly(project_security_orchestration_policy_configuration)
+            end
+          end
+        end
       end
     end
 
     context 'when security orchestration policy is configured for namespaces and project' do
-      let!(:parent_group) { create(:group) }
-      let!(:child_group) { create(:group, parent: parent_group) }
-      let!(:child_group_2) { create(:group, parent: child_group) }
-      let!(:project) { create(:project, group: child_group_2) }
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:child_group) { create(:group, parent: parent_group) }
+      let_it_be(:child_group_2) { create(:group, parent: child_group) }
+      let_it_be_with_refind(:project) { create(:project, group: child_group_2) }
 
-      let!(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
-      let!(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group) }
-      let!(:child_security_orchestration_policy_configuration_2) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
+      let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
+      let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group) }
+      let_it_be(:child_security_orchestration_policy_configuration_2) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
 
-      let!(:project_security_orchestration_policy_configuration) do
+      let_it_be(:project_security_orchestration_policy_configuration) do
         create(:security_orchestration_policy_configuration, project: project)
       end
 
@@ -4073,19 +4110,19 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         end
 
         it 'returns security policy configurations for all valid parent groups and project' do
-          expect(subject).to be_empty
+          expect(configurations).to be_empty
         end
       end
 
       context 'when configuration is valid' do
         before do
-          allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 4) do |configuration|
+          allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 5) do |configuration|
             allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
           end
         end
 
         it 'returns security policy configurations for all valid parent groups and project' do
-          expect(subject).to match_array(
+          expect(configurations).to match_array(
             [
               parent_security_orchestration_policy_configuration,
               child_security_orchestration_policy_configuration,
@@ -4094,17 +4131,46 @@ RSpec.describe Project, feature_category: :groups_and_projects do
             ]
           )
         end
+
+        context 'with a designated CSP group' do
+          include_context 'with csp group configuration'
+
+          it 'returns security policy configurations including the CSP configuration' do
+            expect(configurations).to contain_exactly(
+              csp_security_orchestration_policy_configuration,
+              parent_security_orchestration_policy_configuration,
+              child_security_orchestration_policy_configuration,
+              child_security_orchestration_policy_configuration_2,
+              project_security_orchestration_policy_configuration
+            )
+          end
+
+          context 'when feature flag "security_policies_csp" is disabled' do
+            before do
+              stub_feature_flags(security_policies_csp: false)
+            end
+
+            it 'does not include the CSP configuration' do
+              expect(configurations).to contain_exactly(
+                parent_security_orchestration_policy_configuration,
+                child_security_orchestration_policy_configuration,
+                child_security_orchestration_policy_configuration_2,
+                project_security_orchestration_policy_configuration
+              )
+            end
+          end
+        end
       end
     end
   end
 
   describe '#all_inherited_security_orchestration_policy_configurations' do
-    subject { project.all_inherited_security_orchestration_policy_configurations }
+    subject(:configurations) { project.all_inherited_security_orchestration_policy_configurations }
 
     let_it_be(:parent_group) { create(:group) }
     let_it_be(:child_group) { create(:group, parent: parent_group) }
     let_it_be(:child_group_2) { create(:group, parent: child_group) }
-    let_it_be(:project) { create(:project, group: child_group_2) }
+    let_it_be_with_refind(:project) { create(:project, group: child_group_2) }
 
     let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
     let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group) }
@@ -4122,7 +4188,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it 'returns security policy configurations for all valid parent groups and project' do
-        expect(subject).to be_empty
+        expect(configurations).to be_empty
       end
     end
 
@@ -4134,13 +4200,40 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it 'returns security policy configurations for all valid parent groups only' do
-        expect(subject).to match_array(
+        expect(configurations).to match_array(
           [
             parent_security_orchestration_policy_configuration,
             child_security_orchestration_policy_configuration,
             child_security_orchestration_policy_configuration_2
           ]
         )
+      end
+
+      context 'with a designated CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns security policy configurations including the CSP configuration' do
+          expect(configurations).to contain_exactly(
+            csp_security_orchestration_policy_configuration,
+            parent_security_orchestration_policy_configuration,
+            child_security_orchestration_policy_configuration,
+            child_security_orchestration_policy_configuration_2
+          )
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'does not include the CSP configuration' do
+            expect(configurations).to contain_exactly(
+              parent_security_orchestration_policy_configuration,
+              child_security_orchestration_policy_configuration,
+              child_security_orchestration_policy_configuration_2
+            )
+          end
+        end
       end
     end
   end
@@ -5134,6 +5227,93 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       node.update_attribute(:selective_sync_type, 'unknown')
 
       expect(described_class.selective_sync_scope(node)).to be_empty
+    end
+  end
+
+  describe '#vulnerability_archival_enabled?' do
+    let_it_be(:root_ancestor) { create(:group) }
+    let_it_be(:group) { create(:group, parent: root_ancestor) }
+    let_it_be_with_refind(:project) { create(:project, group: group) }
+
+    subject { project.vulnerability_archival_enabled? }
+
+    it { is_expected.to be_truthy }
+
+    context 'when the feature is disabled for the direct parent' do
+      before do
+        stub_feature_flags(vulnerability_archival: false)
+      end
+
+      context 'when the feature is disabled for the root ancestor' do
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when the feature is enabled for the root ancestor' do
+        before do
+          stub_feature_flags(vulnerability_archival: root_ancestor)
+        end
+
+        it { is_expected.to be_truthy }
+      end
+    end
+
+    context 'when the feature is disabled for the direct parent' do
+      before do
+        stub_feature_flags(vulnerability_archival: group)
+      end
+
+      context 'when the feature is disabled for the root ancestor' do
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when the feature is enabled for the root ancestor' do
+        before do
+          stub_feature_flags(vulnerability_archival: root_ancestor)
+        end
+
+        it { is_expected.to be_truthy }
+      end
+    end
+  end
+
+  describe '#duo_enterprise_features_available?' do
+    let(:project) { create(:project, group: namespace) }
+    let(:parent) { create(:group) }
+    let(:namespace) { create(:group, parent: parent) }
+    let!(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+    context "duo_feature enabled" do
+      before do
+        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
+      end
+
+      context "duo_enterprise purchased" do
+        before do
+          create(:gitlab_subscription_add_on_purchase,
+            namespace: parent,
+            add_on: duo_add_on)
+        end
+
+        it 'enables duo_enterprise_features_available?' do
+          expect(project).to be_duo_enterprise_features_available
+        end
+      end
+
+      context "duo_enterprise not purchased" do
+        it 'disables duo_enterprise_features_available?' do
+          expect(project).not_to be_duo_enterprise_features_available
+        end
+      end
+    end
+
+    context "duo_feature not enabled" do
+      before do
+        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(false)
+      end
+
+      it 'disables duo_enterprise_features_available?' do
+        expect(project).not_to be_duo_enterprise_features_available
+      end
     end
   end
 end

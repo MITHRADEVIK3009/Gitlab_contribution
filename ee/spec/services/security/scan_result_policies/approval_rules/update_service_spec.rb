@@ -229,10 +229,33 @@ RSpec.describe Security::ScanResultPolicies::ApprovalRules::UpdateService, featu
         })
       end
 
-      it 'updates scan_result_policy_read but does not update approval rule' do
+      it 'updates scan_result_policy_read but does not update approval rule',
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/537136' do
         expect { execute_service }
           .to change { new_scan_result_policy_read.reload.updated_at }
           .and not_change { ApprovalProjectRule.count }
+      end
+    end
+
+    context 'when approval rule update fails' do
+      before do
+        allow_next_instance_of(::ApprovalRules::UpdateService) do |service|
+          allow(service).to receive(:execute).and_return(ServiceResponse.error(message: 'failed'))
+        end
+      end
+
+      it 'logs the error with Gitlab::AppJsonLogger.debug' do
+        expect(Gitlab::AppJsonLogger).to receive(:debug).with(hash_including(
+          "event" => "approval_rule_updation_failed",
+          "project_id" => project.id,
+          "project_path" => project.full_path,
+          "scan_result_policy_read_id" => scan_result_policy_read.id,
+          "approval_policy_rule_id" => approval_policy_rule.id,
+          "action_index" => 0,
+          "errors" => ['failed']
+        ))
+
+        execute_service
       end
     end
   end

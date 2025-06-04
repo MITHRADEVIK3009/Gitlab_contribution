@@ -1,5 +1,5 @@
 <script>
-import { GlCollapsibleListbox, GlAlert, GlIcon } from '@gitlab/ui';
+import { GlCollapsibleListbox, GlAlert, GlIcon, GlSkeletonLoader } from '@gitlab/ui';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { visitUrl } from '~/lib/utils/url_utility';
 import { __, s__ } from '~/locale';
@@ -9,19 +9,19 @@ const NO_ACCESS_VALUE = -1;
 const NO_ACCESS_TEXT = __('No access');
 
 export default {
-  components: { GlCollapsibleListbox, GlAlert, GlIcon },
+  components: { GlCollapsibleListbox, GlAlert, GlIcon, GlSkeletonLoader },
   inject: ['manageRolesPath'],
   props: {
-    roleId: {
-      type: Number,
+    role: {
+      type: Object,
       required: false,
-      default: NO_ACCESS_VALUE,
+      default: null,
     },
   },
   data() {
     return {
       adminRoles: [],
-      currentRoleId: this.roleId,
+      currentRoleId: this.role?.id || NO_ACCESS_VALUE,
     };
   },
   apollo: {
@@ -56,6 +56,11 @@ export default {
         },
       ];
     },
+    toggleText() {
+      // If we're loading roles, show the role name if there is one. Otherwise, return an empty
+      // string to use the dropdown's default behavior of showing the selected option's text.
+      return this.isLoadingAdminRoles ? this.role?.name : '';
+    },
     rolePermissions() {
       const role = this.adminRoles.find(({ value }) => value === this.currentRoleId);
       return role?.enabledPermissions.nodes;
@@ -81,14 +86,15 @@ export default {
   <div v-else>
     <gl-collapsible-listbox
       v-model="currentRoleId"
-      class="gl-w-28"
+      class="gl-max-w-28"
       block
-      positioning-strategy="fixed"
-      :loading="isLoadingAdminRoles"
-      :toggle-text="isLoadingAdminRoles ? __('Loading...') : ''"
+      :infinite-scroll-loading="isLoadingAdminRoles"
+      :disabled="role && role.ldap"
+      :toggle-text="toggleText"
       :items="dropdownItems"
       :header-text="s__('AdminUsers|Change access')"
       :reset-button-label="s__('MemberRole|Manage roles')"
+      data-testid="admin-role-dropdown"
       @reset="goToManageRolesPage"
     >
       <template #list-item="{ item }">
@@ -103,8 +109,8 @@ export default {
         </div>
       </template>
 
-      <template v-if="!adminRoles.length" #footer>
-        <div class="gl-px-4 gl-pb-3 gl-text-sm gl-text-subtle">
+      <template v-if="!adminRoles.length && !isLoadingAdminRoles" #footer>
+        <div class="gl-px-4 gl-pb-4 gl-text-sm gl-text-subtle">
           {{ s__('AdminUsers|Create admin role to populate this list.') }}
         </div>
       </template>
@@ -112,15 +118,14 @@ export default {
 
     <input name="user[admin_role_id]" :value="roleIdValue" type="hidden" />
 
-    <ul
-      v-if="rolePermissions"
-      class="gl-mb-0 gl-mt-3 gl-list-none gl-pl-0"
-      data-testid="permissions"
-    >
-      <li v-for="{ name } in rolePermissions" :key="name">
-        <gl-icon name="check" variant="success" />
-        <span class="gl-text-subtle">{{ name }}</span>
-      </li>
-    </ul>
+    <div v-if="roleIdValue" class="gl-mt-3">
+      <gl-skeleton-loader v-if="isLoadingAdminRoles" :lines="2" />
+      <ul v-else class="gl-mb-0 gl-list-none gl-pl-0" data-testid="permissions">
+        <li v-for="{ name } in rolePermissions" :key="name">
+          <gl-icon name="check" variant="success" />
+          <span class="gl-text-subtle">{{ name }}</span>
+        </li>
+      </ul>
+    </div>
   </div>
 </template>

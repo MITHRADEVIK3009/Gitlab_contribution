@@ -56,7 +56,7 @@ class ApprovalMergeRequestRule < ApplicationRecord
   validate :validate_approval_project_rule
   validate :merge_request_not_merged, unless: proc { merge_request.blank? || merge_request.finalizing_rules.present? }
 
-  enum rule_type: {
+  enum :rule_type, {
     regular: 1,
     code_owner: 2,
     report_approver: 3,
@@ -131,6 +131,7 @@ class ApprovalMergeRequestRule < ApplicationRecord
   end
 
   def applicable_to_branch?(branch)
+    return false if branches_exempted_by_policy?
     return true unless self.approval_project_rule.present?
     return true if self.modified_from_project_rule
 
@@ -208,5 +209,10 @@ class ApprovalMergeRequestRule < ApplicationRecord
     return if merge_request.project == approval_project_rule.project
 
     errors.add(:approval_project_rule, 'must be for the same project')
+  end
+
+  def branches_exempted_by_policy?
+    approval_policy_rule.present? &&
+      approval_policy_rule.branches_exempted_by_policy?(merge_request.source_branch, merge_request.target_branch)
   end
 end

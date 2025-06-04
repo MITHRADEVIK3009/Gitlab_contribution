@@ -2105,8 +2105,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       let(:project) { public_project_in_group }
       let(:current_user) { maintainer }
       let(:abilities) do
-        described_class.readonly_features.flat_map { |feature| described_class.create_update_admin(feature) } +
-          described_class.readonly_abilities
+        described_class.readonly_features.flat_map do |feature|
+          [
+            :"create_#{feature}",
+            :"update_#{feature}",
+            :"admin_#{feature}"
+          ]
+        end + described_class.readonly_abilities
       end
 
       before do
@@ -2125,7 +2130,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:read_only) { false }
 
         # These are abilities that are not explicitly allowed by policies because most of them are not
-        # real abilities.  They are prevented due to the use of create_update_admin helper method.
+        # real abilities.
         let(:abilities_not_currently_enabled) do
           %i[create_merge_request create_issue_board_list create_issue_board update_issue_board
              update_issue_board_list create_label update_label create_milestone
@@ -2536,11 +2541,12 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    context 'importing members from another project' do
+    context 'for membership locking' do
       let(:current_user) { owner }
 
       context 'for a personal project' do
         it { is_expected.to be_allowed(:import_project_members_from_another_project) }
+        it { is_expected.to be_allowed(:invite_member) }
       end
 
       context 'for a project in a group' do
@@ -2553,6 +2559,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             end
 
             it { is_expected.to be_disallowed(:import_project_members_from_another_project) }
+            it { is_expected.to be_disallowed(:invite_member) }
           end
 
           context 'via LDAP' do
@@ -2561,6 +2568,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             end
 
             it { is_expected.to be_disallowed(:import_project_members_from_another_project) }
+            it { is_expected.to be_disallowed(:invite_member) }
           end
 
           context 'via SAML' do
@@ -2569,6 +2577,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             end
 
             it { is_expected.to be_disallowed(:import_project_members_from_another_project) }
+            it { is_expected.to be_disallowed(:invite_member) }
           end
         end
       end
@@ -3203,6 +3212,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             :create_on_demand_dast_scan,
             :edit_on_demand_dast_scan,
             :enable_secret_push_protection,
+            :configure_secret_detection_validity_checks,
             :read_project_security_dashboard,
             :read_project_security_exclusions,
             :read_coverage_fuzzing,
@@ -3215,7 +3225,8 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             :read_merge_request,
             :download_code,
             :read_project_runners,
-            :read_secret_push_protection_info
+            :read_secret_push_protection_info,
+            :read_secret_detection_validity_checks_status
           ]
         end
 
@@ -3523,6 +3534,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let_it_be(:other_private_project) { create(:project, :private) }
 
         before do
+          allow(::Gitlab::CurrentSettings).to receive(:enforce_ci_inbound_job_token_scope_enabled?).and_return(instance_level_token_scope_enabled)
           project.add_guest(security_policy_bot)
           current_user.set_ci_job_token_scope!(job)
           project.update!(
@@ -3535,39 +3547,65 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           )
         end
 
-        context 'when token scope is disabled' do
-          let(:token_scope_enabled) { false }
+        context 'when instance_level_token_scope_enabled is false' do
+          let(:instance_level_token_scope_enabled) { false }
 
-          context 'when pipeline is executed in project where bot is invited' do
-            it { is_expected.to be_allowed(:create_pipeline) }
-            it { is_expected.to be_allowed(:create_bot_pipeline) }
-            it { is_expected.to be_allowed(:build_download_code) }
+          context 'when token scope is disabled' do
+            let(:token_scope_enabled) { false }
+
+            context 'when pipeline is executed in project where bot is invited' do
+              it { is_expected.to be_allowed(:create_pipeline) }
+              it { is_expected.to be_allowed(:create_bot_pipeline) }
+              it { is_expected.to be_allowed(:build_download_code) }
+            end
+
+            context 'when pipeline is executed in project where bot is not invited' do
+              let(:scope_project) { other_private_project }
+
+              it { is_expected.to be_allowed(:create_pipeline) }
+              it { is_expected.to be_allowed(:create_bot_pipeline) }
+              it { is_expected.to be_allowed(:build_download_code) }
+            end
           end
 
-          context 'when pipeline is executed in project where bot is not invited' do
-            let(:scope_project) { other_private_project }
+          context 'when token scope is enabled' do
+            let(:token_scope_enabled) { true }
 
-            it { is_expected.to be_allowed(:create_pipeline) }
-            it { is_expected.to be_allowed(:create_bot_pipeline) }
-            it { is_expected.to be_allowed(:build_download_code) }
+            context 'when pipeline is executed in project where bot is invited' do
+              it { is_expected.to be_allowed(:create_pipeline) }
+              it { is_expected.to be_allowed(:create_bot_pipeline) }
+              it { is_expected.to be_allowed(:build_download_code) }
+            end
+
+            context 'when pipeline is executed in project where bot is not invited' do
+              let(:scope_project) { other_private_project }
+
+              it { is_expected.to be_disallowed(:create_pipeline) }
+              it { is_expected.to be_disallowed(:create_bot_pipeline) }
+              it { is_expected.to be_disallowed(:build_download_code) }
+            end
           end
         end
 
-        context 'when token scope is enabled' do
-          let(:token_scope_enabled) { true }
+        context 'when instance_level_token_scope_enabled is true' do
+          let(:instance_level_token_scope_enabled) { true }
 
-          context 'when pipeline is executed in project where bot is invited' do
-            it { is_expected.to be_allowed(:create_pipeline) }
-            it { is_expected.to be_allowed(:create_bot_pipeline) }
-            it { is_expected.to be_allowed(:build_download_code) }
-          end
+          context 'when token scope is disabled' do
+            let(:token_scope_enabled) { false }
 
-          context 'when pipeline is executed in project where bot is not invited' do
-            let(:scope_project) { other_private_project }
+            context 'when pipeline is executed in project where bot is invited' do
+              it { is_expected.to be_allowed(:create_pipeline) }
+              it { is_expected.to be_allowed(:create_bot_pipeline) }
+              it { is_expected.to be_allowed(:build_download_code) }
+            end
 
-            it { is_expected.to be_disallowed(:create_pipeline) }
-            it { is_expected.to be_disallowed(:create_bot_pipeline) }
-            it { is_expected.to be_disallowed(:build_download_code) }
+            context 'when pipeline is executed in project where bot is not invited' do
+              let(:scope_project) { other_private_project }
+
+              it { is_expected.to be_disallowed(:create_pipeline) }
+              it { is_expected.to be_disallowed(:create_bot_pipeline) }
+              it { is_expected.to be_disallowed(:build_download_code) }
+            end
           end
         end
       end
@@ -3696,6 +3734,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let_it_be(:other_private_project) { create(:project, :private) }
 
         before do
+          allow(::Gitlab::CurrentSettings).to receive(:enforce_ci_inbound_job_token_scope_enabled?).and_return(instance_level_token_scope_enabled)
           current_user.set_ci_job_token_scope!(job)
           create(:security_orchestration_policy_configuration, security_policy_management_project: project)
           project.project_setting.update!(spp_repository_pipeline_access: true)
@@ -3709,31 +3748,53 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           )
         end
 
-        context 'when token scope is disabled' do
-          let(:token_scope_enabled) { false }
+        context 'when instance_level_token_scope_enabled is false' do
+          let(:instance_level_token_scope_enabled) { false }
 
-          context 'when accessing from the same project' do
-            it { is_expected.to be_allowed(:download_code_spp_repository) }
+          context 'when token scope is disabled' do
+            let(:token_scope_enabled) { false }
+
+            context 'when accessing from the same project' do
+              it { is_expected.to be_allowed(:download_code_spp_repository) }
+            end
+
+            context 'when accessing from other project' do
+              let(:scope_project) { other_private_project }
+
+              it { is_expected.to be_allowed(:download_code_spp_repository) }
+            end
           end
 
-          context 'when accessing from other project' do
-            let(:scope_project) { other_private_project }
+          context 'when token scope is enabled' do
+            let(:token_scope_enabled) { true }
 
-            it { is_expected.to be_allowed(:download_code_spp_repository) }
+            context 'when accessing from the same project' do
+              it { is_expected.to be_allowed(:download_code_spp_repository) }
+            end
+
+            context 'when accessing from other project' do
+              let(:scope_project) { other_private_project }
+
+              it { is_expected.to be_disallowed(:download_code_spp_repository) }
+            end
           end
         end
 
-        context 'when token scope is enabled' do
-          let(:token_scope_enabled) { true }
+        context 'when instance_level_token_scope_enabled is true' do
+          let(:instance_level_token_scope_enabled) { true }
 
-          context 'when accessing from the same project' do
-            it { is_expected.to be_allowed(:download_code_spp_repository) }
-          end
+          context 'when token scope is enabled' do
+            let(:token_scope_enabled) { false }
 
-          context 'when accessing from other project' do
-            let(:scope_project) { other_private_project }
+            context 'when accessing from the same project' do
+              it { is_expected.to be_allowed(:download_code_spp_repository) }
+            end
 
-            it { is_expected.to be_disallowed(:download_code_spp_repository) }
+            context 'when accessing from other project' do
+              let(:scope_project) { other_private_project }
+
+              it { is_expected.to be_disallowed(:download_code_spp_repository) }
+            end
           end
         end
       end
@@ -4213,81 +4274,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    describe 'access_duo_core_features' do
-      let_it_be(:current_user) { create(:user) }
-      let_it_be_with_reload(:project) { create(:project, :public, group: group) }
-
-      subject { described_class.new(current_user, project) }
-
-      context 'when on GitLab.com', :saas do
-        before do
-          stub_ee_application_setting(should_check_namespace_plan: true)
-        end
-
-        context 'with a project in a group with Duo Core enabled' do
-          before do
-            group.namespace_settings.reload.update!(duo_core_features_enabled: true)
-          end
-
-          context 'with duo core addon' do
-            include_context 'with duo core addon'
-
-            context 'when user is a guest' do
-              before do
-                group.add_guest(current_user)
-              end
-
-              it { is_expected.to be_disallowed(:access_duo_core_features) }
-            end
-
-            context 'when user is a member of the project' do
-              where(:access_level) { %i[reporter developer maintainer owner] }
-
-              with_them do
-                before do
-                  project.add_member(current_user, access_level)
-                end
-
-                it { is_expected.to be_allowed(:access_duo_core_features) }
-              end
-            end
-
-            context 'when user is a member of a project in a subgroup' do
-              before do
-                project = create(:project, group: create(:group, parent: group))
-                project.add_reporter(current_user)
-              end
-
-              it { is_expected.to be_allowed(:access_duo_core_features) }
-            end
-          end
-
-          ['with duo pro addon', 'with duo enterprise addon'].each do |context|
-            context context do
-              include_context context
-
-              it { is_expected.to be_disallowed(:access_duo_core_features) }
-            end
-          end
-        end
-
-        context 'with a project in a group with Duo Core disabled' do
-          before do
-            group.namespace_settings.reload.update!(duo_core_features_enabled: false)
-            project.add_member(current_user, :owner)
-          end
-
-          ['with duo core addon', 'with duo pro addon', 'with duo enterprise addon'].each do |context|
-            context context do
-              include_context context
-
-              it { is_expected.to be_disallowed(:access_duo_core_features) }
-            end
-          end
-        end
-      end
-    end
-
     describe 'access to project for duo workflow' do
       let_it_be_with_reload(:project) { public_project }
 
@@ -4548,6 +4534,25 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
+    describe 'configure_secret_detection_validity_checks' do
+      where(:current_user, :feature_available, :match_expected_result) do
+        ref(:owner)      | true  | be_allowed(:configure_secret_detection_validity_checks)
+        ref(:maintainer) | true  | be_allowed(:configure_secret_detection_validity_checks)
+        ref(:developer)  | true  | be_disallowed(:configure_secret_detection_validity_checks)
+        ref(:owner)      | false | be_disallowed(:configure_secret_detection_validity_checks)
+        ref(:maintainer) | false | be_disallowed(:configure_secret_detection_validity_checks)
+        ref(:developer)  | false | be_disallowed(:configure_secret_detection_validity_checks)
+      end
+
+      with_them do
+        before do
+          stub_feature_flags(validity_checks: feature_available)
+        end
+
+        it { is_expected.to match_expected_result }
+      end
+    end
+
     describe 'duo_workflow' do
       let(:project) { public_project_in_group }
 
@@ -4759,6 +4764,31 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
+    describe 'read_vulnerability_statistics' do
+      let(:policy) { :read_vulnerability_statistics }
+
+      where(:role, :allowed) do
+        :guest      | false
+        :planner    | false
+        :reporter   | false
+        :developer  | true
+        :maintainer | true
+        :auditor    | false
+        :owner      | true
+        :admin      | true
+      end
+
+      with_them do
+        let(:current_user) { public_send(role) }
+
+        before do
+          enable_admin_mode!(current_user) if role == :admin
+        end
+
+        it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+      end
+    end
+
     describe 'access_security_scans_api' do
       context 'when feature is disabled' do
         let(:current_user) { owner }
@@ -4816,10 +4846,147 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           allow(project).to receive(:duo_features_enabled).and_return(duo_features_enabled)
 
           allow(current_user).to receive(:allowed_to_use?)
-            .with(:review_merge_request, licensed_feature: :ai_review_mr).and_return(allowed_to_use)
+            .with(:review_merge_request, licensed_feature: :review_merge_request).and_return(allowed_to_use)
         end
 
         it { is_expected.to enabled_for_user }
+      end
+    end
+  end
+
+  describe 'invite_group_members policy' do
+    let(:app_setting) { :disable_invite_members }
+    let(:policy) { :invite_project_members }
+    let(:group) { create(:group) }
+
+    context 'when on saas', :saas do
+      before do
+        allow(project).to receive(:group).and_return(group)
+
+        stub_saas_features(group_disable_invite_members: true)
+      end
+
+      context 'with disable_invite_members is available in license' do
+        where(:role, :parent_group_setting, :application_setting, :allowed) do
+          :guest      | true | true | false
+          :planner    | true | true | false
+          :reporter   | true | true | false
+          :developer  | true | true | false
+          :maintainer | false | true | true
+          :maintainer | false | false | true
+          :maintainer | true | true | false
+          :maintainer | true | false | false
+          :owner      | false | true | true
+          :owner      | false | false | true
+          :owner      | true  | true | false
+          :owner      | true  | false | false
+          :admin      | false | true |  true
+          :admin      | false | false | true
+          :admin      | false | true | true
+          :admin      | false | false | true
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          before do
+            stub_licensed_features(disable_invite_members: true)
+            stub_application_setting(app_setting => application_setting)
+            allow(project.group).to receive(:disable_invite_members?).and_return(parent_group_setting)
+            enable_admin_mode!(current_user) if role == :admin
+          end
+
+          it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+        end
+      end
+
+      context 'with disable_invite_members not available in license' do
+        where(:role, :parent_group_setting, :application_setting, :allowed) do
+          :guest      | true | true | false
+          :planner    | true | true | false
+          :reporter   | true | true | false
+          :developer  | true | true | false
+          :maintainer | false | true | true
+          :maintainer | false | false | true
+          :maintainer | true | true   | true
+          :maintainer | true | false | true
+          :owner      | false  | true | true
+          :owner      | false  | false | true
+          :owner      | true   | false | true
+          :owner      | true   | true | true
+          :admin      | false  | true | true
+          :admin      | true | false | true
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          before do
+            stub_licensed_features(disable_invite_members: false)
+            stub_application_setting(app_setting => application_setting)
+            allow(project.group).to receive(:disable_invite_members?).and_return(parent_group_setting)
+            enable_admin_mode!(current_user) if role == :admin
+          end
+
+          it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+        end
+      end
+    end
+
+    context 'with disable_invite_members available in license' do
+      where(:role, :setting, :admin_mode, :allowed) do
+        :guest      | true  | nil    | false
+        :planner    | true  | nil    | false
+        :reporter   | true  | nil    | false
+        :developer  | true  | nil    | false
+        :maintainer | false | nil    | true
+        :maintainer | true  | nil    | false
+        :owner      | false | nil    | true
+        :owner      | true  | nil    | false
+        :admin      | false | false  | false
+        :admin      | false | true   | true
+        :admin      | true  | false  | false
+      end
+
+      with_them do
+        let(:current_user) { public_send(role) }
+
+        before do
+          stub_licensed_features(disable_invite_members: true)
+          stub_application_setting(app_setting => setting)
+          enable_admin_mode!(current_user) if admin_mode
+        end
+
+        it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+      end
+    end
+
+    context 'with disable_invite_members not available in license' do
+      where(:role, :setting, :admin_mode, :allowed) do
+        :guest      | true  | nil    | false
+        :planner    | true  | nil    | false
+        :reporter   | true  | nil    | false
+        :developer  | true  | nil    | false
+        :maintainer | false | nil    | true
+        :maintainer | true  | nil    | true
+        :owner      | false | nil    | true
+        :owner      | true  | nil    | true
+        :admin      | false | false  | false
+        :admin      | false | true   | true
+        :admin      | true  | false  | false
+        :admin      | true  | true   | true
+      end
+
+      with_them do
+        let(:current_user) { public_send(role) }
+
+        before do
+          stub_licensed_features(disable_invite_members: false)
+          stub_application_setting(app_setting => setting)
+          enable_admin_mode!(current_user) if admin_mode
+        end
+
+        it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
       end
     end
   end
@@ -4921,6 +5088,36 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
 
       it { is_expected.to expected_result }
+    end
+  end
+
+  describe 'access_duo_agentic_chat' do
+    let_it_be(:current_user) { create(:user) }
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+
+    subject { described_class.new(current_user, project) }
+
+    context 'for all environments' do
+      where(:can_access_duo_chat, :duo_agentic_chat_enabled, :agentic_chat_allowed, :duo_agentic_chat_matcher) do
+        true  | true  | true  | be_allowed(:access_duo_agentic_chat)
+        true  | true  | false | be_disallowed(:access_duo_agentic_chat)
+        true  | false | false | be_disallowed(:access_duo_agentic_chat)
+        false | false | false | be_disallowed(:access_duo_agentic_chat)
+        false | false | true  | be_disallowed(:access_duo_agentic_chat)
+        false | true  | true  | be_disallowed(:access_duo_agentic_chat)
+      end
+
+      with_them do
+        before do
+          allow(subject).to receive(:allowed?).and_call_original
+          allow(subject).to receive(:allowed?).with(:access_duo_chat).and_return(can_access_duo_chat)
+          stub_feature_flags(duo_agentic_chat: duo_agentic_chat_enabled)
+          allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :agentic_chat).and_return(agentic_chat_allowed)
+        end
+
+        it { is_expected.to duo_agentic_chat_matcher }
+      end
     end
   end
 end

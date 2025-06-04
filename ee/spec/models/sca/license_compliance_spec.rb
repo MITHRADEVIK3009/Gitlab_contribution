@@ -37,32 +37,32 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
 
       let(:license_check_and_scan_result_policies) do
         [
-          { id: 'MIT', name: 'MIT', classification: 'allowed', scan_result_policy: false },
-          { id: 'AML', name: 'Apple MIT License', classification: 'denied', scan_result_policy: false },
-          { id: 'MS-PL', name: 'Microsoft Public License', classification: 'denied', scan_result_policy: true },
-          { id: 'Apache-2.0', name: 'Apache-2.0 License', classification: 'allowed', scan_result_policy: true }
+          { id: 'MIT', name: 'MIT', classification: 'allowed', approval_policy: false },
+          { id: 'AML', name: 'Apple MIT License', classification: 'denied', approval_policy: false },
+          { id: 'MS-PL', name: 'Microsoft Public License', classification: 'denied', approval_policy: true },
+          { id: 'Apache-2.0', name: 'Apache-2.0 License', classification: 'allowed', approval_policy: true }
         ]
       end
 
       let(:denied_scan_result_policies) do
         [
-          { id: 'MIT', name: 'MIT', classification: 'allowed', scan_result_policy: false },
-          { id: 'AML', name: 'Apple MIT License', classification: 'denied', scan_result_policy: false },
-          { id: 'MS-PL', name: 'Microsoft Public License', classification: 'denied', scan_result_policy: true }
+          { id: 'MIT', name: 'MIT', classification: 'allowed', approval_policy: false },
+          { id: 'AML', name: 'Apple MIT License', classification: 'denied', approval_policy: false },
+          { id: 'MS-PL', name: 'Microsoft Public License', classification: 'denied', approval_policy: true }
         ]
       end
 
       let(:only_license_check_policies) do
         [
-          { id: 'MIT', name: 'MIT', classification: 'allowed', scan_result_policy: false },
-          { id: 'AML', name: 'Apple MIT License', classification: 'denied', scan_result_policy: false }
+          { id: 'MIT', name: 'MIT', classification: 'allowed', approval_policy: false },
+          { id: 'AML', name: 'Apple MIT License', classification: 'denied', approval_policy: false }
         ]
       end
 
       let(:only_scan_result_policies) do
         [
-          { id: 'Apache-2.0', name: 'Apache-2.0 License', classification: 'allowed', scan_result_policy: true },
-          { id: 'MS-PL', name: 'Microsoft Public License', classification: 'denied', scan_result_policy: true }
+          { id: 'Apache-2.0', name: 'Apache-2.0 License', classification: 'allowed', approval_policy: true },
+          { id: 'MS-PL', name: 'Microsoft Public License', classification: 'denied', approval_policy: true }
         ]
       end
 
@@ -105,7 +105,7 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
             stub_feature_flags(static_licenses: false)
 
             input.each do |policy|
-              scan_result_policy_read = policy[:scan_result_policy] ? create(:scan_result_policy_read, match_on_inclusion_license: policy[:classification] == 'denied') : nil
+              scan_result_policy_read = policy[:approval_policy] ? create(:scan_result_policy_read, match_on_inclusion_license: policy[:classification] == 'denied') : nil
               create(:software_license_policy, policy[:classification],
                 project: project,
                 software_license: license_map[policy[:id]],
@@ -122,7 +122,7 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
         context "when the feature flag static_licenses is enabled" do
           before do
             input.each do |policy|
-              scan_result_policy_read = policy[:scan_result_policy] ? create(:scan_result_policy_read, match_on_inclusion_license: policy[:classification] == 'denied') : nil
+              scan_result_policy_read = policy[:approval_policy] ? create(:scan_result_policy_read, match_on_inclusion_license: policy[:classification] == 'denied') : nil
               create(:software_license_policy, policy[:classification],
                 project: project,
                 software_license_spdx_identifier: policy[:id],
@@ -844,6 +844,52 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
               expect(added[2].spdx_identifier).to eq(mspl_spdx_identifier)
               expect(added[2].classification).to eq('denied')
             end
+          end
+        end
+      end
+
+      context 'when when base_report has new dependencies for the same denied license' do
+        before do
+          report.add_license(id: 'MIT', name: 'MIT').add_dependency(name: 'Old dependency')
+          base_report.add_license(id: 'MIT', name: 'MIT').add_dependency(name: 'New dependency')
+
+          allow(license_compliance).to receive(:license_scanning_report).and_return(report)
+          allow(base_compliance).to receive(:license_scanning_report).and_return(base_report)
+        end
+
+        context 'when the feature flag static_licenses is enabled' do
+          before do
+            create(:software_license_policy, :denied,
+              project: project,
+              software_license_spdx_identifier: mit_spdx_identifier,
+              scan_result_policy_read: scan_result_policy_read_without_inclusion
+            )
+          end
+
+          it 'returns differences with denied status' do
+            added = diff[:added]
+
+            expect(added[0].spdx_identifier).to eq('MIT')
+            expect(added[0].classification).to eq('denied')
+          end
+        end
+
+        context 'when the feature flag static_licenses is disabled' do
+          before do
+            stub_feature_flags(static_licenses: false)
+
+            create(:software_license_policy, :denied,
+              project: project,
+              software_license: mit,
+              scan_result_policy_read: scan_result_policy_read_without_inclusion
+            )
+          end
+
+          it 'returns differences with denied status' do
+            added = diff[:added]
+
+            expect(added[0].spdx_identifier).to eq('MIT')
+            expect(added[0].classification).to eq('denied')
           end
         end
       end

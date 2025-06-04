@@ -92,7 +92,6 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to have_many(:country_access_logs).class_name('Users::CountryAccessLog').inverse_of(:user) }
     it { is_expected.to have_many(:group_saml_identities).class_name('::Identity') }
     it { is_expected.to have_many(:group_saml_providers).through(:group_saml_identities).source(:saml_provider) }
-    it { is_expected.to have_many(:project_deletion_schedules).class_name('::Projects::DeletionSchedule').inverse_of(:deleting_user) }
     it { is_expected.to have_many(:requested_member_approvals).class_name('::GitlabSubscriptions::MemberManagement::MemberApproval').with_foreign_key(:requested_by_id) }
     it { is_expected.to have_many(:reviewed_member_approvals).class_name('::GitlabSubscriptions::MemberManagement::MemberApproval').with_foreign_key(:reviewed_by_id) }
     it { is_expected.to have_one(:pipl_user).class_name('ComplianceManagement::PiplUser') }
@@ -101,6 +100,7 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to have_many(:instance_scim_identities).class_name('ScimIdentity') }
     it { is_expected.to have_many(:user_group_member_roles).class_name('Authz::UserGroupMemberRole') }
     it { is_expected.to have_many(:subscription_seat_assignments).class_name('GitlabSubscriptions::SeatAssignment') }
+    it { is_expected.to have_many(:compromised_password_detections).class_name('Users::CompromisedPasswordDetection').inverse_of(:user) }
   end
 
   describe 'nested attributes' do
@@ -526,7 +526,7 @@ RSpec.describe User, feature_category: :system_access do
           expect(with_provisioning_group).to match_array([user])
         end
 
-        it 'does not find users with a different SAML provider' do
+        it 'does not find users with a different provisioning group' do
           group = create(:group)
 
           expect(described_class.with_provisioning_group(group)).to be_empty
@@ -726,6 +726,26 @@ RSpec.describe User, feature_category: :system_access do
             end
           end
         end
+      end
+    end
+  end
+
+  describe '#dismiss_compromised_password_detection_alerts' do
+    let(:user) { create(:user) }
+
+    context 'when password is changed' do
+      it 'calls Users::CompromisedPasswords::ResolveDetectionForUserService' do
+        expect(::Users::CompromisedPasswords::ResolveDetectionForUserService).to receive(:new).with(user).and_call_original
+
+        user.update!(password: described_class.random_password)
+      end
+    end
+
+    context 'when password is not changed' do
+      it 'does not call Users::CompromisedPasswords::ResolveDetectionForUserService' do
+        expect(::Users::CompromisedPasswords::ResolveDetectionForUserService).not_to receive(:new)
+
+        user.update!(name: 'New name')
       end
     end
   end
@@ -2193,20 +2213,45 @@ RSpec.describe User, feature_category: :system_access do
   end
 
   describe '#can_access_admin_area?' do
-    let_it_be_with_refind(:user) { create(:user) }
+    let_it_be_with_refind(:user_without_admin_role) { create(:user) }
+    let_it_be_with_refind(:user_with_admin_role) { create(:user) }
 
-    context 'for user without admin custom permissions' do
-      it 'returns false' do
-        expect(user.can_access_admin_area?).to be_falsey
+    let_it_be(:admin_role) { create(:member_role, :admin) }
+    let_it_be(:user_member_role) { create(:user_member_role, member_role: admin_role, user: user_with_admin_role) }
+
+    context 'when custom_roles feature is available' do
+      before do
+        stub_licensed_features(custom_roles: true)
+      end
+
+      context 'for user without admin custom permissions' do
+        it 'returns false' do
+          expect(user_without_admin_role.can_access_admin_area?).to be(false)
+        end
+      end
+
+      context 'for user with admin custom permissions' do
+        it 'returns true' do
+          expect(user_with_admin_role.can_access_admin_area?).to be(true)
+        end
       end
     end
 
-    context 'for user with admin custom permissions' do
-      let_it_be(:admin_role) { create(:member_role, :admin) }
-      let_it_be(:user_member_role) { create(:user_member_role, member_role: admin_role, user: user) }
+    context 'when custom_roles feature is not available' do
+      before do
+        stub_licensed_features(custom_roles: false)
+      end
 
-      it 'returns true' do
-        expect(user.can_access_admin_area?).to be_truthy
+      context 'for user without admin custom permissions' do
+        it 'returns false' do
+          expect(user_without_admin_role.can_access_admin_area?).to be(false)
+        end
+      end
+
+      context 'for user with admin custom permissions' do
+        it 'returns false' do
+          expect(user_with_admin_role.can_access_admin_area?).to be(false)
+        end
       end
     end
   end
@@ -2309,13 +2354,13 @@ RSpec.describe User, feature_category: :system_access do
       end
     end
 
-    describe '#has_zoekt_indexed_namespace?' do
-      it 'returns true if there are zoekt_indexed_namespaces' do
-        allow(user).to receive(:zoekt_indexed_namespaces).and_return([zoekt_enabled_namespace])
-        expect(user).to be_has_zoekt_indexed_namespace
+    describe '#has_exact_code_search?' do
+      it 'returns true if zoekt search is enabled in application settings' do
+        stub_ee_application_setting(zoekt_search_enabled: true)
+        expect(user).to be_has_exact_code_search
 
-        allow(user).to receive(:zoekt_indexed_namespaces).and_return([])
-        expect(user).not_to be_has_zoekt_indexed_namespace
+        stub_ee_application_setting(zoekt_search_enabled: false)
+        expect(user).not_to be_has_exact_code_search
       end
     end
   end
@@ -3926,11 +3971,9 @@ RSpec.describe User, feature_category: :system_access do
   describe '.filter_items' do
     context 'with auditors filter' do
       it 'returns only auditor users' do
-        regular_user = create(:user)
         auditor_user = create(:user, :auditor)
 
-        expect(described_class.filter_items('auditors')).to include(auditor_user)
-        expect(described_class.filter_items('auditors')).not_to include(regular_user)
+        expect(described_class.filter_items('auditors')).to contain_exactly(auditor_user)
       end
     end
   end

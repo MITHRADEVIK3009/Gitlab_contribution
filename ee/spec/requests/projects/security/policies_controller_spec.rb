@@ -32,7 +32,7 @@ RSpec.describe Projects::Security::PoliciesController, type: :request, feature_c
         expect(response).to have_gitlab_http_status(:not_found)
       end
 
-      it_behaves_like "doesn't track govern usage event", 'users_visiting_security_policies'
+      it_behaves_like "doesn't track govern usage event", 'security_policies'
     end
   end
 
@@ -46,7 +46,7 @@ RSpec.describe Projects::Security::PoliciesController, type: :request, feature_c
         expect(response).to have_gitlab_http_status(:forbidden)
       end
 
-      it_behaves_like "doesn't track govern usage event", 'users_visiting_security_policies'
+      it_behaves_like "doesn't track govern usage event", 'security_policies'
     end
 
     include_context 'when feature is not licensed'
@@ -75,7 +75,7 @@ RSpec.describe Projects::Security::PoliciesController, type: :request, feature_c
       end
     end
 
-    it_behaves_like "doesn't track govern usage event", 'users_visiting_security_policies'
+    it_behaves_like "doesn't track govern usage event", 'security_policies'
   end
 
   describe 'GET #edit' do
@@ -102,14 +102,14 @@ RSpec.describe Projects::Security::PoliciesController, type: :request, feature_c
           expect(app.attributes['data-policy-type'].value).to eq(type)
         end
 
-        shared_examples 'scan result policy like type' do |type|
-          let_it_be(:type) { type }
-          let_it_be(:policy) { build(:scan_result_policy) }
+        context 'when approval policy type' do
+          let_it_be(:type) { 'approval_policy' }
+          let_it_be(:policy) { build(:approval_policy) }
           let_it_be(:group) { create(:group) }
 
           before do
             allow_next_instance_of(Repository) do |repository|
-              allow(repository).to receive(:blob_data_at).and_return({ scan_result_policy: [policy] }.to_yaml)
+              allow(repository).to receive(:blob_data_at).and_return({ approval_policy: [policy] }.to_yaml)
             end
           end
 
@@ -125,9 +125,6 @@ RSpec.describe Projects::Security::PoliciesController, type: :request, feature_c
             expect(app['data-policy-type']).to eq(type)
           end
         end
-
-        it_behaves_like 'scan result policy like type', 'scan_result_policy'
-        it_behaves_like 'scan result policy like type', 'approval_policy'
 
         context 'when type is missing' do
           let_it_be(:edit) { edit_project_security_policy_url(project, id: policy[:name]) }
@@ -200,7 +197,7 @@ RSpec.describe Projects::Security::PoliciesController, type: :request, feature_c
           end
         end
 
-        it_behaves_like 'tracks govern usage event', 'users_visiting_security_policies'
+        it_behaves_like 'tracks govern usage event', 'security_policies'
       end
 
       include_context 'when feature is not licensed'
@@ -236,7 +233,7 @@ RSpec.describe Projects::Security::PoliciesController, type: :request, feature_c
           expect(response).to render_template(:new)
         end
 
-        it_behaves_like 'tracks govern usage event', 'users_visiting_security_policies'
+        it_behaves_like 'tracks govern usage event', 'security_policies'
       end
 
       include_context 'when feature is not licensed'
@@ -271,7 +268,7 @@ RSpec.describe Projects::Security::PoliciesController, type: :request, feature_c
           expect(response).to render_template(:index)
         end
 
-        it_behaves_like 'tracks govern usage event', 'users_visiting_security_policies'
+        it_behaves_like 'tracks govern usage event', 'security_policies'
       end
 
       include_context 'when feature is not licensed'

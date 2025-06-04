@@ -3,7 +3,7 @@ import { GlIcon, GlTableLite, GlTooltipDirective } from '@gitlab/ui';
 import { __ } from '~/locale';
 import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import Markdown from '~/vue_shared/components/markdown/non_gfm_markdown.vue';
-import DynamicValueRenderer from './dynamic_value_renderer.vue';
+import DynamicValueRenderer from './value_column/dynamic_value_renderer.vue';
 
 export default {
   name: 'PipelineInputsTable',
@@ -33,7 +33,7 @@ export default {
       label: __('Type'),
     },
     {
-      key: 'default',
+      key: 'value',
       label: __('Value'),
       tdClass: 'md:gl-max-w-26',
     },
@@ -47,7 +47,7 @@ export default {
   emits: ['update'],
   methods: {
     handleValueUpdated({ item, value }) {
-      const updatedInput = { ...item, default: value };
+      const updatedInput = { ...item, value };
       this.$emit('update', updatedInput);
     },
     hasDescription(description) {
@@ -90,7 +90,7 @@ export default {
           />
         </span>
       </template>
-      <template #cell(default)="{ item }">
+      <template #cell(value)="{ item }">
         <dynamic-value-renderer :item="item" @update="handleValueUpdated" />
       </template>
     </gl-table-lite>

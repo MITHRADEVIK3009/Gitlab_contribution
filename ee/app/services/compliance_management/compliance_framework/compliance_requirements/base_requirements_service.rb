@@ -59,6 +59,14 @@ module ComplianceManagement
           raise InvalidControlError, _("Duplicate entries found for compliance controls for the requirement.")
         end
 
+        def enqueue_project_framework_evaluation
+          return unless controls.any?
+
+          ComplianceManagement::ComplianceFramework::ProjectsComplianceEnqueueWorker.perform_async(
+            requirement.framework_id
+          )
+        end
+
         def build_control(control_params)
           ComplianceManagement::ComplianceFramework::ComplianceRequirementsControl.new(
             compliance_requirement: requirement,
@@ -67,7 +75,8 @@ module ComplianceManagement
             expression: control_params[:expression],
             control_type: control_params[:control_type] || 'internal',
             secret_token: control_params[:secret_token],
-            external_url: control_params[:external_url]
+            external_url: control_params[:external_url],
+            external_control_name: control_params[:external_control_name]
           )
         end
 

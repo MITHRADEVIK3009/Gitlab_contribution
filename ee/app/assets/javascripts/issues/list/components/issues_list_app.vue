@@ -6,6 +6,7 @@ import {
   TOKEN_TYPE_EPIC,
   TOKEN_TYPE_ITERATION,
   TOKEN_TYPE_WEIGHT,
+  TOKEN_TYPE_STATUS,
 } from '~/vue_shared/components/filtered_search_bar/constants';
 import {
   OPERATORS_IS,
@@ -15,8 +16,10 @@ import {
   TOKEN_TITLE_WEIGHT,
   TOKEN_TYPE_HEALTH,
   TOKEN_TYPE_CUSTOM_FIELD,
+  TOKEN_TITLE_STATUS,
 } from 'ee/vue_shared/components/filtered_search_bar/constants';
 import namespaceCustomFieldsQuery from 'ee/vue_shared/components/filtered_search_bar/queries/custom_field_names.query.graphql';
+import WorkItemStatusBadge from 'ee/work_items/components/shared/work_item_status_badge.vue';
 import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_EPIC, TYPENAME_ISSUE } from '~/graphql_shared/constants';
@@ -35,6 +38,8 @@ const ChildEpicIssueIndicator = () =>
   import('ee/issuable/child_epic_issue_indicator/components/child_epic_issue_indicator.vue');
 const CustomFieldToken = () =>
   import('ee/vue_shared/components/filtered_search_bar/tokens/custom_field_token.vue');
+const WorkItemStatusToken = () =>
+  import('ee/vue_shared/components/filtered_search_bar/tokens/work_item_status_token.vue');
 
 export default {
   name: 'IssuesListAppEE',
@@ -42,6 +47,7 @@ export default {
     IssuesListApp: () => import('~/issues/list/components/issues_list_app.vue'),
     NewIssueDropdown,
     ChildEpicIssueIndicator,
+    WorkItemStatusBadge,
   },
   mixins: [glFeatureFlagMixin()],
   inject: [
@@ -53,6 +59,7 @@ export default {
     'hasIssuableHealthStatusFeature',
     'hasOkrsFeature',
     'isProject',
+    'hasStatusFeature',
   ],
   data() {
     return {
@@ -97,6 +104,9 @@ export default {
     },
     isOkrsEnabled() {
       return this.hasOkrsFeature && this.glFeatures.okrsMvc;
+    },
+    showCustomStatusFilter() {
+      return this.glFeatures.workItemStatusFeatureFlag && this.hasStatusFeature;
     },
     searchTokens() {
       const tokens = [];
@@ -164,6 +174,18 @@ export default {
         });
       }
 
+      if (this.showCustomStatusFilter) {
+        tokens.push({
+          type: TOKEN_TYPE_STATUS,
+          title: TOKEN_TITLE_STATUS,
+          icon: 'status',
+          token: WorkItemStatusToken,
+          fullPath: this.fullPath,
+          unique: true,
+          operators: OPERATORS_IS,
+        });
+      }
+
       return tokens;
     },
     searchedByEpic() {
@@ -194,6 +216,18 @@ export default {
     hasFilteredEpicId(apiFilterParams) {
       return Boolean(apiFilterParams.epicId);
     },
+    hasCustomStatus(issuable) {
+      return issuable.status;
+    },
+    customStatusName(issuable) {
+      return issuable.status?.name;
+    },
+    customStatusIconName(issuable) {
+      return issuable.status?.iconName;
+    },
+    customStatusColor(issuable) {
+      return issuable.status?.color;
+    },
     getFilteredEpicId(apiFilterParams) {
       const { epicId } = apiFilterParams;
 
@@ -216,7 +250,7 @@ export default {
     @updateFilterParams="filterParams = $event"
   >
     <template v-if="isOkrsEnabled" #new-issuable-button>
-      <new-issue-dropdown @workItemCreated="refetchIssuables" />
+      <new-issue-dropdown :full-path="fullPath" @workItemCreated="refetchIssuables" />
     </template>
     <template #title-icons="{ issuable, apiFilterParams }">
       <child-epic-issue-indicator
@@ -224,6 +258,14 @@ export default {
         class="gl-ml-2"
         :filtered-epic-id="getFilteredEpicId(apiFilterParams)"
         :issuable="issuable"
+      />
+    </template>
+    <template #custom-status="{ issuable }">
+      <work-item-status-badge
+        v-if="hasCustomStatus(issuable)"
+        :name="customStatusName(issuable)"
+        :icon-name="customStatusIconName(issuable)"
+        :color="customStatusColor(issuable)"
       />
     </template>
   </issues-list-app>

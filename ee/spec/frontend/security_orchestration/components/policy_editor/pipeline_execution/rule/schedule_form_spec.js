@@ -1,14 +1,15 @@
 import { GlCollapsibleListbox, GlSprintf } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import ScheduleForm from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/schedule_form.vue';
 import BranchSelection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/branch_selection.vue';
+import ScheduleForm from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/schedule_form.vue';
+import SnoozeForm from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/snooze_form.vue';
 import TimezoneDropdown from '~/vue_shared/components/timezone_dropdown/timezone_dropdown.vue';
 import {
-  TIME_UNITS,
-  MINIMUM_SECONDS,
-  MAXIMUM_SECONDS,
   DEFAULT_TIME_PER_UNIT,
-} from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/utils';
+  MAXIMUM_SECONDS,
+  MINIMUM_SECONDS,
+  TIME_UNITS,
+} from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/constants';
 
 jest.mock('ee/security_orchestration/components/policy_editor/utils', () => ({
   ...jest.requireActual('ee/security_orchestration/components/policy_editor/utils'),
@@ -42,6 +43,7 @@ describe('ScheduleForm', () => {
   const findWeekdayDropdown = () => wrapper.findByTestId('weekday-dropdown');
   const findMonthlyDaysDropdown = () => wrapper.findByTestId('monthly-days-dropdown');
   const findDurationInput = () => wrapper.findByTestId('duration-input');
+  const findSnoozeForm = () => wrapper.findComponent(SnoozeForm);
   const findTimeUnitDropdown = () => wrapper.findByTestId('time-unit-dropdown');
 
   describe('rendering', () => {
@@ -206,6 +208,17 @@ describe('ScheduleForm', () => {
         expect(findDurationInput().props('value')).toBe(10);
       });
     });
+
+    describe('SnoozeForm', () => {
+      it('passes snooze data to SnoozeForm component', () => {
+        const snoozeData = {
+          until: '2025-06-01T00:00:00Z',
+          reason: 'Maintenance period',
+        };
+        createComponent({ schedule: { snooze: snoozeData } });
+        expect(findSnoozeForm().props('data')).toEqual(snoozeData);
+      });
+    });
   });
 
   describe('event handling', () => {
@@ -309,6 +322,31 @@ describe('ScheduleForm', () => {
           [expect.objectContaining({ days: ['Monday', 'Wednesday'] })],
         ]);
       });
+
+      it('emits changed event when days are reset', async () => {
+        createComponent({ schedule: { type: 'weekly', days: ['Monday'] } });
+        const weekdayDropdown = findWeekdayDropdown();
+        await weekdayDropdown.vm.$emit('reset');
+        expect(wrapper.emitted('changed')).toEqual([[expect.objectContaining({ days: [] })]]);
+      });
+    });
+
+    describe('monthly dropdown', () => {
+      it('emits changed event when days are selected', async () => {
+        createComponent({ schedule: { type: 'monthly', days_of_month: [1] } });
+        await findMonthlyDaysDropdown().vm.$emit('select', [1, 15, 2]);
+        expect(wrapper.emitted('changed')).toEqual([
+          [expect.objectContaining({ days_of_month: [1, 2, 15] })],
+        ]);
+      });
+
+      it('emits changed event when days are reset', async () => {
+        createComponent({ schedule: { type: 'monthly', days_of_month: [1] } });
+        await findMonthlyDaysDropdown().vm.$emit('reset');
+        expect(wrapper.emitted('changed')).toEqual([
+          [expect.objectContaining({ days_of_month: [] })],
+        ]);
+      });
     });
 
     describe('duration controls', () => {
@@ -357,6 +395,25 @@ describe('ScheduleForm', () => {
 
         // Should not emit a change event for empty input
         expect(wrapper.emitted('changed')).toBe(undefined);
+      });
+    });
+
+    describe('snooze form', () => {
+      it('handles update events', () => {
+        createComponent();
+
+        const snoozeData = {
+          until: '2025-06-01T00:00:00Z',
+          reason: 'Maintenance period',
+        };
+
+        findSnoozeForm().vm.$emit('update', snoozeData);
+
+        expect(wrapper.emitted('changed')).toHaveLength(1);
+        expect(wrapper.emitted('changed')[0][0]).toEqual({
+          ...defaultSchedule,
+          snooze: snoozeData,
+        });
       });
     });
   });

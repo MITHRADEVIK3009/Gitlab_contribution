@@ -25,6 +25,11 @@ $right-sidebar-policies-width: 350px;
   max-width: 330px;
 }
 
+.security-policies-exceptions-modal-height {
+  min-height: 380px;
+}
+
+
 .security-policies-bg-subtle {
   @apply gl-bg-subtle;
 }
@@ -64,11 +69,11 @@ $right-sidebar-policies-width: 350px;
 }
 
 .security-policies-drag-handle:hover {
-  background-color: var(--gray-50, #ececef);
+  @apply gl-bg-strong;
 }
 
 .security-policies-drag-handle.is-dragging {
-  background-color: var(--gray-50, #ececef);
+  @apply gl-bg-strong;
 }
 
 .security-policies-drag-thumbnail {

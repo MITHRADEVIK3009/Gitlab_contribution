@@ -74,10 +74,7 @@ module EE
             pipeline.run_after_commit do
               if pipeline.can_store_security_reports?
                 ::Security::StoreScansWorker.perform_async(pipeline.id)
-
-                if ::Feature.enabled?(:process_scan_events, pipeline.project)
-                  ::Security::ProcessScanEventsWorker.perform_async(pipeline.id)
-                end
+                ::Security::ProcessScanEventsWorker.perform_async(pipeline.id)
               else
                 ::Sbom::ScheduleIngestReportsService.new(pipeline).execute
                 ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_ready(pipeline_id: pipeline.id)
@@ -165,9 +162,17 @@ module EE
       end
 
       def metrics_report
-        ::Gitlab::Ci::Reports::Metrics::Report.new.tap do |metrics_report|
-          latest_report_builds(::Ci::JobArtifact.of_report_type(:metrics)).each do |build|
-            build.collect_metrics_reports!(metrics_report)
+        if ::Feature.enabled?(:show_child_reports_in_mr_page, project)
+          ::Gitlab::Ci::Reports::Metrics::Report.new.tap do |metrics_report|
+            latest_report_builds_in_self_and_project_descendants(::Ci::JobArtifact.of_report_type(:metrics)).each do |build|
+              build.collect_metrics_reports!(metrics_report)
+            end
+          end
+        else
+          ::Gitlab::Ci::Reports::Metrics::Report.new.tap do |metrics_report|
+            latest_report_builds(::Ci::JobArtifact.of_report_type(:metrics)).each do |build|
+              build.collect_metrics_reports!(metrics_report)
+            end
           end
         end
       end

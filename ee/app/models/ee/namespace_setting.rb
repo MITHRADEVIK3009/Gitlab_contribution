@@ -8,7 +8,7 @@ module EE
     prepended do
       DORMANT_REVIEW_PERIOD = 18.hours.ago
 
-      cascading_attr :duo_features_enabled
+      cascading_attr :duo_features_enabled, :model_prompt_cache_enabled
 
       scope :requiring_dormant_member_review, ->(limit) do
         # look for settings that have not been reviewed in more than
@@ -42,7 +42,9 @@ module EE
         if: :unique_project_download_limit_alertlist_changed?
       validates :experiment_features_enabled, inclusion: { in: [true, false] }
 
-      with_options if: :will_save_change_to_duo_nano_features_enabled? do
+      alias_attribute :duo_core_features_enabled, :duo_nano_features_enabled
+
+      with_options if: :will_save_change_to_duo_core_features_enabled? do
         validates :duo_core_features_enabled, inclusion: { in: [true, false] }
         validate :valid_namespace_for_duo_core_features
       end
@@ -57,8 +59,8 @@ module EE
       validates :remove_dormant_members_period,
         numericality: { only_integer: true, greater_than_or_equal_to: 90, less_than_or_equal_to: 1827 } # 90d - ~5 years
 
-      enum enterprise_users_extensions_marketplace_opt_in_status:
-        ::Enums::WebIde::ExtensionsMarketplaceOptInStatus.statuses, _prefix: :enterprise_users_extensions_marketplace
+      enum :enterprise_users_extensions_marketplace_opt_in_status,
+        ::Enums::WebIde::ExtensionsMarketplaceOptInStatus.statuses, prefix: :enterprise_users_extensions_marketplace
 
       attribute :security_policies, default: -> { {} }
       validates :security_policies, json_schema: { filename: "application_setting_security_policies" }
@@ -73,7 +75,7 @@ module EE
       before_save :set_prevent_sharing_groups_outside_hierarchy
       after_save :disable_project_sharing!, if: -> { user_cap_enabled? || seat_control_block_overages? }
 
-      after_commit :trigger_todo_creation, on: :update, if: :saved_change_to_duo_nano_features_enabled?
+      after_commit :trigger_todo_creation, on: :update, if: :saved_change_to_duo_core_features_enabled?
 
       delegate :root_ancestor, to: :namespace
 
@@ -129,6 +131,10 @@ module EE
         namespace.root?
       end
 
+      def prompt_cache_settings_allowed?
+        namespace.root?
+      end
+
       def user_cap_enabled?
         seat_control_user_cap? && namespace.root?
       end
@@ -157,23 +163,11 @@ module EE
         end
       end
 
-      # Define duo_core_features_enabled as an alias to duo_nano_features_enabled
-      # More info: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/187565#note_2450475141
-      def duo_core_features_enabled
-        duo_nano_features_enabled
-      end
-
-      # Define duo_core_features_enabled as an alias to duo_nano_features_enabled
-      # More info: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/187565#note_2450475141
-      def duo_core_features_enabled=(value)
-        self.duo_nano_features_enabled = value
-      end
-
       private
 
       def trigger_todo_creation
         return unless ::Gitlab::Saas.feature_available?(:gitlab_duo_saas_only)
-        return unless duo_nano_features_enabled
+        return unless duo_core_features_enabled
 
         GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker
           .perform_in(GitlabSubscriptions::DuoCore::DELAY_TODO_NOTIFICATION, namespace_id)
@@ -245,6 +239,8 @@ module EE
         duo_features_enabled
         lock_duo_features_enabled
         enterprise_users_extensions_marketplace_opt_in_status
+        web_based_commit_signing_enabled
+        lock_web_based_commit_signing_enabled
       ].freeze
 
       override :allowed_namespace_settings_params

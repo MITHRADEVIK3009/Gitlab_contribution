@@ -31,6 +31,7 @@ module EE
       super.merge({
         canManageSecretManager: ::Feature.enabled?(:ci_tanukey_ui, project) &&
           can?(current_user, :admin_project_secrets_manager, project),
+        isSecretsManagerAvailable: project.licensed_feature_available?(:native_secrets_management),
         requirementsAvailable: project.feature_available?(:requirements),
         licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
         amazonQAvailable: Ai::AmazonQ.connected?,
@@ -61,15 +62,6 @@ module EE
       else
         super
       end
-    end
-
-    override :remove_project_message
-    def remove_project_message(project)
-      return super unless project.adjourned_deletion?
-
-      date = permanent_deletion_date_formatted(Date.current)
-      format(_("Deleting a project places it into a read-only state until %{date}, " \
-        "at which point the project will be permanently deleted. Are you ABSOLUTELY sure?"), date: date)
     end
 
     def approvals_app_data(project = @project)
@@ -232,6 +224,9 @@ module EE
           has_vulnerabilities: 'true',
           vulnerabilities_export_endpoint:
             expose_path(api_v4_security_projects_vulnerability_exports_path(id: project.id)),
+          vulnerabilities_pdf_export_endpoint:
+          expose_path(api_v4_security_projects_vulnerability_exports_path(id: project.id,
+            params: { export_format: :pdf })),
           new_project_pipeline_path: new_project_pipeline_path(project),
           scanners: VulnerabilityScanners::ListService.new(project).execute.to_json,
           can_view_false_positive: can_view_false_positive?,
@@ -356,7 +351,6 @@ module EE
       project = @project.is_a?(ProjectPresenter) ? @project.project : @project
 
       super.merge(
-        is_project_marked_for_deletion: project.marked_for_deletion?.to_s,
         **compliance_framework_data_attributes(project)
       )
     end

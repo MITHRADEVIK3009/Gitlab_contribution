@@ -53,7 +53,11 @@ module Gitlab
         end
 
         def ai_request
-          ::Gitlab::Llm::Chain::Requests::AiGateway.new(user, tracking_context: tracking_context)
+          ::Gitlab::Llm::Chain::Requests::AiGateway.new(
+            user,
+            tracking_context: tracking_context,
+            root_namespace: resource.try(:resource_parent)&.root_ancestor || find_root_namespace
+          )
         end
 
         def execute
@@ -72,7 +76,8 @@ module Gitlab
               'process_gitlab_duo_question',
               label: tool::NAME,
               property: prompt_message.request_id,
-              namespace: context.container,
+              project: project_from_context(context),
+              namespace: project_from_context(context)&.namespace,
               user: user,
               value: response.status == :ok ? 1 : 0
             )
@@ -98,6 +103,13 @@ module Gitlab
           TOOLS
         end
 
+        def find_root_namespace
+          return unless options[:root_namespace_id]
+
+          root_namespace_id = GlobalID.parse(options[:root_namespace_id])
+          ::Gitlab::Graphql::Lazy.force(GitlabSchema.find_by_gid(root_namespace_id))
+        end
+
         def response_post_processing
           return if Rails.env.development?
           return unless Gitlab::Saas.feature_available?(:duo_chat_categorize_question)
@@ -119,6 +131,10 @@ module Gitlab
 
           return execute_with_slash_command_tool(stream_response_handler) if slash_command
 
+          # This is added after the `execute_with_slash_command_tool`
+          # since we are not applying it to slash commands yet
+          perform_codebase_search_tool if has_codebase_additional_context?
+
           Gitlab::Duo::Chat::ReactExecutor.new(
             user_input: prompt_message.content,
             thread: prompt_message.thread,
@@ -129,13 +145,25 @@ module Gitlab
           ).execute
         end
 
+        def perform_codebase_search_tool
+          ::Gitlab::Llm::Chain::Tools::CodebaseSearch::Executor.new(
+            context: context,
+            options: { input: options[:content] }
+          ).execute
+        end
+
+        def has_codebase_additional_context?
+          context.additional_context.any? { |ctx| ctx[:category] == 'repository' }
+        end
+
         def execute_with_slash_command_tool(stream_response_handler)
           Gitlab::Tracking.event(
             self.class.to_s,
             'process_gitlab_duo_slash_command',
             label: slash_command.name,
             property: prompt_message.request_id,
-            namespace: context.container,
+            project: project_from_context(context),
+            namespace: project_from_context(context)&.namespace,
             user: user,
             value: slash_command.user_input.present? ? 1 : 0
           )
@@ -146,6 +174,10 @@ module Gitlab
             stream_response_handler: stream_response_handler,
             command: slash_command
           ).execute
+        end
+
+        def project_from_context(context)
+          context.container.is_a?(Project) ? context.container : nil
         end
 
         def slash_command
@@ -160,9 +192,7 @@ module Gitlab
             Gitlab::AiGateway.push_feature_flag(:enable_anthropic_prompt_caching, user)
           end
 
-          if Feature.enabled?(:redirect_v1_chat_request, user)
-            Gitlab::AiGateway.push_feature_flag(:redirect_v1_chat_request, user)
-          end
+          Gitlab::AiGateway.push_feature_flag(:duo_chat_react_agent_claude_4_0, user)
 
           return if ::CloudConnector.self_managed_cloud_connected?
 

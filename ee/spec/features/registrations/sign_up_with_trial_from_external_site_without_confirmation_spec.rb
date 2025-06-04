@@ -43,7 +43,6 @@ RSpec.describe 'Sign up with trial from external site without confirmation', :sa
       .and_call_original
 
     fill_in 'company_name', with: 'Company name'
-    select '1 - 99', from: 'company_size'
     select 'Australia', from: 'country'
     click_on s_('Trial|Continue with trial')
 
@@ -51,6 +50,6 @@ RSpec.describe 'Sign up with trial from external site without confirmation', :sa
     fill_in 'blank_project_name', with: 'Project name'
     click_button 'Create project'
 
-    expect_to_be_in_learn_gitlab
+    expect_to_be_in_get_started
   end
 end

@@ -43,6 +43,7 @@ module EE
       after_create :perform_user_cap_check
       after_create :associate_with_enterprise_group
       after_update :email_changed_hook, if: :saved_change_to_email?
+      after_update :dismiss_compromised_password_detection_alerts, if: :saved_change_to_encrypted_password?
 
       delegate :shared_runners_minutes_limit, :shared_runners_minutes_limit=,
         :extra_shared_runners_minutes_limit, :extra_shared_runners_minutes_limit=,
@@ -76,7 +77,6 @@ module EE
       has_many :commented_vulnerability_feedback, foreign_key: :comment_author_id, class_name: 'Vulnerabilities::Feedback'
       has_many :boards_epic_user_preferences, class_name: 'Boards::EpicUserPreference', inverse_of: :user
       has_many :epic_board_recent_visits, class_name: 'Boards::EpicBoardRecentVisit', inverse_of: :user
-      has_many :project_deletion_schedules, class_name: '::Projects::DeletionSchedule', inverse_of: :deleting_user
 
       has_many :approvals,                dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :approvers,                dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
@@ -159,6 +159,8 @@ module EE
 
       has_many :subscription_seat_assignments, class_name: 'GitlabSubscriptions::SeatAssignment'
 
+      has_many :compromised_password_detections, class_name: 'Users::CompromisedPasswordDetection', inverse_of: :user
+
       scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
 
@@ -214,11 +216,11 @@ module EE
       accepts_nested_attributes_for :namespace
       accepts_nested_attributes_for :custom_attributes
 
-      enum roadmap_layout: { weeks: 1, months: 4, quarters: 12 }
+      enum :roadmap_layout, { weeks: 1, months: 4, quarters: 12 }
 
       # User's Group preference
       # Note: When adding an option, it's value MUST equal to the last value + 1.
-      enum group_view: { details: 1, security_dashboard: 2 }, _prefix: true
+      enum :group_view, { details: 1, security_dashboard: 2 }, prefix: true
       scope :group_view_details, -> { where('group_view = ? OR group_view IS NULL', group_view[:details]) }
       scope :unconfirmed_and_created_before, ->(created_cut_off) { human.with_state(:active).where(confirmed_at: nil).where('created_at < ?', created_cut_off).where(sign_in_count: 0) }
 
@@ -478,10 +480,8 @@ module EE
         .any?
     end
 
-    # Returns true if the user is a Reporter or higher on any namespace
-    # that is associated as a Zoekt::EnabledNamespace
-    def has_zoekt_indexed_namespace?
-      zoekt_indexed_namespaces.any?
+    def has_exact_code_search?
+      ::Gitlab::CurrentSettings.zoekt_search_enabled?
     end
 
     def zoekt_indexed_namespaces
@@ -863,6 +863,12 @@ module EE
         if enterprise_user?
           ::Groups::EnterpriseUsers::DisassociateWorker.perform_async(id)
         end
+      end
+    end
+
+    def dismiss_compromised_password_detection_alerts
+      run_after_commit do
+        ::Users::CompromisedPasswords::ResolveDetectionForUserService.new(self).execute
       end
     end
 

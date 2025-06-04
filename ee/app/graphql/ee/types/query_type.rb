@@ -56,7 +56,7 @@ module EE
           description: 'Fields related to the current license.'
         field :devops_adoption_enabled_namespaces,
           null: true,
-          description: 'Get configured DevOps adoption namespaces. **Status:** Beta. This endpoint is subject to ' \
+          description: 'Get configured DevOps adoption namespaces. **Status**: Beta. This endpoint is subject to ' \
                        'change without notice.',
           resolver: ::Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver
         field :epic_board_list, ::Types::Boards::EpicListType,
@@ -205,7 +205,6 @@ module EE
         field :self_managed_users_queued_for_role_promotion,
           EE::Types::GitlabSubscriptions::MemberManagement::UsersQueuedForRolePromotionType.connection_type,
           null: true,
-          experiment: { milestone: '17.1' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::SelfManaged::
               UsersQueuedForRolePromotionResolver,
           description: 'Fields related to users within a self-managed instance that are pending role ' \
@@ -318,6 +317,13 @@ module EE
           description: 'LDAP admin links. Available only for GitLab Self-Managed.',
           resolver: ::Resolvers::Authz::LdapAdminRoleLinksResolver,
           experiment: { milestone: '17.11' }
+
+        field :ai_model_selection_namespace_settings,
+          ::Types::Ai::ModelSelection::Namespaces::FeatureSettingType.connection_type,
+          null: true,
+          description: 'List of configurable AI features for namespace Model Selection.',
+          resolver: ::Resolvers::Ai::ModelSelection::Namespaces::FeatureSettingsResolver,
+          experiment: { milestone: '18.1' }
       end
 
       def vulnerability(id:)

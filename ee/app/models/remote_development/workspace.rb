@@ -6,6 +6,7 @@ module RemoteDevelopment
   class Workspace < ApplicationRecord
     include Sortable
     include RemoteDevelopment::WorkspaceOperations::States
+    include ::Gitlab::InternalEventsTracking
     include ::Gitlab::Utils::StrongMemoize
     include SafelyChangeColumnDefault
 
@@ -26,14 +27,15 @@ module RemoteDevelopment
     has_many :user_provided_workspace_variables, -> {
       user_provided.with_variable_type_environment.order_id_desc
     }, class_name: "RemoteDevelopment::WorkspaceVariable", inverse_of: :workspace
+    has_one :agentk_state, inverse_of: :workspace, class_name: 'RemoteDevelopment::WorkspaceAgentkState'
 
     validates :user, presence: true
     validates :agent, presence: true
     validates :personal_access_token, presence: true
     validates :desired_config_generator_version, presence: true
-    validates :workspaces_agent_config_version, presence: true, if: -> {
+    validates :workspaces_agent_config_version, presence: true, if: -> do
       agent&.unversioned_latest_workspaces_agent_config
-    }
+    end
 
     # See https://gitlab.com/gitlab-org/remote-development/gitlab-remote-development-docs/blob/main/doc/architecture.md?plain=0#workspace-states
     # for state validation rules
@@ -97,6 +99,10 @@ module RemoteDevelopment
     # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-32287
     before_save :touch_actual_state_updated_at, if: ->(workspace) do
       workspace.new_record? || workspace.actual_state_changed?
+    end
+
+    after_save :track_started_workspace, if: -> do
+      saved_change_to_desired_state? && desired_state == "Running"
     end
 
     # @return [RemoteDevelopment::WorkspacesAgentConfig]
@@ -315,6 +321,19 @@ module RemoteDevelopment
     def touch_actual_state_updated_at
       # noinspection RubyMismatchedArgumentType - RBS type for #utc is Time, but db field is 'timestamp with time zone'
       self.actual_state_updated_at = Time.current.utc
+    end
+
+    # @return [void]
+    def track_started_workspace
+      track_internal_event(
+        "track_started_workspaces",
+        user: user,
+        project: project,
+        additional_properties: {
+          label: previously_new_record? ? "new" : "existing"
+        }
+      )
+      nil
     end
   end
 end

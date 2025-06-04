@@ -102,11 +102,13 @@ describe('AiAdminSettings', () => {
         duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         experimentFeaturesEnabled: false,
         duoCoreFeaturesEnabled: false,
+        promptCacheEnabled: true,
       });
       expect(updateApplicationSettings).toHaveBeenCalledTimes(1);
       expect(updateApplicationSettings).toHaveBeenCalledWith({
         duo_availability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         instance_level_ai_beta_features_enabled: false,
+        model_prompt_cache_enabled: true,
         disabled_direct_code_suggestions: false,
         enabled_expanded_logging: false,
         duo_chat_expiration_days: 30,
@@ -115,18 +117,36 @@ describe('AiAdminSettings', () => {
     });
 
     describe('when AI settings have changed', () => {
-      it('updates aiGatewayUrl', async () => {
-        const newAiGatewayUrl = 'http://new-ai-gateway-url.com';
+      describe('with canManageSelfHostedModels true', () => {
+        it('updates aiGatewayUrl', async () => {
+          const newAiGatewayUrl = 'http://new-ai-gateway-url.com';
 
-        findAiGatewayUrlInputForm().vm.$emit('change', newAiGatewayUrl);
+          await findAiGatewayUrlInputForm().vm.$emit('change', newAiGatewayUrl);
 
-        await findAiCommonSettings().vm.$emit('submit', { duoCoreFeaturesEnabled: false });
+          await findAiCommonSettings().vm.$emit('submit', { duoCoreFeaturesEnabled: false });
 
-        expect(updateAiSettingsSuccessHandler).toHaveBeenCalledWith({
-          input: {
-            aiGatewayUrl: 'http://new-ai-gateway-url.com',
-            duoCoreFeaturesEnabled: false,
-          },
+          expect(updateAiSettingsSuccessHandler).toHaveBeenCalledWith({
+            input: {
+              aiGatewayUrl: 'http://new-ai-gateway-url.com',
+              duoCoreFeaturesEnabled: false,
+            },
+          });
+        });
+      });
+
+      describe('with canManageSelfHostedModels false', () => {
+        beforeEach(() => {
+          createComponent({ provide: { canManageSelfHostedModels: false } });
+        });
+
+        it('does not update aiGatewayUrl', async () => {
+          await findAiCommonSettings().vm.$emit('submit', { duoCoreFeaturesEnabled: true });
+
+          expect(updateAiSettingsSuccessHandler).toHaveBeenCalledWith({
+            input: {
+              duoCoreFeaturesEnabled: true,
+            },
+          });
         });
       });
 
@@ -186,15 +206,18 @@ describe('AiAdminSettings', () => {
     it('shows error message on failed update', async () => {
       const error = new Error('Update failed');
       updateApplicationSettings.mockRejectedValue(error);
+
       await findAiCommonSettings().vm.$emit('submit', {
         duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         experimentFeaturesEnabled: false,
         duoCoreFeaturesEnabled: false,
       });
+
       await waitForPromises();
+
       expect(createAlert).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: 'An error occurred while updating your settings. Reload the page to try again.',
+          message: error.message,
           error,
         }),
       );

@@ -10,6 +10,7 @@ import { stubComponent } from 'helpers/stub_component';
 import waitForPromises from 'helpers/wait_for_promises';
 import memberPermissionsQuery from 'ee/roles_and_permissions/graphql/member_role_permissions.query.graphql';
 import adminPermissionsQuery from 'ee/roles_and_permissions/graphql/admin_role/role_permissions.query.graphql';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import { mockPermissionsResponse, mockDefaultPermissions } from '../../mock_data';
 
 Vue.use(VueApollo);
@@ -36,6 +37,7 @@ describe('Permissions Selector component', () => {
       stubs: {
         GlSprintf,
         ...(mountFn === shallowMountExtended ? { GlTable: glTableStub } : {}),
+        CrudComponent,
       },
     });
 
@@ -154,6 +156,17 @@ describe('Permissions Selector component', () => {
         await findToggleAllCheckbox().trigger('change');
 
         expect(wrapper.emitted('change')[0][0]).toEqual(['A', 'B', 'C', 'D']);
+      });
+    });
+
+    describe('when disabled permissions is clicked', () => {
+      beforeEach(async () => {
+        await createComponent();
+        findTable().vm.$emit('row-clicked', { disabled: true });
+      });
+
+      it('does not toggle permission', () => {
+        expect(wrapper.emitted('change')).toBeUndefined();
       });
     });
 

@@ -22,6 +22,7 @@ import {
   shallowMountExtended,
   extendedWrapper,
 } from 'helpers/vue_test_utils_helper';
+import { ROUTE_FRAMEWORKS } from 'ee/compliance_dashboard/constants';
 import { requirementEvents } from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/constants';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { stubComponent } from 'helpers/stub_component';
@@ -95,6 +96,7 @@ describe('Edit Framework Form', () => {
 
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findError = () => wrapper.findComponent(GlAlert);
+  const findCancelButton = () => wrapper.findByTestId('cancel-btn');
   const findDeleteButton = () => wrapper.findByTestId('delete-btn');
   const findDeleteModal = () => wrapper.findComponent(DeleteModal);
   const findDeleteButtonTooltip = () => wrapper.findComponent(GlTooltip);
@@ -229,7 +231,25 @@ describe('Edit Framework Form', () => {
 
       expect(wrapper.find('input[name="default"]').attributes('value')).toBe('true');
     });
+
+    it('navigates to compliance center if cancel button is clicked', async () => {
+      wrapper = createComponent(mountExtended, {
+        requestHandlers: [
+          [
+            getComplianceFrameworkQuery,
+            () => ({ ...createComplianceFrameworksReportResponse(), default: true }),
+          ],
+        ],
+      });
+
+      await waitForPromises();
+
+      findCancelButton().vm.$emit('click');
+
+      expect(routerPush).toHaveBeenCalledWith({ name: ROUTE_FRAMEWORKS, query: { id: 1 } });
+    });
   });
+
   describe('Security policies migration', () => {
     describe('popup when saving framework', () => {
       beforeEach(() => {
@@ -471,6 +491,7 @@ describe('Edit Framework Form', () => {
                       operator: '=',
                       value: 1,
                     },
+                    externalControlName: null,
                     externalUrl: null,
                   },
                   {
@@ -483,6 +504,7 @@ describe('Edit Framework Form', () => {
                       operator: '=',
                       value: true,
                     },
+                    externalControlName: null,
                     externalUrl: null,
                   },
                 ],
@@ -752,6 +774,7 @@ describe('Edit Framework Form', () => {
                 operator: '=',
                 value: 1,
               },
+              externalControlName: null,
               externalUrl: null,
             },
           ],
@@ -778,6 +801,7 @@ describe('Edit Framework Form', () => {
                       operator: '=',
                       value: 1,
                     },
+                    externalControlName: null,
                     externalUrl: null,
                   },
                   {
@@ -790,6 +814,7 @@ describe('Edit Framework Form', () => {
                       operator: '=',
                       value: true,
                     },
+                    externalControlName: null,
                     externalUrl: null,
                   },
                 ],
@@ -836,6 +861,7 @@ describe('Edit Framework Form', () => {
               operator: '=',
               value: 1,
             },
+            externalControlName: null,
             externalUrl: null,
           },
           {
@@ -848,6 +874,7 @@ describe('Edit Framework Form', () => {
               operator: '=',
               value: true,
             },
+            externalControlName: null,
             externalUrl: null,
           },
         ],
@@ -948,6 +975,7 @@ describe('Edit Framework Form', () => {
                       operator: '=',
                       value: 1,
                     },
+                    externalControlName: null,
                     externalUrl: null,
                   },
                   {
@@ -960,6 +988,7 @@ describe('Edit Framework Form', () => {
                       operator: '=',
                       value: true,
                     },
+                    externalControlName: null,
                     externalUrl: null,
                   },
                 ],
@@ -1083,6 +1112,7 @@ describe('Edit Framework Form', () => {
                     operator: '=',
                     value: 1,
                   },
+                  externalControlName: '',
                   externalUrl: '',
                   name: 'minimum_approvals_required',
                 },
@@ -1094,6 +1124,7 @@ describe('Edit Framework Form', () => {
                     operator: '=',
                     value: true,
                   },
+                  externalControlName: '',
                   externalUrl: '',
                   name: 'scanner_sast_running',
                 },
@@ -1362,6 +1393,7 @@ describe('Edit Framework Form', () => {
                     id: 'gid://gitlab/ComplianceManagement::Control/3',
                     name: 'external_control',
                     controlType: 'external',
+                    externalControlName: 'external_name',
                     externalUrl: 'https://example.com/control',
                     expression: null,
                   },
@@ -1397,6 +1429,7 @@ describe('Edit Framework Form', () => {
           {
             name: 'external_control',
             controlType: 'external',
+            externalControlName: 'external_name',
             externalUrl: 'https://example.com/control',
           },
         ],
@@ -1417,6 +1450,7 @@ describe('Edit Framework Form', () => {
               {
                 name: 'external_control',
                 controlType: 'external',
+                externalControlName: 'external_name',
                 externalUrl: 'https://example.com/control',
                 expression: '',
               },
@@ -1445,6 +1479,7 @@ describe('Edit Framework Form', () => {
                     id: 'gid://gitlab/ComplianceManagement::Control/3',
                     name: 'updated_external_control',
                     controlType: 'external',
+                    externalControlName: 'external_name_updated',
                     externalUrl: 'https://example.com/updated-control',
                     expression: null,
                   },
@@ -1482,6 +1517,7 @@ describe('Edit Framework Form', () => {
           {
             name: 'updated_external_control',
             controlType: 'external',
+            externalControlName: 'external_name_updated',
             externalUrl: 'https://example.com/updated-control',
           },
         ],
@@ -1502,6 +1538,7 @@ describe('Edit Framework Form', () => {
               {
                 name: 'updated_external_control',
                 controlType: 'external',
+                externalControlName: 'external_name_updated',
                 externalUrl: 'https://example.com/updated-control',
                 expression: '',
               },

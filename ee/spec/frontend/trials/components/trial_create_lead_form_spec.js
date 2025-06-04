@@ -7,6 +7,7 @@ import TrialCreateLeadForm from 'ee/trials/components/trial_create_lead_form.vue
 import CountryOrRegionSelector from 'jh_else_ee/trials/components/country_or_region_selector.vue';
 import { TRIAL_TERMS_TEXT } from 'ee/trials/constants';
 import { trackSaasTrialLeadSubmit } from 'ee/google_tag_manager';
+import GlFieldErrors from '~/gl_field_errors';
 import {
   FORM_DATA,
   NO_USER_LAST_NAME_FORM_DATA,
@@ -14,6 +15,7 @@ import {
   GTM_SUBMIT_EVENT_LABEL,
 } from './mock_data';
 
+jest.mock('~/gl_field_errors');
 jest.mock('ee/google_tag_manager', () => ({
   trackSaasTrialLeadSubmit: jest.fn(),
 }));
@@ -28,6 +30,7 @@ describe('TrialCreateLeadForm', () => {
     mountFunction = shallowMountExtended,
     provide = {},
     formData = FORM_DATA,
+    propsData = { border: false },
   } = {}) =>
     mountFunction(TrialCreateLeadForm, {
       provide: {
@@ -37,6 +40,7 @@ describe('TrialCreateLeadForm', () => {
         submitButtonText,
         ...provide,
       },
+      propsData,
       stubs: {
         CountryOrRegionSelector: stubComponent(CountryOrRegionSelector, {
           template: `<div></div>`,
@@ -54,7 +58,6 @@ describe('TrialCreateLeadForm', () => {
       'first-name-field',
       'last-name-field',
       'company-name-field',
-      'company-size-dropdown',
       'phone-number-field',
     ];
 
@@ -64,12 +67,11 @@ describe('TrialCreateLeadForm', () => {
       });
 
       it.each`
-        testid                     | value
-        ${'first-name-field'}      | ${'Joe'}
-        ${'last-name-field'}       | ${''}
-        ${'company-name-field'}    | ${'ACME'}
-        ${'phone-number-field'}    | ${'192919'}
-        ${'company-size-dropdown'} | ${'1-99'}
+        testid                  | value
+        ${'first-name-field'}   | ${'Joe'}
+        ${'last-name-field'}    | ${''}
+        ${'company-name-field'} | ${'ACME'}
+        ${'phone-number-field'} | ${'192919'}
       `('has the default injected value for $testid', ({ testid, value }) => {
         expect(findFormInput(testid).attributes('value')).toBe(value);
       });
@@ -84,18 +86,31 @@ describe('TrialCreateLeadForm', () => {
       });
     });
 
+    describe('border prop', () => {
+      it('does not add border classes when border is false', () => {
+        wrapper = createComponent({ propsData: { border: false } });
+
+        expect(findForm().classes()).not.toContain('gl-border-1');
+      });
+
+      it('adds border classes when border is true', () => {
+        wrapper = createComponent({ propsData: { border: true } });
+
+        expect(findForm().classes()).toContain('gl-border-1');
+      });
+    });
+
     describe('with hidden name fields', () => {
       beforeEach(() => {
         wrapper = createComponent({ formData: NO_USER_LAST_NAME_FORM_DATA });
       });
 
       it.each`
-        testid                     | value
-        ${'first-name-field'}      | ${'Joe'}
-        ${'last-name-field'}       | ${'Doe'}
-        ${'company-name-field'}    | ${'ACME'}
-        ${'phone-number-field'}    | ${'192919'}
-        ${'company-size-dropdown'} | ${'1-99'}
+        testid                  | value
+        ${'first-name-field'}   | ${'Joe'}
+        ${'last-name-field'}    | ${'Doe'}
+        ${'company-name-field'} | ${'ACME'}
+        ${'phone-number-field'} | ${'192919'}
       `('has the default injected value for $testid', ({ testid, value }) => {
         expect(findFormInput(testid).attributes('value')).toBe(value);
       });
@@ -106,6 +121,18 @@ describe('TrialCreateLeadForm', () => {
         FORM_FIELDS.forEach((f) => expect(findFormInput(f).exists()).toBe(true));
         NAME_FIELDS.forEach((f) => expect(findFormInput(f).isVisible()).toBe(false));
       });
+    });
+  });
+
+  describe('field errors initialization', () => {
+    beforeEach(() => {
+      GlFieldErrors.mockClear();
+
+      wrapper = createComponent();
+    });
+
+    it('initializes GlFieldErrors on mount', () => {
+      expect(GlFieldErrors).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -131,7 +158,6 @@ describe('TrialCreateLeadForm', () => {
 
     it.each`
       value                    | result
-      ${null}                  | ${false}
       ${'+1 (121) 22-12-23'}   | ${false}
       ${'+12190AX '}           | ${false}
       ${'Tel:129120'}          | ${false}

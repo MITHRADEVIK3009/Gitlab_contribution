@@ -49,6 +49,13 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:subscription_seat_assignments).class_name('GitlabSubscriptions::SeatAssignment') }
 
     it do
+      is_expected.to have_many(:ai_feature_settings)
+         .class_name('Ai::ModelSelection::NamespaceFeatureSetting')
+         .with_foreign_key(:namespace_id)
+         .inverse_of(:namespace)
+    end
+
+    it do
       is_expected.to have_many(:enterprise_user_details)
           .class_name('UserDetail')
           .with_foreign_key(:enterprise_group_id)
@@ -313,6 +320,8 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints?).to(:namespace_settings) }
     it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints).to(:namespace_settings) }
     it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints=).to(:namespace_settings).with_arguments(:args) }
+    it { is_expected.to delegate_method(:disable_invite_members=).to(:namespace_settings).with_arguments(:args) }
+    it { is_expected.to delegate_method(:disable_invite_members?).to(:namespace_settings) }
     it { is_expected.to delegate_method(:enterprise_users_extensions_marketplace_enabled=).to(:namespace_settings).with_arguments(:args) }
   end
 
@@ -748,23 +757,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it 'returns vulnerability scanners for all non-archived projects in the group and its subgroups' do
       is_expected.to include(group_vulnerability_scanner, subgroup_vulnerability_scanner, deleted_vulnerability_scanner)
       is_expected.not_to include(archived_vulnerability_scanner, unrelated_vulnerability_scanner)
-    end
-
-    context 'when group_vulnerability_scanners_using_statistics is disabled' do
-      before do
-        # This test cannot pass in a post Sec Decomposition Gitlab instance, so we skip it if
-        # that's what we're running in.
-        # It won't be turned off post decomposition, so this will be cleaned up with the FF.
-        # Consult https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180764 for more info.
-        skip_if_multiple_databases_are_setup(:sec)
-
-        stub_feature_flags(group_vulnerability_scanners_using_statistics: false)
-      end
-
-      it 'returns vulnerability scanners for all non-archived, non-deleted projects in the group and its subgroups' do
-        is_expected.to include(group_vulnerability_scanner, subgroup_vulnerability_scanner)
-        is_expected.not_to include(archived_vulnerability_scanner, deleted_vulnerability_scanner, unrelated_vulnerability_scanner)
-      end
     end
   end
 
@@ -1424,6 +1416,20 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         end
       end
     end
+
+    context 'with duplicate users across group hierarchies' do
+      let_it_be(:another_sub_group) { create(:group, parent: group) }
+
+      before_all do
+        another_sub_group.add_developer(developer)
+      end
+
+      it 'returns distinct users even if they belong to multiple groups in the hierarchy' do
+        expect(group.billed_group_users.count)
+          .to eq(group.billed_group_users.distinct.count)
+        expect(group.billed_group_users).to include(developer)
+      end
+    end
   end
 
   describe '#billed_group_members' do
@@ -1545,6 +1551,21 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         expect(group.billed_project_users).to exclude(banned, sub_banned)
       end
     end
+
+    context 'with duplicate users across projects' do
+      let_it_be(:another_project) { create(:project, namespace: group) }
+
+      before_all do
+        another_project.add_developer(developer)
+      end
+
+      it 'returns distinct users even if they belong to multiple projects' do
+        expect(group.billed_project_users.count)
+          .to eq(group.billed_project_users.distinct.count)
+
+        expect(group.billed_project_users).to include(developer)
+      end
+    end
   end
 
   describe '#billed_project_members' do
@@ -1662,6 +1683,22 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
       it 'excludes members that are banned in group' do
         expect(group.billed_shared_group_users).to exclude(banned)
+      end
+    end
+
+    context 'with duplicate users across shared groups' do
+      let_it_be(:another_shared_group) { create(:group) }
+
+      before_all do
+        another_shared_group.add_developer(invited_developer)
+        create(:group_group_link, { shared_with_group: another_shared_group, shared_group: group })
+      end
+
+      it 'returns distinct users even if they belong to multiple shared groups' do
+        expect(group.billed_shared_group_users.count)
+          .to eq(group.billed_shared_group_users.distinct.count)
+
+        expect(group.billed_shared_group_users).to include(invited_developer)
       end
     end
   end
@@ -2004,6 +2041,22 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
       it 'excludes members that are banned in group' do
         expect(group.billed_invited_group_to_project_users).to exclude(banned)
+      end
+    end
+
+    context 'with duplicate users across invited groups' do
+      let_it_be(:another_invited_group) { create(:group) }
+
+      before_all do
+        another_invited_group.add_developer(invited_developer)
+        create(:project_group_link, project: project, group: another_invited_group)
+      end
+
+      it 'returns distinct users even if they belong to multiple invited groups' do
+        expect(group.billed_invited_group_to_project_users.count)
+          .to eq(group.billed_invited_group_to_project_users.distinct.count)
+
+        expect(group.billed_invited_group_to_project_users).to include(invited_developer)
       end
     end
   end
@@ -2947,6 +3000,48 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
     end
 
+    describe '#disable_personal_access_tokens?' do
+      before do
+        group.update!(disable_personal_access_tokens: true)
+      end
+
+      context 'when not licensed' do
+        it 'returns false even if the database value is true' do
+          expect(group.disable_personal_access_tokens?).to be_falsey
+        end
+      end
+
+      context 'when licensed' do
+        before do
+          stub_licensed_features(disable_personal_access_tokens: true)
+        end
+
+        it 'returns false even if the database value is true' do
+          expect(group.disable_personal_access_tokens?).to be_falsey
+        end
+
+        context 'on SaaS', :saas do
+          before do
+            stub_saas_features(disable_personal_access_tokens: true)
+          end
+
+          it 'returns true' do
+            expect(group.disable_personal_access_tokens?).to be_truthy
+          end
+
+          context 'for a subgroup' do
+            let(:subgroup) { create(:group, parent: group) }
+
+            it 'returns false even if the database value is true' do
+              subgroup.update!(disable_personal_access_tokens: true)
+
+              expect(subgroup.disable_personal_access_tokens?).to be_falsey
+            end
+          end
+        end
+      end
+    end
+
     context 'when setting extended_grat_expiry_webhooks_execute is disabled' do
       before do
         group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
@@ -3637,36 +3732,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '.pending_delete?' do
-    context 'when deletion_schedule is not present' do
-      it 'returns false' do
-        expect(group).not_to be_pending_delete
-      end
-    end
-
-    context 'when deletion_schedule is present' do
-      context 'when marked_for_deletion_on is from past' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-        end
-
-        it 'returns false' do
-          expect(group).not_to be_pending_delete
-        end
-      end
-
-      context 'when marked_for_deletion_on is in future' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 2.days.from_now)
-        end
-
-        it 'returns true' do
-          expect(group).to be_pending_delete
-        end
-      end
-    end
-  end
-
   describe '.count_within_namespaces' do
     context 'with a single group in the hierarchy' do
       it 'returns one' do
@@ -3856,7 +3921,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#code_suggestions_purchased?', :with_cloud_connector do
+  describe '#code_suggestions_purchased?', :saas do
     let(:group) { create(:group) }
 
     context 'when code suggestions purchase exists' do
@@ -4305,7 +4370,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     before do
       # Set up the "happy path" - all conditions return true by default
-      stub_licensed_features(ai_review_mr: true)
+      stub_licensed_features(review_merge_request: true)
       allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
       allow(authorizer).to receive(:allowed?).and_return(true)
       allow(Ability).to receive(:allowed?).with(current_user, :access_ai_review_mr, group).and_return(true)
@@ -4325,14 +4390,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     context 'when user lacks permission' do
       before do
         allow(Ability).to receive(:allowed?).with(current_user, :access_ai_review_mr, group).and_return(false)
-      end
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when ai_review_merge_request feature flag is disabled' do
-      before do
-        stub_feature_flags(ai_review_merge_request: false)
       end
 
       it { is_expected.to be(false) }

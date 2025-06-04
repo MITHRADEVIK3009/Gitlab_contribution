@@ -14,7 +14,7 @@ import axios from '~/lib/utils/axios_utils';
 import TabView from '~/groups_projects/components/tab_view.vue';
 import { formatProjects } from '~/projects/your_work/utils';
 import ProjectsList from '~/vue_shared/components/projects_list/projects_list.vue';
-import ProjectsListEmptyState from '~/vue_shared/components/projects_list/projects_list_empty_state.vue';
+import ResourceListsEmptyState from '~/vue_shared/components/resource_lists/empty_state.vue';
 import NestedGroupsProjectsList from '~/vue_shared/components/nested_groups_projects_list/nested_groups_projects_list.vue';
 import { DEFAULT_PER_PAGE } from '~/api';
 import { createAlert } from '~/alert';
@@ -62,6 +62,11 @@ describe('TabView', () => {
       [FILTERED_SEARCH_TOKEN_LANGUAGE]: '8',
       [FILTERED_SEARCH_TOKEN_MIN_ACCESS_LEVEL]: ACCESS_LEVEL_OWNER_INTEGER,
     },
+    filtersAsQueryVariables: {
+      programmingLanguageName: 'CoffeeScript',
+      minAccessLevel: ACCESS_LEVEL_OWNER_STRING,
+    },
+    search: 'foo',
     filteredSearchTermKey: FILTERED_SEARCH_TERM_KEY,
     timestampType: TIMESTAMP_TYPE_CREATED_AT,
     programmingLanguages,
@@ -70,6 +75,7 @@ describe('TabView', () => {
       hoverStat: 'hover_stat_on_your_work_projects',
       hoverVisibility: 'hover_visibility_icon_on_your_work_projects',
       clickItemAfterFilter: 'click_project_after_filter_on_your_work_projects',
+      clickTopic: 'click_topic_on_your_work_projects',
     },
     paginationType: PAGINATION_TYPE_KEYSET,
   };
@@ -89,7 +95,7 @@ describe('TabView', () => {
   const findProjectsList = () => wrapper.findComponent(ProjectsList);
   const findKeysetPagination = () => wrapper.findComponent(GlKeysetPagination);
   const findOffsetPagination = () => wrapper.findComponent(GlPagination);
-  const findEmptyState = () => wrapper.findComponent(ProjectsListEmptyState);
+  const findEmptyState = () => wrapper.findComponent(ResourceListsEmptyState);
 
   beforeEach(() => {
     mockAxios = new MockAdapter(axios);
@@ -103,14 +109,14 @@ describe('TabView', () => {
 
   describe.each`
     tab                | handler                                                                                     | expectedVariables                                                                          | expectedProjects
-    ${CONTRIBUTED_TAB} | ${[CONTRIBUTED_TAB.query, jest.fn().mockResolvedValue(contributedProjectsGraphQlResponse)]} | ${{ contributed: true, starred: false, sort: defaultPropsData.sort.toUpperCase() }}        | ${contributedProjectsGraphQlResponse.data.currentUser.contributedProjects.nodes}
-    ${PERSONAL_TAB}    | ${[PERSONAL_TAB.query, jest.fn().mockResolvedValue(personalProjectsGraphQlResponse)]}       | ${{ personal: true, membership: false, archived: 'EXCLUDE', sort: defaultPropsData.sort }} | ${personalProjectsGraphQlResponse.data.projects.nodes}
-    ${MEMBER_TAB}      | ${[MEMBER_TAB.query, jest.fn().mockResolvedValue(membershipProjectsGraphQlResponse)]}       | ${{ personal: false, membership: true, archived: 'EXCLUDE', sort: defaultPropsData.sort }} | ${membershipProjectsGraphQlResponse.data.projects.nodes}
-    ${STARRED_TAB}     | ${[STARRED_TAB.query, jest.fn().mockResolvedValue(starredProjectsGraphQlResponse)]}         | ${{ contributed: false, starred: true, sort: defaultPropsData.sort.toUpperCase() }}        | ${starredProjectsGraphQlResponse.data.currentUser.starredProjects.nodes}
-    ${INACTIVE_TAB}    | ${[INACTIVE_TAB.query, jest.fn().mockResolvedValue(inactiveProjectsGraphQlResponse)]}       | ${{ personal: false, membership: true, archived: 'ONLY', sort: defaultPropsData.sort }}    | ${inactiveProjectsGraphQlResponse.data.projects.nodes}
+    ${CONTRIBUTED_TAB} | ${[CONTRIBUTED_TAB.query, jest.fn().mockResolvedValue(contributedProjectsGraphQlResponse)]} | ${{ contributed: true, starred: false, sort: defaultPropsData.sort.toUpperCase() }}        | ${contributedProjectsGraphQlResponse.data.currentUser.contributedProjects}
+    ${PERSONAL_TAB}    | ${[PERSONAL_TAB.query, jest.fn().mockResolvedValue(personalProjectsGraphQlResponse)]}       | ${{ personal: true, membership: false, archived: 'EXCLUDE', sort: defaultPropsData.sort }} | ${personalProjectsGraphQlResponse.data.projects}
+    ${MEMBER_TAB}      | ${[MEMBER_TAB.query, jest.fn().mockResolvedValue(membershipProjectsGraphQlResponse)]}       | ${{ personal: false, membership: true, archived: 'EXCLUDE', sort: defaultPropsData.sort }} | ${membershipProjectsGraphQlResponse.data.projects}
+    ${STARRED_TAB}     | ${[STARRED_TAB.query, jest.fn().mockResolvedValue(starredProjectsGraphQlResponse)]}         | ${{ contributed: false, starred: true, sort: defaultPropsData.sort.toUpperCase() }}        | ${starredProjectsGraphQlResponse.data.currentUser.starredProjects}
+    ${INACTIVE_TAB}    | ${[INACTIVE_TAB.query, jest.fn().mockResolvedValue(inactiveProjectsGraphQlResponse)]}       | ${{ personal: false, membership: true, archived: 'ONLY', sort: defaultPropsData.sort }}    | ${inactiveProjectsGraphQlResponse.data.projects}
   `(
     'onMount when route name is $tab.value',
-    ({ tab, handler, expectedVariables, expectedProjects }) => {
+    ({ tab, handler, expectedVariables, expectedProjects: { nodes, count } }) => {
       describe('when GraphQL request is loading', () => {
         beforeEach(() => {
           createComponent({ handlers: [handler], propsData: { tab } });
@@ -135,9 +141,8 @@ describe('TabView', () => {
             first: DEFAULT_PER_PAGE,
             before: null,
             after: null,
-            search: defaultPropsData.filters[defaultPropsData.filteredSearchTermKey],
-            programmingLanguageName: 'CoffeeScript',
-            minAccessLevel: ACCESS_LEVEL_OWNER_STRING,
+            search: defaultPropsData.search,
+            ...defaultPropsData.filtersAsQueryVariables,
             ...expectedVariables,
           });
         });
@@ -146,8 +151,12 @@ describe('TabView', () => {
           expect(wrapper.emitted('query-complete')).toEqual([[]]);
         });
 
+        it('emits update-count event', () => {
+          expect(wrapper.emitted('update-count')).toEqual([[tab, count]]);
+        });
+
         it('passes items to `ProjectsList` component', () => {
-          expect(findProjectsList().props('items')).toEqual(formatProjects(expectedProjects));
+          expect(findProjectsList().props('items')).toEqual(formatProjects(nodes));
         });
 
         it('passes `timestampType` prop to `ProjectsList` component', () => {
@@ -185,8 +194,7 @@ describe('TabView', () => {
 
         it('displays error alert', () => {
           expect(createAlert).toHaveBeenCalledWith({
-            message:
-              'An error occurred loading the projects. Please refresh the page to try again.',
+            message: "Your projects couldn't be loaded. Refresh the page to try again.",
             error,
             captureError: true,
           });
@@ -194,6 +202,26 @@ describe('TabView', () => {
       });
     },
   );
+
+  describe('when queryErrorMessage is not defined', () => {
+    const error = new Error();
+
+    beforeEach(async () => {
+      createComponent({
+        handlers: [[CONTRIBUTED_TAB.query, jest.fn().mockRejectedValue(error)]],
+        propsData: { tab: { ...CONTRIBUTED_TAB, queryErrorMessage: undefined } },
+      });
+      await waitForPromises();
+    });
+
+    it('displays error alert with fallback message', () => {
+      expect(createAlert).toHaveBeenCalledWith({
+        message: 'An error occurred. Refresh the page to try again.',
+        error,
+        captureError: true,
+      });
+    });
+  });
 
   describe('when tab.listComponent is NestedGroupsProjectsList', () => {
     beforeEach(() => {
@@ -213,7 +241,14 @@ describe('TabView', () => {
 
     describe('when search is empty', () => {
       beforeEach(async () => {
-        createComponent({ propsData: { tab: MEMBER_TAB_GROUPS, filters: {} } });
+        createComponent({
+          propsData: {
+            tab: MEMBER_TAB_GROUPS,
+            filters: {},
+            filtersAsQueryVariables: {},
+            search: '',
+          },
+        });
         await waitForPromises();
       });
 
@@ -285,8 +320,7 @@ describe('TabView', () => {
 
         it('displays error alert', () => {
           expect(createAlert).toHaveBeenCalledWith({
-            message:
-              'An error occurred loading the projects. Please refresh the page to try again.',
+            message: "Your groups couldn't be loaded. Refresh the page to try again.",
             error: new Error('Network Error'),
             captureError: true,
           });
@@ -324,6 +358,7 @@ describe('TabView', () => {
             projects: {
               nodes: personalProjectsGraphQlResponse.data.projects.nodes,
               pageInfo: pageInfoMultiplePages,
+              count: personalProjectsGraphQlResponse.data.projects.count,
             },
           },
         }),
@@ -585,6 +620,20 @@ describe('TabView', () => {
         expect(trackEventSpy).toHaveBeenCalledWith(
           defaultPropsData.eventTracking.clickStat,
           { label: 'stars-count' },
+          undefined,
+        );
+      });
+    });
+
+    describe('when topic is clicked', () => {
+      beforeEach(() => {
+        findProjectsList().vm.$emit('click-topic');
+      });
+
+      it('tracks event', () => {
+        expect(trackEventSpy).toHaveBeenCalledWith(
+          defaultPropsData.eventTracking.clickTopic,
+          {},
           undefined,
         );
       });

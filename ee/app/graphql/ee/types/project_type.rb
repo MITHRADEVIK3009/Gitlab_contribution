@@ -4,6 +4,7 @@ module EE
   module Types
     module ProjectType
       extend ActiveSupport::Concern
+      extend ::Gitlab::Utils::Override
 
       prepended do
         field :security_scanners, ::Types::SecurityScanners,
@@ -90,6 +91,14 @@ module EE
           resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::ProjectControlStatusResolver,
           authorize: :read_compliance_adherence_report,
           experiment: { milestone: '17.11' }
+
+        field :compliance_requirement_statuses,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusType.connection_type,
+          null: true,
+          description: 'Compliance requirement statuses for a project.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '18.0' }
 
         field :security_dashboard_path, GraphQL::Types::String,
           description: "Path to project's security dashboard.",
@@ -214,6 +223,14 @@ module EE
           description: "The project's path locks.",
           extras: [:lookahead],
           resolver: ::Resolvers::PathLocksResolver
+
+        field :security_policies,
+          ::Types::SecurityOrchestration::SecurityPolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'All security policies of the project.',
+          resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyResolver,
+          experiment: { milestone: '18.1' }
 
         field :vulnerability_management_policies,
           ::Types::Security::VulnerabilityManagementPolicyType.connection_type,
@@ -458,6 +475,8 @@ module EE
         field :member_roles, ::Types::MemberRoles::MemberRoleType.connection_type,
           null: true, description: 'Member roles available for the group.',
           resolver: ::Resolvers::MemberRoles::RolesResolver,
+          authorize: :read_member_role,
+          skip_type_authorization: :read_member_role,
           experiment: { milestone: '16.5' }
 
         field :ci_subscriptions_projects,
@@ -556,7 +575,6 @@ module EE
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
-          experiment: { milestone: '17.3' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::MemberApprovalResolver,
           description: 'Pending member promotions of the project.'
 
@@ -603,6 +621,17 @@ module EE
         field :target_branch_rules, ::Types::Projects::TargetBranchRuleType.connection_type,
           null: true,
           description: 'Target branch rules of the project.'
+
+        field :analyzer_statuses, [::Types::Security::AnalyzerProjectStatusType],
+          null: true,
+          description: 'Status for all analyzers in the project.',
+          experiment: { milestone: '18.0' }
+
+        field :duo_agentic_chat_available, ::GraphQL::Types::Boolean,
+          null: true,
+          resolver: ::Resolvers::Ai::ProjectAgenticChatAccessResolver,
+          experiment: { milestone: '18.1' },
+          description: 'User access to Duo agentic Chat feature.'
       end
 
       def tracking_key
@@ -675,6 +704,32 @@ module EE
         return unless object.licensed_feature_available?(:security_inventory)
 
         object.vulnerability_statistic
+      end
+
+      def analyzer_statuses
+        BatchLoader::GraphQL.for(object).batch do |projects, loader|
+          namespaces = projects.map(&:project_namespace).uniq
+
+          ::Namespaces::Preloaders::NamespaceRootAncestorPreloader.new(namespaces).execute if namespaces.present?
+
+          projects.each do |project|
+            unless ::Feature.enabled?(:security_inventory_dashboard, project.root_ancestor) &&
+                project.licensed_feature_available?(:security_inventory)
+              next loader.call(project, nil)
+            end
+
+            loader.call(project, project.analyzer_statuses)
+          end
+        end
+      end
+
+      override :container_protection_tag_rules
+      def container_protection_tag_rules
+        return super if ::Feature.disabled?(:container_registry_immutable_tags, object)
+        return super unless object.licensed_feature_available?(:container_registry_immutable_tag_rules)
+
+        # mutable tag rules come first before immutable
+        super + object.container_registry_protection_tag_rules.immutable
       end
     end
   end

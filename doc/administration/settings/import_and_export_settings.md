@@ -120,17 +120,11 @@ To allow mapping of imported user contributions to administrators:
 1. Scroll to **Allow contribution mapping to administrators**.
 1. Select the **Enabled** checkbox.
 
-## Skip confirmation when reassigning placeholder users
-
-{{< details >}}
-
-- Offering: GitLab Self-Managed
-
-{{< /details >}}
+## Skip confirmation when administrators reassign placeholder users
 
 {{< history >}}
 
-- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/534330) in GitLab 18.0 [with a flag](../feature_flags.md) named `importer_user_mapping_allow_bypass_of_confirmation`. Disabled by default.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/534330) in GitLab 18.1 [with a flag](../feature_flags.md) named `importer_user_mapping_allow_bypass_of_confirmation`. Disabled by default.
 
 {{< /history >}}
 
@@ -141,12 +135,16 @@ For more information, see the history.
 
 {{< /alert >}}
 
-To skip confirmation when reassigning placeholder users:
+Prerequisites:
+
+- [User impersonation](../admin_area.md#user-impersonation) must be enabled on the GitLab instance.
+
+To skip confirmation when administrators reassign placeholder users:
 
 1. On the left sidebar, at the bottom, select **Admin**.
 1. Select **Settings > General**.
 1. Expand **Import and export settings**.
-1. Under **Skip confirmation when reassigning placeholder users**, select the **Enabled** checkbox.
+1. Under **Skip confirmation when administrators reassign placeholder users**, select the **Enabled** checkbox.
 
 ## Max export size
 

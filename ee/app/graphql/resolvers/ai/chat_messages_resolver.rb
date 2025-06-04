@@ -39,7 +39,7 @@ module Resolvers
           agent_version_id,
           thread,
           thread_fallback: view_legacy_messages?(args[:conversation_type])
-        ).messages_by(args).map(&:to_h)
+        ).messages_by(args)
       end
 
       private

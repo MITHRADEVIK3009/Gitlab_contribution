@@ -74,14 +74,23 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
   end
 
   describe 'validations' do
-    context 'when config has an invalid dns_zone' do
-      subject(:config) { build(:workspaces_agent_config, dns_zone: "invalid dns zone") }
+    context 'for dns_zone' do
+      using RSpec::Parameterized::TableSyntax
 
-      it 'prevents config from being created' do
-        expect { config.save! }.to raise_error(
-          ActiveRecord::RecordInvalid,
-          "Validation failed: Dns zone contains invalid characters (valid characters: [a-z0-9\\-])"
-        )
+      where(:dns_zone, :validity, :errors) do
+        "1.domain.com"          | be_valid   | []
+        "example.1.domain.com"  | be_valid   | []
+        # noinspection RubyResolve -- RubyMine cannot find matchers that works general predicate matcher system
+        "invalid dns"           | be_invalid | ["contains invalid characters (valid characters: [a-z0-9\\-])"]
+      end
+
+      with_them do
+        subject(:config) { build(:workspaces_agent_config, dns_zone: dns_zone) }
+
+        it 'validates' do
+          expect(config).to validity
+          expect(config.errors[:dns_zone]).to eq(errors)
+        end
       end
     end
 
@@ -202,6 +211,32 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
           expect(config).to be_valid
           expect(config.shared_namespace).to eq(shared_namespace)
         end
+      end
+    end
+
+    context 'when max_resources_per_workspace and shared_namespace are specified' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:shared_namespace, :max_resources_per_workspace, :validity, :error_field, :errors) do
+        # rubocop:disable Layout/LineLength -- The RSpec table syntax often requires long lines for errors
+        ''               | {}                                                                              | true  | :max_resources_per_workspace | []
+        ''               | { requests: { cpu: "1", memory: "1Gi" }, limits: { cpu: "2", memory: "2Gi" } }  | true  | :max_resources_per_workspace | []
+        ''               | nil                                                                             | false | :max_resources_per_workspace | ["must be a valid json schema", "must be a hash"]
+        'my-namespace'   | {}                                                                              | true  | :max_resources_per_workspace | []
+        'my-namespace'   | nil                                                                             | false | :max_resources_per_workspace | ["must be a valid json schema", "must be a hash"]
+        'my-namespace'   | { requests: { cpu: "1", memory: "1Gi" }, limits: { cpu: "2", memory: "2Gi" } }  | false | :max_resources_per_workspace | ["max_resources_per_workspace must be an empty hash if shared_namespace is specified"]
+        # rubocop:enable Layout/LineLength
+      end
+
+      with_them do
+        before do
+          config.shared_namespace = shared_namespace
+          config.max_resources_per_workspace = max_resources_per_workspace
+          config.validate
+        end
+
+        it { expect(config.valid?).to eq(validity) }
+        it { expect(config.errors[error_field]).to eq(errors) }
       end
     end
 

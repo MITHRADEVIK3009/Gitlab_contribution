@@ -9,7 +9,6 @@ import {
   NAME_TO_TEXT_LOWERCASE_MAP,
   NAME_TO_TEXT_MAP,
   ALLOWED_CONVERSION_TYPES,
-  sprintfWorkItem,
   WIDGET_TYPE_DESIGNS,
   WIDGET_TYPE_HIERARCHY,
   WIDGET_TYPE_MILESTONE,
@@ -163,8 +162,8 @@ export default {
       });
       return selectOptions;
     },
-    workItemsAlphaEnabled() {
-      return this.glFeatures.workItemsAlpha;
+    workItemEpicMilestonesEnabled() {
+      return this.glFeatures.workItemEpicMilestones;
     },
     isSelectedWorkItemTypeEpic() {
       return this.selectedWorkItemType?.name === WORK_ITEM_TYPE_NAME_EPIC;
@@ -229,7 +228,7 @@ export default {
       return this.widgetsWithExistingDataList.reduce((widgets, item) => {
         // Skip adding milestone to widget difference if upgrading to epic
         if (
-          this.workItemsAlphaEnabled &&
+          this.workItemEpicMilestonesEnabled &&
           this.isSelectedWorkItemTypeEpic &&
           item.type === WIDGET_TYPE_MILESTONE
         ) {
@@ -245,7 +244,7 @@ export default {
     noValuePresentWidgets() {
       return this.widgetsWithExistingDataList.reduce((acc, item) => {
         if (
-          this.workItemsAlphaEnabled &&
+          this.workItemEpicMilestonesEnabled &&
           this.isSelectedWorkItemTypeEpic &&
           this.milestoneWidget?.projectMilestone &&
           item.type === WIDGET_TYPE_MILESTONE
@@ -357,12 +356,14 @@ export default {
       const isEpicWithSubepicsFeature =
         this.parentWorkItemType === WORK_ITEM_TYPE_NAME_EPIC && this.hasSubepicsFeature;
       if (this.hasParent && !isEpicWithSubepicsFeature) {
-        this.warningMessage = sprintfWorkItem(
+        this.warningMessage = sprintf(
           s__(
             'WorkItem|Parent item type %{parentWorkItemType} is not supported on %{workItemType}. Remove the parent item to change type.',
           ),
-          this.selectedWorkItemType.name,
-          this.parentWorkItemType,
+          {
+            workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.selectedWorkItemType.name],
+            parentWorkItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.parentWorkItemType],
+          },
         );
 
         this.changeTypeDisabled = true;
@@ -395,11 +396,11 @@ export default {
 
       // Compare the widget definitions of both types
       if (this.hasWidgetDifference) {
-        this.warningMessage = sprintfWorkItem(
+        this.warningMessage = sprintf(
           s__(
             'WorkItem|Some fields are not present in %{workItemType}. If you change type now, this information will be lost.',
           ),
-          this.selectedWorkItemType.name,
+          { workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.selectedWorkItemType.name] },
         );
       }
     },

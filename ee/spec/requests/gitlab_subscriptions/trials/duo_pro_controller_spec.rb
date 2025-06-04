@@ -116,7 +116,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
     let(:lead_params) do
       {
         company_name: '_company_name_',
-        company_size: '1-99',
         first_name: '_first_name_',
         last_name: '_last_name_',
         phone_number: '123',
@@ -226,7 +225,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
           it 'renders the select namespace form again with trial creation errors only' do
             expect(post_create).to render_select_namespace_duo
 
-            expect(response.body).to include(_('your GitLab Duo Pro trial could not be created'))
+            expect(response.body).to include(_('your trial could not be created'))
           end
         end
 

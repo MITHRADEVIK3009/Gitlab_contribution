@@ -50,10 +50,6 @@ module EE
         preloaded_data.each(&:lazy_labels)
         ::Namespaces::Preloaders::NamespaceRootAncestorPreloader.new(preloaded_data.map(&:namespace)).execute
 
-        if ::Feature.enabled?(:search_work_items_index_notes, ::Feature.current_request)
-          preloaded_data.each(&:lazy_user_notes)
-        end
-
         preloaded_data
       end
 
@@ -89,6 +85,31 @@ module EE
         end
       end
       strong_memoize_attr :available_features_for_issue_types
+
+      override :ordered_linked_items
+      def ordered_linked_items(select_query, ids: [], link_type: nil, preload: nil)
+        case link_type
+        when ::WorkItems::RelatedWorkItemLink::TYPE_BLOCKS
+          blocking_work_items(select_query, ids, preload)
+        when ::WorkItems::RelatedWorkItemLink::TYPE_IS_BLOCKED_BY
+          blocking_work_items(select_query, ids, preload, inverse_direction: true)
+        else
+          super
+        end
+      end
+
+      def blocking_work_items(select_query, ids, preload, inverse_direction: false)
+        link_class = ::WorkItems::RelatedWorkItemLink
+        columns = %w[target_id source_id]
+        columns.reverse! if inverse_direction
+
+        select_query
+          .joins("INNER JOIN issue_links ON issue_links.#{columns[0]} = issues.id")
+          .where(issue_links: { columns[1] => ids, link_type: link_class.link_types[link_class::TYPE_BLOCKS] })
+          .preload(preload)
+          .reorder(linked_items_keyset_order)
+          .references(:issue_links)
+      end
     end
 
     def average_progress_of_children
@@ -116,25 +137,6 @@ module EE
       super + EE_COMMON_QUICK_ACTIONS_COMMANDS
     end
 
-    def lazy_user_notes
-      BatchLoader.for(id).batch(default_value: []) do |work_item_ids, loader|
-        legacy_epic_ids = ::Epic.where(issue_id: work_item_ids).select(:id)
-        epic_user_notes = ::Note.where(noteable_type: 'Epic', noteable_id: legacy_epic_ids)
-        epic_user_notes.each_batch do |batch|
-          batch.user.preload(:noteable).each do |note| # rubocop:disable Rails/FindEach -- Already operates on a sub batch
-            loader.call(note.noteable.issue_id) { |notes| notes << note }
-          end
-        end
-
-        issue_user_notes = ::Note.where(noteable_type: 'Issue', noteable_id: work_item_ids)
-        issue_user_notes.each_batch do |batch|
-          batch.user.each do |note|
-            loader.call(note.noteable_id) { |notes| notes << note }
-          end
-        end
-      end
-    end
-
     override :supports_parent?
     def supports_parent?
       return false if work_item_type.issue? && !licensed_feature_available?(:epics)
@@ -151,28 +153,6 @@ module EE
     end
 
     private
-
-    override :linked_work_items_query
-    def linked_work_items_query(link_type)
-      case link_type
-      when ::WorkItems::RelatedWorkItemLink::TYPE_BLOCKS
-        blocking_work_items_query
-      when ::WorkItems::RelatedWorkItemLink::TYPE_IS_BLOCKED_BY
-        blocking_work_items_query(inverse_direction: true)
-      else
-        super
-      end
-    end
-
-    def blocking_work_items_query(inverse_direction: false)
-      link_class = ::WorkItems::RelatedWorkItemLink
-      columns = %w[target_id source_id]
-      columns.reverse! if inverse_direction
-
-      linked_issues_select
-        .joins("INNER JOIN issue_links ON issue_links.#{columns[0]} = issues.id")
-        .where(issue_links: { columns[1] => id, link_type: link_class.link_types[link_class::TYPE_BLOCKS] })
-    end
 
     override :allowed_work_item_type_change
     def allowed_work_item_type_change

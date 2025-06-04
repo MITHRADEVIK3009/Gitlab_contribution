@@ -30,6 +30,7 @@ Gitlab::Database::Partitioning.register_models(
     Ci::PipelineVariable,
     Ci::RunnerManagerBuild,
     Ci::Stage,
+    Ci::Workloads::Workload,
     CommitStatus,
     Gitlab::Database::BackgroundMigration::BatchedJobTransitionLog,
     LooseForeignKeys::DeletedRecord,
@@ -53,7 +54,10 @@ if Gitlab.ee?
       Ai::TroubleshootJobEvent,
       Vulnerabilities::Archive,
       Vulnerabilities::ArchivedRecord,
-      Vulnerabilities::ArchiveExport
+      Vulnerabilities::ArchiveExport,
+      Ai::KnowledgeGraph::EnabledNamespace,
+      Ai::KnowledgeGraph::Replica,
+      Ai::KnowledgeGraph::Task
     ])
 else
   Gitlab::Database::Partitioning.register_tables(

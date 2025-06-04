@@ -105,15 +105,12 @@ describe('Pipeline header', () => {
     return createMockApollo(handlers);
   };
 
-  const createComponent = (handlers = defaultHandlers, isRealTime = true) => {
+  const createComponent = (handlers = defaultHandlers) => {
     apolloProvider = createMockApolloProvider(handlers);
 
     wrapper = shallowMountExtended(PipelineHeader, {
       provide: {
         ...defaultProvideOptions,
-        glFeatures: {
-          ciPipelineStatusRealtime: isRealTime,
-        },
       },
       stubs: { GlSprintf },
       apolloProvider,
@@ -333,7 +330,7 @@ describe('Pipeline header', () => {
 
         await waitForPromises();
 
-        expect(findAlert().exists()).toBe(true);
+        expect(findAlert().props('title')).toBe('An error occurred while making the request.');
       });
 
       it('retry button loading state should reset on error', async () => {
@@ -384,7 +381,7 @@ describe('Pipeline header', () => {
 
           await waitForPromises();
 
-          expect(findAlert().exists()).toBe(true);
+          expect(findAlert().props('title')).toBe('An error occurred while making the request.');
         });
       });
     });
@@ -422,7 +419,7 @@ describe('Pipeline header', () => {
 
         await waitForPromises();
 
-        expect(findAlert().exists()).toBe(true);
+        expect(findAlert().props('title')).toBe('An error occurred while deleting the pipeline.');
       });
 
       it('delete button loading state should reset on error', async () => {
@@ -457,14 +454,6 @@ describe('Pipeline header', () => {
         expect(subscriptionHandler).toHaveBeenCalledWith({
           pipelineId: pipeline.id,
         });
-      });
-
-      it('does not call subscription when flag is false', async () => {
-        const realTime = false;
-
-        await createComponent(defaultHandlers, realTime);
-
-        expect(subscriptionHandler).not.toHaveBeenCalled();
       });
     });
   });

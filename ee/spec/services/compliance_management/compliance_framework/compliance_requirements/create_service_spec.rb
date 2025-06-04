@@ -19,6 +19,7 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
       },
       {
         name: "external_control",
+        external_control_name: 'external_name',
         external_url: 'https://www.compliance-url.com',
         secret_token: 'token123',
         control_type: "external"
@@ -224,10 +225,18 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
         end
 
         compliance_requirements_controls.last.tap do |external_control|
+          expect(external_control.external_control_name).to eq "external_name"
           expect(external_control.external_url).to eq "https://www.compliance-url.com"
           expect(external_control.secret_token).to eq('token123')
           expect(external_control.control_type).to eq("external")
         end
+      end
+
+      it 'enqueues project framework evaluation for the framework' do
+        expect(ComplianceManagement::ComplianceFramework::ProjectsComplianceEnqueueWorker)
+          .to receive(:perform_async).with(framework.id).once
+
+        requirement_creator_response
       end
 
       shared_examples 'creates requirement without controls' do |controls_value|
@@ -245,6 +254,11 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
           expect { requirement_creator_response }.not_to change {
             ComplianceManagement::ComplianceFramework::ComplianceRequirementsControl.count
           }
+        end
+
+        it 'does not enqueue projects compliance evaluation for the framework' do
+          expect(ComplianceManagement::ComplianceFramework::ProjectsComplianceEnqueueWorker)
+            .not_to receive(:perform_async)
         end
       end
 

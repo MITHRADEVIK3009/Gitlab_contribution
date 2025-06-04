@@ -27,7 +27,6 @@ describe('CompanyForm', () => {
     });
   };
 
-  const findDescription = () => wrapper.findByTestId('description');
   const findSubmitButton = () => wrapper.findComponent(GlButton);
   const findForm = () => wrapper.findComponent(GlForm);
   const findFormInput = (testId) => wrapper.findByTestId(testId);
@@ -43,7 +42,6 @@ describe('CompanyForm', () => {
       ${'first_name'}
       ${'last_name'}
       ${'company_name'}
-      ${'company_size'}
       ${'country'}
       ${'phone_number'}
     `('has the correct form input in the form content', ({ testid }) => {
@@ -54,12 +52,6 @@ describe('CompanyForm', () => {
   describe('when formType is trial', () => {
     beforeEach(() => {
       wrapper = createComponent({ formType: 'trial' });
-    });
-
-    it('displays correct description text', () => {
-      expect(findDescription().text()).toBe(
-        'We need a few more details from you to activate your trial.',
-      );
     });
 
     it('displays correct text on submit button', () => {
@@ -74,12 +66,6 @@ describe('CompanyForm', () => {
   describe('when formType is registration', () => {
     beforeEach(() => {
       wrapper = createComponent();
-    });
-
-    it('displays correct description text', () => {
-      expect(findDescription().text()).toBe(
-        'We need a few more details from you to activate your trial.',
-      );
     });
 
     it('displays correct text on submit button', () => {

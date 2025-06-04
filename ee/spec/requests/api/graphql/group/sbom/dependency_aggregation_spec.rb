@@ -17,6 +17,10 @@ RSpec.describe 'Query.group(fullPath).dependencyAggregations', feature_category:
     <<~FIELDS
       name
       version
+      componentVersion {
+        id
+        version
+      }
       packager
       vulnerabilityCount
       occurrenceCount
@@ -51,6 +55,10 @@ RSpec.describe 'Query.group(fullPath).dependencyAggregations', feature_category:
       a_hash_including(
         'name' => component.name,
         'version' => occurrence.version,
+        'componentVersion' => {
+          'id' => occurrence.component_version.to_gid.to_s,
+          'version' => occurrence.component_version.version
+        },
         'occurrenceCount' => 1
       )
     )

@@ -158,12 +158,11 @@ module Search
                        search_mode: search_mode
                      )
                    else
-                     ::Gitlab::Search::Zoekt::Client.search_multi_node(
+                     ::Gitlab::Search::Zoekt::Client.search_zoekt_proxy(
                        query,
                        num: ZOEKT_COUNT_LIMIT,
                        targets: zoekt_targets,
-                       search_mode: search_mode,
-                       use_proxy: Feature.enabled?(:zoekt_search_proxy, current_user)
+                       search_mode: search_mode
                      )
                    end
 
@@ -177,7 +176,7 @@ module Search
 
         results = zoekt_extract_result_pages(response, per_page: per_page, page_limit: page_limit)
         [results, total_count, response.file_count]
-      rescue ::Search::Zoekt::Errors::ClientConnectionError, ::Search::Zoekt::Errors::BackoffError => e
+      rescue ::Search::Zoekt::Errors::ClientConnectionError => e
         @blobs_count = 0
         @error_message = e.message
         [{}, @blobs_count, 0]
@@ -291,12 +290,8 @@ module Search
         filtered_projects = projects.without_order
         filtered_projects = filtered_projects.non_archived unless filters[:include_archived]
 
-        # explicit checks are to ensure backwards compatibility
         # default behavior is to exclude forks
-        # `include_forked` is deprecated
-        if (filters[:exclude_forks].nil? && filters[:include_forked].nil?) ||
-            (filters[:exclude_forks] == true) ||
-            (filters[:exclude_forks].nil? && filters[:include_forked] == false)
+        if filters[:exclude_forks].nil? || (filters[:exclude_forks] == true)
           filtered_projects = filtered_projects.not_a_fork
         end
 

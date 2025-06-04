@@ -1,7 +1,8 @@
-import Vue from 'vue';
+import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
+import { GlSearchBoxByType } from '@gitlab/ui';
 import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import createMockApollo from 'helpers/mock_apollo_helper';
+import { createMockClient } from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import PanelResizer from '~/vue_shared/components/panel_resizer.vue';
 import SubgroupsQuery from 'ee/security_inventory/graphql/subgroups.query.graphql';
@@ -20,17 +21,24 @@ describe('SubgroupSidebar', () => {
 
   const findPanelWidth = () => wrapper.findByTestId('panel').element.style.width;
   const resizePanel = (size) => wrapper.findComponent(PanelResizer).vm.$emit('update:size', size);
+  const findGroupList = () => wrapper.findComponent(GroupList);
+  const findSearchBox = () => wrapper.findComponent(GlSearchBoxByType);
 
   const createComponent = async ({
-    resolvedValue = groupWithSubgroups,
     groupFullPath = 'a-group',
     activeFullPath = 'a-group',
     mountFn = shallowMountExtended,
+    queryHandler = jest.fn().mockResolvedValue(groupWithSubgroups),
   } = {}) => {
+    const mockDefaultClient = createMockClient();
+    const mockAppendGroupsClient = createMockClient([[SubgroupsQuery, queryHandler]]);
     wrapper = mountFn(SubgroupSidebar, {
-      apolloProvider: createMockApollo([
-        [SubgroupsQuery, jest.fn().mockResolvedValue(resolvedValue)],
-      ]),
+      apolloProvider: new VueApollo({
+        clients: {
+          appendGroupsClient: mockAppendGroupsClient,
+        },
+        defaultClient: mockDefaultClient,
+      }),
       provide: {
         groupFullPath,
       },
@@ -55,7 +63,7 @@ describe('SubgroupSidebar', () => {
     });
 
     it('shows a list of subgroups of the main group', () => {
-      expect(wrapper.findComponent(GroupList).props()).toStrictEqual({
+      expect(findGroupList().props()).toMatchObject({
         groupFullPath: 'a-group',
         activeFullPath: 'a-group',
         indentation: 0,
@@ -67,7 +75,7 @@ describe('SubgroupSidebar', () => {
 
       expect(window.location.hash).toBe('');
 
-      wrapper.findComponent(GroupList).vm.$emit('selectSubgroup', subgroup.fullPath);
+      findGroupList().vm.$emit('selectSubgroup', subgroup.fullPath);
 
       expect(window.location.hash).toBe(`#${subgroup.fullPath}`);
     });
@@ -106,6 +114,17 @@ describe('SubgroupSidebar', () => {
       await waitForPromises();
 
       expect(findPanelWidth()).toBe('400px');
+    });
+  });
+
+  describe('search box', () => {
+    it('passes search down to group list', async () => {
+      createComponent();
+
+      findSearchBox().vm.$emit('input', 'group A ');
+      await nextTick();
+
+      expect(findGroupList().props('search')).toBe('group A');
     });
   });
 });

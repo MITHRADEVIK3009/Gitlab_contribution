@@ -24,8 +24,7 @@ module Security
     # json_schemer computes an $id fallback property for schemas lacking one.
     # But this schema is kept anonymous on purpose, so the $id is stripped.
     POLICY_SCHEMA_JSON = POLICY_SCHEMA.value.except('$id')
-    AVAILABLE_POLICY_TYPES = (%i[scan_execution_policy pipeline_execution_policy pipeline_execution_schedule_policy vulnerability_management_policy] +
-      Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES).freeze
+    AVAILABLE_POLICY_TYPES = %i[approval_policy scan_execution_policy pipeline_execution_policy pipeline_execution_schedule_policy vulnerability_management_policy].freeze
     JSON_SCHEMA_VALIDATION_TIMEOUT = 5.seconds
     NAMESPACES_BATCH_SIZE = 1000
 
@@ -152,6 +151,14 @@ module Security
         scan_execution_policy +
         pipeline_execution_policy +
         vulnerability_management_policy
+    end
+
+    def all_policies_with_type
+      return [] if policy_hash.blank?
+
+      policy_hash.flat_map do |type, policies|
+        policies.map { |policy| policy.merge(type: type.to_s) }
+      end.compact_blank
     end
 
     def policies_changed?

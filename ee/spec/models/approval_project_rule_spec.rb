@@ -356,48 +356,48 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
   end
 
   describe '#vulnerability_attribute_false_positive' do
-    let(:rule) { build(:approval_project_rule, scan_result_policy_read: scan_result_policy) }
+    let(:rule) { build(:approval_project_rule, scan_result_policy_read: approval_policy) }
 
     subject { rule.vulnerability_attribute_false_positive }
 
     context 'when false_positive is true' do
-      let(:scan_result_policy) { create(:scan_result_policy_read, vulnerability_attributes: { false_positive: true }) }
+      let(:approval_policy) { create(:scan_result_policy_read, vulnerability_attributes: { false_positive: true }) }
 
       it { is_expected.to eq(true) }
     end
 
     context 'when false_positive is false' do
-      let(:scan_result_policy) { create(:scan_result_policy_read, vulnerability_attributes: { false_positive: false }) }
+      let(:approval_policy) { create(:scan_result_policy_read, vulnerability_attributes: { false_positive: false }) }
 
       it { is_expected.to eq(false) }
     end
 
     context 'when vulnerability_attributes is empty' do
-      let(:scan_result_policy) { create(:scan_result_policy_read) }
+      let(:approval_policy) { create(:scan_result_policy_read) }
 
       it { is_expected.to be_nil }
     end
   end
 
   describe '#vulnerability_attribute_fix_available' do
-    let(:rule) { build(:approval_project_rule, scan_result_policy_read: scan_result_policy) }
+    let(:rule) { build(:approval_project_rule, scan_result_policy_read: approval_policy) }
 
     subject { rule.vulnerability_attribute_fix_available }
 
     context 'when fix_available is true' do
-      let(:scan_result_policy) { create(:scan_result_policy_read, vulnerability_attributes: { fix_available: true }) }
+      let(:approval_policy) { create(:scan_result_policy_read, vulnerability_attributes: { fix_available: true }) }
 
       it { is_expected.to eq(true) }
     end
 
     context 'when fix_available is false' do
-      let(:scan_result_policy) { create(:scan_result_policy_read, vulnerability_attributes: { fix_available: false }) }
+      let(:approval_policy) { create(:scan_result_policy_read, vulnerability_attributes: { fix_available: false }) }
 
       it { is_expected.to eq(false) }
     end
 
     context 'when vulnerability_attributes is empty' do
-      let(:scan_result_policy) { create(:scan_result_policy_read) }
+      let(:approval_policy) { create(:scan_result_policy_read) }
 
       it { is_expected.to be_nil }
     end
@@ -745,6 +745,36 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
         it "upserts" do
           expect { 2.times { approval_rule.apply_report_approver_rules_to(merge_request) } }.to change { project.scan_result_policy_violations.count }.by(1)
         end
+      end
+    end
+
+    context 'logging' do
+      let(:scan_result_policy_read) { create(:scan_result_policy_read, project: project) }
+
+      let(:approval_rule) do
+        create(:approval_project_rule, :scan_finding, :requires_approval,
+          project: project,
+          security_orchestration_policy_configuration: security_orchestration_policy_configuration,
+          approval_policy_rule: approval_policy_rule, scan_result_policy_read: scan_result_policy_read)
+      end
+
+      it 'logs when security_orchestration_policy_configuration_id is present' do
+        allow(Gitlab::AppJsonLogger).to receive(:info)
+
+        returned_rule = approval_rule.apply_report_approver_rules_to(merge_request)
+
+        expect(Gitlab::AppJsonLogger).to have_received(:info).with(
+          hash_including(
+            event: 'approval_merge_request_rule_changed',
+            approval_project_rule_id: approval_rule.id,
+            approval_merge_request_rule_id: returned_rule.id,
+            merge_request_iid: merge_request.iid,
+            approvals_required: returned_rule.approvals_required,
+            security_orchestration_policy_configuration_id: approval_rule.security_orchestration_policy_configuration_id,
+            scan_result_policy_id: returned_rule.scan_result_policy_id,
+            project_path: project.full_path
+          )
+        )
       end
     end
   end

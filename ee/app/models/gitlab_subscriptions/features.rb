@@ -83,9 +83,9 @@ module GitlabSubscriptions
 
     PREMIUM_FEATURES = %i[
       ai_chat
-      adjourned_deletion_for_projects_and_groups
       admin_audit_log
       agent_managed_resources
+      agentic_chat
       auditor_user
       blocking_merge_requests
       board_assignee_lists
@@ -198,13 +198,14 @@ module GitlabSubscriptions
       summarize_comments
       review_merge_request
       board_status_lists
+      disable_invite_members
+      self_hosted_models
     ].freeze
 
     ULTIMATE_FEATURES = %i[
       ai_agents
       ai_config_chat
       ai_features
-      ai_review_mr
       ai_workflows
       amazon_q
       api_discovery
@@ -215,6 +216,7 @@ module GitlabSubscriptions
       external_status_checks
       combined_project_analytics_dashboards
       compliance_pipeline_configuration
+      container_registry_immutable_tag_rules
       container_scanning
       credentials_inventory
       custom_roles
@@ -248,6 +250,7 @@ module GitlabSubscriptions
       jira_issue_association_enforcement
       kubernetes_cluster_vulnerabilities
       license_scanning
+      native_secrets_management
       okrs
       personal_access_token_expiration_policy
       secret_push_protection

@@ -11,9 +11,11 @@ module WorkItems
 
         MAX_STATUSES_PER_NAMESPACE = 70
 
-        enum category: CATEGORIES
+        enum :category, CATEGORIES
 
         belongs_to :namespace
+        belongs_to :created_by, class_name: 'User', optional: true
+        belongs_to :updated_by, class_name: 'User', optional: true
 
         has_many :lifecycle_statuses,
           class_name: 'WorkItems::Statuses::Custom::LifecycleStatus',
@@ -23,9 +25,20 @@ module WorkItems
           through: :lifecycle_statuses,
           class_name: 'WorkItems::Statuses::Custom::Lifecycle'
 
+        scope :ordered_for_lifecycle, ->(lifecycle_id) {
+          joins(:lifecycle_statuses)
+            .where(work_item_custom_lifecycle_statuses: { lifecycle_id: lifecycle_id })
+            .order('work_item_custom_statuses.category ASC,
+                    work_item_custom_lifecycle_statuses.position ASC,
+                    work_item_custom_statuses.id ASC')
+        }
+
         validates :namespace, :category, presence: true
         validates :name, presence: true, length: { maximum: 255 }
-        validates :name, uniqueness: { scope: :namespace_id }
+        # Note that currently all statuses are created at root group level, if we would ever want to allow statuses
+        # to be created at subgroup level, but unique across groups hierarchy, then this validation would need
+        # to be adjusted to compute the uniqueness across hierarchy.
+        validates :name, custom_uniqueness: { unique_sql: 'TRIM(BOTH FROM lower(?))', scope: :namespace_id }
         validates :color, presence: true, length: { maximum: 7 }, color: true
         # Update doesn't change the overall status per namespace count
         # because you won't be able to change the namespace through the API.
@@ -38,6 +51,10 @@ module WorkItems
         def position
           # Temporarily default to 0 as it is not meaningful without lifecycle context
           0
+        end
+
+        def state
+          CATEGORIES_STATE.find { |state, categories| state if categories.include?(category.to_sym) }&.first
         end
 
         private

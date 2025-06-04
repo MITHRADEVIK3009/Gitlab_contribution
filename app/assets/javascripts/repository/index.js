@@ -23,7 +23,6 @@ import projectShortPathQuery from './queries/project_short_path.query.graphql';
 import refsQuery from './queries/ref.query.graphql';
 import createRouter from './router';
 import { updateFormAction } from './utils/dom';
-import { setTitle } from './utils/title';
 import { generateHistoryUrl } from './utils/url_utility';
 import { generateRefDestinationPath } from './utils/ref_switcher_utils';
 import initHeaderApp from './init_header_app';
@@ -46,9 +45,10 @@ export default function setupVueRepositoryList() {
     userId,
     explainCodeAvailable,
     targetBranch,
+    refType,
   } = dataset;
-  const router = createRouter(projectPath, escapedRef);
-  initFileTreeBrowser(router);
+  const router = createRouter(projectPath, escapedRef, fullName);
+  initFileTreeBrowser(router, { projectPath, ref, refType });
 
   apolloProvider.clients.defaultClient.cache.writeQuery({
     query: commitsQuery,
@@ -160,7 +160,7 @@ export default function setupVueRepositoryList() {
 
     if (!refSwitcherEl) return false;
 
-    const { projectId, projectRootPath, refType } = refSwitcherEl.dataset;
+    const { projectId, projectRootPath, refType: switcherRefType } = refSwitcherEl.dataset;
 
     return new Vue({
       el: refSwitcherEl,
@@ -168,7 +168,7 @@ export default function setupVueRepositoryList() {
         return createElement(RefSelector, {
           props: {
             projectId,
-            value: refType ? joinPaths('refs', refType, ref) : ref,
+            value: switcherRefType ? joinPaths('refs', switcherRefType, ref) : ref,
             useSymbolicRefNames: true,
             queryParams: { sort: 'updated_desc' },
           },
@@ -230,10 +230,6 @@ export default function setupVueRepositoryList() {
   initBlobControlsApp();
   initRefSwitcher();
   initForkInfo();
-
-  router.afterEach(({ params: { path } }) => {
-    setTitle(path, ref, fullName);
-  });
 
   const breadcrumbEl = document.getElementById('js-repo-breadcrumb');
 

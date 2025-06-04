@@ -137,7 +137,7 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
 
         context 'when work_item_epics is disabled' do
           before do
-            stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
+            stub_feature_flags(work_item_epics: false)
           end
 
           it 'renders template' do
@@ -170,7 +170,7 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
 
           context 'when work_item_epics is disabled' do
             before do
-              stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
+              stub_feature_flags(work_item_epics: false)
             end
 
             it 'renders template' do
@@ -189,10 +189,7 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
 
             with_them do
               before do
-                stub_feature_flags(
-                  work_item_epics_list: work_item_epics_list_ff,
-                  namespace_level_work_items: false
-                )
+                stub_feature_flags(work_item_epics_list: work_item_epics_list_ff)
               end
 
               it 'renders work item template' do
@@ -201,18 +198,12 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
                 expect(response.media_type).to eq 'text/html'
                 expect(response).to render_template expected_template
               end
-
-              it 'renders legacy template when forcing it' do
-                get :show, params: { group_id: group, id: epic.to_param, force_legacy_view: true }
-
-                expect(response).to render_template 'groups/epics/show'
-              end
             end
           end
 
           context 'when work_item_epics is false' do
             before do
-              stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
+              stub_feature_flags(work_item_epics: false, work_item_epics_list: false)
             end
 
             it 'renders work item template' do

@@ -24,10 +24,28 @@ module API
             forbidden!
           end
 
-          def authorize_run_workflows!(project)
-            return if can?(current_user, :duo_workflow, project)
+          def authorize_run_workflows!(project, workflow_definition)
+            if workflow_definition == 'chat'
+              return if can?(current_user, :access_duo_agentic_chat, project)
+            elsif can?(current_user, :duo_workflow, project)
+              return
+            end
 
             forbidden!
+          end
+
+          def authorize_feature_flag!
+            disabled =
+              case params[:workflow_definition]
+              when 'chat'
+                Feature.disabled?(:duo_agentic_chat, current_user)
+              when nil
+                Feature.disabled?(:duo_workflow, current_user) && Feature.disabled?(:duo_agentic_chat, current_user)
+              else
+                Feature.disabled?(:duo_workflow, current_user)
+              end
+
+            not_found! if disabled
           end
 
           def start_workflow_params(workflow_id)
@@ -35,8 +53,9 @@ module API
               goal: params[:goal],
               workflow_definition: params[:workflow_definition],
               workflow_id: workflow_id,
-              workflow_oauth_token: gitlab_oauth_token,
-              workflow_service_token: duo_workflow_token
+              workflow_oauth_token: gitlab_oauth_token.plaintext_token,
+              workflow_service_token: duo_workflow_token[:token],
+              use_service_account: params[:use_service_account]
             }
           end
 
@@ -50,7 +69,7 @@ module API
               render_api_error!(gitlab_oauth_token_result[:message], gitlab_oauth_token_result[:http_status])
             end
 
-            gitlab_oauth_token_result[:oauth_access_token].plaintext_token
+            gitlab_oauth_token_result[:oauth_access_token]
           end
 
           def duo_workflow_token
@@ -61,11 +80,11 @@ module API
             ).generate_token
             bad_request!(duo_workflow_token_result[:message]) if duo_workflow_token_result[:status] == :error
 
-            duo_workflow_token_result[:token]
+            duo_workflow_token_result
           end
 
           def create_workflow_params
-            declared_params(include_missing: false).except(:start_workflow)
+            declared_params(include_missing: false).except(:start_workflow, :use_service_account)
           end
 
           params :workflow_params do
@@ -89,6 +108,9 @@ module API
                 'When it is disabled Duo Workflow will always just run through the workflow without ever asking ' \
                 'for user input. Defaults to true.',
               documentation: { example: true }
+            optional :use_service_account, type: Boolean,
+              desc: 'Optional parameter to start the workflow CI pipeline using a service account.',
+              documentation: { example: true }
           end
         end
 
@@ -105,21 +127,31 @@ module API
                 ]
               end
 
+              params do
+                optional :workflow_definition, type: String, desc: 'workflow type based on its capability',
+                  documentation: { example: 'software_developer' }
+              end
+
               post do
-                not_found! unless Feature.enabled?(:duo_workflow, current_user)
+                authorize_feature_flag!
 
                 check_rate_limit!(:duo_workflow_direct_access, scope: current_user) do
                   render_api_error!(_('This endpoint has been requested too many times. Try again later.'), 429)
                 end
 
+                oauth_token = gitlab_oauth_token
+                workflow_token = duo_workflow_token
+
                 access = {
                   gitlab_rails: {
                     base_url: Gitlab.config.gitlab.url,
-                    token: gitlab_oauth_token
+                    token: oauth_token.plaintext_token,
+                    token_expires_at: oauth_token.expires_at
                   },
                   duo_workflow_service: {
                     base_url: Gitlab::DuoWorkflow::Client.url,
-                    token: duo_workflow_token,
+                    token: workflow_token[:token],
+                    token_expires_at: workflow_token[:expires_at],
                     headers: Gitlab::DuoWorkflow::Client.headers(user: current_user),
                     secure: Gitlab::DuoWorkflow::Client.secure?
                   },
@@ -129,7 +161,9 @@ module API
                     version: Gitlab::DuoWorkflow::Executor.version
                   },
                   workflow_metadata: {
-                    extended_logging: Feature.enabled?(:duo_workflow_extended_logging, current_user)
+                    extended_logging: Feature.enabled?(:duo_workflow_extended_logging, current_user),
+                    is_team_member:
+                      ::Gitlab::Tracking::StandardContext.new.gitlab_team_member?(current_user&.id)
                   }
                 }
 
@@ -153,7 +187,7 @@ module API
               end
               post do
                 project = find_project!(params[:project_id])
-                authorize_run_workflows!(project)
+                authorize_run_workflows!(project, params[:workflow_definition])
 
                 service = ::Ai::DuoWorkflows::CreateWorkflowService.new(project: project, current_user: current_user,
                   params: create_workflow_params)
@@ -170,13 +204,12 @@ module API
                     params: start_workflow_params(result[:workflow].id)
                   ).execute
 
-                  pipeline_id = response.payload && response.payload[:pipeline_id]
-                  pipeline_path = response.payload && response.payload[:pipeline_path]
+                  workload_id = response.payload && response.payload[:workload_id]
                   message = response.message
                 end
 
                 present result[:workflow], with: ::API::Entities::Ai::DuoWorkflows::Workflow,
-                  pipeline: { id: pipeline_id, path: pipeline_path, message: message }
+                  workload: { id: workload_id, message: message }
               end
 
               desc 'Get all possible agent privileges and descriptions' do

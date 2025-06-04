@@ -236,6 +236,68 @@ RSpec.describe EE::Users::CalloutsHelper do
     end
   end
 
+  describe '#show_compromised_password_detection_alert?' do
+    let_it_be(:user) { create(:user) }
+
+    subject(:show_compromised_password_detection_alert?) { helper.show_compromised_password_detection_alert? }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+    end
+
+    shared_examples 'alert shows' do
+      it 'shows the alert' do
+        expect(show_compromised_password_detection_alert?).to be(true)
+      end
+    end
+
+    shared_examples 'alert does not show' do
+      it 'does not show the alert' do
+        expect(show_compromised_password_detection_alert?).to be(false)
+      end
+    end
+
+    context 'when SaaS', :saas do
+      context 'when user has a CompromisedPasswordDetection' do
+        let(:resolved_at) { nil }
+
+        before do
+          create(:compromised_password_detection, user: user, resolved_at: resolved_at)
+        end
+
+        context 'when notify_compromised_passwords is enabled' do
+          before do
+            stub_feature_flags(notify_compromised_passwords: true)
+          end
+
+          it_behaves_like 'alert shows'
+
+          context 'when the compromised password detection is resolved' do
+            let(:resolved_at) { 1.day.ago }
+
+            it_behaves_like 'alert does not show'
+          end
+        end
+
+        context 'when notify_compromised_passwords is disabled' do
+          before do
+            stub_feature_flags(notify_compromised_passwords: false)
+          end
+
+          it_behaves_like 'alert does not show'
+        end
+      end
+
+      context 'when user does not have a CompromisedPasswordDetection' do
+        it_behaves_like 'alert does not show'
+      end
+    end
+
+    context 'when self-managed' do
+      it_behaves_like 'alert does not show'
+    end
+  end
+
   describe '#web_hook_disabled_dismissed?', feature_category: :webhooks do
     let_it_be(:user, refind: true) { create(:user) }
 
@@ -254,14 +316,6 @@ RSpec.describe EE::Users::CalloutsHelper do
     end
   end
 
-  # This test fails with Rails 7.0.8 + rails-dom-testing 2.2.0
-  # However it passes with:
-  #  - Rails 7.0.8 + rails-dom-testing 2.0.3
-  #  - Rails 7.1.3 + rails-dom-testing 2.2.0
-  #
-  #  TODO: Either investigate it on rails-dom-testing gem upgrade or remove this comment after 7.1.3 upgrade
-  #
-  #  Related to Gitlab.next_rails?
   describe '.show_joining_a_project_alert?', feature_category: :onboarding do
     where(:cookie_present?, :onboarding?, :user_dismissed_callout?, :expected_result) do
       true | true | true | false
@@ -327,26 +381,24 @@ RSpec.describe EE::Users::CalloutsHelper do
 
     subject(:should_show_banner) { helper.show_enable_duo_banner_sm?('callouts_feature_name') }
 
-    where(:saas, :date, :allow_duo_base_access_enabled, :show_enable_duo_banner_sm_enabled, :current_user, :license_plan, :trial, :duo_core_features_enabled, :amazon_q_enabled, :user_dismissed, :expected_result) do
-      false | ref(:release_date) | true | true | ref(:admin) | License::ULTIMATE_PLAN | false | nil | false | false | true
-      false | ref(:release_date) | true | true | ref(:admin) | License::ULTIMATE_PLAN | false | nil | false | true | false
-      false | ref(:release_date) | true | true | ref(:admin) | License::ULTIMATE_PLAN | false | nil | true | false | false
-      false | ref(:release_date) | true | true | ref(:admin) | License::ULTIMATE_PLAN | false | true | false | false | false
-      false | ref(:release_date) | true | true | ref(:admin) | License::ULTIMATE_PLAN | false | false | false | false | false
-      false | ref(:release_date) | true | true | ref(:admin) | License::ULTIMATE_PLAN | true | nil | false | false | false
-      false | ref(:release_date) | true | true | ref(:admin) | License::STARTER_PLAN | false | nil | false | false | false
-      false | ref(:release_date) | true | true | ref(:user) | License::ULTIMATE_PLAN | false | nil | false | false | false
-      false | ref(:release_date) | true | false | ref(:admin) | License::ULTIMATE_PLAN | false | nil | false | false | false
-      false | ref(:release_date) | false | true | ref(:admin) | License::ULTIMATE_PLAN | false | nil | false | false | false
-      false | ref(:day_before) | true | true | ref(:admin) | License::ULTIMATE_PLAN | false | nil | false | false | false
-      true | ref(:release_date) | true | true | ref(:admin) | License::ULTIMATE_PLAN | false | nil | false | false | false
+    where(:saas, :date, :show_enable_duo_banner_sm_enabled, :current_user, :license_plan, :trial, :duo_core_features_enabled, :amazon_q_enabled, :user_dismissed, :expected_result) do
+      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | false | false | true
+      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | false | true  | false
+      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | true  | false | false
+      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | true  | false | false | false
+      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | false | false | false | false
+      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | true  | nil   | false | false | false
+      false | ref(:release_date) | true  | ref(:admin) | License::STARTER_PLAN  | false | nil   | false | false | false
+      false | ref(:release_date) | true  | ref(:user)  | License::ULTIMATE_PLAN | false | nil   | false | false | false
+      false | ref(:release_date) | false | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | false | false | false
+      false | ref(:day_before)   | true  | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | false | false | false
+      true  | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | false | false | false
     end
 
     with_them do
       before do
         stub_saas_features(gitlab_duo_saas_only: saas)
-        stub_feature_flags(allow_duo_base_access: allow_duo_base_access_enabled, show_enable_duo_banner_sm: show_enable_duo_banner_sm_enabled)
-
+        stub_feature_flags(show_enable_duo_banner_sm: show_enable_duo_banner_sm_enabled)
         allow(helper).to receive(:current_user).and_return(current_user)
 
         create(:license, plan: license_plan, trial: trial)
@@ -360,6 +412,94 @@ RSpec.describe EE::Users::CalloutsHelper do
         travel_to(date) do
           expect(should_show_banner).to be(expected_result)
         end
+      end
+    end
+  end
+
+  describe '.show_explore_duo_core_banner?' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group) { create(:group) }
+    let(:merge_request) { create(:merge_request) }
+
+    subject { helper.show_explore_duo_core_banner?(merge_request, group) }
+
+    before_all do
+      group.add_developer(user)
+    end
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+      merge_request.update!(assignees: [user]) if is_assignee
+      allow(helper).to receive(:user_dismissed?).with(::Users::CalloutsHelper::EXPLORE_DUO_CORE_BANNER) { user_dismissed }
+    end
+
+    context 'with saas', :saas do
+      where(:is_assignee, :user_can_access_duo_core, :user_dismissed, :expected_result) do
+        true  | true  | false | true
+        false | true  | false | false
+        true  | false | false | false
+        true  | true  | true  | false
+      end
+
+      with_them do
+        before do
+          allow(user).to receive(:can?).with(:access_duo_core_features, group).and_return(user_can_access_duo_core)
+        end
+
+        it { is_expected.to be expected_result }
+      end
+    end
+
+    context 'with self-managed' do
+      where(:is_assignee, :user_can_access_duo_core, :user_dismissed, :expected_result) do
+        true | true | false | true
+        false | true | false | false
+        true | true | true | false
+      end
+
+      with_them do
+        before do
+          allow(user).to receive(:can?).with(:access_duo_core_features).and_return(user_can_access_duo_core)
+        end
+
+        it { is_expected.to be expected_result }
+      end
+    end
+  end
+
+  describe '#render_product_usage_data_collection_changes', :do_not_mock_admin_mode_setting do
+    let_it_be(:admin) { create(:user, :admin) }
+    let_it_be(:license) { create(:license) }
+    let(:current_user) { admin }
+
+    subject(:render_callout) { helper.render_product_usage_data_collection_changes(current_user) }
+
+    before do
+      allow(License).to receive(:current).and_return(license)
+      allow(admin).to receive(:can_admin_all_resources?).and_return(true)
+      allow(helper).to receive(:user_dismissed?)
+        .with(::Users::CalloutsHelper::PRODUCT_USAGE_DATA_COLLECTION_CHANGES).and_return(false)
+    end
+
+    context 'when license is an offline cloud license' do
+      before do
+        allow(license).to receive(:offline_cloud_license?).and_return(true)
+      end
+
+      it 'does not render the callout' do
+        expect(helper).not_to receive(:render)
+        render_callout
+      end
+    end
+
+    context 'when license is not an offline cloud license' do
+      before do
+        allow(license).to receive(:offline_cloud_license?).and_return(false)
+      end
+
+      it 'renders the callout' do
+        expect(helper).to receive(:render).with('shared/product_usage_data_collection_changes_callout')
+        render_callout
       end
     end
   end

@@ -63,7 +63,12 @@ export default {
       required: false,
       default: true,
     },
-    showGitpodButton: {
+    isGitpodEnabledForInstance: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    isGitpodEnabledForUser: {
       type: Boolean,
       required: false,
       default: false,
@@ -91,11 +96,15 @@ export default {
           action: 'click_consolidated_edit',
           label: 'web_ide',
         },
+        testId: 'webide-menu-item',
         href: this.webIdeUrl,
         extraAttrs: {
           target: '_blank',
         },
       };
+    },
+    showGitpodButton() {
+      return this.isGitpodEnabledForInstance && this.isGitpodEnabledForUser && this.gitpodUrl;
     },
     gitPodAction() {
       return {

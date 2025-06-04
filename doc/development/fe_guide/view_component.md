@@ -1,7 +1,7 @@
 ---
 stage: Foundations
 group: Design System
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: ViewComponent
 ---
 
@@ -331,4 +331,4 @@ If you need to have a custom layout for your ViewComponent preview consider usin
 - `app/assets/javascripts/entrypoints/lookbook` for your custom JavaScript code
 - `app/assets/stylesheets/lookbook` for your custom SASS code
 
-Please note that JavaScript and SASS code has to be manually included in the layout.
+JavaScript and SASS code have to be manually included in the layout.

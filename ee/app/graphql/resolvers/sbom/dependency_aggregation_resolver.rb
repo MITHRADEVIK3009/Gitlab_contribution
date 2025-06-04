@@ -19,7 +19,8 @@ module Resolvers
       def preloads
         {
           name: [:component],
-          version: [:component_version]
+          version: [:component_version],
+          component_version: [:component_version]
         }
       end
 

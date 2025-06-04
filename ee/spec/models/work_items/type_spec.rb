@@ -62,15 +62,15 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
           end
         end
 
-        context 'when work_items_alpha is enabled' do
+        context 'when work_item_epic_milestones is enabled' do
           it 'returns Milestone widget' do
             expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Milestone)
           end
         end
 
-        context 'when work_items_alpha is disabled' do
+        context 'when work_item_epic_milestones is disabled' do
           before do
-            stub_feature_flags(work_items_alpha: false)
+            stub_feature_flags(work_item_epic_milestones: false)
           end
 
           it 'does not return Milestone widget' do
@@ -107,6 +107,20 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
         let(:parent) { project }
 
         it_behaves_like 'work_item_type returning only licensed widgets'
+      end
+
+      context 'when parent is a project in user_namespace' do
+        let(:parent) { create(:project) }
+        let(:feature) { feature_widget.first }
+        let(:widget_classes) { WorkItems::Type::EXCLUDED_USER_NAMESPACE_LICENSED_WIDGETS }
+
+        subject(:returned_widgets) { work_item_type.widgets(parent) }
+
+        it 'does not return the widgets excluded in user namespace' do
+          widget_classes.each do |widget|
+            expect(returned_widgets.map(&:widget_class)).not_to include(widget)
+          end
+        end
       end
     end
   end

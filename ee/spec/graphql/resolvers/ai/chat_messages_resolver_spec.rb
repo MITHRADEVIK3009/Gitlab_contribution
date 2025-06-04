@@ -27,18 +27,7 @@ RSpec.describe Resolvers::Ai::ChatMessagesResolver, feature_category: :duo_chat 
 
       shared_examples_for 'message response' do
         it 'returns the message' do
-          expect(resolver).to match([
-            a_hash_including({
-              "additional_context" => [],
-              "ai_action" => "chat",
-              "content" => "Message content",
-              "errors" => {},
-              "extras" => {},
-              "id" => 'message_xid',
-              "role" => "user",
-              "timestamp" => message.created_at
-            })
-          ])
+          expect(resolver).to match([message])
         end
       end
 

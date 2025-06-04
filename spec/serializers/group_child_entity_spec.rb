@@ -34,7 +34,8 @@ RSpec.describe GroupChildEntity do
        can_edit
        visibility
        permission
-       relative_path].each do |attribute|
+       relative_path
+       web_url].each do |attribute|
       it "includes #{attribute}" do
         expect(json[attribute.to_sym]).to be_present
       end
@@ -114,7 +115,6 @@ RSpec.describe GroupChildEntity do
       let_it_be(:deletion_adjourned_period) { 14 }
 
       before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
         stub_application_setting(deletion_adjourned_period: deletion_adjourned_period)
       end
 

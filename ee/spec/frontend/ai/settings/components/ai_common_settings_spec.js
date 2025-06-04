@@ -9,7 +9,7 @@ import { AVAILABILITY_OPTIONS } from 'ee/ai/settings/constants';
 describe('AiCommonSettings', () => {
   let wrapper;
 
-  const createComponent = (props = {}, provide = {}) => {
+  const createComponent = ({ props = {}, provide = {} } = {}) => {
     wrapper = shallowMountExtended(AiCommonSettings, {
       propsData: {
         hasParentFormChanged: false,
@@ -19,6 +19,7 @@ describe('AiCommonSettings', () => {
         duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_ON,
         experimentFeaturesEnabled: false,
         duoCoreFeaturesEnabled: false,
+        promptCacheEnabled: true,
         onGeneralSettingsPage: false,
         ...provide,
       },
@@ -68,12 +69,13 @@ describe('AiCommonSettings', () => {
       duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
       experimentFeaturesEnabled: true,
       duoCoreFeaturesEnabled: true,
+      promptCacheEnabled: true,
     });
   });
 
   describe('when on general settings page', () => {
     beforeEach(() => {
-      createComponent({}, { onGeneralSettingsPage: true });
+      createComponent({ provide: { onGeneralSettingsPage: true } });
     });
 
     it('renders SettingsBlock component', () => {
@@ -82,23 +84,22 @@ describe('AiCommonSettings', () => {
 
     it('passes props to settings-block component', () => {
       expect(findSettingsBlock().props()).toEqual({
-        defaultExpanded: false,
+        expanded: false,
         id: null,
         title: 'GitLab Duo features',
       });
     });
 
     it('renders the settings block description text', () => {
-      expect(findGeneralSettingsDescriptionText().exists()).toBe(true);
       expect(findGeneralSettingsDescriptionText().text()).toContain(
-        'Configure AI-powered GitLab Duo features',
+        'Configure AI-native GitLab Duo features',
       );
     });
   });
 
   describe('when not on general settings page', () => {
     beforeEach(() => {
-      createComponent({}, { onGeneralSettingsPage: false });
+      createComponent({ provide: { onGeneralSettingsPage: false } });
     });
 
     it('renders PageHeading component', () => {

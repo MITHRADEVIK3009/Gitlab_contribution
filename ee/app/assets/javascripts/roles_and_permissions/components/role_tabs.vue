@@ -6,21 +6,19 @@ import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import RolesCrud from './roles_table/roles_crud.vue';
 import LdapSyncCrud from './ldap_sync/ldap_sync_crud.vue';
 
+export const LDAP_TAB_QUERYSTRING_VALUE = 'ldap';
+
 export default {
   components: { PageHeading, GlTabs, GlTab, RolesCrud, GlSprintf, GlLink, LdapSyncCrud },
   mixins: [glFeatureFlagsMixin()],
-  props: {
-    isLdapEnabled: {
-      type: Boolean,
-      required: true,
-    },
-  },
+  inject: ['ldapServers'],
   computed: {
     showTabs() {
-      return this.isLdapEnabled && this.glFeatures.customAdminRoles;
+      return Boolean(this.ldapServers) && this.glFeatures.customAdminRoles;
     },
   },
   userPermissionsDocPath: helpPagePath('user/permissions'),
+  LDAP_TAB_QUERYSTRING_VALUE,
 };
 </script>
 
@@ -46,7 +44,11 @@ export default {
       <gl-tab :title="__('Roles')" query-param-value="roles" lazy>
         <roles-crud class="gl-mt-5" />
       </gl-tab>
-      <gl-tab :title="__('LDAP Synchronization')" query-param-value="ldap" lazy>
+      <gl-tab
+        :title="__('LDAP Synchronization')"
+        :query-param-value="$options.LDAP_TAB_QUERYSTRING_VALUE"
+        lazy
+      >
         <ldap-sync-crud class="gl-mt-5" />
       </gl-tab>
     </gl-tabs>

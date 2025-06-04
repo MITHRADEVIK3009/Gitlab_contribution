@@ -7,6 +7,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
 
   let(:duo_availability) { :default_off }
   let(:instance_level_ai_beta_features_enabled) { false }
+  let(:model_prompt_cache_enabled) { true }
   let(:disabled_direct_code_suggestions) { false }
   let(:enabled_expanded_logging) { true }
   let(:duo_chat_expiration_column) { 'created_at' }
@@ -16,6 +17,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
   before do
     stub_ee_application_setting(duo_availability: duo_availability)
     stub_ee_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
+    stub_ee_application_setting(model_prompt_cache_enabled: model_prompt_cache_enabled)
     stub_ee_application_setting(enabled_expanded_logging: enabled_expanded_logging)
     stub_ee_application_setting(disabled_direct_code_suggestions: disabled_direct_code_suggestions)
     stub_ee_application_setting(duo_chat_expiration_column: duo_chat_expiration_column)
@@ -24,7 +26,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
       .to receive(:find_by_name).with(:code_suggestions).and_return(code_suggestions_service)
   end
 
-  describe 'AI-Powered features settings for Self-Managed instances' do
+  describe 'AI-native features settings for Self-Managed instances' do
     describe '#admin_ai_configuration_settings_helper_data' do
       subject(:admin_ai_configuration_settings_helper_data) { helper.admin_ai_configuration_settings_helper_data }
 
@@ -52,6 +54,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
       let(:ai_gateway_url) { "http://0.0.0.0:5052" }
       let(:duo_availability) { 'default_on' }
       let(:instance_level_ai_beta_features_enabled) { false }
+      let(:model_prompt_cache_enabled) { 'true' }
       let(:enabled_expanded_logging) { false }
       let(:disabled_direct_code_suggestions) { false }
       let(:duo_chat_expiration_column) { 'created_at' }
@@ -61,21 +64,19 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
       where(
         :terms_accepted,
         :purchased,
-        :ultimate,
-        :premium,
+        :self_hosted_models,
         :duo_ent_purchased,
         :expected_duo_pro_visible_value,
         :expected_experiments_visible_value,
         :expected_can_manage_self_hosted_models,
         :expected_duo_core_features_enabled
       ) do
-        true  | true  | true  | false | true  | 'true'  | 'true'  | 'true'  | 'true'
-        true  | true  | false | true  | true  | 'true'  | 'true'  | 'true'  | 'true'
-        true  | true  | true  | false | false | 'true'  | 'true'  | 'false' | 'true'
-        true  | true  | false | true  | false | 'true'  | 'true'  | 'false' | 'false'
-        true  | true  | false | false | true  | 'true'  | 'true'  | 'false' | 'false'
-        false | false | false | false | false | 'false' | 'false' | 'false' | 'false'
-        true  | nil   | true  | false | false | ''      | 'false' | 'false' | 'false'
+        true  | true  | true  | true  | 'true'  | 'true'  | 'true'  | 'true'
+        true  | true  | false | false | 'true'  | 'true'  | 'false' | 'true'
+        true  | true  | false | false | 'true'  | 'true'  | 'false' | 'false'
+        true  | true  | false | true  | 'true'  | 'true'  | 'false' | 'false'
+        false | false | false | false | 'false' | 'false' | 'false' | 'false'
+        true  | nil   | false | false | ''      | 'false' | 'false' | 'false'
       end
 
       with_them do
@@ -83,7 +84,9 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
           {
             duo_availability: duo_availability.to_s,
             experiment_features_enabled: instance_level_ai_beta_features_enabled.to_s,
+            prompt_cache_enabled: model_prompt_cache_enabled,
             are_experiment_settings_allowed: expected_experiments_visible_value.to_s,
+            are_prompt_cache_settings_allowed: 'true',
             enabled_expanded_logging: enabled_expanded_logging.to_s,
             disabled_direct_connection_method: disabled_direct_code_suggestions.to_s,
             beta_self_hosted_models_enabled: terms_accepted.to_s,
@@ -94,8 +97,8 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
             duo_chat_expiration_column: duo_chat_expiration_column,
             duo_chat_expiration_days: duo_chat_expiration_days.to_s,
             duo_core_features_enabled: expected_duo_core_features_enabled.to_s,
-            is_duo_base_access_allowed: 'true',
-            duo_pro_or_duo_enterprise_tier: nil
+            duo_pro_or_duo_enterprise_tier: nil,
+            should_show_duo_availability: 'false'
           }
         end
 
@@ -106,19 +109,20 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
 
           allow(helper).to receive_messages(
             experiments_settings_allowed?: expected_experiments_visible_value == 'true',
+            prompt_cache_settings_allowed?: true,
             duo_availability: duo_availability,
             instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled,
             enabled_expanded_logging: enabled_expanded_logging,
             current_application_settings: double( # rubocop:disable RSpec/VerifiedDoubles -- Stubbed to test expiration call
               duo_chat_expiration_column: duo_chat_expiration_column,
-              duo_chat_expiration_days: duo_chat_expiration_days
+              duo_chat_expiration_days: duo_chat_expiration_days,
+              model_prompt_cache_enabled: model_prompt_cache_enabled
             )
           )
 
           allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(terms_accepted)
 
-          allow(License).to receive_message_chain(:current, :ultimate?).and_return(ultimate)
-          allow(License).to receive_message_chain(:current, :premium?).and_return(premium)
+          allow(License).to receive(:feature_available?).with(:self_hosted_models).and_return(self_hosted_models)
 
           allow(::GitlabSubscriptions::AddOnPurchase)
             .to receive_message_chain(:for_self_managed, :for_duo_enterprise, :active, :exists?)
@@ -137,18 +141,8 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
             .and_return expected_duo_core_features_enabled
         end
 
-        it "returns the expected data" do
+        it 'returns the expected data' do
           is_expected.to eq(expected_settings_helper_data)
-        end
-
-        context 'with feature flag allow_duo_base_access set to false' do
-          before do
-            stub_feature_flags(allow_duo_base_access: false)
-          end
-
-          it 'sets is_duo_base_access_allowed to false' do
-            expect(helper.ai_settings_helper_data).to include(is_duo_base_access_allowed: 'false')
-          end
         end
       end
 
@@ -169,19 +163,15 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
     end
   end
 
-  describe "#ai_settings_helper_data['duo_pro_or_duo_enterprise_tier']" do
-    subject { helper.ai_settings_helper_data }
+  describe '#ai_settings_helper_data[:duo_pro_or_duo_enterprise_tier]' do
+    subject { helper.ai_settings_helper_data[:duo_pro_or_duo_enterprise_tier] }
 
     before do
       allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:code_suggestions)
       allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:anthropic_proxy)
 
-      allow(::GitlabSubscriptions::AddOnPurchase)
-        .to receive_message_chain(:for_self_managed, :for_duo_enterprise, :active, :exists?)
-        .and_return(duo_pro_or_duo_enterprise_add_on_purchase)
-
-      allow(::GitlabSubscriptions::AddOnPurchase)
-        .to receive_message_chain(:for_self_managed, :for_duo_pro_or_duo_enterprise, :active, :first)
+      allow(GitlabSubscriptions::Trials::DuoProOrDuoEnterprise)
+        .to receive(:any_add_on_purchase)
         .and_return(duo_pro_or_duo_enterprise_add_on_purchase)
     end
 
@@ -190,7 +180,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
         build(:gitlab_subscription_add_on_purchase, :duo_pro, :self_managed, :active)
       end
 
-      it { is_expected.to include(duo_pro_or_duo_enterprise_tier: "CODE_SUGGESTIONS") }
+      it { is_expected.to eq 'CODE_SUGGESTIONS' }
     end
 
     context 'with Duo Enterprise' do
@@ -198,7 +188,36 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
         build(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed, :active)
       end
 
-      it { is_expected.to include(duo_pro_or_duo_enterprise_tier: "DUO_ENTERPRISE") }
+      it { is_expected.to eq 'DUO_ENTERPRISE' }
+    end
+  end
+
+  describe '#ai_settings_helper_data[:should_show_duo_availability]' do
+    subject { helper.ai_settings_helper_data[:should_show_duo_availability] }
+
+    before do
+      allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:code_suggestions)
+      allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:anthropic_proxy)
+
+      allow(GitlabSubscriptions::Trials::DuoProOrDuoEnterprise)
+        .to receive(:any_add_on_purchased_or_trial?)
+        .and_return(duo_pro_or_duo_enterprise_add_on_purchase.active?)
+    end
+
+    context 'with active Duo add-on' do
+      let(:duo_pro_or_duo_enterprise_add_on_purchase) do
+        build(:gitlab_subscription_add_on_purchase, :duo_pro, :active)
+      end
+
+      it { is_expected.to eq 'true' }
+    end
+
+    context 'with expired Duo add-on' do
+      let(:duo_pro_or_duo_enterprise_add_on_purchase) do
+        build(:gitlab_subscription_add_on_purchase, :duo_enterprise, :expired)
+      end
+
+      it { is_expected.to eq 'false' }
     end
   end
 
@@ -239,7 +258,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
 
     before do
       allow(License).to receive(:current).and_return(license)
-      allow(license).to receive(:ultimate?).and_return(true)
+      allow(License).to receive(:feature_available?).with(:self_hosted_models).and_return(true)
       allow(::Ai::AmazonQ).to receive(:feature_available?).and_return(amazon_q_available)
       allow(license).to receive_messages(
         subscription_name: subscription_name,
@@ -282,14 +301,15 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
         add_duo_pro_seats_url: 'https://customers.staging.gitlab.com/gitlab/subscriptions/A-S00613274/duo_pro_seats',
         subscription_name: 'Test Subscription Name',
         is_bulk_add_on_assignment_enabled: 'true',
-        is_duo_base_access_allowed: 'true',
         subscription_start_date: starts_at,
         subscription_end_date: expires_at,
         duo_availability: 'default_off',
         direct_code_suggestions_enabled: 'true',
         experiment_features_enabled: 'true',
+        prompt_cache_enabled: 'true',
         beta_self_hosted_models_enabled: 'true',
         are_experiment_settings_allowed: 'true',
+        are_prompt_cache_settings_allowed: 'true',
         duo_workflow_enabled: 'false',
         duo_workflow_service_account: nil,
         is_saas: 'false',
@@ -320,13 +340,13 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
       end
     end
 
-    context 'with feature flag allow_duo_base_access set to false' do
+    context 'when the instance is Gitlab Dedicated' do
       before do
-        stub_feature_flags(allow_duo_base_access: false)
+        allow(Gitlab::CurrentSettings).to receive(:gitlab_dedicated_instance?).and_return(true)
       end
 
-      it 'sets is_duo_base_access_allowed to false' do
-        expect(helper.admin_duo_home_app_data).to include(is_duo_base_access_allowed: 'false')
+      it 'sets can_manage_self_hosted_models to false' do
+        expect(helper.admin_duo_home_app_data[:can_manage_self_hosted_models]).to eq('false')
       end
     end
 
@@ -402,7 +422,7 @@ RSpec.describe Admin::ApplicationSettingsHelper, feature_category: :ai_abstracti
 
       before do
         allow(helper).to receive(:duo_workflow_service_account).and_call_original
-        allow(license).to receive(:feature_available?).and_return(false)
+        allow(License).to receive(:feature_available?).with(:password_complexity).and_return(false)
 
         allow(Ai::Setting).to receive(:instance).and_return(ai_setting)
         allow(ai_setting).to receive(:duo_workflow_service_account_user).and_return(service_account)

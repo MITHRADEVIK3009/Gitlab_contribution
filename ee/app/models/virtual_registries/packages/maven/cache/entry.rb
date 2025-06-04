@@ -10,9 +10,7 @@ module VirtualRegistries
           include ::UpdateNamespaceStatistics
           include ShaAttribute
 
-          # we're using a composite primary key: upstream_id, relative_path and status
-          self.primary_key = :upstream_id
-          query_constraints :upstream_id, :relative_path, :status
+          self.primary_key = %i[upstream_id relative_path status]
 
           belongs_to :group
           belongs_to :upstream,
@@ -48,8 +46,7 @@ module VirtualRegistries
 
           mount_file_store_uploader ::VirtualRegistries::Cache::EntryUploader
 
-          before_validation :set_object_storage_key,
-            if: -> { object_storage_key.blank? && upstream && upstream.registry }
+          before_validation :set_object_storage_key, if: -> { object_storage_key.blank? && upstream }
           attr_readonly :object_storage_key
 
           scope :search_by_relative_path, ->(query) do
@@ -99,14 +96,15 @@ module VirtualRegistries
           def mark_as_pending_destruction
             update_columns(
               status: :pending_destruction,
-              relative_path: "#{relative_path}/deleted/#{SecureRandom.uuid}"
+              relative_path: "#{relative_path}/deleted/#{SecureRandom.uuid}",
+              updated_at: Time.current
             )
           end
 
           private
 
           def set_object_storage_key
-            self.object_storage_key = upstream.object_storage_key_for(registry_id: upstream.registry.id)
+            self.object_storage_key = upstream.object_storage_key
           end
         end
       end

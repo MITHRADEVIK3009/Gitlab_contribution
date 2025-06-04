@@ -99,7 +99,8 @@ FactoryBot.define do
         {
           content: { include: [{ project: 'compliance-project', file: "compliance-pipeline.yml" }] },
           pipeline_config_strategy: 'inject_ci',
-          skip_ci: { allowed: false }
+          skip_ci: { allowed: false },
+          variables_override: { allowed: false }
         }
       end
     end
@@ -249,7 +250,7 @@ FactoryBot.define do
 
   factory :pipeline_execution_policy,
     class: Struct.new(:name, :description, :enabled, :pipeline_config_strategy, :content, :policy_scope, :metadata,
-      :suffix, :skip_ci) do
+      :suffix, :skip_ci, :variables_override) do
     skip_create
 
     initialize_with do
@@ -262,8 +263,12 @@ FactoryBot.define do
       metadata = attributes[:metadata]
       suffix = attributes[:suffix]
       skip_ci = attributes[:skip_ci]
+      variables_override = attributes[:variables_override]
 
-      new(name, description, enabled, pipeline_config_strategy, content, policy_scope, metadata, suffix, skip_ci).to_h
+      new(name, description, enabled, pipeline_config_strategy, content, policy_scope, metadata, suffix, skip_ci,
+        variables_override).to_h.tap do |result|
+        result.delete(:variables_override) if result[:variables_override].blank?
+      end
     end
 
     sequence(:name) { |n| "test-pipeline-execution-policy-#{n}" }
@@ -275,6 +280,7 @@ FactoryBot.define do
     metadata { {} }
     suffix { nil }
     skip_ci { { allowed: false } }
+    variables_override { nil }
 
     trait :override_project_ci do
       pipeline_config_strategy { 'override_project_ci' }
@@ -298,6 +304,10 @@ FactoryBot.define do
 
     trait :skip_ci_disallowed do
       skip_ci { { allowed: false } }
+    end
+
+    trait :variables_override_disallowed do
+      variables_override { { allowed: false } }
     end
 
     trait :with_policy_scope do
@@ -356,10 +366,9 @@ FactoryBot.define do
     end
   end
 
-  factory :scan_result_policy,
+  factory :approval_policy,
     class: Struct.new(:name, :description, :enabled, :actions, :rules, :approval_settings, :policy_scope,
-      :fallback_behavior, :metadata, :policy_tuning),
-    aliases: %i[approval_policy] do
+      :fallback_behavior, :metadata, :policy_tuning) do
     skip_create
 
     initialize_with do
@@ -501,30 +510,19 @@ FactoryBot.define do
   end
 
   factory :orchestration_policy_yaml,
-    class: Struct.new(:scan_execution_policy, :scan_result_policy, :approval_policy, :pipeline_execution_policy,
-      :ci_component_publishing_policy, :vulnerability_management_policy, :pipeline_execution_schedule_policy) do
+    class: Struct.new(
+      :scan_execution_policy,
+      :approval_policy,
+      :pipeline_execution_policy,
+      :ci_component_publishing_policy,
+      :vulnerability_management_policy,
+      :pipeline_execution_schedule_policy,
+      :experiments
+    ) do
     skip_create
 
     initialize_with do
-      scan_execution_policy = attributes[:scan_execution_policy]
-      scan_result_policy = attributes[:scan_result_policy]
-      approval_policy = attributes[:approval_policy]
-      pipeline_execution_policy = attributes[:pipeline_execution_policy]
-      ci_component_publishing_policy = attributes[:ci_component_publishing_policy]
-      vulnerability_management_policy = attributes[:vulnerability_management_policy]
-      pipeline_execution_schedule_policy = attributes[:pipeline_execution_schedule_policy]
-
-      YAML.dump(
-        new(
-          scan_execution_policy,
-          scan_result_policy,
-          approval_policy,
-          pipeline_execution_policy,
-          ci_component_publishing_policy,
-          vulnerability_management_policy,
-          pipeline_execution_schedule_policy
-        ).to_h.compact.deep_stringify_keys
-      )
+      YAML.dump(new(**attributes).to_h.compact.deep_stringify_keys)
     end
   end
 end

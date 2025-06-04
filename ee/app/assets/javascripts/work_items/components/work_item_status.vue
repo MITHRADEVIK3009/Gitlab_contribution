@@ -1,12 +1,12 @@
 <script>
 import { GlIcon } from '@gitlab/ui';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
-import { s__, __ } from '~/locale';
+import { s__, __, sprintf } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { InternalEvents } from '~/tracking';
 import {
   I18N_WORK_ITEM_ERROR_UPDATING,
-  sprintfWorkItem,
+  NAME_TO_TEXT_LOWERCASE_MAP,
   WIDGET_TYPE_STATUS,
 } from '~/work_items/constants';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
@@ -14,7 +14,8 @@ import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_i
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
-import { findStatusWidget } from '~/work_items/utils';
+import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
+import { findStatusWidget, newWorkItemId, newWorkItemFullPath } from '~/work_items/utils';
 import WorkItemStatusBadge from './shared/work_item_status_badge.vue';
 
 export default {
@@ -29,6 +30,7 @@ export default {
     WorkItemSidebarDropdownWidget,
   },
   mixins: [InternalEvents.mixin()],
+  inject: ['hasStatusFeature'],
   props: {
     fullPath: {
       type: String,
@@ -65,6 +67,11 @@ export default {
     workItemStatus() {
       return findStatusWidget(this.workItem);
     },
+    workItemFullPath() {
+      return this.createFlow
+        ? newWorkItemFullPath(this.fullPath, this.workItemType)
+        : this.fullPath;
+    },
     hasStatus() {
       return Boolean(this.localStatus?.id);
     },
@@ -88,6 +95,9 @@ export default {
     },
     localStatusId() {
       return this.localStatus?.id;
+    },
+    createFlow() {
+      return this.workItemId === newWorkItemId(this.workItemType);
     },
     filteredWidgetDefinitions() {
       return (
@@ -122,7 +132,7 @@ export default {
       query: workItemByIidQuery,
       variables() {
         return {
-          fullPath: this.fullPath,
+          fullPath: this.workItemFullPath,
           iid: this.workItemIid,
         };
       },
@@ -174,6 +184,27 @@ export default {
         }) ?? {};
 
       try {
+        if (this.createFlow) {
+          this.updateInProgress = true;
+          this.$apollo.mutate({
+            mutation: updateNewWorkItemMutation,
+            variables: {
+              input: {
+                workItemType: this.workItemType,
+                fullPath: this.fullPath,
+                status: this.localStatus
+                  ? {
+                      ...this.localStatus,
+                    }
+                  : null,
+              },
+            },
+          });
+
+          this.updateInProgress = false;
+          return;
+        }
+
         const {
           data: {
             workItemUpdate: { errors },
@@ -196,7 +227,9 @@ export default {
           throw new Error(errors.join('\n'));
         }
       } catch (error) {
-        const msg = sprintfWorkItem(I18N_WORK_ITEM_ERROR_UPDATING, this.workItemType);
+        const msg = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+          workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+        });
         this.localStatus = this.workItemStatus.status || {};
         this.$emit('error', msg);
         Sentry.captureException(error);
@@ -212,6 +245,7 @@ export default {
 
 <template>
   <work-item-sidebar-dropdown-widget
+    v-if="hasStatusFeature"
     :dropdown-label="$options.i18n.status"
     :can-update="canUpdate"
     dropdown-name="status"

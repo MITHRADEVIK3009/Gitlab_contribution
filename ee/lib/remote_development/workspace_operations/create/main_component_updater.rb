@@ -6,22 +6,21 @@ module RemoteDevelopment
       class MainComponentUpdater
         include CreateConstants
         include Files
+        include RemoteDevelopmentConstants
 
         # @param [Hash] context
         # @return [Hash]
         def self.update(context)
           context => {
-            processed_devfile: Hash => processed_devfile,
+            processed_devfile: {
+              components: Array => components
+            },
             tools_dir: String => tools_dir,
             vscode_extension_marketplace_metadata: Hash => vscode_extension_marketplace_metadata
           }
 
-          processed_devfile => {
-            components: Array => components
-          }
-
           # NOTE: We will always have exactly one main_component found, because we have already
-          #       validated this in devfile_validator.rb
+          #       validated this in devfile processing
           main_component = components.find do |component|
             # NOTE: We can't use pattern matching here, because constants can't be used in pattern matching.
             #       Otherwise, we could do this all in a single pattern match.
@@ -66,11 +65,11 @@ module RemoteDevelopment
               value: tools_dir
             },
             {
-              name: "GL_EDITOR_LOG_LEVEL",
+              name: "GL_VSCODE_LOG_LEVEL",
               value: "info"
             },
             {
-              name: "GL_EDITOR_PORT",
+              name: "GL_VSCODE_PORT",
               value: editor_port.to_s
             },
             {
@@ -78,7 +77,7 @@ module RemoteDevelopment
               value: ssh_port.to_s
             },
             {
-              name: "GL_EDITOR_ENABLE_MARKETPLACE",
+              name: "GL_VSCODE_ENABLE_MARKETPLACE",
               value: enable_marketplace.to_s
             }
           )

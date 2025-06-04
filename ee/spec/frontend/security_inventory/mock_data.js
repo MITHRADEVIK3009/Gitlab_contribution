@@ -17,6 +17,7 @@ export const subgroupsAndProjects = {
             fullPath: 'flightjs/test-subgroup',
             avatarUrl: '/avatar.png',
             webUrl: 'http://gdk.test:3000/groups/flightjs/test-subgroup',
+            updatedAt: '2025-01-01T09:55:10Z',
             vulnerabilityNamespaceStatistic: {
               critical: 10,
               high: 10,
@@ -27,6 +28,10 @@ export const subgroupsAndProjects = {
             },
           },
         ],
+        pageInfo: {
+          hasNextPage: false,
+          endCursor: null,
+        },
       },
       projects: {
         nodes: [
@@ -38,6 +43,7 @@ export const subgroupsAndProjects = {
             fullPath: 'flightjs/security-reports-example',
             avatarUrl: null,
             webUrl: 'http://gdk.test:3000/flightjs/security-reports-example',
+            updatedAt: '2025-01-01T09:55:10Z',
             vulnerabilityStatistic: {
               critical: 10,
               high: 5,
@@ -46,10 +52,15 @@ export const subgroupsAndProjects = {
               medium: 48,
               unknown: 7,
             },
-            securityScanners: {
-              enabled: ['SAST', 'SAST_ADVANCED'],
-              pipelineRun: ['SAST'],
-            },
+            analyzerStatuses: [
+              {
+                status: 'SUCCESS',
+                analyzerType: 'SAST',
+                lastCall: '2025-01-01T00:00:00Z',
+                buildId: 'gid://git/path/123',
+                updatedAt: '2025-01-01T00:00:00Z',
+              },
+            ],
           },
           {
             __typename: 'Project',
@@ -59,6 +70,7 @@ export const subgroupsAndProjects = {
             fullPath: 'flightjs/Flight',
             avatarUrl: null,
             webUrl: 'http://gdk.test:3000/flightjs/Flight',
+            updatedAt: '2025-01-01T09:55:10Z',
             vulnerabilityStatistic: {
               critical: 10,
               high: 0,
@@ -67,12 +79,28 @@ export const subgroupsAndProjects = {
               medium: 0,
               unknown: 0,
             },
-            securityScanners: {
-              enabled: ['SAST', 'SAST_ADVANCED'],
-              pipelineRun: [],
-            },
+            analyzerStatuses: [
+              {
+                status: 'FAILED',
+                analyzerType: 'SAST',
+                lastCall: '2025-01-01T10:20:14Z',
+                buildId: 'gid://git/path/123',
+                updatedAt: '2025-01-01T00:00:00Z',
+              },
+              {
+                status: 'FAILED',
+                analyzerType: 'SAST_ADVANCED',
+                lastCall: '2025-01-01T10:20:14Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+                buildId: 'gid://git/path/123',
+              },
+            ],
           },
         ],
+        pageInfo: {
+          hasNextPage: false,
+          endCursor: null,
+        },
       },
     },
   },
@@ -86,40 +114,70 @@ export const groupWithSubgroups = {
       fullPath: 'a-group',
       avatarUrl: 'a_group_avatar.png',
       descendantGroups: {
-        nodes: [
+        edges: [
           {
-            __typename: 'Group',
-            id: 'gid://gitlab/Group/31',
-            name: 'Subgroup with projects and subgroups',
-            projectsCount: 3,
-            descendantGroupsCount: 2,
-            fullPath: 'a-group/subgroup-with-projects-and-subgroups',
+            node: {
+              __typename: 'Group',
+              id: 'gid://gitlab/Group/31',
+              name: 'Subgroup with projects and subgroups',
+              projectsCount: 3,
+              descendantGroupsCount: 2,
+              fullPath: 'a-group/subgroup-with-projects-and-subgroups',
+            },
           },
           {
-            __typename: 'Group',
-            id: 'gid://gitlab/Group/32',
-            name: 'Subgroup with projects',
-            projectsCount: 2,
-            descendantGroupsCount: 0,
-            fullPath: 'a-group/subgroup-with-projects',
+            node: {
+              __typename: 'Group',
+              id: 'gid://gitlab/Group/32',
+              name: 'Subgroup with projects',
+              projectsCount: 2,
+              descendantGroupsCount: 0,
+              fullPath: 'a-group/subgroup-with-projects',
+            },
           },
           {
-            __typename: 'Group',
-            id: 'gid://gitlab/Group/33',
-            name: 'Subgroup with subgroups',
-            projectsCount: 0,
-            descendantGroupsCount: 3,
-            fullPath: 'a-group/subgroup-with-subgroups',
+            node: {
+              __typename: 'Group',
+              id: 'gid://gitlab/Group/33',
+              name: 'Subgroup with subgroups',
+              projectsCount: 0,
+              descendantGroupsCount: 3,
+              fullPath: 'a-group/subgroup-with-subgroups',
+            },
           },
           {
-            __typename: 'Group',
-            id: 'gid://gitlab/Group/34',
-            name: 'Empty subgroup',
-            projectsCount: 0,
-            descendantGroupsCount: 0,
-            fullPath: 'a-group/empty-subgroup',
+            node: {
+              __typename: 'Group',
+              id: 'gid://gitlab/Group/34',
+              name: 'Empty subgroup',
+              projectsCount: 0,
+              descendantGroupsCount: 0,
+              fullPath: 'a-group/empty-subgroup',
+            },
           },
         ],
+        pageInfo: {
+          hasNextPage: true,
+          endCursor: 'END_CURSOR',
+        },
+      },
+    },
+  },
+};
+
+export const groupWithoutSubgroups = {
+  data: {
+    group: {
+      id: 'gid://gitlab/Group/4',
+      name: 'B group',
+      fullPath: 'b-group',
+      avatarUrl: 'b_group_avatar.png',
+      descendantGroups: {
+        edges: [],
+        pageInfo: {
+          hasNextPage: false,
+          endCursor: 'END_CURSOR',
+        },
       },
     },
   },

@@ -31,10 +31,11 @@ RSpec.describe IdeController, feature_category: :web_ide do
         it 'increases the views counter' do
           expect(Gitlab::InternalEvents).to receive(:track_event)
             .with(
-              'web_ide_viewed',
-              user: user,
-              project: project,
-              namespace: project.namespace
+              'web_ide_viewed', hash_including({
+                user: user,
+                project: project,
+                namespace: project.namespace
+              })
             ).once
 
           subject
@@ -179,7 +180,8 @@ RSpec.describe IdeController, feature_category: :web_ide do
       it 'updates the content security policy with the correct frame sources' do
         subject
 
-        expect(find_csp_directive('frame-src')).to include("http://www.example.com/assets/webpack/", "https://*.web-ide.gitlab-static.net/")
+        expect(find_csp_directive('frame-src')).to include("http://www.example.com/assets/webpack/", "https://*.web-ide.gitlab-static.net/",
+          ide_oauth_redirect_url, oauth_authorization_url)
         expect(find_csp_directive('worker-src')).to include("http://www.example.com/assets/webpack/")
       end
 

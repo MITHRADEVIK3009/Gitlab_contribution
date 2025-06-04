@@ -5,15 +5,25 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import ldapAdminRoleLinksQuery from 'ee/roles_and_permissions/graphql/ldap_sync/ldap_admin_role_links.query.graphql';
+import ldapAdminRoleLinkCreateMutation from 'ee/roles_and_permissions/graphql/ldap_sync/ldap_admin_role_link_create.mutation.graphql';
 import ldapAdminRoleLinkDestroyMutation from 'ee/roles_and_permissions/graphql/ldap_sync/ldap_admin_role_link_destroy.mutation.graphql';
 import LdapSyncCrud from 'ee/roles_and_permissions/components/ldap_sync/ldap_sync_crud.vue';
+import LdapSyncItem from 'ee/roles_and_permissions/components/ldap_sync/ldap_sync_item.vue';
+import SyncAllButton from 'ee/roles_and_permissions/components/ldap_sync/sync_all_button.vue';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import ConfirmActionModal from '~/vue_shared/components/confirm_action_modal.vue';
+import CreateSyncForm from 'ee/roles_and_permissions/components/ldap_sync/create_sync_form.vue';
+import { createAlert } from '~/alert';
 import { ldapAdminRoleLinks } from '../../mock_data';
 
 Vue.use(VueApollo);
 
-jest.mock('~/alert');
+const mockAlertDismiss = jest.fn();
+jest.mock('~/alert', () => ({
+  createAlert: jest.fn().mockImplementation(() => ({
+    dismiss: mockAlertDismiss,
+  })),
+}));
 
 describe('LdapSyncCrud component', () => {
   let wrapper;
@@ -22,23 +32,30 @@ describe('LdapSyncCrud component', () => {
     jest.fn().mockResolvedValue({ data: { ldapAdminRoleLinks: { nodes } } });
   const defaultRoleLinksHandler = getRoleLinksHandler();
 
+  const getCreateHandler = (error) =>
+    jest.fn().mockResolvedValue({
+      data: { ldapAdminRoleLinkCreate: { errors: error ? [error] : [] } },
+    });
+  const defaultCreateHandler = getCreateHandler();
+
   const getDestroyHandler = (error) =>
     jest.fn().mockResolvedValue({
-      data: {
-        ldapAdminRoleLinkDestroy: { errors: error ? [error] : [] },
-      },
+      data: { ldapAdminRoleLinkDestroy: { errors: error ? [error] : [] } },
     });
   const defaultDestroyHandler = getDestroyHandler();
 
   const createWrapper = ({
     roleLinksHandler = defaultRoleLinksHandler,
+    createHandler = defaultCreateHandler,
     destroyHandler = defaultDestroyHandler,
   } = {}) => {
     wrapper = shallowMountExtended(LdapSyncCrud, {
       apolloProvider: createMockApollo([
         [ldapAdminRoleLinksQuery, roleLinksHandler],
+        [ldapAdminRoleLinkCreateMutation, createHandler],
         [ldapAdminRoleLinkDestroyMutation, destroyHandler],
       ]),
+      provide: { ldapUsersPath: 'ldap/users/path' },
       stubs: { CrudComponent, GlSprintf, ConfirmActionModal },
     });
 
@@ -50,13 +67,15 @@ describe('LdapSyncCrud component', () => {
   const findCrudActions = () => wrapper.findByTestId('crud-actions');
   const findCrudBody = () => wrapper.findByTestId('crud-body');
   const findLdapUsersLink = () => findCrudActions().findComponent(GlLink);
-  const findActionButtons = () => findCrudActions().findAllComponents(GlButton);
+  const findAddSyncButton = () => findCrudActions().findComponent(GlButton);
+  const findSyncAllButton = () => wrapper.findComponent(SyncAllButton);
   const findRoleLinksList = () => findCrudBody().find('ul');
-  const findRoleLinkItems = () => findRoleLinksList().findAll('li');
+  const findRoleLinkItems = () => findRoleLinksList().findAllComponents(LdapSyncItem);
   const findDeleteModal = () => wrapper.findComponent(ConfirmActionModal);
+  const findCreateSyncForm = () => wrapper.findComponent(CreateSyncForm);
 
   const openDeleteModal = () => {
-    findRoleLinkItems().at(0).findComponent(GlButton).vm.$emit('click');
+    findRoleLinkItems().at(0).vm.$emit('delete');
     return nextTick();
   };
 
@@ -74,7 +93,7 @@ describe('LdapSyncCrud component', () => {
 
     it('shows description', () => {
       expect(findCrudComponent().props('description')).toBe(
-        'Automatically sync your LDAP directory to custom admin roles.',
+        'Automatically sync your LDAP directory to custom admin roles. For users matched to multiple LDAP syncs, the oldest sync entry will be used.',
       );
     });
   });
@@ -96,9 +115,22 @@ describe('LdapSyncCrud component', () => {
       expect(findCrudComponent().props('isLoading')).toBe(true);
     });
 
-    it('does not show crud actions', () => {
-      expect(findLdapUsersLink().exists()).toBe(false);
-      expect(findActionButtons()).toHaveLength(0);
+    describe('crud actions', () => {
+      it('does not show ldap users link', () => {
+        expect(findLdapUsersLink().exists()).toBe(false);
+      });
+
+      it('does not show Sync all button', () => {
+        expect(findSyncAllButton().exists()).toBe(false);
+      });
+
+      it('does not show Add Synchronization button', () => {
+        expect(findAddSyncButton().exists()).toBe(false);
+      });
+    });
+
+    it('does not show create sync form', () => {
+      expect(findCreateSyncForm().exists()).toBe(false);
     });
   });
 
@@ -143,10 +175,12 @@ describe('LdapSyncCrud component', () => {
         expect(findLdapUsersLink().exists()).toBe(false);
       });
 
-      it('only shows Add synchronization button', () => {
-        expect(findActionButtons()).toHaveLength(1);
-        expect(findActionButtons().at(0).props('variant')).toBe('confirm');
-        expect(findActionButtons().at(0).text()).toBe('Add synchronization');
+      it('does not show Sync all button', () => {
+        expect(findSyncAllButton().exists()).toBe(false);
+      });
+
+      it('shows Add Synchronization button', () => {
+        expect(findAddSyncButton().exists()).toBe(true);
       });
     });
   });
@@ -169,22 +203,18 @@ describe('LdapSyncCrud component', () => {
     });
 
     describe('crud actions', () => {
-      it('shows "View LDAP synced users" link', () => {
+      it('shows ldap users link', () => {
         expect(findLdapUsersLink().text()).toBe('View LDAP synced users');
+        expect(findLdapUsersLink().props('href')).toBe('ldap/users/path');
       });
 
       it('shows Sync all button', () => {
-        const button = findActionButtons().at(0);
-
-        expect(button.props('icon')).toBe('retry');
-        expect(button.text()).toBe('Sync all');
+        expect(findSyncAllButton().exists()).toBe(true);
       });
 
       it('shows Add Synchronization button', () => {
-        const button = findActionButtons().at(1);
-
-        expect(button.props('variant')).toBe('confirm');
-        expect(button.text()).toBe('Add synchronization');
+        expect(findAddSyncButton().props('variant')).toBe('confirm');
+        expect(findAddSyncButton().text()).toBe('Add synchronization');
       });
     });
 
@@ -196,72 +226,10 @@ describe('LdapSyncCrud component', () => {
       expect(findRoleLinkItems()).toHaveLength(2);
     });
 
-    describe.each`
-      index | server        | filterLabel       | filterValue                                | role
-      ${0}  | ${'LDAP'}     | ${'User filter:'} | ${'cn=group1,ou=groups,dc=example,dc=com'} | ${'Custom admin role 1'}
-      ${1}  | ${'LDAP alt'} | ${'Group cn:'}    | ${'group2'}                                | ${'Custom admin role 2'}
-    `('for role link item $index', ({ index, server, filterLabel, filterValue, role }) => {
-      let listItem;
-      let dtList;
-      let ddList;
+    it.each(ldapAdminRoleLinks)('shows ldap sync item for role link $id', (roleLink) => {
+      const index = ldapAdminRoleLinks.indexOf(roleLink);
 
-      beforeEach(() => {
-        listItem = findRoleLinkItems().at(index);
-        dtList = listItem.findAll('dt');
-        ddList = listItem.findAll('dd');
-      });
-
-      describe('server name', () => {
-        it('shows label', () => {
-          expect(dtList.at(0).text()).toBe('Server:');
-        });
-
-        it('shows name', () => {
-          expect(ddList.at(0).text()).toBe(server);
-        });
-      });
-
-      describe('filter', () => {
-        it('shows label', () => {
-          expect(dtList.at(1).text()).toBe(filterLabel);
-        });
-
-        it('shows value', () => {
-          expect(ddList.at(1).text()).toBe(filterValue);
-        });
-      });
-
-      describe('custom role name', () => {
-        it('shows label', () => {
-          expect(dtList.at(2).text()).toBe('Custom admin role:');
-        });
-
-        it('shows value', () => {
-          expect(ddList.at(2).text()).toBe(role);
-        });
-      });
-
-      describe('actions', () => {
-        let actionsDiv;
-
-        beforeEach(() => {
-          actionsDiv = listItem.find('div');
-        });
-
-        it('shows delete button', () => {
-          const button = actionsDiv.findComponent(GlButton);
-          expect(button.attributes('aria-label')).toBe('Remove sync');
-          expect(button.props()).toMatchObject({
-            variant: 'danger',
-            icon: 'remove',
-            category: 'secondary',
-          });
-        });
-
-        it('shows last synced text', () => {
-          expect(actionsDiv.find('span').text()).toBe('Last synced: Never');
-        });
-      });
+      expect(findRoleLinkItems().at(index).props('roleLink')).toEqual(roleLink);
     });
   });
 
@@ -269,7 +237,7 @@ describe('LdapSyncCrud component', () => {
     describe('common behavior', () => {
       beforeEach(async () => {
         await createWrapper();
-        return openDeleteModal();
+        openDeleteModal();
       });
 
       it('shows modal', () => {
@@ -283,7 +251,7 @@ describe('LdapSyncCrud component', () => {
 
       it('shows message in modal body', () => {
         expect(findDeleteModal().text()).toBe(
-          'This removes automatic syncing with your LDAP server. Users will keep their current role but future changes will require manual updates. Are you sure you want to remove LDAP synchronization?',
+          'This removes automatic syncing with your LDAP server. Users will have their current role unassigned on the next sync. Are you sure you want to remove LDAP synchronization?',
         );
       });
 
@@ -320,6 +288,89 @@ describe('LdapSyncCrud component', () => {
       await confirmDeleteModal();
 
       expect(findDeleteModal().findComponent(GlAlert).text()).toBe(error);
+    });
+  });
+
+  describe('when Add synchronization button is clicked', () => {
+    beforeEach(async () => {
+      await createWrapper();
+      findAddSyncButton().vm.$emit('click');
+    });
+
+    it('shows create sync form', () => {
+      expect(findCreateSyncForm().exists()).toBe(true);
+    });
+
+    it('hides create sync form when form is canceled', async () => {
+      findCreateSyncForm().vm.$emit('cancel');
+      await nextTick();
+
+      expect(findCreateSyncForm().exists()).toBe(false);
+    });
+
+    describe.each([{ cn: 'group1' }, { filter: 'cn=group1,ou=groups,dc=example,dc=com' }])(
+      'when form is submitted with %s',
+      (data) => {
+        const submitData = {
+          provider: 'ldapmain',
+          adminMemberRoleId: 'gid://gitlab/MemberRole/1',
+          ...data,
+        };
+
+        beforeEach(() => {
+          findCreateSyncForm().vm.$emit('submit', submitData);
+        });
+
+        it('calls create mutation', () => {
+          expect(defaultCreateHandler).toHaveBeenCalledTimes(1);
+          expect(defaultCreateHandler).toHaveBeenCalledWith(submitData);
+        });
+
+        it('marks form as busy', () => {
+          expect(findCreateSyncForm().props('busy')).toBe(true);
+        });
+
+        it('does not close form', () => {
+          expect(findCreateSyncForm().exists()).toBe(true);
+        });
+
+        describe('when mutation succeeds', () => {
+          beforeEach(() => waitForPromises());
+
+          it('closes form', () => {
+            expect(findCreateSyncForm().exists()).toBe(false);
+          });
+
+          it('refreshes sync list', () => {
+            expect(defaultRoleLinksHandler).toHaveBeenCalledTimes(2);
+          });
+        });
+      },
+    );
+
+    describe.each`
+      phrase                                 | createHandler
+      ${'an exception'}                      | ${jest.fn().mockRejectedValue(new Error('some error'))}
+      ${'an error in the mutation response'} | ${getCreateHandler('some error')}
+    `('when create mutation fails due to $phrase', ({ createHandler }) => {
+      beforeEach(async () => {
+        await createWrapper({ createHandler });
+        findAddSyncButton().vm.$emit('click');
+        await nextTick();
+        findCreateSyncForm().vm.$emit('submit');
+        return waitForPromises();
+      });
+
+      it('shows error message', () => {
+        expect(createAlert).toHaveBeenCalledTimes(1);
+        expect(createAlert).toHaveBeenCalledWith({ message: 'some error' });
+      });
+
+      it('dismisses existing error message when form is submitted', () => {
+        findCreateSyncForm().vm.$emit('submit');
+
+        expect(mockAlertDismiss).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

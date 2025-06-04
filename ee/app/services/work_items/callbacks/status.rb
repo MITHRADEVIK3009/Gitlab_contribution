@@ -3,50 +3,62 @@
 module WorkItems
   module Callbacks
     class Status < Base
+      include Gitlab::Utils::StrongMemoize
+
+      ALLOWED_PARAMS = [:status].freeze
+
+      def self.execute_without_params?
+        true
+      end
+
       def after_save
-        return unless params.key?(:status)
         return if excluded_in_new_type?
-        return unless feature_available?
-        return unless has_permission?(:update_work_item)
+        return unless has_permission?(:update_work_item) || has_permission?(:update_issue)
 
-        target_status = params[:status]
-        return unless has_correct_type?(target_status)
-        return if work_item.current_status&.status == target_status
+        target_status = find_target_status
 
-        update_work_item_status(target_status)
-        create_system_note
+        update_current_status(target_status)
       end
 
       private
 
-      def feature_available?
-        work_item.resource_parent.try(:work_item_status_feature_available?)
+      def update_current_status(status)
+        return unless status
+
+        case status.state
+        when :open
+          if work_item.closed?
+            Issues::ReopenService.new(container: work_item.namespace, current_user: current_user)
+              .execute(work_item, status: status)
+          else
+            ::WorkItems::Widgets::Statuses::UpdateService.new(work_item, current_user, status).execute
+          end
+        when :closed
+          if work_item.open?
+            Issues::CloseService.new(container: work_item.namespace, current_user: current_user)
+              .execute(work_item, status: status)
+          else
+            ::WorkItems::Widgets::Statuses::UpdateService.new(work_item, current_user, status).execute
+          end
+        end
       end
 
-      # TODO: Handle custom statuses
-      # https://gitlab.com/gitlab-org/gitlab/-/work_items/524078
-      def has_correct_type?(status)
-        status.is_a?(::WorkItems::Statuses::SystemDefined::Status)
+      def find_target_status
+        return params[:status] if params[:status].present?
+
+        # Ensure any supported item has a valid status upon creation
+        lifecycle&.default_open_status unless work_item.current_status
       end
 
-      def update_work_item_status(target_status)
-        current_status = work_item.current_status || work_item.build_current_status
-        current_status.status = target_status
-
-        current_status.save!
+      def lifecycle
+        work_item.work_item_type.status_lifecycle_for(root_ancestor)
       end
+      strong_memoize_attr :lifecycle
 
-      # TODO: Handle custom statuses
-      # https://gitlab.com/gitlab-org/gitlab/-/work_items/524078
-      def create_system_note
-        return unless work_item.current_status&.system_defined_status_id_previously_changed?
-
-        ::SystemNotes::IssuablesService.new(
-          noteable: work_item,
-          container: work_item.namespace,
-          author: current_user
-        ).change_work_item_status(work_item.current_status.status)
+      def root_ancestor
+        work_item.resource_parent&.root_ancestor
       end
+      strong_memoize_attr :root_ancestor
     end
   end
 end

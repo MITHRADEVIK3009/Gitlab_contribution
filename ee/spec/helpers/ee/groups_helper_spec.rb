@@ -7,7 +7,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
 
   let(:owner) { create(:user, group_view: :security_dashboard) }
   let(:current_user) { owner }
-  let(:group) { create(:group, :private) }
+  let(:group) { create(:group, :private, name: 'Test Group') }
 
   before do
     allow(helper).to receive(:current_user) { current_user }
@@ -65,84 +65,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
           expect(helper.render_setting_to_allow_project_access_token_creation?(group)).to eq(false)
         end
       end
-    end
-  end
-
-  describe '#additional_removed_items' do
-    let(:group) { build(:group) }
-
-    it 'returns a list of subgroups, active projects, and archived projects when all exist' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(2)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(5)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(3)
-
-      group_children = '<span> This action will also delete:</span><ul>' \
-                       '<li>2 subgroups</li>' \
-                       '<li>5 active projects</li>' \
-                       '<li>3 archived projects</li>' \
-                       '</ul>'
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-
-    it 'returns a 100+ count of subgroups, active projects, and archived projects when many exists' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(101)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(101)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(101)
-
-      group_children = '<span> This action will also delete:</span><ul>' \
-                       '<li>100+ subgroups</li>' \
-                       '<li>100+ active projects</li>' \
-                       '<li>100+ archived projects</li>' \
-                       '</ul>'
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-
-    it 'returns a list of only subgroups' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(2)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(0)
-
-      group_children = '<span> This action will also delete:</span><ul>' \
-                       '<li>2 subgroups</li>' \
-                       '</ul>'
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-
-    it 'returns a list of only active projects' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(5)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(0)
-
-      group_children = '<span> This action will also delete:</span><ul>' \
-                       '<li>5 active projects</li>' \
-                       '</ul>'
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-
-    it 'returns a list of only archived projects' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(3)
-
-      group_children = '<span> This action will also delete:</span><ul>' \
-                       '<li>3 archived projects</li>' \
-                       '</ul>'
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-
-    it 'does not return a list when there are no subgroups or projects' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(0)
-
-      group_children = ''
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
     end
   end
 
@@ -347,8 +269,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     subject(:duo_home_app_data) { helper.duo_home_app_data(group) }
 
     before do
-      allow(helper).to receive(:group_settings_gitlab_duo_seat_utilization_index_path).with(group).and_return('/groups/my-group/-/settings/gitlab_duo/seat_utilization')
-      allow(helper).to receive(:group_settings_gitlab_duo_configuration_index_path).with(group).and_return('/groups/my-group/-/settings/gitlab_duo/configuration')
       allow(helper).to receive(:code_suggestions_usage_app_data).and_return({ code_suggestions: 'data' })
     end
 
@@ -356,38 +276,41 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
       namespace_settings.update!(
         duo_availability: 'default_on',
         experiment_features_enabled: true,
-        duo_nano_features_enabled: true
+        duo_core_features_enabled: true
       )
 
       expect(helper.duo_home_app_data(group)).to eq({
-        duo_seat_utilization_path: '/groups/my-group/-/settings/gitlab_duo/seat_utilization',
+        duo_seat_utilization_path: '/groups/test_group/-/settings/gitlab_duo/seat_utilization',
         duo_availability: 'default_on',
         experiment_features_enabled: 'true',
-        duo_configuration_path: '/groups/my-group/-/settings/gitlab_duo/configuration',
+        prompt_cache_enabled: 'true',
+        duo_configuration_path: '/groups/test_group/-/settings/gitlab_duo/configuration',
         code_suggestions: 'data',
         are_experiment_settings_allowed: 'true',
-        is_duo_base_access_allowed: 'true',
-        are_duo_core_features_enabled: 'true'
+        are_prompt_cache_settings_allowed: 'true',
+        are_duo_core_features_enabled: 'true',
+        model_switching_enabled: 'true',
+        model_switching_path: '/groups/test_group/-/settings/gitlab_duo/model_selection'
       })
     end
 
-    context 'with feature flag allow_duo_base_access set to false' do
+    context 'with disabled duo_core_features_enabled' do
       before do
-        stub_feature_flags(allow_duo_base_access: false)
-      end
-
-      it 'sets is_duo_base_access_allowed to false' do
-        expect(helper.duo_home_app_data(group)).to include(is_duo_base_access_allowed: 'false')
-      end
-    end
-
-    context 'with disabled duo_nano_features_enabled' do
-      before do
-        namespace_settings.update!(duo_nano_features_enabled: false)
+        namespace_settings.update!(duo_core_features_enabled: false)
       end
 
       it 'sets Duo Core flag to false' do
         expect(helper.duo_home_app_data(group)).to include(are_duo_core_features_enabled: 'false')
+      end
+    end
+
+    context 'with feature flag ai_model_switching set to false' do
+      before do
+        stub_feature_flags(ai_model_switching: false)
+      end
+
+      it 'sets model_switching_enabled to false' do
+        expect(helper.duo_home_app_data(group)).to include(model_switching_enabled: 'false')
       end
     end
   end
@@ -601,6 +524,77 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         end
 
         it { expect(helper.show_usage_quotas_tab?(group, :product_analytics)).to eq(license_feature_available) }
+      end
+    end
+  end
+
+  describe '#can_invite_group_member?' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group) { create(:group) }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+    end
+
+    context 'when licensed feature is not available' do
+      before do
+        stub_licensed_features(disable_invite_members: false)
+      end
+
+      context  'when application setting to disable_invite_members is enabled' do
+        before do
+          stub_application_setting(disable_invite_members: true)
+        end
+
+        it 'returns true for the group owner' do
+          group.add_owner(user)
+
+          expect(helper.can_invite_group_member?(group)).to be(true)
+        end
+
+        it 'returns false for non group owner' do
+          group.add_developer(user)
+
+          expect(helper.can_invite_group_member?(group)).to be(false)
+        end
+
+        it 'returns true for admin user', :enable_admin_mode do
+          user.update_attribute(:admin, true)
+
+          expect(helper.can_invite_group_member?(group)).to be(true)
+        end
+      end
+    end
+
+    context 'when licensed feature is available' do
+      before do
+        stub_licensed_features(disable_invite_members: true)
+      end
+
+      context  'when application setting to disable_invite_members is enabled' do
+        before do
+          stub_application_setting(disable_invite_members: true)
+        end
+
+        it 'returns false for the group owner' do
+          group.add_owner(user)
+
+          expect(helper.can_invite_group_member?(group)).to be(false)
+        end
+
+        context 'when user is admin' do
+          before do
+            user.update_attribute(:admin, true)
+          end
+
+          it 'returns false for instance admin without admin mode' do
+            expect(helper.can_invite_group_member?(group)).to be(false)
+          end
+
+          it 'returns true for instance admin with admin mode', :enable_admin_mode do
+            expect(helper.can_invite_group_member?(group)).to be(true)
+          end
+        end
       end
     end
   end

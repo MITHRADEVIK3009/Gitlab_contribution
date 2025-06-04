@@ -24,9 +24,11 @@ module ComplianceManagement
       has_many :project_control_compliance_statuses,
         class_name: 'ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus'
 
-      enum name: ComplianceManagement::ComplianceFramework::Controls::Registry.enum_definitions
+      has_many :project_compliance_violations, class_name: 'ComplianceManagement::Projects::ComplianceViolation'
 
-      enum control_type: {
+      enum :name, ComplianceManagement::ComplianceFramework::Controls::Registry.enum_definitions
+
+      enum :control_type, {
         internal: 0,
         external: 1
       }
@@ -46,6 +48,12 @@ module ComplianceManagement
         if: :external?
       validates :name, uniqueness: { scope: :compliance_requirement_id }, if: :internal?
       validates :secret_token, presence: true, if: :external?
+
+      validates :external_control_name, length: { maximum: 255 }
+      validates :external_control_name,
+        uniqueness: { scope: :compliance_requirement_id },
+        allow_nil: true,
+        if: -> { external_control_name.present? }
 
       scope :for_framework, ->(framework_id) {
         joins(compliance_requirement: :framework)

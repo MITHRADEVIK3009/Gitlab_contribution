@@ -7,7 +7,6 @@ module Gitlab
         module TroubleshootJob
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
-            prepend Concerns::UseAiGatewayAgentPrompt
             include Concerns::JobLoggable
 
             # We use 1 Charater per 1 Token because we can't copy the tokenizer logic easily
@@ -123,13 +122,17 @@ module Gitlab
               true
             end
 
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
             def unit_primitive
               'troubleshoot_job'
             end
 
             def ai_request
               ::Gitlab::Llm::Chain::Requests::AiGateway.new(context.current_user, service_name: :troubleshoot_job,
-                tracking_context: tracking_context)
+                tracking_context: tracking_context, root_namespace: job.project.root_ancestor)
             end
 
             def tracking_context

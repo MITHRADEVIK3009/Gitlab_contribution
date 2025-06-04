@@ -113,22 +113,6 @@ RSpec.describe MergeRequestDiff, feature_category: :geo_replication do
     end
   end
 
-  describe '.with_files_stored_locally' do
-    it 'includes states with local storage' do
-      create(:merge_request, source_project: project)
-
-      expect(described_class.with_files_stored_locally).to have_attributes(count: 1)
-    end
-
-    it 'excludes states with local storage' do
-      stub_external_diffs_object_storage(ExternalDiffUploader, direct_upload: true)
-
-      create(:merge_request, source_project: project)
-
-      expect(described_class.with_files_stored_locally).to have_attributes(count: 0)
-    end
-  end
-
   describe '.has_external_diffs' do
     it 'only includes diffs with files' do
       diff_with_files = create(:merge_request).merge_request_diff

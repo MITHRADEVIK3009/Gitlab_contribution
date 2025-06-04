@@ -13,9 +13,11 @@ module Ai
       has_many :checkpoints, class_name: 'Ai::DuoWorkflows::Checkpoint'
       has_many :checkpoint_writes, class_name: 'Ai::DuoWorkflows::CheckpointWrite'
       has_many :events, class_name: 'Ai::DuoWorkflows::Event'
+      has_many :workflows_workloads, class_name: 'Ai::DuoWorkflows::WorkflowsWorkload'
+      has_many :workloads, through: :workflows_workloads, disable_joins: true
 
       validates :status, presence: true
-      validates :goal, length: { maximum: 4096 }
+      validates :goal, length: { maximum: 16_384 }
 
       validate :only_known_agent_priviliges
       validate :only_known_pre_approved_agent_privileges
@@ -28,6 +30,7 @@ module Ai
         with_status(:running).where(updated_at: ...time).order(updated_at: :asc, id: :asc)
       }
 
+      scope :with_workflow_definition, ->(definition) { where(workflow_definition: definition) }
       class AgentPrivileges
         READ_WRITE_FILES  = 1
         READ_ONLY_GITLAB  = 2
@@ -72,6 +75,10 @@ module Ai
             errors.add(:agent_privileges, "contains an invalid value #{privilege}")
           end
         end
+      end
+
+      def chat?
+        workflow_definition == 'chat'
       end
 
       private

@@ -13,7 +13,7 @@ as we do the design of our features.
 
 When implementing a feature, we think about developing the right capabilities the right way. This helps us
 narrow our scope to a manageable level. When implementing tests for a feature, we must think about developing
-the right tests, but then cover _all_ the important ways the test may fail. This can quickly widen our scope to
+the right tests, but then cover all the important ways the test may fail. This can quickly widen our scope to
 a level that is difficult to manage.
 
 Test heuristics can help solve this problem. They concisely address many of the common ways bugs
@@ -1391,7 +1391,7 @@ It uses the [Elasticsearch Refresh API](https://www.elastic.co/guide/en/elastics
 to make sure all operations performed on an index since the last refresh are available for search. This method is typically
 called after loading data into PostgreSQL to ensure the data is indexed and searchable.
 
-Helper methods from `ElasticsearchHelpers` are automatically included when using any of the Elasticsearch metadata. You 
+Helper methods from `ElasticsearchHelpers` are automatically included when using any of the Elasticsearch metadata. You
 can include them directly with the `:elastic_helpers` metadata.
 
 You can use the `SEARCH_SPEC_BENCHMARK` environment variable to benchmark test setup steps:
@@ -1594,7 +1594,7 @@ Time returned from a database can differ in precision from time objects
 in Ruby, so we need flexible tolerances when comparing in specs.
 
 The PostgreSQL time and timestamp types
-have [the resolution of 1 microsecond](https://www.postgresql.org/docs/current/datatype-datetime.html).
+have [the resolution of 1 microsecond](https://www.postgresql.org/docs/16/datatype-datetime.html).
 However, the precision of Ruby `Time` can vary [depending on the OS.](https://blog.paulswartz.net/post/142749676062/ruby-time-precision-os-x-vs-linux)
 
 Consider the following snippet:

@@ -4,7 +4,7 @@ class GroupChildEntity < Grape::Entity
   include ActionView::Helpers::NumberHelper
   include RequestAwareEntity
   include MarkupHelper
-  include ::NamespacesHelper
+  include Namespaces::DeletableHelper
 
   expose :id, :name, :description, :visibility, :full_name,
     :created_at, :updated_at, :avatar_url
@@ -28,6 +28,8 @@ class GroupChildEntity < Grape::Entity
   expose :relative_path do |instance|
     polymorphic_path(instance)
   end
+
+  expose :web_url
 
   expose :permission do |instance|
     membership&.human_access
@@ -80,8 +82,8 @@ class GroupChildEntity < Grape::Entity
   end
 
   # For both group and project
-  expose :marked_for_deletion do |instance|
-    instance.self_or_ancestor_marked_for_deletion.present?
+  expose :marked_for_deletion do |instance| # rubocop:disable Style/SymbolProc -- Avoid a `ArgumentError: wrong number of arguments (given 1, expected 0)` error
+    instance.scheduled_for_deletion_in_hierarchy_chain?
   end
 
   private

@@ -7,12 +7,14 @@ import {
   GlSprintf,
   GlTable,
   GlTooltip,
+  GlKeysetPagination,
 } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { getSecurityPolicyListUrl } from '~/editor/extensions/source_editor_security_policy_schema_ext';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 import { DATE_ONLY_FORMAT } from '~/lib/utils/datetime_utility';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { setUrlParams, updateHistory } from '~/lib/utils/url_utility';
 import getGroupProjectsCount from 'ee/security_orchestration/graphql/queries/get_group_project_count.query.graphql';
 import {
@@ -70,6 +72,7 @@ export default {
     GlDisclosureDropdown,
     GlLink,
     GlLoadingIcon,
+    GlKeysetPagination,
     GlSprintf,
     GlTable,
     GlTooltip,
@@ -82,6 +85,7 @@ export default {
     TimeAgoTooltip,
     StatusIcon,
   },
+  mixins: [glFeatureFlagMixin()],
   inject: [
     'assignedPolicyProject',
     'namespacePath',
@@ -125,6 +129,11 @@ export default {
       required: false,
       default: false,
     },
+    pageInfo: {
+      type: Object,
+      required: false,
+      default: null,
+    },
   },
   data() {
     return {
@@ -138,6 +147,24 @@ export default {
     };
   },
   computed: {
+    hasCombinedList() {
+      return this.glFeatures.securityPoliciesCombinedList;
+    },
+    hasNextPage() {
+      return this.pageInfo?.hasNextPage;
+    },
+    hasPreviousPage() {
+      return this.pageInfo?.hasPreviousPage;
+    },
+    startCursor() {
+      return this.pageInfo?.startCursor;
+    },
+    endCursor() {
+      return this.pageInfo?.endCursor;
+    },
+    showPagination() {
+      return (this.pageInfo?.hasNextPage || this.pageInfo?.hasPreviousPage) && this.hasCombinedList;
+    },
     isBusy() {
       return this.isLoadingPolicies || this.isProcessingAction;
     },
@@ -166,8 +193,14 @@ export default {
       return this.$options.i18n.projectTypeLabel;
     },
     policyTypeFromSelectedPolicy() {
-      // eslint-disable-next-line no-underscore-dangle
-      return this.selectedPolicy ? getPolicyType(this.selectedPolicy.__typename) : '';
+      if (!this.selectedPolicy) {
+        return '';
+      }
+
+      return this.hasCombinedList
+        ? getPolicyType(this.selectedPolicy.type, 'value', false)
+        : // eslint-disable-next-line no-underscore-dangle
+          getPolicyType(this.selectedPolicy.__typename);
     },
     hasExistingPolicies() {
       return !(
@@ -259,16 +292,18 @@ export default {
       if (this.alert) this.alert.dismiss();
       this.isProcessingAction = true;
 
+      const policyType = this.hasCombinedList
+        ? getPolicyType(policy.type, 'urlParameter', false)
+        : // eslint-disable-next-line no-underscore-dangle
+          getPolicyType(policy.__typename, 'urlParameter');
+
       try {
         await goToPolicyMR({
           action,
           assignedPolicyProject: this.assignedPolicyProject,
           name: policy.name,
           namespacePath: this.namespacePath,
-          yamlEditorValue: policy.yaml.concat(
-            // eslint-disable-next-line no-underscore-dangle
-            `type: ${getPolicyType(policy.__typename, 'urlParameter')}`,
-          ),
+          yamlEditorValue: policy.yaml.concat(`type: ${policyType}`),
         });
       } catch (e) {
         this.alert = createAlert({ message: e.message });
@@ -370,6 +405,16 @@ export default {
         maxScanExecutionPolicyActions: this.maxScanExecutionPolicyActions,
         maxScanExecutionPolicySchedules: this.maxScanExecutionPolicySchedules,
       });
+    },
+    handlePageChange(eventName) {
+      this.deselectPolicy();
+      this.$emit(eventName);
+    },
+    handleNextPage() {
+      this.handlePageChange('next-page');
+    },
+    handlePrevPage() {
+      this.handlePageChange('prev-page');
     },
   },
   dateTimeFormat: DATE_ONLY_FORMAT,
@@ -513,6 +558,17 @@ export default {
         />
       </template>
     </gl-table>
+
+    <gl-keyset-pagination
+      v-if="showPagination"
+      class="gl-mt-3 gl-text-center"
+      :has-previous-page="hasPreviousPage"
+      :has-next-page="hasNextPage"
+      :start-cursor="startCursor"
+      :end-cursor="endCursor"
+      @prev="handlePrevPage"
+      @next="handleNextPage"
+    />
 
     <overload-warning-modal
       :visible="showPerformanceWarningModal"

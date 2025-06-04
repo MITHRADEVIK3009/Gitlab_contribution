@@ -74,65 +74,6 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
     end
 
     shared_examples 'performing a Duo Code Review chat request' do
-      context 'when the feature flag duo_code_review_system_note is disabled' do
-        before do
-          stub_feature_flags(duo_code_review_system_note: false)
-        end
-
-        it 'creates note based on chat response without progress note' do
-          expect(Gitlab::Llm::ChatMessage)
-            .to receive(:new)
-            .with(
-              chat_message_params(
-                ::Gitlab::Llm::AiMessage::ROLE_ASSISTANT,
-                merge_request,
-                first_discussion_note.note
-              )
-            )
-            .and_call_original
-
-          expect(Gitlab::Llm::ChatMessage)
-            .not_to receive(:new)
-            .with(
-              chat_message_params(
-                ::Gitlab::Llm::AiMessage::ROLE_USER,
-                merge_request,
-                excluded_note.note
-              )
-            )
-
-          expect(Gitlab::Llm::ChatMessage)
-            .to receive(:new)
-            .with(
-              chat_message_params(
-                ::Gitlab::Llm::AiMessage::ROLE_USER,
-                merge_request,
-                expected_note_content
-              )
-            )
-            .and_call_original
-
-          expect(Notes::CreateService)
-            .to receive(:new)
-            .with(
-              project,
-              ::Users::Internal.duo_code_review_bot,
-              hash_including(
-                noteable: merge_request,
-                note: response_modifier.response_body,
-                in_reply_to_discussion_id: note.discussion_id,
-                type: note.type,
-                system: false
-              )
-            )
-            .and_call_original
-
-          worker.perform(note)
-
-          expect(Note.last.note).to eq(response_modifier.response_body)
-        end
-      end
-
       it 'creates progress note and then note based on chat response' do
         expect(Gitlab::Llm::ChatMessage)
           .to receive(:new)
@@ -166,26 +107,20 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
           )
           .and_call_original
 
-        progress_note_service = instance_double(Notes::CreateService)
+        progress_note_service = instance_double(::SystemNotes::MergeRequestsService)
         progress_note = instance_double(Note, destroy: true)
 
-        expect(Notes::CreateService)
+        expect(::SystemNotes::MergeRequestsService)
           .to receive(:new)
           .with(
-            project,
-            ::Users::Internal.duo_code_review_bot,
-            hash_including(
-              noteable: merge_request,
-              note: s_("DuoCodeReview|is working on a reply"),
-              in_reply_to_discussion_id: note.discussion_id,
-              type: note.type,
-              system: true
-            )
+            noteable: merge_request,
+            container: merge_request.project,
+            author: Users::Internal.duo_code_review_bot
           )
           .and_return(progress_note_service)
           .ordered
 
-        expect(progress_note_service).to receive(:execute).and_return(progress_note)
+        expect(progress_note_service).to receive(:duo_code_review_chat_started).and_return(progress_note)
 
         expect(Notes::CreateService)
           .to receive(:new)
@@ -196,8 +131,7 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
               noteable: merge_request,
               note: response_modifier.response_body,
               in_reply_to_discussion_id: note.discussion_id,
-              type: note.type,
-              system: false
+              type: note.type
             )
           )
           .and_call_original
@@ -215,54 +149,21 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
           allow(::Gitlab::Llm::ChatMessage).to receive(:new).and_raise('error')
         end
 
-        context 'when the feature flag duo_code_review_system_note is disabled' do
-          before do
-            stub_feature_flags(duo_code_review_system_note: false)
-          end
-
-          it 'creates note with an error message' do
-            expect(Notes::CreateService)
-              .to receive(:new)
-              .with(
-                project,
-                ::Users::Internal.duo_code_review_bot,
-                hash_including(
-                  noteable: merge_request,
-                  note: error_note,
-                  in_reply_to_discussion_id: note.discussion_id,
-                  type: note.type,
-                  system: false
-                )
-              )
-              .and_call_original
-
-            worker.perform(note)
-
-            expect(Note.last.note).to eq(error_note)
-          end
-        end
-
         it 'creates progress note and error note' do
-          progress_note_service = instance_double(Notes::CreateService)
+          progress_note_service = instance_double(::SystemNotes::MergeRequestsService)
           progress_note = instance_double(Note, destroy: true)
 
-          expect(Notes::CreateService)
+          expect(::SystemNotes::MergeRequestsService)
             .to receive(:new)
             .with(
-              project,
-              ::Users::Internal.duo_code_review_bot,
-              hash_including(
-                noteable: merge_request,
-                note: s_("DuoCodeReview|is working on a reply"),
-                in_reply_to_discussion_id: note.discussion_id,
-                type: note.type,
-                system: true
-              )
+              noteable: merge_request,
+              container: merge_request.project,
+              author: Users::Internal.duo_code_review_bot
             )
             .and_return(progress_note_service)
             .ordered
 
-          expect(progress_note_service).to receive(:execute).and_return(progress_note)
+          expect(progress_note_service).to receive(:duo_code_review_chat_started).and_return(progress_note)
 
           expect(Notes::CreateService)
             .to receive(:new)
@@ -273,8 +174,7 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
                 noteable: merge_request,
                 note: error_note,
                 in_reply_to_discussion_id: note.discussion_id,
-                type: note.type,
-                system: false
+                type: note.type
               )
             )
             .and_call_original
@@ -310,38 +210,21 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
           )
         end
 
-        context 'when the feature flag duo_code_review_system_note is disabled' do
-          before do
-            stub_feature_flags(duo_code_review_system_note: false)
-          end
-
-          it 'does not create note' do
-            expect(Notes::CreateService).not_to receive(:new)
-
-            worker.perform(note.id)
-          end
-        end
-
         it 'creates progress note but no response note' do
-          progress_note_service = instance_double(Notes::CreateService)
+          progress_note_service = instance_double(::SystemNotes::MergeRequestsService)
           progress_note = instance_double(Note, destroy: true)
 
-          expect(Notes::CreateService)
+          expect(::SystemNotes::MergeRequestsService)
             .to receive(:new)
             .with(
-              project,
-              ::Users::Internal.duo_code_review_bot,
-              hash_including(
-                noteable: merge_request,
-                note: s_("DuoCodeReview|is working on a reply"),
-                in_reply_to_discussion_id: note.discussion_id,
-                type: note.type,
-                system: true
-              )
+              noteable: merge_request,
+              container: merge_request.project,
+              author: Users::Internal.duo_code_review_bot
             )
             .and_return(progress_note_service)
+            .ordered
 
-          expect(progress_note_service).to receive(:execute).and_return(progress_note)
+          expect(progress_note_service).to receive(:duo_code_review_chat_started).and_return(progress_note)
 
           worker.perform(note.id)
         end
@@ -373,46 +256,21 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
         RESPONSE
       end
 
-      context 'when the feature flag duo_code_review_system_note is disabled' do
-        before do
-          stub_feature_flags(duo_code_review_system_note: false)
-        end
-
-        it 'parses code suggestions' do
-          worker.perform(note.id)
-
-          expect(Note.last.note).to eq <<~NOTE_CONTENT
-          Comment with suggestions
-          ```suggestion:-0+1
-            first improved line
-              second improved line
-          ```
-          Some more comments
-          NOTE_CONTENT
-        end
-      end
-
       it 'creates progress note and then parses code suggestions' do
-        progress_note_service = instance_double(Notes::CreateService)
+        progress_note_service = instance_double(::SystemNotes::MergeRequestsService)
         progress_note = instance_double(Note, destroy: true)
 
-        expect(Notes::CreateService)
+        expect(::SystemNotes::MergeRequestsService)
           .to receive(:new)
           .with(
-            project,
-            ::Users::Internal.duo_code_review_bot,
-            hash_including(
-              noteable: merge_request,
-              note: s_("DuoCodeReview|is working on a reply"),
-              in_reply_to_discussion_id: note.discussion_id,
-              type: note.type,
-              system: true
-            )
+            noteable: merge_request,
+            container: merge_request.project,
+            author: Users::Internal.duo_code_review_bot
           )
           .and_return(progress_note_service)
           .ordered
 
-        expect(progress_note_service).to receive(:execute).and_return(progress_note)
+        expect(progress_note_service).to receive(:duo_code_review_chat_started).and_return(progress_note)
 
         expect(Notes::CreateService)
           .to receive(:new)
@@ -422,8 +280,7 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
             hash_including(
               noteable: merge_request,
               in_reply_to_discussion_id: note.discussion_id,
-              type: note.type,
-              system: false
+              type: note.type
             )
           )
           .and_call_original
@@ -454,6 +311,29 @@ RSpec.describe MergeRequests::DuoCodeReviewChatWorker, feature_category: :code_r
       end
 
       it_behaves_like 'performing a Duo Code Review chat request'
+    end
+
+    describe 'event tracking' do
+      it 'tracks mention event when a note mentions GitLab Duo' do
+        note_with_mention = create(
+          :note,
+          project: project,
+          noteable: merge_request,
+          note: "@#{::Users::Internal.duo_code_review_bot.username} can you review this?"
+        )
+
+        allow(worker).to receive_messages(
+          create_progress_note: instance_double(Note, destroy: true),
+          prepare_prompt_message: instance_double(Note, destroy: true),
+          execute_chat_request: instance_double(Gitlab::Llm::Chain::ResponseModifier, response_body: 'response'),
+          create_note_on: nil
+        )
+
+        expect { worker.perform(note_with_mention.id) }
+          .to trigger_internal_events('mention_gitlabduo_in_mr_comment')
+          .with(user: note_with_mention.author, project: note_with_mention.project)
+          .and increment_usage_metrics('counts.count_total_mention_gitlabduo_in_mr_comment')
+      end
     end
   end
 

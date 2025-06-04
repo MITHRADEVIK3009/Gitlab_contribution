@@ -59,8 +59,6 @@ module EE
           store.subscribe ::Security::ScanResultPolicies::AddApproversToRulesWorker,
             to: ::ProjectAuthorizations::AuthorizationsAddedEvent,
             if: ->(event) { ::Security::ScanResultPolicies::AddApproversToRulesWorker.dispatch?(event) }
-          store.subscribe ::Security::RefreshComplianceFrameworkSecurityPoliciesWorker,
-            to: ::Projects::ComplianceFrameworkChangedEvent
           store.subscribe ::AppSec::ContainerScanning::ScanImageWorker,
             to: ::ContainerRegistry::ImagePushedEvent,
             delay: 1.minute,
@@ -100,6 +98,7 @@ module EE
           store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::ProtectedBranchCreatedEvent
           store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::ProtectedBranchDestroyedEvent
           store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::DefaultBranchChangedEvent
+          store.subscribe ::Security::SyncPolicyEventWorker, to: ::Projects::ComplianceFrameworkChangedEvent
 
           store.subscribe ::Security::ScanResultPolicies::CleanupMergeRequestViolationsWorker,
             to: ::MergeRequests::ClosedEvent
@@ -126,14 +125,17 @@ module EE
             to: ::Projects::ProjectTransferedEvent
           store.subscribe ::Vulnerabilities::NamespaceStatistics::ProcessGroupTransferEventsWorker,
             to: ::Groups::GroupTransferedEvent
+
+          store.subscribe ::Vulnerabilities::NamespaceStatistics::ProcessProjectDeleteEventsWorker,
+            to: ::Projects::ProjectDeletedEvent
+          store.subscribe ::Vulnerabilities::NamespaceStatistics::ProcessGroupDeleteEventsWorker,
+            to: ::Groups::GroupDeletedEvent
+
+          store.subscribe ::Security::AnalyzersStatus::ProcessArchivedEventsWorker, to: ::Projects::ProjectArchivedEvent
+          store.subscribe ::Security::AnalyzersStatus::ProcessDeletedEventsWorker, to: ::Projects::ProjectDeletedEvent
         end
 
         def subscribe_to_epic_events(store)
-          store.subscribe ::WorkItems::ValidateEpicWorkItemSyncWorker,
-            to: ::Epics::EpicCreatedEvent,
-            if: ->(event) {
-              ::Feature.enabled?(:validate_epic_work_item_sync, ::Group.actor_from_id(event.data[:group_id]))
-            }
           store.subscribe ::WorkItems::ValidateEpicWorkItemSyncWorker,
             to: ::Epics::EpicUpdatedEvent,
             if: ->(event) {

@@ -16,6 +16,7 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
     it { is_expected.to have_many(:saml_group_links) }
     it { is_expected.to have_many(:group_group_links) }
     it { is_expected.to have_many(:user_member_roles) }
+    it { is_expected.to have_many(:ldap_admin_role_links) }
   end
 
   describe 'validation' do
@@ -103,7 +104,7 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
         it { is_expected.to validate_absence_of(:namespace) }
 
         context 'when admin permissions are disabled' do
-          subject(:member_role) { build(:member_role, read_admin_dashboard: false) }
+          subject(:member_role) { build(:member_role, read_admin_users: false) }
 
           it { is_expected.not_to validate_absence_of(:namespace) }
         end
@@ -327,7 +328,7 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
         expect(destroy_member_role).to be_truthy
       end
 
-      it 'prevent deletion when member is associated' do
+      it 'prevents deletion when member is associated' do
         create(:group_member, { group: member_role.namespace,
                                 access_level: Gitlab::Access::DEVELOPER,
                                 member_role: member_role })
@@ -345,7 +346,7 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
     end
 
     context 'for preventing deletion after admin is associated' do
-      let_it_be_with_reload(:member_role) { create(:member_role, :read_admin_dashboard) }
+      let_it_be_with_reload(:member_role) { create(:member_role, :read_admin_users) }
 
       subject(:destroy_admin_member_role) { member_role.destroy } # rubocop: disable Rails/SaveBang
 
@@ -353,7 +354,7 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
         expect(destroy_admin_member_role).to be_truthy
       end
 
-      it 'prevent deletion when admin is associated' do
+      it 'prevents deletion when admin is associated' do
         create(:user_member_role, member_role: member_role)
 
         member_role.user_member_roles.reload
@@ -361,6 +362,27 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
         expect(destroy_admin_member_role).to be_falsey
         expect(member_role.errors.messages[:base]).to(include(
           s_('MemberRole|Admin role is assigned to one or more users. Remove role from all users, then delete role.')
+        ))
+      end
+    end
+
+    context 'for preventing deletion after ldap role link is associated' do
+      let_it_be_with_reload(:member_role) { create(:member_role, :read_admin_users) }
+
+      subject(:destroy_admin_member_role) { member_role.destroy } # rubocop: disable Rails/SaveBang
+
+      it 'allows deletion without any ldap role links associated' do
+        expect(destroy_admin_member_role).to be_truthy
+      end
+
+      it 'prevents deletion when ldap role link is associated' do
+        create(:ldap_admin_role_link, member_role: member_role)
+
+        member_role.user_member_roles.reload
+
+        expect(destroy_admin_member_role).to be_falsey
+        expect(member_role.errors.messages[:base]).to(include(
+          s_('MemberRole|Admin role is used by one or more LDAP synchronizations. Remove LDAP syncs, then delete role.')
         ))
       end
     end
@@ -464,6 +486,21 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
         ])
       end
     end
+
+    describe '.with_ldap_admin_role_links' do
+      let_it_be(:ldap_link_1) do
+        create(:ldap_admin_role_link, member_role: admin_member_role, cn: 'group1', filter: nil)
+      end
+
+      let_it_be(:ldap_link_2) do
+        create(:ldap_admin_role_link, member_role: admin_member_role, cn: nil, filter: 'uid=john')
+      end
+
+      it 'returns ldap admin role links' do
+        expect(described_class.with_ldap_admin_role_links.map(&:ldap_admin_role_links)).to match_array([[], [], [],
+          [ldap_link_1, ldap_link_2]])
+      end
+    end
   end
 
   describe 'before_save' do
@@ -526,6 +563,54 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
     end
   end
 
+  describe '.should_query_custom_roles?' do
+    let_it_be(:namespace) { create(:group) }
+
+    subject { described_class.should_query_custom_roles?(namespace) }
+
+    it { is_expected.to be true }
+
+    context 'when on SaaS', :saas do
+      context 'when namespace does not have a custom role' do
+        it { is_expected.to be false }
+
+        context 'with caching', :use_clean_rails_redis_caching do
+          it 'invalidates the cache when a new custom role is created' do
+            expect(described_class.should_query_custom_roles?(namespace)).to be false
+
+            create(:member_role, namespace: namespace)
+
+            expect(described_class.should_query_custom_roles?(namespace)).to be true
+          end
+        end
+      end
+
+      context 'when namespace has a custom role' do
+        let_it_be(:custom_role) { create(:member_role, namespace: namespace) }
+
+        it { is_expected.to be true }
+
+        context 'with caching', :use_clean_rails_redis_caching do
+          it 'invalidates the cache when a new custom role is destroyed' do
+            expect(described_class.should_query_custom_roles?(namespace)).to be true
+
+            custom_role.destroy!
+
+            expect(described_class.should_query_custom_roles?(namespace)).to be false
+          end
+        end
+      end
+
+      context 'when skip_custom_roles_queries is disabled' do
+        before do
+          stub_feature_flags(skip_custom_roles_queries: false)
+        end
+
+        it { is_expected.to be true }
+      end
+    end
+  end
+
   describe '#admin_related_role?' do
     let_it_be(:admin_member_role) { build(:member_role, :admin) }
     let_it_be(:standard_member_role) { build(:member_role, :instance) }
@@ -547,21 +632,21 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
 
       context 'when the admin permission is behind a disabled feature flag' do
         before do
-          stub_feature_flag_definition("custom_ability_read_admin_dashboard")
-          stub_feature_flags(custom_ability_read_admin_dashboard: false)
+          stub_feature_flag_definition("custom_ability_read_admin_users")
+          stub_feature_flags(custom_ability_read_admin_users: false)
         end
 
         it { is_expected.to be false }
       end
 
       context 'when member role has multiple admin permissions enabled' do
-        let(:member_role) { build(:member_role, :read_code, :read_admin_dashboard, :read_admin_monitoring) }
+        let(:member_role) { build(:member_role, :read_code, :read_admin_users, :read_admin_monitoring) }
 
         before do
-          stub_feature_flag_definition("custom_ability_read_admin_dashboard")
+          stub_feature_flag_definition("custom_ability_read_admin_users")
           stub_feature_flag_definition("custom_ability_read_admin_monitoring")
 
-          stub_feature_flags(custom_ability_read_admin_dashboard: true)
+          stub_feature_flags(custom_ability_read_admin_users: true)
           stub_feature_flags(custom_ability_read_admin_monitoring: false)
         end
 

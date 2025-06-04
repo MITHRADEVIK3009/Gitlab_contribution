@@ -18,7 +18,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
   let(:hostname) { "localhost" }
   let(:headers) { {} }
   let(:namespace_workhorse_headers) { {} }
-  let(:duo_seat_count) { "1" }
 
   before do
     allow(Gitlab::GlobalAnonymousId).to receive(:user_id).and_return(global_user_id)
@@ -52,7 +51,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
         "X-Gitlab-Version" => [Gitlab.version_info.to_s],
         "X-Request-ID" => [an_instance_of(String)],
         "X-Gitlab-Rails-Send-Start" => [an_instance_of(String)],
-        "X-Gitlab-Duo-Seat-Count" => [duo_seat_count],
         "x-gitlab-enabled-feature-flags" => [""],
         "x-gitlab-enabled-instance-verbose-ai-logs" => ["false"]
       }
@@ -183,7 +181,7 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
     context 'when on Gitlab.com instance', :saas do
       let(:gitlab_realm) { "saas" }
       let(:enabled_by_namespace_ids) { [namespace.id] }
-      let(:enablement_type) { 'add_on' }
+      let(:enablement_type) { 'duo_pro' }
       let(:namespace_workhorse_headers) do
         {
           "X-Gitlab-Saas-Namespace-Ids" => [namespace.id.to_s]
@@ -281,31 +279,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
           post_api
 
           expect(response).to have_gitlab_http_status(:unauthorized)
-        end
-
-        context 'with personal namespace' do
-          let(:user_namespace) { create(:user).namespace }
-          let(:job_in_user_namespace) { create(:ci_build, :running, namespace: user_namespace) }
-          let(:api_url) { "/internal/jobs/#{job_in_user_namespace.id}/x_ray/scan" }
-
-          let(:params) do
-            {
-              token: job_in_user_namespace.token,
-              prompt_components: [{ payload: "test" }]
-            }
-          end
-
-          let(:namespace_workhorse_headers) do
-            {
-              "X-Gitlab-Saas-Namespace-Ids" => [user_namespace.id.to_s]
-            }
-          end
-
-          it 'returns UNAUTHORIZED status' do
-            post_api
-
-            expect(response).to have_gitlab_http_status(:unauthorized)
-          end
         end
       end
     end
@@ -512,17 +485,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
             post_api
 
             expect(response).to have_gitlab_http_status(:unauthorized)
-          end
-
-          context 'with personal namespace' do
-            let(:user_namespace) { create(:user).namespace }
-            let(:current_job) { create(:ci_build, :running, namespace: user_namespace) }
-
-            it 'responds with unauthorized' do
-              post_api
-
-              expect(response).to have_gitlab_http_status(:unauthorized)
-            end
           end
         end
       end

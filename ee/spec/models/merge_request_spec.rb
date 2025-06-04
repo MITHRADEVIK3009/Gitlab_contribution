@@ -1029,12 +1029,40 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       let(:merge_request) { create(:ee_merge_request, :with_metrics_reports, source_project: project) }
 
       it { is_expected.to be_truthy }
+
+      context 'when the head pipeline is still in progress' do
+        it 'does not return any metrics reports' do
+          merge_request.head_pipeline.update!(status: 'running')
+
+          expect(subject).to be_falsey
+        end
+      end
     end
 
-    context 'when head pipeline does not have license scanning reports' do
-      let(:merge_request) { create(:ee_merge_request, source_project: project) }
+    context 'when head pipeline does not have metrics reports' do
+      let(:merge_request) { create(:ee_merge_request, :with_head_pipeline, source_project: project) }
+
+      before do
+        merge_request.head_pipeline.update!(status: 'success')
+      end
 
       it { is_expected.to be_falsey }
+
+      context 'when child pipeline has metrics reports' do
+        it 'returns child report' do
+          create(:ee_ci_pipeline, :success, :with_metrics_report, child_of: merge_request.head_pipeline)
+
+          expect(subject).to be_truthy
+        end
+
+        context 'when ff show_child_reports_in_mr_page is disabled' do
+          before do
+            stub_feature_flags(show_child_reports_in_mr_page: false)
+          end
+
+          it { is_expected.to be_falsey }
+        end
+      end
     end
   end
 
@@ -1419,8 +1447,8 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
           [:failed, [:cyclonedx, :container_scanning], :parsed],
           [:failed, [], :error],
           [:running, [:container_scanning], :error],
-          [:running, [:cyclonedx], :parsed],
-          [:running, [:cyclonedx, :container_scanning], :parsed],
+          [:running, [:cyclonedx], :error],
+          [:running, [:cyclonedx, :container_scanning], :error],
           [:running, [], :error],
           [:success, [:container_scanning], :error],
           [:success, [:cyclonedx], :parsed],
@@ -2548,6 +2576,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       context 'when there are merge base pipelines' do
         let_it_be(:old_merge_base_pipeline) do
           create(:ci_pipeline,
+            :success,
             project: project,
             ref: merge_request.target_branch,
             sha: merge_request.target_branch_sha
@@ -2556,6 +2585,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
         let_it_be(:most_recent_merge_base_pipeline) do
           create(:ci_pipeline,
+            :success,
             project: project,
             ref: merge_request.target_branch,
             sha: merge_request.target_branch_sha
@@ -2602,6 +2632,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       context 'when there is no merge base pipeline' do
         let_it_be(:old_base_pipeline) do
           create(:ci_pipeline,
+            :success,
             project: project,
             ref: merge_request.target_branch,
             sha: merge_request.diff_base_sha
@@ -2610,6 +2641,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
         let_it_be(:most_recent_base_pipeline) do
           create(:ci_pipeline,
+            :success,
             project: project,
             ref: merge_request.target_branch,
             sha: merge_request.diff_base_sha
@@ -2928,18 +2960,8 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
           end
 
           context 'when comparison prior to pipeline completion is disabled' do
-            before do
-              stub_feature_flags(mr_show_reports_immediately: false)
-            end
-
             it 'returns nil' do
               expect(pipeline).to be_nil
-            end
-          end
-
-          context 'when comparison prior to pipeline completion is enabled' do
-            it 'returns the most recent base pipeline' do
-              expect(pipeline).to eq(old_base_pipeline)
             end
           end
         end
@@ -3190,7 +3212,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     subject(:ai_review_merge_request_allowed?) { merge_request.ai_review_merge_request_allowed?(current_user) }
 
     before do
-      stub_licensed_features(ai_review_mr: true)
+      stub_licensed_features(review_merge_request: true)
       allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
     end
 
@@ -3198,7 +3220,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       before do
         allow(project).to receive(:duo_features_enabled).and_return(false)
         allow(current_user).to receive(:allowed_to_use?)
-          .with(:review_merge_request, licensed_feature: :ai_review_mr).and_return(false)
+          .with(:review_merge_request, licensed_feature: :review_merge_request).and_return(false)
       end
 
       it { is_expected.to eq(false) }
@@ -3209,24 +3231,16 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         allow(authorizer).to receive(:allowed?).and_return(true)
         allow(project).to receive(:duo_features_enabled).and_return(true)
         allow(current_user).to receive(:allowed_to_use?)
-          .with(:review_merge_request, licensed_feature: :ai_review_mr).and_return(true)
+          .with(:review_merge_request, licensed_feature: :review_merge_request).and_return(true)
       end
 
       it { is_expected.to eq(true) }
 
-      context 'when ai_review_merge_request feature flag is disabled' do
-        before do
-          stub_feature_flags(ai_review_merge_request: false)
-        end
-
-        it { is_expected.to eq(false) }
-      end
-
       context 'when license is not set' do
         before do
-          stub_licensed_features(ai_review_mr: false)
+          stub_licensed_features(review_merge_request: false)
           allow(current_user).to receive(:allowed_to_use?)
-            .with(:review_merge_request, licensed_feature: :ai_review_mr).and_return(false)
+            .with(:review_merge_request, licensed_feature: :review_merge_request).and_return(false)
         end
 
         it { is_expected.to eq(false) }

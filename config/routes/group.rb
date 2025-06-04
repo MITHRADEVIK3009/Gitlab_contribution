@@ -27,6 +27,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
     end
 
     get '/', action: :show, as: :group_canonical
+    delete '/', action: :destroy, as: :destroy_group_canonical
   end
 
   scope(
@@ -127,6 +128,8 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         end
 
         delete :leave
+
+        get :invite_search, format: :json
       end
     end
 
@@ -179,6 +182,10 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
     resources :achievements, only: [:index, :new, :edit]
 
     resources :work_items, only: [:index, :show], param: :iid
+
+    resource :import_history, only: [:show]
+
+    resources :observability, only: [:show]
 
     post :preview_markdown
 

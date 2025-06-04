@@ -116,7 +116,10 @@ module EE
       has_many :vulnerability_remediations, class_name: 'Vulnerabilities::Remediation', inverse_of: :project
       has_many :vulnerability_archives, class_name: 'Vulnerabilities::Archive'
 
+      has_many :analyzer_statuses, class_name: 'Security::AnalyzerProjectStatus', inverse_of: :project
+
       has_many :workspaces, class_name: 'RemoteDevelopment::Workspace', inverse_of: :project
+      has_many :workspace_agentk_states, class_name: 'RemoteDevelopment::WorkspaceAgentkState', inverse_of: :project
 
       has_many :dast_site_profiles
       has_many :dast_site_tokens
@@ -224,6 +227,8 @@ module EE
       has_many :v2_approval_rules, through: :v2_approval_rules_projects, class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
 
       has_many :member_approvals, through: :members_and_requesters, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval'
+
+      has_many :analyzer_statuses, class_name: 'Security::AnalyzerProjectStatus'
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
@@ -453,7 +458,6 @@ module EE
       end
 
       delegate :requirements_access_level, to: :project_feature, allow_nil: true
-      alias_attribute :compliance_pipeline_configuration_full_path, :pipeline_configuration_full_path
 
       delegate :prevent_merge_without_jira_issue,
         :prevent_merge_without_jira_issue=,
@@ -467,6 +471,7 @@ module EE
         :allow_pipeline_trigger_approve_deployment=,
         :product_analytics_instrumentation_key,
         :auto_duo_code_review_enabled,
+        :auto_duo_code_review_enabled=,
         to: :project_setting
       with_options prefix: :delegated, to: :project_setting do
         delegate :require_reauthentication_to_approve=
@@ -512,6 +517,7 @@ module EE
           .order('project_compliance_framework_settings.created_at' => :asc)
           .pick(:pipeline_configuration_full_path)
       end
+      alias_method :compliance_pipeline_configuration_full_path, :pipeline_configuration_full_path
 
       def verification_state_object
         project_state
@@ -600,6 +606,10 @@ module EE
 
     def mirror_last_update_succeeded?
       !!import_state&.last_update_succeeded?
+    end
+
+    def duo_enterprise_features_available?
+      project_setting.duo_features_enabled? && namespace.has_active_add_on_purchase?(:duo_enterprise)
     end
 
     def mirror_last_update_failed?
@@ -1265,8 +1275,13 @@ module EE
       ci_cd_settings.auto_rollback_enabled?
     end
 
+    # Only Top-Level Groups can be designated as CSP
+    def designated_as_csp?
+      false
+    end
+
     def affected_by_security_policy_management_project?(management_project)
-      all_parent_groups = group&.self_and_ancestor_ids
+      all_parent_groups = security_orchestration_policy_configuration_parent_group_ids
       policies = ::Security::OrchestrationPolicyConfiguration
         .for_management_project(management_project)
         .for_project(id)
@@ -1282,7 +1297,7 @@ module EE
     end
 
     def all_security_orchestration_policy_configurations(include_invalid: false)
-      all_parent_groups = group&.self_and_ancestor_ids
+      all_parent_groups = security_orchestration_policy_configuration_parent_group_ids
       return [] if all_parent_groups.blank? && !security_orchestration_policy_configuration&.policy_configuration_valid? && !include_invalid
       return Array.wrap(security_orchestration_policy_configuration) if all_parent_groups.blank?
 
@@ -1298,7 +1313,7 @@ module EE
     end
 
     def all_inherited_security_orchestration_policy_configurations(include_invalid: false)
-      all_parent_groups = group&.self_and_ancestor_ids
+      all_parent_groups = security_orchestration_policy_configuration_parent_group_ids
       return [] if all_parent_groups.blank?
 
       security_policies = ::Security::OrchestrationPolicyConfiguration.for_namespace(all_parent_groups)
@@ -1469,7 +1484,15 @@ module EE
     end
     strong_memoize_attr :pages_domain_level_parallel_deployments_count
 
+    def vulnerability_archival_enabled?
+      ::Feature.enabled?(:vulnerability_archival, namespace) ||
+        ::Feature.enabled?(:vulnerability_archival, root_ancestor)
+    end
+    strong_memoize_attr :vulnerability_archival_enabled?
+
     private
+
+    delegate :csp_enabled?, to: ::Security::PolicySetting
 
     def path_locks_changed_epoch_cache_key
       "project:#{id}:path_locks_changed_epoch"
@@ -1494,6 +1517,13 @@ module EE
       return configurations if include_invalid
 
       configurations.select { |configuration| configuration&.policy_configuration_valid? }
+    end
+
+    def security_orchestration_policy_configuration_parent_group_ids
+      # Even if project has no group, the CSP group should be returned if enabled
+      return [::Security::PolicySetting.instance.csp_namespace_id] if !group && csp_enabled?(group)
+
+      group&.self_and_ancestor_ids_with_csp
     end
 
     def ci_minutes_project_usage

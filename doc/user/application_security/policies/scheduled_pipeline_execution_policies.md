@@ -211,7 +211,7 @@ To remove a snooze before its expiration time, remove the `snooze` section from 
 
 To use scheduled pipeline execution policies:
 
-1. Store your CI/CD configuration in your security policy project or in a project accessible by the security policy bot.
+1. Store your CI/CD configuration in your security policy project.
 1. In your security policy project's **Settings** > **General** > **Visibility, project features, permissions** section, enable the **Grant security policy project access to CI/CD configuration** setting.
 1. Ensure your CI/CD configuration includes appropriate workflow rules for scheduled pipelines.
 
@@ -239,7 +239,7 @@ If your scheduled pipelines are not running as expected, follow these troublesho
    - Ensure the configuration includes appropriate workflow rules for scheduled pipelines.
 1. **Verify policy configuration**:
    - Ensure the policy is enabled (`enabled: true`).
-   - Verify taht the schedule configuration has the correct format and valid values.
+   - Verify that the schedule configuration has the correct format and valid values.
    - Verify that the time zone setting is correct (if specified).
 1. **Review logs and activity**:
    - Check the security policy project's CI/CD pipeline logs for any errors.

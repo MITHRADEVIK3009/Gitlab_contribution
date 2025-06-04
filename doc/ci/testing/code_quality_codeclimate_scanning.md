@@ -1,5 +1,5 @@
 ---
-stage: Secure
+stage: Application Security Testing
 group: Static Analysis
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Configure CodeClimate-based Code Quality scanning (deprecated)
@@ -174,7 +174,7 @@ Both the JSON and HTML files are output as job artifacts. The HTML file is conta
 
 #### Output in only HTML format
 
-To download the Code Quality report in _only_ HTML format, set `REPORT_FORMAT` to `html`, overriding
+To download the Code Quality report in only HTML format, set `REPORT_FORMAT` to `html`, overriding
 the default definition of the `code_quality` job.
 
 {{< alert type="note" >}}
@@ -365,7 +365,7 @@ To use private runners:
      --non-interactive
    ```
 
-1. **Optional, but recommended:** Set the builds directory to `/tmp/builds`,
+1. **Optional, but recommended**: Set the builds directory to `/tmp/builds`,
    so job artifacts are periodically purged from the runner host. If you skip
    this step, you must clean up the default builds directory (`/builds`) yourself.
    You can do this by adding the following two flags to `gitlab-runner register`
@@ -529,9 +529,9 @@ name = "docker:20.10.12-dind"
 {{< alert type="note" >}}
 
 If you use the [GitLab Runner Helm Chart](https://docs.gitlab.com/runner/install/kubernetes.html), you can use
-the above Kubernetes configuration in the [`config` field](https://docs.gitlab.com/runner/install/kubernetes_helm_chart_configuration.html)
-in the `values.yaml` file.
-
+the previous Kubernetes configuration in the [`config` field](https://docs.gitlab.com/runner/install/kubernetes_helm_chart_configuration.html)
+of the `values.yaml` file.
+x
 {{< /alert >}}
 
 To ensure that you use the `overlay2` [storage driver](https://docs.docker.com/storage/storagedriver/select-storage-driver/), which offers the best overall performance:

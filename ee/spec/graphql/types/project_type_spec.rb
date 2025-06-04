@@ -22,7 +22,7 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
   it 'includes the ee specific fields' do
     expected_fields = %w[
       security_training_providers vulnerabilities vulnerability_scanners requirement_states_count
-      vulnerability_severities_count packages compliance_frameworks vulnerabilities_count_by_day
+      vulnerability_severities_count packages compliance_frameworks security_policies vulnerabilities_count_by_day
       security_dashboard_path iterations iteration_cadences repository_size_excess actual_repository_size_limit
       code_coverage_summary api_fuzzing_ci_configuration corpuses path_locks incident_management_escalation_policies
       incident_management_escalation_policy vulnerability_management_policies
@@ -36,7 +36,8 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
       merge_trains pending_member_approvals observability_logs_links observability_metrics_links
       observability_traces_links dependencies security_exclusions security_exclusion
       compliance_standards_adherence target_branch_rules duo_workflow_status_check component_usages
-      vulnerability_archives component_versions vulnerability_statistic
+      vulnerability_archives component_versions vulnerability_statistic analyzer_statuses
+      compliance_requirement_statuses duo_agentic_chat_available
     ]
 
     expect(described_class).to include_graphql_fields(*expected_fields)
@@ -452,6 +453,53 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
       it 'returns nil' do
         results = search_results.dig('data', 'project', 'vulnerabilityIdentifierSearch')
         expect(results).to be_nil
+      end
+    end
+  end
+
+  describe 'analyzer_statuses' do
+    let_it_be(:project) { create(:project, :with_analyzer_statuses) }
+    let_it_be(:user) { create(:user) }
+
+    where(:user_role, :licensed_feature, :data_expected) do
+      :guest      | false | false
+      :guest      | true  | false
+      :developer  | false | false
+      :developer  | true  | true
+      :reporter   | false | false
+      :reporter   | true  | false
+      :maintainer | false | false
+      :maintainer | true  | true
+      :owner      | false | false
+      :owner      | true  | true
+    end
+
+    with_them do
+      let(:query) do
+        <<~GQL
+          query {
+            project(fullPath: "#{project.full_path}") {
+              analyzerStatuses {
+                status
+                analyzerType
+              }
+            }
+          }
+        GQL
+      end
+
+      before do
+        stub_licensed_features(security_inventory: licensed_feature)
+        project.add_role(user, user_role)
+      end
+
+      subject(:search_results) do
+        GitlabSchema.execute(query, context: { current_user: user }).as_json
+      end
+
+      it 'returns data only when expected' do
+        results = search_results.dig('data', 'project', 'analyzerStatuses')
+        expect(results.present?).to be(data_expected)
       end
     end
   end
@@ -895,5 +943,72 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
     it { is_expected.to have_graphql_resolver(::Resolvers::Sbom::ComponentVersionResolver) }
 
     it { is_expected.to include_graphql_arguments(:component_name) }
+  end
+
+  describe 'container_protection_tag_rules' do
+    let(:query) do
+      %(
+        query {
+          project(fullPath: "#{project.full_path}") {
+            containerProtectionTagRules {
+              nodes {
+                id
+                tagNamePattern
+                minimumAccessLevelForPush
+                minimumAccessLevelForDelete
+              }
+            }
+          }
+        }
+      )
+    end
+
+    before_all do
+      create(:container_registry_protection_tag_rule, :immutable,
+        project: project,
+        tag_name_pattern: 'immutable-1'
+      )
+
+      create(:container_registry_protection_tag_rule,
+        project: project,
+        minimum_access_level_for_push: Gitlab::Access::MAINTAINER,
+        minimum_access_level_for_delete: Gitlab::Access::OWNER,
+        tag_name_pattern: 'mutable'
+      )
+
+      create(:container_registry_protection_tag_rule, :immutable,
+        project: project,
+        tag_name_pattern: 'immutable-2'
+      )
+    end
+
+    before do
+      project.add_maintainer(user)
+    end
+
+    subject do
+      GitlabSchema.execute(query, context: { current_user: user }).as_json
+        .dig('data', 'project', 'containerProtectionTagRules', 'nodes')
+    end
+
+    context 'when license for container_registry_immutable_tag_rules is disabled' do
+      it { is_expected.to have_attributes(size: 1).and satisfy { |nodes| nodes.first['tagNamePattern'] == 'mutable' } }
+    end
+
+    context 'when license for container_registry_immutable_tag_rules is enabled' do
+      before do
+        stub_licensed_features(container_registry_immutable_tag_rules: true)
+      end
+
+      it { is_expected.to have_attributes(size: 3).and satisfy { |nodes| nodes.first['tagNamePattern'] == 'mutable' } }
+    end
+
+    context 'when the feature container_registry_immutable_tags is disabled' do
+      before do
+        stub_feature_flags(container_registry_immutable_tags: false)
+      end
+
+      it { is_expected.to have_attributes(size: 1).and satisfy { |nodes| nodes.first['tagNamePattern'] == 'mutable' } }
+    end
   end
 end

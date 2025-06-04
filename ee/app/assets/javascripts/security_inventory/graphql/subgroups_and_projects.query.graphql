@@ -1,7 +1,23 @@
-query SubgroupsAndProjects($fullPath: ID!) {
+query SubgroupsAndProjects(
+  $fullPath: ID!
+  $subgroupsFirst: Int
+  $subgroupsAfter: String
+  $projectsFirst: Int
+  $projectsAfter: String
+  $search: String
+  $hasSearch: Boolean!
+) {
   group(fullPath: $fullPath) {
     id
-    descendantGroups(includeParentDescendants: false, first: 10) {
+    descendantGroups(
+      includeParentDescendants: false
+      first: $subgroupsFirst
+      after: $subgroupsAfter
+    ) @skip(if: $hasSearch) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         __typename
         id
@@ -12,6 +28,7 @@ query SubgroupsAndProjects($fullPath: ID!) {
         fullPath
         avatarUrl
         webUrl
+        updatedAt
         vulnerabilityNamespaceStatistic {
           critical
           high
@@ -22,7 +39,16 @@ query SubgroupsAndProjects($fullPath: ID!) {
         }
       }
     }
-    projects(first: 10) {
+    projects(
+      first: $projectsFirst
+      after: $projectsAfter
+      search: $search
+      includeSubgroups: $hasSearch
+    ) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         __typename
         id
@@ -31,6 +57,7 @@ query SubgroupsAndProjects($fullPath: ID!) {
         fullPath
         avatarUrl
         webUrl
+        updatedAt
         vulnerabilityStatistic {
           critical
           high
@@ -39,9 +66,12 @@ query SubgroupsAndProjects($fullPath: ID!) {
           medium
           unknown
         }
-        securityScanners {
-          enabled
-          pipelineRun
+        analyzerStatuses {
+          status
+          analyzerType
+          lastCall
+          buildId
+          updatedAt
         }
       }
     }

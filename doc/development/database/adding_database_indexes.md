@@ -80,7 +80,7 @@ A database may not use an index even when a regular sequence scan
 (iterating over all rows) is faster, especially for small tables.
 
 Consider adding an index if a table is expected to grow, and your query has to filter a lot of rows.
-You may _not_ want to add an index if the table size is small (<`1,000` records),
+You may not want to add an index if the table size is small (<`1,000` records),
 or if existing indexes already filter out enough rows.
 
 ## Maintenance Overhead
@@ -90,8 +90,8 @@ existing indexes are updated whenever data is written to a table. As a
 result, having many indexes on the same table slows down writes. It's therefore important
 to balance query performance with the overhead of maintaining an extra index.
 
-Let's say that adding an index reduces SELECT timings by 5 milliseconds but increases
-INSERT/UPDATE/DELETE timings by 10 milliseconds. In this case, the new index may not be worth
+For example, if adding an index reduces SELECT timings by 5 milliseconds but increases
+INSERT/UPDATE/DELETE timings by 10 milliseconds, the new index may not be worth
 it. A new index is more valuable when SELECT timings are reduced and INSERT/UPDATE/DELETE
 timings are unaffected.
 
@@ -273,7 +273,7 @@ ORDER BY pg_relation_size(indexrelname::regclass) desc;
 
 This query outputs a list containing all indexes that have not been used since the stats were last reset and sorts
 them by index size in descending order. More information on the meaning of the various columns can be found at
-<https://www.postgresql.org/docs/current/monitoring-stats.html>.
+<https://www.postgresql.org/docs/16/monitoring-stats.html>.
 
 For GitLab.com, you can check the latest generated [production reports](https://console.postgres.ai/gitlab/reports/)
 on postgres.ai and inspect the `H002 Unused Indexes` file.
@@ -328,12 +328,12 @@ Be aware that certain factors can give the false impression that an index is unu
           parent_idx.relname = '<PARENT_INDEX_NAME>';
         ```
 
-1. For GitLab.com, you can view index usage data in [Grafana](https://dashboards.gitlab.net/goto/shHCmIxHg?orgId=1).
+1. For GitLab.com, you can view index usage data in [Grafana](https://dashboards.gitlab.net/goto/TsYVxcBHR?orgId=1).
    - Query the metric `pg_stat_user_indexes_idx_scan` filtered by the relevant index(s) for at least the last 6 months.
-     The query below shows index usage across all database instances combined.
+     The query below shows index usage rate across all database instances combined.
 
      ```sql
-     sum by (indexrelname) (pg_stat_user_indexes_idx_scan{env="gprd", relname=~"<TABLE_NAME_REGEX>", indexrelname=~"<INDEX_NAME_REGEX>"})
+     sum by (indexrelname) (rate(pg_stat_user_indexes_idx_scan{env="gprd", relname=~"<TABLE_NAME_REGEX>", indexrelname=~"<INDEX_NAME_REGEX>"}[30d]))
      ```
 
    - For partitioned tables, we must check that **all child indexes are unused** prior to dropping the parent.
@@ -349,7 +349,7 @@ account for the occasional usage.
 
 #### Investigating related queries
 
-The following are ways to find all queries that _may_ utilize the index. It's important to understand the context in
+The following are ways to find all queries that may utilize the index. It's important to understand the context in
 which the queries are or may be executed so that we can determine if the index either:
 
 - Has no queries on GitLab.com nor on self-managed that depend on it.
@@ -367,15 +367,15 @@ which the queries are or may be executed so that we can determine if the index e
    - Since we don't always have 100% test coverage, this job may not capture all possible queries and variations.
 
 1. Examine queries recorded in [postgres logs](https://log.gprd.gitlab.net/app/r/s/A55hK) on Kibana.
-   - Generally, you can filter for `json.sql` values that contain the table name and at least one of the columns from the index definition
-     (including conditions). Example KQL:
+   - Generally, you can filter for `json.sql` values that contain the table name and key column(s) from the index definition. Example KQL:
 
      ```plaintext
-     json.sql: <TABLE_NAME> AND (json.sql: *<COLUMN_NAME_1>* OR json.sql: *<COLUMN_NAME_2>*)
+     json.sql: <TABLE_NAME> AND json.sql: *<COLUMN_NAME>*
      ```
 
    - While there are many factors that affect index usage, the query's filtering and ordering clauses often have the most influence.
-     So focus on finding queries with relevant columns in the predicate/conditions rather than in the `SELECT` clause.
+     A general guideline is to find queries whose conditions align with the index structure. For example, PostgreSQL is more likely
+     to utilize a B-Tree index for queries that filter on the index's leading column(s) and satisfy its partial predicate (if any).
    - Caveat: We only keep the last 7 days of logs and this data does not apply to self-managed usage.
 
 1. Manually search through the GitLab codebase.
@@ -384,7 +384,7 @@ which the queries are or may be executed so that we can determine if the index e
    - It's possible there are queries that were introduced some time after the index was initially added,
      so we can't always depend on the index origins; we must also examine the current state of the codebase.
    - To help direct your search, try to gather context about how the table is used and what features access it. Look for queries
-     that involve any of the columns from the index definition, particularly those that are part of the filtering or ordering clauses.
+     that involve key columns from the index definition, particularly those that are part of the filtering or ordering clauses.
    - Another approach is to conduct a keyword search for the model/table name and any relevant columns. However, this could be a
      trickier and long-winded process since some queries may be dynamically compiled from code across multiple files.
 
@@ -516,7 +516,7 @@ It is commonly done by creating two [post deployment migrations](post_deployment
 In most cases, no additional work is needed. The new index is created and is used
 as expected when queuing and executing the batched background migration.
 
-[Expression indexes](https://www.postgresql.org/docs/current/indexes-expressional.html),
+[Expression indexes](https://www.postgresql.org/docs/16/indexes-expressional.html),
 however, do not generate statistics for the new index on creation. Autovacuum
 eventually runs `ANALYZE`, and updates the statistics so the new index is used.
 Run `ANALYZE` explicitly only if it is needed right after the index
@@ -649,6 +649,13 @@ def down
   unprepare_partitioned_async_index :p_ci_builds, :some_column, name: PARTITIONED_INDEX_NAME
 end
 ```
+
+{{< alert type="note" >}}
+
+Async indexes are only supported for GitLab.com environments,
+so `prepare_async_index` and `prepare_partitioned_async_index` are no-ops for other environments.
+
+{{< /alert >}}
 
 {{< alert type="note" >}}
 

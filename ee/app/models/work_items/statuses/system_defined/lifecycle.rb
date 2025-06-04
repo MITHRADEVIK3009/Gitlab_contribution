@@ -31,7 +31,7 @@ module WorkItems
 
         class << self
           def of_work_item_base_type(base_type)
-            all.find { |item| item.for_base_type?(base_type) }
+            all.find { |item| item.for_base_type?(base_type.to_sym) }
           end
         end
 
@@ -46,6 +46,7 @@ module WorkItems
         def statuses
           Status.where(id: status_ids)
         end
+        alias_method :ordered_statuses, :statuses
 
         def find_available_status_by_name(name)
           statuses.find { |status| status.matches_name?(name) }

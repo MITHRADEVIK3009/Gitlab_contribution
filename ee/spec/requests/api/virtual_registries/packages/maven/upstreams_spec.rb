@@ -10,7 +10,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
     let(:registry_id) { registry.id }
     let(:url) { "/virtual_registries/packages/maven/registries/#{registry_id}/upstreams" }
     let(:upstream_as_json) do
-      upstream.as_json.merge(registry_upstream: upstream.registry_upstream.slice(:id, :position)).as_json
+      upstream.as_json.merge(registry_upstream: upstream.registry_upstreams.take.slice(:id, :position)).as_json
     end
 
     subject(:api_request) { get api(url), headers: headers }
@@ -26,7 +26,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
 
     it { is_expected.to have_request_urgency(:low) }
 
-    it_behaves_like 'disabled virtual_registry_maven feature flag'
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
     it_behaves_like 'maven virtual registry disabled dependency proxy'
     it_behaves_like 'maven virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
@@ -83,10 +83,10 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
   describe 'POST /api/v4/virtual_registries/packages/maven/registries/:id/upstreams' do
     let(:registry_id) { registry.id }
     let(:url) { "/virtual_registries/packages/maven/registries/#{registry_id}/upstreams" }
-    let(:params) { { url: 'http://example.com', name: 'foo' } }
+    let(:params) { { url: 'http://example.com', name: 'foo', username: 'user', password: 'test' } }
     let(:upstream_as_json) do
       upstream_model.last.as_json.merge(
-        registry_upstream: upstream_model.last.registry_upstream.slice(:id, :position)
+        registry_upstream: upstream_model.last.registry_upstreams.take.slice(:id, :position)
       ).as_json
     end
 
@@ -109,7 +109,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
 
     it { is_expected.to have_request_urgency(:low) }
 
-    it_behaves_like 'disabled virtual_registry_maven feature flag'
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
     it_behaves_like 'maven virtual registry disabled dependency proxy'
     it_behaves_like 'maven virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
@@ -190,7 +190,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
 
       it_behaves_like 'returning response status with message',
         status: :bad_request,
-        message: { 'registry_upstream.position' => ['must be less than or equal to 20'] }
+        message: { 'registry_upstreams.position' => ['must be less than or equal to 20'] }
     end
 
     context 'for authentication' do
@@ -236,7 +236,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
 
     it { is_expected.to have_request_urgency(:low) }
 
-    it_behaves_like 'disabled virtual_registry_maven feature flag'
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
     it_behaves_like 'maven virtual registry disabled dependency proxy'
     it_behaves_like 'maven virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
@@ -288,7 +288,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
 
       it { is_expected.to have_request_urgency(:low) }
 
-      it_behaves_like 'disabled virtual_registry_maven feature flag'
+      it_behaves_like 'disabled maven_virtual_registry feature flag'
       it_behaves_like 'maven virtual registry disabled dependency proxy'
       it_behaves_like 'maven virtual registry not authenticated user'
       it_behaves_like 'maven virtual registry feature not licensed'
@@ -347,8 +347,8 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
         'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | nil | :ok
         nil   | nil   | nil                  | nil    | nil    | 3   | :ok
         'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | :ok
+        'foo' | ''    | 'http://example.com' | 'test' | 'test' | 3   | :ok
         ''    | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | :bad_request
-        'foo' | ''    | 'http://example.com' | 'test' | 'test' | 3   | :bad_request
         'foo' | 'bar' | ''                   | 'test' | 'test' | 3   | :bad_request
         'foo' | 'bar' | 'http://example.com' | ''     | 'test' | 3   | :bad_request
         'foo' | 'bar' | 'http://example.com' | 'test' | ''     | 3   | :bad_request
@@ -376,7 +376,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
 
     it { is_expected.to have_request_urgency(:low) }
 
-    it_behaves_like 'disabled virtual_registry_maven feature flag'
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
     it_behaves_like 'maven virtual registry disabled dependency proxy'
     it_behaves_like 'maven virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
@@ -422,6 +422,18 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
         else
           it_behaves_like 'returning response status', params[:status]
         end
+      end
+    end
+
+    context 'for position sync' do
+      let_it_be_with_refind(:upstream_2) { create(:virtual_registries_packages_maven_upstream, registries: [registry]) }
+
+      before_all do
+        group.add_maintainer(user)
+      end
+
+      it 'syncs the position' do
+        expect { api_request }.to change { upstream_2.registry_upstreams.take.position }.by(-1)
       end
     end
   end

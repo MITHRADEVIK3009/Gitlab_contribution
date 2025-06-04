@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe Gitlab::Auth::Smartcard::LdapCertificate, feature_category: :system_access do
   include LdapHelpers
 
-  let_it_be(:organization) { create(:organization, :default) }
+  let_it_be(:organization) { create(:organization) }
   let(:certificate_header) { 'certificate' }
   let(:openssl_certificate_store) { instance_double(OpenSSL::X509::Store) }
   let(:user_build_service) { instance_double(Users::BuildService) }
@@ -57,7 +57,7 @@ RSpec.describe Gitlab::Auth::Smartcard::LdapCertificate, feature_category: :syst
 
   describe '#find_or_create_user' do
     subject(:find_or_create_user) do
-      described_class.new(ldap_provider, certificate_header).find_or_create_user
+      described_class.new(ldap_provider, certificate_header, organization).find_or_create_user
     end
 
     context 'user not found on ldap server' do

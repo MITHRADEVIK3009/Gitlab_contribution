@@ -15,9 +15,8 @@ module Gitlab
             internal: false
           },
           resolve_vulnerability: {
-            service_class: ::Gitlab::Llm::Completions::ResolveVulnerability,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::ResolveVulnerability,
             prompt_class: ::Gitlab::Llm::Templates::Vulnerabilities::ResolveVulnerability,
-            aigw_service_class: ::Gitlab::Llm::AiGateway::Completions::ResolveVulnerability,
             feature_category: :vulnerability_management,
             execute_method: ::Llm::ResolveVulnerabilityService,
             maturity: :ga,
@@ -118,6 +117,7 @@ module Gitlab
           },
           review_merge_request: {
             service_class: ::Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest,
+            aigw_service_class: ::Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest,
             prompt_class: ::Gitlab::Llm::Templates::ReviewMergeRequest,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::ReviewMergeRequestService,
@@ -160,6 +160,15 @@ module Gitlab
             maturity: :experimental,
             self_managed: true,
             internal: true
+          },
+          agentic_chat: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :experimental,
+            self_managed: true,
+            internal: false
           },
           # The proxies are not features per-se, but an entry in the catalogue is required when building the AI
           # Gateway headers. See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/168117#note_2142272386

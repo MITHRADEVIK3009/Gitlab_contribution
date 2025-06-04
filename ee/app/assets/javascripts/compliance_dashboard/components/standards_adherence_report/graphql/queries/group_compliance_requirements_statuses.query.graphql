@@ -6,9 +6,9 @@ query groupComplianceRequirementsStatuses(
   $after: String
   $filters: GroupProjectRequirementComplianceStatusInput
 ) {
-  group(fullPath: $fullPath) {
+  container: group(fullPath: $fullPath) {
     id
-    projectComplianceRequirementsStatus(
+    complianceRequirementStatuses: projectComplianceRequirementsStatus(
       first: $first
       last: $last
       before: $before

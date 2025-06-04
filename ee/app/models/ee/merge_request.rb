@@ -205,6 +205,9 @@ module EE
 
       # It allows us to finalize the approval rules of merged merge requests
       attr_accessor :finalizing_rules
+
+      # Used to show warning messages when Duo Code Review is attempted without a seat
+      attr_accessor :duo_code_review_attempted
     end
 
     class_methods do
@@ -220,7 +223,7 @@ module EE
         super.preload(
           :blocking_merge_requests, :scan_result_policy_reads_through_violations,
           :scan_result_policy_reads_through_approval_rules,
-          :approval_rules, :running_scan_result_policy_violations,
+          :approval_rules, :running_scan_result_policy_violations, :requested_changes,
           target_project: [
             :regular_or_any_approver_approval_rules,
             :protected_branches,
@@ -403,7 +406,11 @@ module EE
     end
 
     def has_metrics_reports?
-      !!diff_head_pipeline&.complete_and_has_reports?(::Ci::JobArtifact.of_report_type(:metrics))
+      if ::Feature.enabled?(:show_child_reports_in_mr_page, project)
+        !!diff_head_pipeline&.complete_and_has_self_or_descendant_reports?(::Ci::JobArtifact.of_report_type(:metrics))
+      else
+        !!diff_head_pipeline&.complete_and_has_reports?(::Ci::JobArtifact.of_report_type(:metrics))
+      end
     end
 
     def compare_metrics_reports

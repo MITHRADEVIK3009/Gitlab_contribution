@@ -25,6 +25,11 @@ export default {
       required: false,
       default: false,
     },
+    detailLoading: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   computed: {
     healthStatus() {
@@ -47,14 +52,15 @@ export default {
 </script>
 
 <template>
-  <issue-card-time-info :issue="issue">
+  <issue-card-time-info :issue="issue" :detail-loading="detailLoading">
     <template #weight>
       <work-item-attribute
         v-if="showWeight"
         anchor-id="issuable-weight-content"
         data-testid="weight-attribute"
+        wrapper-component-class="issuable-weight"
         :title="`${weight}`"
-        title-component-class="issuable-weight gl-mr-3"
+        title-component-class="gl-mr-3"
         :tooltip-text="__('Weight')"
         tooltip-placement="top"
       >

@@ -34,16 +34,14 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
             subject
 
             expect(assigns(:group)).to eq(group)
-            expect(assigns(:below_group_limit)).to eq(true)
             expect(response).to render_template(:index)
             expect(response.body).to include('data-documentation-path')
             expect(response.body).to include('data-empty-state-svg-path')
             expect(response.body).to include('data-endpoint')
             expect(response.body).to include('data-export-endpoint')
-            expect(response.body).to include('data-below-group-limit')
           end
 
-          it_behaves_like 'tracks govern usage event', 'users_visiting_dependencies' do
+          it_behaves_like 'tracks govern usage event', 'dependencies' do
             let(:request) { show_dependency_list }
           end
 
@@ -62,18 +60,6 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
                 additional_properties: { label: 'json' }
               )
           end
-
-          context 'when the group hierarchy depth is too high' do
-            before do
-              stub_const('::Groups::DependenciesController::GROUP_COUNT_LIMIT', 0)
-            end
-
-            it 'shows group limit warning' do
-              subject
-
-              expect(assigns(:below_group_limit)).to eq(false)
-            end
-          end
         end
 
         context 'when user is not allowed to access group level dependencies' do
@@ -83,7 +69,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
             expect(response).to have_gitlab_http_status(:not_found)
           end
 
-          it_behaves_like "doesn't track govern usage event", 'users_visiting_dependencies' do
+          it_behaves_like "doesn't track govern usage event", 'dependencies' do
             let(:request) { subject }
           end
 
@@ -100,7 +86,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
           expect(response).to have_gitlab_http_status(:not_found)
         end
 
-        it_behaves_like "doesn't track govern usage event", 'users_visiting_dependencies' do
+        it_behaves_like "doesn't track govern usage event", 'visiting_dependencies' do
           let(:request) { show_dependency_list }
         end
 
@@ -706,7 +692,8 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               source: source_bundler,
               component: component_ancestor,
               component_version: component_version_ancestor,
-              project: project
+              project: project,
+              ancestors: [{}]
             )
           end
 

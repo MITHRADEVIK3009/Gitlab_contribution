@@ -1,10 +1,15 @@
 import { GlBadge, GlButton, GlIcon } from '@gitlab/ui';
 import { nextTick } from 'vue';
-import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { stubComponent } from 'helpers/stub_component';
 import waitForPromises from 'helpers/wait_for_promises';
 import ExpandableGroup from 'ee/security_inventory/components/sidebar/expandable_group.vue';
 import GroupList from 'ee/security_inventory/components/sidebar/group_list.vue';
 import { groupWithSubgroups } from '../../mock_data';
+
+jest.mock('ee/security_inventory/components/sidebar/group_list.vue', () => ({
+  name: 'GroupList',
+}));
 
 describe('ExpandableGroup', () => {
   let wrapper;
@@ -15,22 +20,28 @@ describe('ExpandableGroup', () => {
   const findExpandButton = () => wrapper.findComponent(GlButton);
   const findExpandButtonIcon = () => wrapper.findComponent(GlButton).props('icon');
   const subgroupHasHighlightedClass = () =>
-    wrapper.findByTestId('subgroup').classes('gl-bg-neutral-50');
+    wrapper.findByTestId('subgroup').classes('gl-bg-strong');
   const findGroupList = () => wrapper.findComponent(GroupList);
 
-  const subgroups = groupWithSubgroups.data.group.descendantGroups.nodes;
+  const subgroups = groupWithSubgroups.data.group.descendantGroups.edges;
 
   const createComponent = ({
-    group = { ...subgroups[0] },
+    group = { ...subgroups[0].node },
     activeFullPath = 'a-group',
     indentation = 0,
-    mountFn = shallowMountExtended,
+    propsData = {},
   } = {}) => {
-    wrapper = mountFn(ExpandableGroup, {
+    wrapper = shallowMountExtended(ExpandableGroup, {
       propsData: {
         group,
         activeFullPath,
         indentation,
+        ...propsData,
+      },
+      stubs: {
+        GroupList: stubComponent(GroupList, {
+          props: ['activeFullPath', 'groupFullPath', 'indentation'],
+        }),
       },
     });
   };
@@ -76,7 +87,7 @@ describe('ExpandableGroup', () => {
 
   describe('events', () => {
     beforeEach(() => {
-      createComponent({ mountFn: mountExtended });
+      createComponent();
     });
 
     it('on group click, emits selectSubgroup event', () => {
@@ -97,7 +108,7 @@ describe('ExpandableGroup', () => {
       expect(findExpandButtonIcon()).toBe('chevron-down');
       expect(findGroupList().exists()).toBe(true);
 
-      expect(findGroupList().props()).toStrictEqual({
+      expect(findGroupList().props()).toMatchObject({
         activeFullPath: 'a-group',
         groupFullPath: 'a-group/subgroup-with-projects-and-subgroups',
         indentation: 20,
@@ -149,6 +160,20 @@ describe('ExpandableGroup', () => {
       await nextTick();
 
       expect(findExpandButtonIcon()).toBe('chevron-down');
+    });
+  });
+
+  describe('when search is active', () => {
+    beforeEach(() => {
+      createComponent({ propsData: { hasSearch: true } });
+    });
+
+    it('does not render the expand button', () => {
+      expect(findExpandButton().exists()).toBe(false);
+    });
+
+    it('does not render the group list', () => {
+      expect(findGroupList().exists()).toBe(false);
     });
   });
 });

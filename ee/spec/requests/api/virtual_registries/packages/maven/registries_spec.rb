@@ -23,7 +23,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Registries, :aggregate_f
 
     it { is_expected.to have_request_urgency(:low) }
 
-    it_behaves_like 'disabled virtual_registry_maven feature flag'
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
     it_behaves_like 'maven virtual registry disabled dependency proxy'
     it_behaves_like 'maven virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
@@ -97,7 +97,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Registries, :aggregate_f
     context 'with valid params' do
       it { is_expected.to have_request_urgency(:low) }
 
-      it_behaves_like 'disabled virtual_registry_maven feature flag'
+      it_behaves_like 'disabled maven_virtual_registry feature flag'
       it_behaves_like 'maven virtual registry disabled dependency proxy'
       it_behaves_like 'maven virtual registry not authenticated user'
       it_behaves_like 'maven virtual registry feature not licensed'
@@ -128,12 +128,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Registries, :aggregate_f
           group.add_maintainer(user)
         end
 
-        it 'returns a bad request' do
-          api_request
-
-          expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response).to eq({ 'message' => { 'group' => ['has already been taken'] } })
-        end
+        it_behaves_like 'successful response'
       end
 
       context 'for authentication' do
@@ -228,7 +223,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Registries, :aggregate_f
 
     it { is_expected.to have_request_urgency(:low) }
 
-    it_behaves_like 'disabled virtual_registry_maven feature flag'
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
     it_behaves_like 'maven virtual registry disabled dependency proxy'
     it_behaves_like 'maven virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
@@ -291,7 +286,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Registries, :aggregate_f
 
       it { is_expected.to have_request_urgency(:low) }
 
-      it_behaves_like 'disabled virtual_registry_maven feature flag'
+      it_behaves_like 'disabled maven_virtual_registry feature flag'
       it_behaves_like 'maven virtual registry disabled dependency proxy'
       it_behaves_like 'maven virtual registry not authenticated user'
       it_behaves_like 'maven virtual registry feature not licensed'
@@ -367,7 +362,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Registries, :aggregate_f
 
     it { is_expected.to have_request_urgency(:low) }
 
-    it_behaves_like 'disabled virtual_registry_maven feature flag'
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
     it_behaves_like 'maven virtual registry disabled dependency proxy'
     it_behaves_like 'maven virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'

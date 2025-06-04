@@ -76,6 +76,14 @@ module EE
           resolver: ::Resolvers::ComplianceManagement::FrameworkResolver,
           authorize: :read_namespace_via_membership
 
+        field :security_policies,
+          ::Types::SecurityOrchestration::SecurityPolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'List of security policies configured for the namespace.',
+          resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyResolver,
+          experiment: { milestone: '18.1' }
+
         field :pipeline_execution_policies,
           ::Types::SecurityOrchestration::PipelineExecutionPolicyType.connection_type,
           calls_gitaly: true,
@@ -161,6 +169,19 @@ module EE
           description: 'Custom fields configured for the namespace.',
           resolver: ::Resolvers::Issuables::CustomFieldsResolver,
           experiment: { milestone: '17.10' }
+
+        field :lifecycles, ::Types::WorkItems::LifecycleType.connection_type,
+          null: true,
+          description: 'Lifecycles of work items available to the namespace.',
+          experiment: { milestone: '18.1' },
+          resolver: ::Resolvers::WorkItems::LifecyclesResolver
+
+        field :designated_as_csp,
+          GraphQL::Types::Boolean,
+          null: false,
+          description: 'Indicates whether the namespace is designated to centrally manage security policies.',
+          method: :designated_as_csp?,
+          experiment: { milestone: '18.1' }
 
         def product_analytics_stored_events_limit
           object.root_ancestor.product_analytics_stored_events_limit

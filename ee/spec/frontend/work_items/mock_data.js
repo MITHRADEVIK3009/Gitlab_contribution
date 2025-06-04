@@ -212,6 +212,7 @@ export const namespaceWorkItemsWithoutEpicSupport = {
   data: {
     workspace: {
       id: 'gid://gitlab/Group/14',
+      webUrl: 'http://127.0.0.1:3000/groups/flightjs',
       workItemTypes: {
         nodes: [
           {
@@ -474,8 +475,18 @@ export const updateWorkItemMutationResponse = applyEEWorkItemPermissions(
 
 export const mockBlockedByLinkedItem = applyEEWorkItemPermissions(CE.mockBlockedByLinkedItem, true);
 
+export const mockBlockedByOpenAndClosedLinkedItems = applyEEWorkItemPermissions(
+  CE.mockBlockedByOpenAndClosedLinkedItems,
+  true,
+);
+
 export const workItemBlockedByLinkedItemsResponse = applyEEWorkItemPermissions(
   CE.workItemBlockedByLinkedItemsResponse,
+  true,
+);
+
+export const workItemsClosedAndOpenLinkedItemsResponse = applyEEWorkItemPermissions(
+  CE.workItemsClosedAndOpenLinkedItemsResponse,
   true,
 );
 
@@ -602,6 +613,7 @@ export const getVulnerabilitiesWidgetResponse = (
                   startCursor: null,
                   __typename: 'PageInfo',
                 },
+                count: nodes.length,
                 __typename: 'VulnerabilityConnection',
               },
               __typename: 'WorkItemWidgetVulnerabilities',

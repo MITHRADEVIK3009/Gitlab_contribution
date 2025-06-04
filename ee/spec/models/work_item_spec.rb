@@ -162,7 +162,10 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
 
     context 'for iteration widget' do
       context 'when iterations is licensed' do
-        subject { build(:work_item, *work_item_type).widgets }
+        let(:group) { create(:group) }
+        let(:project) { create(:project, group: group) }
+
+        subject { build(:work_item, *work_item_type, project: project).widgets }
 
         before do
           stub_licensed_features(iterations: true)
@@ -507,6 +510,19 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
     it { is_expected.to contain_exactly(work_item_without_progress, work_item_with_stale_reminder) }
   end
 
+  describe '.with_status' do
+    let_it_be(:to_do_work_item) { create(:work_item, :task, project: reusable_project, system_defined_status_id: 1) }
+    let_it_be(:in_progress_work_item) do
+      create(:work_item, :task, project: reusable_project, system_defined_status_id: 2)
+    end
+
+    let(:status) { build(:work_item_system_defined_status) }
+
+    subject { described_class.with_status(status) }
+
+    it { is_expected.to contain_exactly(to_do_work_item) }
+  end
+
   describe 'versioned descriptions' do
     it_behaves_like 'versioned description'
 
@@ -699,20 +715,8 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         work_item.labels
         work_item.project.project_feature
         work_item.milestone
-        work_item.lazy_user_notes
       end
       expect(recorder.count).to be_zero
-    end
-
-    context 'when search_work_items_index_notes feature flag is false' do
-      before do
-        stub_feature_flags(search_work_items_index_notes: false)
-      end
-
-      it 'does not preload notes' do
-        work_item = described_class.preload_indexing_data.first
-        expect(work_item.notes).not_to be_loaded
-      end
     end
   end
 
@@ -764,33 +768,25 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
     end
   end
 
-  describe '#lazy_user_notes' do
-    it 'returns user notes lazily with 1 SQL query' do
-      project_work_item = create(:work_item)
-      create(:note_on_work_item, project: project_work_item.project, noteable: project_work_item)
-      group_work_item = create(:work_item, :group_level)
-      create(:note_on_work_item, namespace: project_work_item.namespace, noteable: group_work_item)
-      legacy_epic_work_item = create(:work_item, :epic_with_legacy_epic)
-      create(:note, :on_epic, noteable: legacy_epic_work_item.sync_object)
-      create(:note, :on_epic, noteable: legacy_epic_work_item)
-      work_items = [project_work_item, group_work_item, legacy_epic_work_item]
+  describe '.linked_items_for' do
+    let_it_be(:items) { create_list(:work_item, 3, project: reusable_project) }
+    let_it_be(:linked_items) { create_list(:work_item, 3, project: reusable_project) }
 
-      recorder = ActiveRecord::QueryRecorder.new do
-        work_items.each(&:lazy_user_notes)
+    subject(:linked_by_type) { described_class.linked_items_for(items.pluck(:id), link_type: type_filter) }
 
-        expect(project_work_item.lazy_user_notes).to match_array(project_work_item.notes)
-        expect(group_work_item.lazy_user_notes).to match_array(group_work_item.notes)
-        expect(legacy_epic_work_item.lazy_user_notes)
-          .to match_array(legacy_epic_work_item.own_notes + legacy_epic_work_item.sync_object.own_notes)
+    before do
+      create(:work_item_link, source: items[0], target: linked_items[0], link_type: 'relates_to')
+      create(:work_item_link, source: items[1], target: linked_items[1], link_type: 'blocks')
+      create(:work_item_link, source: linked_items[2], target: items[2], link_type: 'blocks')
+    end
+
+    where(type_filter: %w[relates_to blocks is_blocked_by])
+
+    with_them do
+      it 'returns the linked items with the specified link type' do
+        expect(linked_by_type.first.issue_link_type).to eq(type_filter)
+        expect(linked_by_type.first.issue_link_type).to eq(type_filter)
       end
-
-      # from batch loader for lazy_user_notes
-      # 3 queries to find epic notes using each_batch
-      # 1 query to preload the noteable
-      # 3 queries to find issue notes using each_batch
-      # from spec itself
-      # 4 queries to load the notes to verify lazy_user_notes returns the right notes
-      expect(recorder.count).to eq(11)
     end
   end
 end

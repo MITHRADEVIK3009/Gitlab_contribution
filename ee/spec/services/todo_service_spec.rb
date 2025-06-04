@@ -67,88 +67,6 @@ RSpec.describe TodoService, feature_category: :notifications do
     end
 
     context 'Epics' do
-      describe '#new_epic' do
-        let(:execute) { service.new_epic(epic, author) }
-
-        context 'when an epic belongs to a public group' do
-          context 'for mentioned users' do
-            let(:todo_params) { { action: Todo::MENTIONED } }
-            let(:todos_for) { users }
-
-            include_examples 'todos creation'
-          end
-
-          context 'for directly addressed users' do
-            before do
-              epic.update!(description: description_directly_addressed)
-            end
-
-            let(:todo_params) { { action: Todo::DIRECTLY_ADDRESSED } }
-            let(:todos_for) { users }
-
-            include_examples 'todos creation'
-          end
-
-          context 'combined' do
-            before do
-              epic.update!(description: combined_mentions)
-            end
-
-            context 'mentioned users' do
-              let(:todo_params) { { action: Todo::MENTIONED } }
-              let(:todos_for) { [guest, admin, skipped] }
-
-              include_examples 'todos creation'
-            end
-
-            context 'directly addressed users' do
-              let(:todo_params) { { action: Todo::DIRECTLY_ADDRESSED } }
-              let(:todos_for) { [member] }
-
-              include_examples 'todos creation'
-            end
-          end
-        end
-
-        context 'when an epic belongs to a private group' do
-          before do
-            group.update!(visibility: Gitlab::VisibilityLevel::PRIVATE)
-          end
-
-          context 'for mentioned users' do
-            let(:todo_params) { { action: Todo::MENTIONED } }
-            let(:todos_for) { [member, author, guest] }
-            let(:todos_not_for) { [non_member, john_doe, skipped] }
-
-            include_examples 'todos creation'
-          end
-
-          context 'for directly addressed users' do
-            before do
-              epic.update!(description: description_directly_addressed)
-            end
-
-            let(:todo_params) { { action: Todo::DIRECTLY_ADDRESSED } }
-            let(:todos_for) { [member, author, guest] }
-            let(:todos_not_for) { [non_member, john_doe, skipped] }
-
-            include_examples 'todos creation'
-          end
-        end
-
-        context 'creates todos for group members when a group is mentioned' do
-          before do
-            epic.update!(description: group.to_reference)
-          end
-
-          let(:todo_params) { { action: Todo::DIRECTLY_ADDRESSED } }
-          let(:todos_for) { [member, guest, author] }
-          let(:todos_not_for) { [non_member, admin, john_doe] }
-
-          include_examples 'todos creation'
-        end
-      end
-
       describe '#update_epic' do
         let(:execute) { service.update_epic(epic, author, skip_users) }
 
@@ -403,38 +321,42 @@ RSpec.describe TodoService, feature_category: :notifications do
     end
   end
 
-  describe '#duo_core_access_granted' do
-    it 'creates a pending todo for multiple users if none exists' do
-      users = create_list(:user, 2)
-      user_with_pending_todo = create(:todo, :pending, :duo_core_access).user
+  describe "duo" do
+    let_it_be(:duo_bot) { ::Users::Internal.duo_code_review_bot }
 
-      expect_next_instance_of(::Users::UpdateTodoCountCacheService, users.map(&:id)) do |service_instance|
-        expect(service_instance).to receive(:execute).and_call_original
+    describe '#duo_core_access_granted' do
+      it 'creates a pending todo for multiple users if none exists' do
+        users = create_list(:user, 2)
+        user_with_pending_todo = create(:todo, :pending, :duo_core_access).user
+
+        expect_next_instance_of(::Users::UpdateTodoCountCacheService, users.map(&:id)) do |service_instance|
+          expect(service_instance).to receive(:execute).and_call_original
+        end
+
+        service.duo_core_access_granted(users + [user_with_pending_todo])
+
+        should_create_todo(user: users[0], author: duo_bot, target: users[0], action: Todo::DUO_CORE_ACCESS_GRANTED)
+        should_create_todo(user: users[1], author: duo_bot, target: users[1], action: Todo::DUO_CORE_ACCESS_GRANTED)
+        expect(users[0].todos.count).to eq(1)
+        expect(users[1].todos.count).to eq(1)
+        expect(user_with_pending_todo.todos.count).to eq(1)
       end
-
-      service.duo_core_access_granted(users + [user_with_pending_todo])
-
-      should_create_todo(user: users[0], author: users[0], target: users[0], action: Todo::DUO_CORE_ACCESS_GRANTED)
-      should_create_todo(user: users[1], author: users[1], target: users[1], action: Todo::DUO_CORE_ACCESS_GRANTED)
-      expect(users[0].todos.count).to eq(1)
-      expect(users[1].todos.count).to eq(1)
-      expect(user_with_pending_todo.todos.count).to eq(1)
     end
-  end
 
-  describe '#duo_pro_access_granted' do
-    it 'creates a pending todo for the user' do
-      service.duo_pro_access_granted(author)
+    describe '#duo_pro_access_granted' do
+      it 'creates a pending todo for the user' do
+        service.duo_pro_access_granted(author)
 
-      should_create_todo(user: author, author: author, target: author, action: Todo::DUO_PRO_ACCESS_GRANTED)
+        should_create_todo(user: author, author: duo_bot, target: author, action: Todo::DUO_PRO_ACCESS_GRANTED)
+      end
     end
-  end
 
-  describe '#duo_enterprise_access_granted' do
-    it 'creates a pending todo for the user' do
-      service.duo_enterprise_access_granted(author)
+    describe '#duo_enterprise_access_granted' do
+      it 'creates a pending todo for the user' do
+        service.duo_enterprise_access_granted(author)
 
-      should_create_todo(user: author, author: author, target: author, action: Todo::DUO_ENTERPRISE_ACCESS_GRANTED)
+        should_create_todo(user: author, author: duo_bot, target: author, action: Todo::DUO_ENTERPRISE_ACCESS_GRANTED)
+      end
     end
   end
 

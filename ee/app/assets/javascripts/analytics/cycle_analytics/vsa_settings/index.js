@@ -1,21 +1,27 @@
 import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 import { s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { parseBoolean, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
+import { defaultClient } from '~/analytics/shared/graphql/client';
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
 import VSASettingsApp from './components/app.vue';
+
+Vue.use(VueApollo);
 
 export default () => {
   const el = document.getElementById('js-vsa-settings-app');
   if (!el) return false;
 
   const {
-    isEditPage,
     vsaPath,
+    fullPath,
+    isProject,
     namespaceFullPath,
+    groupPath,
     defaultStages: rawDefaultStages,
     stageEvents: rawStageEvents,
-    valueStream: rawValueStream,
+    valueStreamGid,
   } = el.dataset;
 
   let stageEvents = [];
@@ -28,18 +34,6 @@ export default () => {
       message: s__('CycleAnalytics|Failed to parse stage events.'),
     });
     return false;
-  }
-
-  let valueStream = {};
-  if (rawValueStream) {
-    try {
-      valueStream = convertObjectPropsToCamelCase(JSON.parse(rawValueStream));
-    } catch (e) {
-      createAlert({
-        message: s__('CycleAnalytics|Failed to parse value stream.'),
-      });
-      return false;
-    }
   }
 
   let defaultStages = [];
@@ -57,20 +51,21 @@ export default () => {
     }
   }
 
+  const apolloProvider = new VueApollo({ defaultClient });
+
   return new Vue({
     el,
+    apolloProvider,
     provide: {
       vsaPath,
+      fullPath,
+      isProject: parseBoolean(isProject),
       namespaceFullPath,
+      groupPath,
       stageEvents,
-      valueStream,
+      valueStreamGid,
       defaultStages,
     },
-    render: (createElement) =>
-      createElement(VSASettingsApp, {
-        props: {
-          isEditing: parseBoolean(isEditPage),
-        },
-      }),
+    render: (createElement) => createElement(VSASettingsApp),
   });
 };

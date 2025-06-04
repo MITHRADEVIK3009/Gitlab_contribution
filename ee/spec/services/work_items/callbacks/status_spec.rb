@@ -3,151 +3,187 @@
 require 'spec_helper'
 
 RSpec.describe WorkItems::Callbacks::Status, feature_category: :team_planning do
-  let_it_be(:user) { create(:user) }
-  let_it_be(:reporter) { create(:user) }
+  let_it_be(:current_user) { create(:user) }
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
   let_it_be_with_reload(:work_item) { create(:work_item, :task, project: project) }
   let_it_be_with_reload(:unsupported_work_item) { create(:work_item, :ticket, project: project) }
 
-  let_it_be(:error_class) { ActiveRecord::RecordInvalid }
-
-  let(:original_status) { ::WorkItems::Statuses::SystemDefined::Status.find(1) }
-  let(:target_status) { ::WorkItems::Statuses::SystemDefined::Status.find(2) }
-
-  let(:current_user) { reporter }
+  let(:in_progress_status) { build(:work_item_system_defined_status, :in_progress) }
+  let(:done_status) { build(:work_item_system_defined_status, :done) }
+  let(:default_open_status) { build(:work_item_system_defined_status, :to_do) }
+  let(:item) { work_item }
   let(:params) { {} }
-  let(:callback) { described_class.new(issuable: work_item, current_user: current_user, params: params) }
+  let(:status_update_service) { instance_double(WorkItems::Widgets::Statuses::UpdateService) }
+
+  subject(:callback) { described_class.new(issuable: item, current_user: current_user, params: params) }
 
   before_all do
-    project.add_reporter(reporter)
+    project.add_reporter(current_user)
+  end
+
+  before do
+    stub_licensed_features(work_item_status: true)
   end
 
   def work_item_status
-    work_item.reload.current_status&.status
+    item.reload.current_status&.status
   end
 
-  shared_examples 'changes work item status' do
-    it 'updates work item status value' do
-      expect { subject }.to change { work_item_status }.to(target_status)
-    end
+  shared_examples 'does not call services to create current status record' do
+    it 'does not update the status' do
+      expect(Issues::ReopenService).not_to receive(:new)
+      expect(Issues::CloseService).not_to receive(:new)
+      expect(::WorkItems::Widgets::Statuses::UpdateService).not_to receive(:new)
 
-    it 'creates system note' do
-      expect { subject }.to change { work_item.notes.count }.by(1)
-
-      note = work_item.notes.first
-      expect(note.note).to eq(format("set status to **%{status_name}**", status_name: target_status.name))
-      expect(note.system_note_metadata.action).to eq('work_item_status')
+      after_save_callback
     end
   end
 
-  shared_examples 'preserves work item status' do
-    it 'does not change work item status value' do
-      expect { subject }
-        .to not_change { work_item_status }
-        .and not_change { work_item.updated_at }
+  shared_examples 'handle status for open state' do
+    context "when work items state is open" do
+      it "calls the status update service with a status with open state" do
+        expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+          .with(item, current_user, status)
+          .and_return(status_update_service)
+        expect(status_update_service).to receive(:execute)
+        expect(status.state).to eq(:open)
+
+        after_save_callback
+      end
     end
 
-    it 'does not create system notes' do
-      expect { subject }.to not_change { work_item.notes.count }
+    context "when work items state is closed" do
+      before do
+        item.close(current_user)
+      end
+
+      it "calls the reopen with a status with open state" do
+        expect(Issues::ReopenService).to receive_message_chain(:new, :execute).with(item, status: status)
+        expect(status.state).to eq(:open)
+
+        after_save_callback
+      end
     end
   end
 
-  shared_examples 'raises a callback error' do
-    it { expect { subject }.to raise_error(error_class, message) }
-  end
-
-  shared_examples 'when status feature is licensed' do
-    before do
-      stub_licensed_features(work_item_status: true)
-    end
-
-    context 'when status param is present and valid' do
-      let(:params) { { status: target_status } }
-
-      context 'when current status differs from target status' do
-        let_it_be_with_reload(:current_status) do
-          create(:work_item_current_status, work_item: work_item, system_defined_status_id: 1)
-        end
-
-        it_behaves_like 'changes work item status'
+  shared_examples 'handle status for closed state' do
+    context "when work items state is closed" do
+      before do
+        item.close(current_user)
       end
 
-      context 'when current status matches target status' do
-        let_it_be_with_reload(:current_status) do
-          create(:work_item_current_status, work_item: work_item, system_defined_status_id: 2)
-        end
+      it "calls the status update service with a status with closed state" do
+        expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+          .with(item, current_user, status)
+          .and_return(status_update_service)
+        expect(status_update_service).to receive(:execute)
+        expect(status.state).to eq(:closed)
 
-        it_behaves_like 'preserves work item status'
-      end
-
-      context 'when current status does not exist' do
-        it_behaves_like 'changes work item status'
-      end
-
-      context 'when work item type does not have lifecycle' do
-        let(:callback) do
-          described_class.new(issuable: unsupported_work_item, current_user: current_user, params: params)
-        end
-
-        it_behaves_like 'raises a callback error' do
-          let(:message) { "Validation failed: System defined status not allowed for this work item type" }
-        end
+        after_save_callback
       end
     end
 
-    context 'when status param is not present' do
-      let(:params) { {} }
+    context "when work items state is open" do
+      it "calls the close with an status with closed state" do
+        expect(Issues::CloseService).to receive_message_chain(:new, :execute).with(item, status: status)
+        expect(status.state).to eq(:closed)
 
-      it_behaves_like 'preserves work item status'
-
-      context 'when widget does not exist in type' do
-        before do
-          allow(callback).to receive(:excluded_in_new_type?).and_return(true)
-        end
-
-        it_behaves_like 'preserves work item status'
+        after_save_callback
       end
-    end
-
-    context 'when status param is of invalid type' do
-      let(:params) { { status: 'In progress' } }
-
-      it_behaves_like 'preserves work item status'
-    end
-
-    context 'when status param is is invalid status' do
-      let(:params) do
-        { status: ::WorkItems::Statuses::SystemDefined::Status.new(id: 99, name: 'Invalid') }
-      end
-
-      it_behaves_like 'raises a callback error' do
-        let(:message) do
-          "Validation failed: System defined status not provided or references non-existent system defined status"
-        end
-      end
-    end
-
-    context 'when user cannot admin_work_item' do
-      let(:current_user) { user }
-      let(:params) { { status: target_status } }
-
-      it_behaves_like 'preserves work item status'
     end
   end
 
-  shared_examples 'when status feature is unlicensed' do
-    before do
-      stub_licensed_features(work_item_status: false)
+  describe '.execute_without_params?' do
+    it 'returns true' do
+      expect(described_class.execute_without_params?).to be true
     end
-
-    it_behaves_like 'preserves work item status'
   end
 
   describe '#after_save' do
     subject(:after_save_callback) { callback.after_save }
 
-    it_behaves_like 'when status feature is licensed'
-    it_behaves_like 'when status feature is unlicensed'
+    context 'when user does not have permission' do
+      before do
+        allow(callback).to receive(:has_permission?).and_return(false)
+      end
+
+      it_behaves_like 'does not call services to create current status record'
+    end
+
+    context 'when work item is excluded in new type' do
+      before do
+        allow(callback).to receive(:excluded_in_new_type?).and_return(true)
+      end
+
+      it_behaves_like 'does not call services to create current status record'
+    end
+
+    context "when current stautus exist and params are empty" do
+      let!(:current_status) { create(:work_item_current_status, work_item: item) }
+
+      it_behaves_like 'does not call services to create current status record'
+    end
+
+    context "for system defined lifecycle" do
+      context "when params are empty" do
+        it_behaves_like 'handle status for open state' do
+          let(:status) { default_open_status }
+        end
+      end
+
+      context "when params are present" do
+        context "when status category has open state" do
+          let(:params) { { status: in_progress_status } }
+
+          it_behaves_like 'handle status for open state' do
+            let(:status) { in_progress_status }
+          end
+        end
+
+        context "when status category has closed state" do
+          let(:params) { { status: done_status } }
+
+          it_behaves_like 'handle status for closed state' do
+            let(:status) { done_status }
+          end
+        end
+      end
+    end
+
+    context "for custom lifecycle" do
+      let!(:status_lifecycle) do
+        create(:work_item_custom_lifecycle, namespace: group).tap do |lifecycle|
+          create(:work_item_type_custom_lifecycle, lifecycle: lifecycle, work_item_type: work_item.work_item_type)
+        end
+      end
+
+      let(:open_status) { status_lifecycle.default_open_status }
+      let(:closed_status) { status_lifecycle.default_closed_status }
+
+      context "when params are empty" do
+        it_behaves_like 'handle status for open state' do
+          let(:status) { open_status }
+        end
+      end
+
+      context "when params are present" do
+        context "when status category has open state" do
+          let(:params) { { status: open_status } }
+
+          it_behaves_like 'handle status for open state' do
+            let(:status) { open_status }
+          end
+        end
+
+        context "when status category has closed state" do
+          let(:params) { { status: closed_status } }
+
+          it_behaves_like 'handle status for closed state' do
+            let(:status) { closed_status }
+          end
+        end
+      end
+    end
   end
 end

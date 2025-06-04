@@ -22,7 +22,7 @@ variables:
     reports:
       dotenv: gl-auto-build-variables.env
 
-build_docker:
+build:
   <<: *build
   services:
     - name: 'docker:20.10.12-dind'

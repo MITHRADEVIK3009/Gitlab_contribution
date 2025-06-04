@@ -95,7 +95,7 @@ endif
 	@echo "${DIVIDER}"
 	@echo "Installing gitlab-org/gitlab Node.js packages"
 	@echo "${DIVIDER}"
-	$(Q)$(in_gitlab) ${YARN} install --pure-lockfile ${QQ}
+	$(Q)$(in_gitlab) yarn install --pure-lockfile
 	$(Q)touch $@
 
 .PHONY: gitlab-translations-unlock

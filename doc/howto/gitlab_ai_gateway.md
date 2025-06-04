@@ -73,13 +73,15 @@ If you do not set up Google Cloud Platform (GCP) correctly, you might not be abl
 
 Prerequisites:
 
-- Install the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install).
-- Optional. If you're using [`mise`](mise.md) for runtime version management, install `gcloud` using the version defined in [.tool-versions file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions#L3) :
+To proceed, the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) must be installed.
 
-```shell
-   mise install gcloud@_VERSION_
-   mise use gcloud@_VERSION_
-```    
+- If you're using [`mise`](mise.md) for runtime version management:
+gcloud should already be downloaded automatically.
+
+- If you're using `asdf`:
+You'll need to install gcloud manually using the [asdf-gcloud plugin](https://github.com/jthegedus/asdf-gcloud).
+
+You can find the required version of gcloud in the [.tool-versions file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions#L3).  
 
 To set up GCP, you can do either of the following:
 

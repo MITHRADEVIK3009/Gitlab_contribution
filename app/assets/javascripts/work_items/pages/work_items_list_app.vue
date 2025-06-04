@@ -153,6 +153,7 @@ export default {
     'workItemType',
     'initialEmail',
     'canCreateIssue',
+    'resetPath',
   ],
   props: {
     eeWorkItemUpdateCount: {

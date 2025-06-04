@@ -154,6 +154,7 @@ describeSkipVue3(skipReason, () => {
         timeTrackingLimitToHours: false,
         initialEmail: 'email@example.com',
         canCreateIssue: true,
+        resetPath: 'gitlab-test/new_issuable_address?issuable_type=issue',
         ...provide,
       },
       propsData: {

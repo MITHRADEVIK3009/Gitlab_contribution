@@ -49,7 +49,8 @@ RSpec.describe 'Auto-DevOps.gitlab-ci.yml', feature_category: :auto_devops do
 
         build_podman = pipeline.builds.find_by(name: 'build_podman')
         expect(String(build_podman.variables.to_hash['CI_JOB_IMAGE'])).to eql('${AUTO_BUILD_PODMAN_IMAGE}:${AUTO_BUILD_IMAGE_VERSION}')
-        expect(ExpandVariables.expand(build_podman.image.name, build_podman.variables.sort_and_expand)).to start_with("registry.gitlab.com/gitlab-org/cluster-integration/auto-build-image/podman")
+
+        expect(ExpandVariables.expand(build_podman.image.name, build_podman.variables.sort_and_expand_all)).to start_with("registry.gitlab.com/gitlab-org/cluster-integration/auto-build-image/podman")
       end
 
       context 'when the project is set for deployment to AWS' do

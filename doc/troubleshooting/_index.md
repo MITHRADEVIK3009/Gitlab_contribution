@@ -15,15 +15,6 @@ Before attempting the specific troubleshooting steps documented below, try runni
 
 For more information about how to update GDK, see [Update GDK](../gdk_commands.md#update-gdk).
 
-## Get the debug output
-
-The `gdk_debug` setting turns on debugging mode, which provides verbose output logs to help you fix errors.
-To get the debug output from `make` commands, append `gdk_debug=true`:
-
-  ```shell
-  make gdk_debug=true
-  ```
-
 ## Get help when troubleshooting
 
 In case you run into an issue which turns difficult to resolve by yourself, you can

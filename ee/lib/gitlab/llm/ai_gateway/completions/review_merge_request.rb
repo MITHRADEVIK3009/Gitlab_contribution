@@ -10,12 +10,18 @@ module Gitlab
 
           DRAFT_NOTES_COUNT_LIMIT = 50
           PRIORITY_THRESHOLD = 3
+          UNIT_PRIMITIVE = 'review_merge_request'
+          COMMENT_METRICS = %i[
+            total_comments
+            p1_comments
+            p2_comments
+            p3_comments
+            comments_with_valid_path
+            comments_with_valid_line
+            created_draft_notes
+          ].freeze
 
           class << self
-            def review_queued_msg
-              s_("DuoCodeReview|is reviewing your merge request and will let you know when it's finished")
-            end
-
             def resource_not_found_msg
               s_("DuoCodeReview|Can't access the merge request. When SAML single sign-on is enabled " \
                 "on a group or its parent, Duo Code Reviews can't be requested from the API. Request a " \
@@ -41,7 +47,8 @@ module Gitlab
 
             unless progress_note.present?
               Gitlab::ErrorTracking.track_exception(
-                StandardError.new("Unable to perform Duo Code Review: progress_note and resource not found")
+                StandardError.new("Unable to perform Duo Code Review: progress_note and resource not found"),
+                unit_primitive: UNIT_PRIMITIVE
               )
               return # Cannot proceed without both progress note and resource
             end
@@ -60,7 +67,7 @@ module Gitlab
             end
 
           rescue StandardError => error
-            Gitlab::ErrorTracking.track_exception(error)
+            Gitlab::ErrorTracking.track_exception(error, unit_primitive: UNIT_PRIMITIVE)
 
             update_progress_note(self.class.error_msg, with_todo: true) if progress_note.present?
 
@@ -97,6 +104,7 @@ module Gitlab
           def perform_review
             # Initialize ivar that will be populated as AI review diff hunks
             @draft_notes_by_priority = []
+            @comment_metrics = COMMENT_METRICS.index_with(0)
 
             diff_files = merge_request.ai_reviewable_diff_files
 
@@ -115,6 +123,8 @@ module Gitlab
             else
               publish_draft_notes
             end
+
+            log_comment_metrics
           end
 
           def process_files(diff_files, mr_diff_refs)
@@ -123,8 +133,8 @@ module Gitlab
 
             diff_files.each do |diff_file|
               diffs_and_paths[diff_file.new_path] = diff_file.raw_diff
-              # Skip newly added files since their content is already in the diff
-              next if diff_file.new_file?
+              # Skip newly added files and deleted files since their full content is already in the diff
+              next if diff_file.new_file? || diff_file.deleted_file?
               next unless include_file_content?
 
               content = diff_file.old_blob&.data
@@ -137,12 +147,20 @@ module Gitlab
             # TODO: move the file to ::Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::ResponseBodyParser
             parsed_body = ::Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::ResponseBodyParser
               .new(response.response_body)
-            comments_by_file = parsed_body.comments.group_by(&:file)
+            comments = parsed_body.comments
             @review_description = parsed_body.review_description
 
+            @comment_metrics[:total_comments] = comments.count
+            comments.each do |comment|
+              @comment_metrics[:"p#{comment.priority}_comments"] += 1 if comment.priority.in?(1..3)
+            end
+
+            comments_by_file = comments.group_by(&:file)
             diff_files.each do |diff_file|
               file_comments = comments_by_file[diff_file.new_path]
               next if file_comments.blank?
+
+              @comment_metrics[:comments_with_valid_path] += file_comments.count
 
               process_comments(file_comments, diff_file, mr_diff_refs)
             end
@@ -160,6 +178,7 @@ module Gitlab
                 Gitlab::AppLogger.info(
                   message: "Review request failed with files content, retrying without file content",
                   event: "review_merge_request_retry_without_content",
+                  unit_primitive: UNIT_PRIMITIVE,
                   merge_request_id: merge_request&.id,
                   error: response.errors
                 )
@@ -186,6 +205,8 @@ module Gitlab
               line = match_comment_to_diff_line(comment, diff_file.diff_lines)
 
               next unless line.present?
+
+              @comment_metrics[:comments_with_valid_line] += 1
 
               draft_note_params = build_draft_note_params(comment.content, diff_file, line, diff_refs)
               next unless draft_note_params.present?
@@ -221,7 +242,7 @@ module Gitlab
           def ai_client
             @ai_client ||= ::Gitlab::Llm::Anthropic::Client.new(
               user,
-              unit_primitive: "review_merge_request",
+              unit_primitive: UNIT_PRIMITIVE,
               tracking_context: tracking_context
             )
           end
@@ -229,6 +250,7 @@ module Gitlab
           def review_bot
             Users::Internal.duo_code_review_bot
           end
+          strong_memoize_attr :review_bot
 
           def merge_request
             # Fallback is needed to handle review state change as much as possible
@@ -262,6 +284,24 @@ module Gitlab
             response = ai_client.messages_complete(**summary_prompt)
 
             ::Gitlab::Llm::Anthropic::ResponseModifiers::ReviewMergeRequest.new(response)
+          end
+
+          def log_comment_metrics
+            return unless duo_code_review_logging_enabled?
+
+            Gitlab::AppLogger.info(
+              message: "LLM response comments metrics",
+              event: "review_merge_request_llm_response_comments",
+              unit_primitive: UNIT_PRIMITIVE,
+              merge_request_id: merge_request&.id,
+              total_comments: @comment_metrics[:total_comments],
+              p1_comments: @comment_metrics[:p1_comments],
+              p2_comments: @comment_metrics[:p2_comments],
+              p3_comments: @comment_metrics[:p3_comments],
+              comments_with_valid_path: @comment_metrics[:comments_with_valid_path],
+              comments_with_valid_line: @comment_metrics[:comments_with_valid_line],
+              created_draft_notes: @comment_metrics[:created_draft_notes]
+            )
           end
 
           def note_not_required?(response_modifier)
@@ -303,13 +343,11 @@ module Gitlab
           def create_progress_note
             return unless merge_request.present?
 
-            ::Notes::CreateService.new(
-              merge_request.project,
-              review_bot,
+            ::SystemNotes::MergeRequestsService.new(
               noteable: merge_request,
-              note: self.class.review_queued_msg,
-              system: true
-            ).execute
+              container: merge_request.project,
+              author: review_bot
+            ).duo_code_review_started
           end
 
           def update_progress_note(note, with_todo: false)
@@ -339,12 +377,15 @@ module Gitlab
 
           # rubocop: disable CodeReuse/ActiveRecord -- NOT a ActiveRecord object
           def trimmed_draft_note_params
-            # Filter out lower priority comments (< 3) and take only a limited
-            # number of reviews to minimize the review volume
-            @draft_notes_by_priority
-              .select { |note| note.first >= PRIORITY_THRESHOLD }
-              .take(DRAFT_NOTES_COUNT_LIMIT)
-              .map(&:last)
+            notes = @draft_notes_by_priority
+
+            unless Feature.enabled?(:duo_code_review_show_all_comments, user)
+              # Filter out lower priority comments (< 3) and take only a limited
+              # number of reviews to minimize the review volume
+              notes = notes.select { |note| note.first >= PRIORITY_THRESHOLD }
+            end
+
+            notes.take(DRAFT_NOTES_COUNT_LIMIT).map(&:last)
           end
           # rubocop: enable CodeReuse/ActiveRecord
 
@@ -366,6 +407,8 @@ module Gitlab
             end
 
             DraftNote.bulk_insert!(draft_notes, batch_size: 20)
+
+            @comment_metrics[:created_draft_notes] = draft_notes.count
 
             update_progress_note(summary_note(draft_notes))
 

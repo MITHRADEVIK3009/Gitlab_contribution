@@ -29,7 +29,7 @@ module WorkItemsHelper
       reset_path:
       resource_parent.is_a?(Project) ? new_issuable_address_project_path(resource_parent, issuable_type: 'issue') : nil,
       is_signed_in: current_user.present?.to_s,
-      show_new_work_item: can?(current_user, :create_work_item, group).to_s,
+      show_new_work_item: can?(current_user, :create_work_item, resource_parent).to_s,
       can_create_projects: can?(current_user, :create_projects, group).to_s,
       new_project_path: new_project_path(namespace_id: group&.id),
       group_id: group&.id,

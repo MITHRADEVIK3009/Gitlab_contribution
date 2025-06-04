@@ -25,15 +25,29 @@ RSpec.describe Security::AnalyzersStatus::ProcessArchivedEventsWorker, feature_c
 
       use_event
     end
+
+    it 'calls the RecalculateService with the project' do
+      expect(Security::AnalyzerNamespaceStatuses::RecalculateService).to receive(:execute)
+        .with(project.id, group, deleted_project: false)
+
+      use_event
+    end
   end
 
   context 'when the project does not exist' do
     before do
       allow(Project).to receive(:find_by_id).and_return(nil)
+      allow(Group).to receive(:find_by_id).and_return(nil)
     end
 
     it 'does not call the UpdateArchivedService' do
       expect(Security::AnalyzersStatus::UpdateArchivedService).not_to receive(:execute)
+
+      use_event
+    end
+
+    it 'does not call the RecalculateService' do
+      expect(Security::AnalyzerNamespaceStatuses::RecalculateService).not_to receive(:execute)
 
       use_event
     end

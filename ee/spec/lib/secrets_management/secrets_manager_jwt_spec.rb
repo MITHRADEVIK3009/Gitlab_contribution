@@ -34,7 +34,7 @@ RSpec.describe SecretsManagement::SecretsManagerJwt, feature_category: :secrets_
       allow(Labkit::Correlation::CorrelationId).to receive(:current_id).and_return('test-correlation-id')
     end
 
-    it 'includes the standard JWT claims' do
+    it 'includes the standard JWT claims', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/547360' do
       expect(payload).to include(
         iss: Gitlab.config.gitlab.url,
         iat: now,
@@ -109,7 +109,8 @@ RSpec.describe SecretsManagement::SecretsManagerJwt, feature_category: :secrets_
     context 'when project is not present' do
       let(:current_project) { nil }
 
-      it 'raises an error due to the delegation to namespace' do
+      it 'raises an error due to the delegation to namespace',
+        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/547364' do
         expect { payload }.to raise_error(NoMethodError)
       end
     end

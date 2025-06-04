@@ -43,6 +43,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :cronjob
+- :name: cronjob:ai_active_context_code_scheduling
+  :worker_name: Ai::ActiveContext::Code::SchedulingWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :cronjob
 - :name: cronjob:ai_active_context_migration
   :worker_name: Ai::ActiveContext::MigrationWorker
   :feature_category: :global_search
@@ -1233,6 +1243,16 @@
   :idempotent: false
   :tags: []
   :queue_namespace: :pipeline_default
+- :name: sbom_graphs:sbom_build_dependency_graph
+  :worker_name: Sbom::BuildDependencyGraphWorker
+  :feature_category: :dependency_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :cpu
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :sbom_graphs
 - :name: sbom_reports:sbom_ingest_reports
   :worker_name: Sbom::IngestReportsWorker
   :feature_category: :dependency_management
@@ -2613,6 +2633,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: namespaces_cascade_web_based_commit_signing_enabled
+  :worker_name: Namespaces::CascadeWebBasedCommitSigningEnabledWorker
+  :feature_category: :source_code_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: namespaces_free_user_cap_group_over_limit_notification
   :worker_name: Namespaces::FreeUserCap::GroupOverLimitNotificationWorker
   :feature_category: :user_management
@@ -3186,6 +3216,16 @@
   :queue_namespace:
 - :name: security_analyzers_status_process_archived_events
   :worker_name: Security::AnalyzersStatus::ProcessArchivedEventsWorker
+  :feature_category: :security_asset_inventories
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_analyzers_status_process_deleted_events
+  :worker_name: Security::AnalyzersStatus::ProcessDeletedEventsWorker
   :feature_category: :security_asset_inventories
   :has_external_dependencies: false
   :urgency: :low

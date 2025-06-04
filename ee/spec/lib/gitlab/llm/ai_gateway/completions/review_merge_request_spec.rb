@@ -138,14 +138,22 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           instance_double(Gitlab::Diff::File,
             new_path: 'UPDATED.md',
             new_file?: false,
+            deleted_file?: false,
             old_path: 'UPDATED.md',
             old_blob: updated_blob,
             raw_diff: '@@ -1,2 +1,2 @@ existing line'),
           instance_double(Gitlab::Diff::File,
             new_path: 'NEW.md',
             new_file?: true,
+            deleted_file?: false,
             old_path: 'NEW.md',
-            raw_diff: '@@ -0,0 +1,2 @@ new line')
+            raw_diff: '@@ -0,0 +1,2 @@ new line'),
+          instance_double(Gitlab::Diff::File,
+            new_path: 'DELETED.md',
+            new_file?: false,
+            deleted_file?: true,
+            old_path: 'DELETED.md',
+            raw_diff: '@@ -1,2 +0,0 @@ old line')
         ]
       end
 
@@ -179,7 +187,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         end
       end
 
-      it 'only includes original content of modified files (not new files)' do
+      it 'only includes original content of modified files (not new or deleted files)' do
         expect(review_prompt_class).to receive(:new).with(
           hash_including(
             mr_title: merge_request.title,
@@ -238,11 +246,11 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       let(:summary_answer) { 'Helpful review summary' }
       let(:summary_response) { { content: [{ text: summary_answer }] } }
 
-      it 'filters by priority and creates diff notes on new and updated files' do
+      it 'creates diff notes on new and updated files' do
         completion.execute
 
         diff_notes = merge_request.notes.diff_notes.authored_by(duo_code_review_bot).reorder(:id)
-        expect(diff_notes.count).to eq 3
+        expect(diff_notes.count).to eq 4
 
         first_note = diff_notes[0]
         expect(first_note.note).to eq 'Second comment with suggestions'
@@ -275,7 +283,10 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         })
 
         third_note = diff_notes[2]
-        expect(third_note.note).to eq <<~NOTE_CONTENT
+        expect(third_note.note).to eq 'Fourth comment with suggestions'
+
+        fourth_note = diff_notes[3]
+        expect(fourth_note.note).to eq <<~NOTE_CONTENT
           First comment with suggestions
           With additional line
           ```suggestion:-0+1
@@ -285,7 +296,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           Some more comments
         NOTE_CONTENT
 
-        expect(third_note.position.to_h).to eq({
+        expect(fourth_note.position.to_h).to eq({
           base_sha: diff_refs.base_sha,
           start_sha: diff_refs.start_sha,
           head_sha: diff_refs.head_sha,
@@ -299,6 +310,73 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         })
       end
 
+      context 'when duo_code_review_show_all_comments is disabled' do
+        before do
+          stub_feature_flags(duo_code_review_show_all_comments: false)
+        end
+
+        it 'filters by priority and creates diff notes on new and updated files' do
+          completion.execute
+
+          diff_notes = merge_request.notes.diff_notes.authored_by(duo_code_review_bot).reorder(:id)
+          expect(diff_notes.count).to eq 3
+
+          first_note = diff_notes[0]
+          expect(first_note.note).to eq 'Second comment with suggestions'
+          expect(first_note.position.to_h).to eq({
+            base_sha: diff_refs.base_sha,
+            start_sha: diff_refs.start_sha,
+            head_sha: diff_refs.head_sha,
+            old_path: 'NEW.md',
+            new_path: 'NEW.md',
+            position_type: 'text',
+            old_line: nil,
+            new_line: 1,
+            line_range: nil,
+            ignore_whitespace_change: false
+          })
+
+          second_note = diff_notes[1]
+          expect(second_note.note).to eq 'Third comment with suggestions'
+          expect(second_note.position.to_h).to eq({
+            base_sha: diff_refs.base_sha,
+            start_sha: diff_refs.start_sha,
+            head_sha: diff_refs.head_sha,
+            old_path: 'NEW.md',
+            new_path: 'NEW.md',
+            position_type: 'text',
+            old_line: nil,
+            new_line: 2,
+            line_range: nil,
+            ignore_whitespace_change: false
+          })
+
+          third_note = diff_notes[2]
+          expect(third_note.note).to eq <<~NOTE_CONTENT
+          First comment with suggestions
+          With additional line
+          ```suggestion:-0+1
+              first improved line
+                second improved line
+          ```
+          Some more comments
+          NOTE_CONTENT
+
+          expect(third_note.position.to_h).to eq({
+            base_sha: diff_refs.base_sha,
+            start_sha: diff_refs.start_sha,
+            head_sha: diff_refs.head_sha,
+            old_path: 'UPDATED.md',
+            new_path: 'UPDATED.md',
+            position_type: 'text',
+            old_line: nil,
+            new_line: 2,
+            line_range: nil,
+            ignore_whitespace_change: false
+          })
+        end
+      end
+
       it 'destroys progress note' do
         completion.execute
 
@@ -308,7 +386,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       it 'performs review and creates a note' do
         expect do
           completion.execute
-        end.to change { merge_request.notes.diff_notes.count }.by(3)
+        end.to change { merge_request.notes.diff_notes.count }.by(4)
           .and not_change { merge_request.notes.non_diff_notes.count }
 
         expect(merge_request.notes.non_diff_notes.last.note).to eq(summary_answer)
@@ -334,7 +412,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         let(:combined_review_response) do
           <<~RESPONSE
             <review>
-            <comment file="UPDATED.md" priority="2" old_line="" new_line="2">High priority comment</comment>
             </review>
           RESPONSE
         end
@@ -423,7 +500,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         it 'creates progress note and finish review as expected' do
           expect do
             completion.execute
-          end.to change { merge_request.notes.diff_notes.count }.by(3)
+          end.to change { merge_request.notes.diff_notes.count }.by(4)
             .and change { merge_request.notes.non_diff_notes.count }.by(1)
 
           expect(merge_request.notes.non_diff_notes.last.note).to eq(summary_answer)
@@ -436,7 +513,8 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
 
           it 'does not execute review and raise exception' do
             expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
-              StandardError.new("Unable to perform Duo Code Review: progress_note and resource not found")
+              StandardError.new("Unable to perform Duo Code Review: progress_note and resource not found"),
+              unit_primitive: 'review_merge_request'
             )
 
             expect do
@@ -591,8 +669,8 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           it 'creates a note with an error message' do
             completion.execute
 
-            expect(merge_request.notes.count).to eq 4
-            expect(merge_request.notes.diff_notes.count).to eq 3
+            expect(merge_request.notes.count).to eq 5
+            expect(merge_request.notes.diff_notes.count).to eq 4
             expect(merge_request.notes.non_diff_notes.last.note).to eq(described_class.error_msg)
           end
         end
@@ -603,8 +681,8 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           it 'creates a note with an error message' do
             completion.execute
 
-            expect(merge_request.notes.count).to eq 4
-            expect(merge_request.notes.diff_notes.count).to eq 3
+            expect(merge_request.notes.count).to eq 5
+            expect(merge_request.notes.diff_notes.count).to eq 4
             expect(merge_request.notes.non_diff_notes.last.note).to eq(described_class.error_msg)
           end
         end
@@ -615,8 +693,8 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           it 'creates a note with an error message' do
             completion.execute
 
-            expect(merge_request.notes.count).to eq 4
-            expect(merge_request.notes.diff_notes.count).to eq 3
+            expect(merge_request.notes.count).to eq 5
+            expect(merge_request.notes.diff_notes.count).to eq 4
             expect(merge_request.notes.non_diff_notes.last.note).to eq(described_class.error_msg)
           end
         end
@@ -729,10 +807,99 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
             hash_including(
               message: "Review request failed with files content, retrying without file content",
               event: "review_merge_request_retry_without_content",
+              unit_primitive: 'review_merge_request',
               merge_request_id: merge_request&.id,
               error: ["An unexpected error has occurred."]
             )
           )
+
+          completion.execute
+        end
+      end
+    end
+
+    context 'when logging LLM response comments metrics' do
+      let(:expected_hash) do
+        {
+          message: "LLM response comments metrics",
+          event: "review_merge_request_llm_response_comments",
+          unit_primitive: 'review_merge_request',
+          merge_request_id: merge_request.id,
+          total_comments: 0,
+          p1_comments: 0,
+          p2_comments: 0,
+          p3_comments: 0,
+          comments_with_valid_path: 0,
+          comments_with_valid_line: 0,
+          created_draft_notes: 0
+        }
+      end
+
+      before do
+        # Ignore other logs
+        allow(Gitlab::AppLogger).to receive(:info)
+      end
+
+      context 'with a successful response containing comments' do
+        let(:summary_response) { nil }
+        let(:combined_review_response) do
+          <<~RESPONSE
+            <review>
+            <comment file="UPDATED.md" priority="3" old_line="1" new_line="1">first comment</comment>
+            <comment file="UPDATED.md" priority="2" old_line="" new_line="2">second comment</comment>
+            <comment file="NEW.md" priority="1" old_line="" new_line="1">third comment</comment>
+            <comment file="NEW.md" priority="4" old_line="" new_line="2">comment with unknown priority</comment>
+            <comment file="NEW.md" priority="2" old_line="" new_line="3">comment with unknown line</comment>
+            <comment file="SOMETHINGRANDOM" priority="3" old_line="" new_line="3">comment with unknown filename</comment>
+            </review>
+          RESPONSE
+        end
+
+        it 'logs expected comment metrics' do
+          expect(Gitlab::AppLogger).to receive(:info).with(
+            hash_including(
+              expected_hash.merge(
+                total_comments: 6,
+                p1_comments: 1,
+                p2_comments: 2,
+                p3_comments: 2,
+                comments_with_valid_path: 5,
+                comments_with_valid_line: 4,
+                created_draft_notes: 4
+              )
+            )
+          )
+
+          completion.execute
+        end
+
+        context 'when duo_code_review_response_logging feature flag is disabled' do
+          before do
+            stub_feature_flags(duo_code_review_response_logging: false)
+          end
+
+          it 'does not log comment metrics' do
+            expect(Gitlab::AppLogger).not_to receive(:info).with(
+              hash_including(
+                message: "LLM response comments metrics",
+                event: "review_merge_request_llm_response_comments"
+              )
+            )
+
+            completion.execute
+          end
+        end
+      end
+
+      context 'with a successful response containing no comments' do
+        let(:combined_review_answer) do
+          <<~RESPONSE
+            <review></review>
+          RESPONSE
+        end
+
+        it 'log comment metrics' do
+          expect(Gitlab::AppLogger).to receive(:info).with(hash_including(expected_hash))
 
           completion.execute
         end

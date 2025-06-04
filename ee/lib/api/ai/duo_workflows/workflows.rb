@@ -34,13 +34,28 @@ module API
             forbidden!
           end
 
+          def authorize_feature_flag!
+            disabled =
+              case params[:workflow_definition]
+              when 'chat'
+                Feature.disabled?(:duo_agentic_chat, current_user)
+              when nil
+                Feature.disabled?(:duo_workflow, current_user) && Feature.disabled?(:duo_agentic_chat, current_user)
+              else
+                Feature.disabled?(:duo_workflow, current_user)
+              end
+
+            not_found! if disabled
+          end
+
           def start_workflow_params(workflow_id)
             {
               goal: params[:goal],
               workflow_definition: params[:workflow_definition],
               workflow_id: workflow_id,
               workflow_oauth_token: gitlab_oauth_token.plaintext_token,
-              workflow_service_token: duo_workflow_token[:token]
+              workflow_service_token: duo_workflow_token[:token],
+              use_service_account: params[:use_service_account]
             }
           end
 
@@ -69,7 +84,7 @@ module API
           end
 
           def create_workflow_params
-            declared_params(include_missing: false).except(:start_workflow)
+            declared_params(include_missing: false).except(:start_workflow, :use_service_account)
           end
 
           params :workflow_params do
@@ -93,6 +108,9 @@ module API
                 'When it is disabled Duo Workflow will always just run through the workflow without ever asking ' \
                 'for user input. Defaults to true.',
               documentation: { example: true }
+            optional :use_service_account, type: Boolean,
+              desc: 'Optional parameter to start the workflow CI pipeline using a service account.',
+              documentation: { example: true }
           end
         end
 
@@ -109,9 +127,13 @@ module API
                 ]
               end
 
+              params do
+                optional :workflow_definition, type: String, desc: 'workflow type based on its capability',
+                  documentation: { example: 'software_developer' }
+              end
+
               post do
-                not_found! unless Feature.enabled?(:duo_workflow, current_user) ||
-                  Feature.enabled?(:duo_agentic_chat, current_user)
+                authorize_feature_flag!
 
                 check_rate_limit!(:duo_workflow_direct_access, scope: current_user) do
                   render_api_error!(_('This endpoint has been requested too many times. Try again later.'), 429)

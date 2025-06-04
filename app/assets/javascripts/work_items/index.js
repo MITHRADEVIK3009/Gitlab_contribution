@@ -64,6 +64,7 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
     initialEmail,
     canCreateIssue,
     resetPath,
+    hasStatusFeature,
   } = el.dataset;
 
   const isGroup = workspaceType === WORKSPACE_GROUP;
@@ -79,10 +80,7 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
     breadcrumbParams.listPath = issuesListPath;
   }
 
-  injectVueAppBreadcrumbs(router, WorkItemBreadcrumb, apolloProvider, breadcrumbParams, {
-    // Cf. https://gitlab.com/gitlab-org/gitlab/-/merge_requests/186906
-    singleNavOptIn: true,
-  });
+  injectVueAppBreadcrumbs(router, WorkItemBreadcrumb, apolloProvider, breadcrumbParams);
 
   apolloProvider.clients.defaultClient.cache.writeQuery({
     query: activeDiscussionQuery,
@@ -140,6 +138,7 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
       initialEmail,
       canCreateIssue: parseBoolean(canCreateIssue),
       resetPath,
+      hasStatusFeature: parseBoolean(hasStatusFeature),
     },
     mounted() {
       performanceMarkAndMeasure({
@@ -155,7 +154,7 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
       return createElement(App, {
         props: {
           newCommentTemplatePaths: JSON.parse(newCommentTemplatePaths),
-          urlFullPath: fullPath,
+          rootPageFullPath: fullPath,
           withTabs,
         },
       });

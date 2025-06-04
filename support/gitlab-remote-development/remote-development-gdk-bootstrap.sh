@@ -12,7 +12,7 @@ SECONDS=0
 
 LOG_FILE="execution_times.log"
 PROJECT_PATH=/projects/gitlab-development-kit
-WORKSPACE_DIR_NAME=/workspace
+WORKSPACE_DIR_NAME="${WORKSPACE_DIR_NAME:-~/workspace}"
 
 measure_time() {
   local start=$SECONDS
@@ -51,6 +51,7 @@ clone_gitlab() {
 }
 
 copy_items_from_bootstrap() {
+  # This is bound to
   interesting_items=(
     ".cache"
     "clickhouse"
@@ -64,13 +65,14 @@ copy_items_from_bootstrap() {
     "gitlab-shell"
     ".gitlab-shell-bundle"
     ".gitlab-translations"
-    ".gitlab-yarn" 
+    ".gitlab-yarn"
     "localhost.crt"
     "localhost.key"
     "log"
     "pgbouncers"
     "postgresql"
     "Procfile"
+    "redis"
     "registry"
     "registry_host.crt"
     "registry_host.key"
@@ -78,7 +80,7 @@ copy_items_from_bootstrap() {
     "services"
     "sv"
   )
-  
+
   for item in "${interesting_items[@]}"; do
     echo "Moving bootstrapped GDK item: ${item}"
     rm -rf "${PROJECT_PATH}/${item}" || true
@@ -90,7 +92,7 @@ reconfigure_and_migrate() {
   install_gems
 
   gdk reconfigure
-  
+
   bundle exec rake gitlab-db-migrate
   gdk stop
 }

@@ -69,7 +69,9 @@ class SetupWorkspace
       'vite.enabled' => true,
       'vite.hot_module_reloading' => false,
       'webpack.enabled' => false,
-      'telemetry.environment' => 'remote-development'
+      'telemetry.environment' => 'remote-development',
+      'mise.enabled' => true,
+      'asdf.opt_out' => true
     }
 
     GDK.config.bury_multiple!(new_values)

@@ -2,13 +2,29 @@
 
 set -xeuo pipefail
 IFS=$'\n\t'
+TOOL_VERSION_MANAGER=${TOOL_VERSION_MANAGER:-mise}
 
 clone_gdk() {
   echo "# --- Clone GDK ---"
-  sudo mkdir -p "${WORKSPACE_DIR_NAME}/gitlab"
   sudo chown -R ${WORKSPACE_USER}:${WORKSPACE_USER} "${WORKSPACE_DIR_NAME}"
   cd "${WORKSPACE_DIR_NAME}"
   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git
+}
+
+configure_dependency_tooling() {
+  echo "# --- Configure dependency tooling ---"
+  if [[ "${TOOL_VERSION_MANAGER}" == "mise" ]]; then
+    cat << EOF > "./gdk.yml"
+---
+asdf:
+  opt_out: true
+mise:
+  enabled: true
+EOF
+  else
+    echo "asdf is unsupported in workspaces"
+    exit 1
+  fi
 }
 
 configure_gdk() {
@@ -23,12 +39,11 @@ configure_gdk() {
 
   [[ -n "${GIT_CHECKOUT_BRANCH:-}" ]] && git checkout "${GIT_CHECKOUT_BRANCH}"
 
+  configure_dependency_tooling
+
   make bootstrap
 
-  # Set asdf dir correctly
-  ASDF_DIR="${ASDF_DIR:-${HOME}/.asdf}"
-  # shellcheck source=/workspace/.asdf/asdf.sh
-  source "${ASDF_DIR}/asdf.sh"
+  eval "$(~/.local/bin/mise activate bash --shims)"
 
   configure_rails
   configure_go_projects

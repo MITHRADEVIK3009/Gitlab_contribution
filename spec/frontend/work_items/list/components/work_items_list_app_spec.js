@@ -152,6 +152,8 @@ describeSkipVue3(skipReason, () => {
         workItemType: null,
         hasIssueDateFilterFeature: false,
         timeTrackingLimitToHours: false,
+        initialEmail: 'email@example.com',
+        canCreateIssue: true,
         ...provide,
       },
       propsData: {

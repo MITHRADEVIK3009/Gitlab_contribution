@@ -18,7 +18,7 @@ This installation method is a simpler alternative to
 1. Run this Rake task from your GDK root directory and follow the prompts:
 
    ```shell
-   rake setup_ai_gateway
+   gdk rake setup_ai_gateway
    ```
 
    The prompts are:

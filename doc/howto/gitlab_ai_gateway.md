@@ -12,7 +12,6 @@ This installation method is a simpler alternative to
 
 - Access to [Google Cloud](#set-up-google-cloud-platform-in-ai-gateway).
 - Access to [Anthropic API](#set-up-anthropic-in-the-ai-gateway).
-- AI Gateway [tool dependencies](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions).
 
 ## Set up the AI Gateway
 

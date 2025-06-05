@@ -42,15 +42,64 @@ RSpec.describe Packages::Cargo::Package, type: :model, feature_category: :packag
       it { is_expected.to match_array([cargo_package]) }
     end
 
-    context 'for package name uniqueness' do
-      let_it_be(:package) { create(:cargo_package) }
+    # context 'for package uniqueness' do
+    #   let_it_be(:package) { create(:cargo_package) }
 
-      let(:new_package) do
-        build(:cargo_package, project: package.project, name: package.name)
+    #   let(:new_package) do
+    #     build(:cargo_package, project: package.project, name: package.name, version: package.version)
+    #   end
+
+    #   it 'does not allow cargo package with same name and version' do
+    #     expect(new_package).not_to be_valid
+    #   end
+    # end
+
+    context 'for package uniqueness' do
+      let_it_be(:existing_package) { create(:cargo_package) }
+
+      context 'when name and version are the same' do
+        let(:new_package) do
+          build(:cargo_package, project: existing_package.project, name: existing_package.name,
+            version: existing_package.version)
+        end
+
+        it 'is invalid' do
+          expect(new_package).not_to be_valid
+        end
       end
 
-      it 'does not allow cargo package with same name' do
-        expect(new_package).not_to be_valid
+      context 'when version is the same but name is different' do
+        let(:new_package) do
+          build(:cargo_package, project: existing_package.project, version: existing_package.version)
+        end
+
+        it 'is valid' do
+          expect(new_package).to be_valid
+        end
+      end
+
+      context 'when name is the same but version is different' do
+        let(:new_package) do
+          build(:cargo_package, project: existing_package.project, name: existing_package.name)
+        end
+
+        it 'is valid' do
+          expect(new_package).to be_valid
+        end
+      end
+
+      context 'when name and version are the same but build metadata is different' do
+        let(:existing_package) { create(:cargo_package, version: '1.0.0') }
+
+        let(:new_package) do
+          build(:cargo_package, project: existing_package.project, name: existing_package.name,
+            version: '1.0.0+build999')
+        end
+
+        it 'is invalid because build metadata is ignored in uniqueness' do
+          expect(new_package).not_to be_valid
+          expect(new_package.errors.to_a).to include("Package already exist")
+        end
       end
     end
 

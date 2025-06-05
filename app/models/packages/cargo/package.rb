@@ -18,7 +18,6 @@ module Packages
       }
 
       validate :cargo_reserved_name
-      validate :cargo_package_name_already_taken
       validate :cargo_package_version_already_taken
 
       scope :with_normalized_cargo_name, ->(name) do
@@ -39,19 +38,12 @@ module Packages
         end
       end
 
-      def cargo_package_name_already_taken
-        return unless project && name
-        return unless project&.package_already_taken?(name, version, package_type: :cargo)
-
-        errors.add(:base, _('Package already exists'))
-      end
-
       # Cargo doesn't treat versions with build metadata specially.
       def cargo_package_version_already_taken
         return unless project && name && version
         return unless project&.package_already_taken?(name, version.sub(/\+.*\z/, ''), package_type: :cargo)
 
-        errors.add(:base, _('Package version already exists'))
+        errors.add(:base, _('Package already exists'))
       end
     end
   end

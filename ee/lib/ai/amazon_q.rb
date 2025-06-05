@@ -28,16 +28,6 @@ module Ai
 
           return false if project.namespace.namespace_settings.duo_availability == :never_on
 
-          return true if project.project_setting.duo_features_enabled
-
-          if project.group
-            return false if project.group.self_and_ancestors.any? do |group|
-              group.namespace_settings&.duo_availability == :default_off
-            end
-          end
-
-          return false if project.namespace.namespace_settings.duo_availability == :default_off
-
           true
         end
       end

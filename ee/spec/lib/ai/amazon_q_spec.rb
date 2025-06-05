@@ -336,30 +336,4 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
     end
   end
 end
-      context 'with namespace settings overrides' do
-        before do
-          allow(described_class).to receive(:enabled?).and_return(true)
-          allow(::Gitlab::CurrentSettings.current_application_settings)
-            .to receive(:duo_availability).and_return(:default_on)
-          allow(group.namespace_settings).to receive(:duo_availability).and_return(:default_on)
-          allow(project.project_setting).to receive(:duo_features_enabled).and_return(true)
-          allow(Rails.cache).to receive(:fetch).and_yield
-        end
 
-        it 'returns false when namespace settings are never_on' do
-          allow(project.namespace.namespace_settings).to receive(:duo_availability).and_return(:never_on)
-          expect(described_class.feature_available_for_project?(project: project)).to be_falsey
-        end
-
-        it 'returns false when namespace settings are default_off and project settings are not enabled' do
-          allow(project.namespace.namespace_settings).to receive(:duo_availability).and_return(:default_off)
-          allow(project.project_setting).to receive(:duo_features_enabled).and_return(false)
-          expect(described_class.feature_available_for_project?(project: project)).to be_falsey
-        end
-
-        it 'returns true when namespace settings are default_off but project settings are enabled' do
-          allow(project.namespace.namespace_settings).to receive(:duo_availability).and_return(:default_off)
-          allow(project.project_setting).to receive(:duo_features_enabled).and_return(true)
-          expect(described_class.feature_available_for_project?(project: project)).to be_truthy
-        end
-      end

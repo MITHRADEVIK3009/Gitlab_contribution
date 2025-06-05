@@ -34,9 +34,9 @@ module EE
         isSecretsManagerAvailable: project.licensed_feature_available?(:native_secrets_management),
         requirementsAvailable: project.feature_available?(:requirements),
         licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
-        amazonQAvailable: Ai::AmazonQ.feature_enabled_for_project?(project: project),
+        amazonQAvailable: project.project_setting.duo_features_enabled?,
         amazonQAutoReviewEnabled: project.amazon_q_integration&.auto_review_enabled.present?,
-        duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
+        duoFeaturesLocked: duo_features_locked?(project),
         requestCveAvailable: ::Gitlab.com?,
         cveIdRequestHelpPath: help_page_path('user/application_security/cve_id_request.md'),
         sppRepositoryPipelineAccessLocked: project.project_setting.spp_repository_pipeline_access_locked?,
@@ -424,6 +424,11 @@ module EE
       end
 
       pipelines
+    end
+
+    def duo_features_locked?(project)
+      !::Ai::AmazonQ.feature_available_for_project?(project: project) ||
+        project.project_setting.duo_features_enabled_locked?
     end
 
     def vulnerability_quota_information(project)

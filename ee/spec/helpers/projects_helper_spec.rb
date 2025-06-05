@@ -1023,4 +1023,41 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       end
     end
   end
+
+  describe '#duo_features_locked?' do
+    let_it_be(:project) { create(:project) }
+    
+    context 'when AmazonQ is not available for the project' do
+      before do
+        allow(::Ai::AmazonQ).to receive(:feature_available_for_project?).with(project: project).and_return(false)
+        allow(project.project_setting).to receive(:duo_features_enabled_locked?).and_return(false)
+      end
+      
+      it 'returns true' do
+        expect(helper.duo_features_locked?(project)).to be_truthy
+      end
+    end
+    
+    context 'when project setting has duo_features_enabled_locked?' do
+      before do
+        allow(::Ai::AmazonQ).to receive(:feature_available_for_project?).with(project: project).and_return(true)
+        allow(project.project_setting).to receive(:duo_features_enabled_locked?).and_return(true)
+      end
+      
+      it 'returns true' do
+        expect(helper.duo_features_locked?(project)).to be_truthy
+      end
+    end
+    
+    context 'when AmazonQ is available and duo_features are not locked' do
+      before do
+        allow(::Ai::AmazonQ).to receive(:feature_available_for_project?).with(project: project).and_return(true)
+        allow(project.project_setting).to receive(:duo_features_enabled_locked?).and_return(false)
+      end
+      
+      it 'returns false' do
+        expect(helper.duo_features_locked?(project)).to be_falsey
+      end
+    end
+  end
 end

@@ -20,4 +20,5 @@ Rake::Task.prepend(Support::Rake::TaskWithSpinner)
 Rake::Task.prepend(Support::Rake::TaskWithLogger)
 Rake::Task.prepend(Support::Rake::TaskWithTelemetry)
 
-GDK::Output.warn('Please use "gdk rake [...]" instead of "bundle exec rake [...]".') if ENV['_']&.end_with?('/bundle') || $PROGRAM_NAME.end_with?('/rspec')
+# Only show warning when running rake commands with bundle exec, not for rspec
+GDK::Output.warn('Please use "gdk rake [...]" instead of "bundle exec rake [...]".') if ENV['_']&.end_with?('/bundle') && $PROGRAM_NAME.end_with?('/rake')

@@ -4,13 +4,17 @@ import DuoChatFeedbackModal from 'ee/ai/components/duo_chat_feedback_modal.vue';
 import Tracking from '~/tracking';
 import { s__ } from '~/locale';
 
+// Define constants for tracking
+export const EVENT_CATEGORY = 'amazon_q_code_review_feedback';
+export const EVENT_ACTION = 'amazon_q';
+
 export default {
   name: 'AmazonQCodeReviewFeedback',
   components: {
     GlDisclosureDropdownItem,
     FeedbackModal: DuoChatFeedbackModal,
   },
-  mixins: [Tracking.mixin()],
+  mixins: [Tracking.mixin({ category: EVENT_CATEGORY })],
   props: {
     noteId: {
       type: [String, Number],
@@ -29,8 +33,7 @@ export default {
   },
   methods: {
     trackFeedback({ feedbackOptions, extendedFeedback } = {}) {
-      this.track('amazon_q_code_review_feedback', {
-        action: 'amazon_q',
+      this.track(EVENT_ACTION, {
         label: 'code_review_feedback',
         property: feedbackOptions,
         extra: {

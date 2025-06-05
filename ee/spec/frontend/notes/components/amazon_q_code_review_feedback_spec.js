@@ -1,6 +1,6 @@
 import { shallowMount, nextTick } from '@vue/test-utils';
 import { GlDisclosureDropdownItem } from '@gitlab/ui';
-import AmazonQCodeReviewFeedback from 'ee/notes/components/amazon_q_code_review_feedback.vue';
+import AmazonQCodeReviewFeedback, { EVENT_CATEGORY, EVENT_ACTION } from 'ee/notes/components/amazon_q_code_review_feedback.vue';
 import DuoChatFeedbackModal from 'ee/ai/components/duo_chat_feedback_modal.vue';
 
 describe('AmazonQCodeReviewFeedback', () => {
@@ -36,7 +36,7 @@ describe('AmazonQCodeReviewFeedback', () => {
     expect(showSpy).toHaveBeenCalled();
   });
 
-  it('tracks feedback when submitted', () => {
+  it('tracks feedback when submitted with correct event category and action', () => {
     const trackSpy = jest.spyOn(wrapper.vm, 'track');
     const feedbackData = {
       feedbackOptions: ['helpful'],
@@ -45,8 +45,7 @@ describe('AmazonQCodeReviewFeedback', () => {
     
     wrapper.findComponent(DuoChatFeedbackModal).vm.$emit('feedback-submitted', feedbackData);
     
-    expect(trackSpy).toHaveBeenCalledWith('amazon_q_code_review_feedback', {
-      action: 'amazon_q',
+    expect(trackSpy).toHaveBeenCalledWith(EVENT_ACTION, {
       label: 'code_review_feedback',
       property: feedbackData.feedbackOptions,
       extra: {
@@ -75,5 +74,13 @@ describe('AmazonQCodeReviewFeedback', () => {
     await nextTick();
     
     expect(wrapper.findComponent(GlDisclosureDropdownItem).exists()).toBe(false);
+  });
+
+  it('defines EVENT_CATEGORY as amazon_q_code_review_feedback', () => {
+    expect(EVENT_CATEGORY).toBe('amazon_q_code_review_feedback');
+  });
+
+  it('defines EVENT_ACTION as amazon_q', () => {
+    expect(EVENT_ACTION).toBe('amazon_q');
   });
 });

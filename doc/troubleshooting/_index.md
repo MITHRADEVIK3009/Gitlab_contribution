@@ -5,12 +5,12 @@ title: Troubleshooting GDK
 Many problems caused by switching branches can be resolved by updating Node.js
 modules, Ruby gems, and performing database migrations.
 
-Before attempting the specific troubleshooting steps documented below, try running the following commands first:
+Before attempting the specific troubleshooting steps documented below,
+try running the following command first. It performs a `gdk update` but
+for your current branch.
 
   ```shell
-  cd <gdk-dir>/gitlab
-  yarn install && bundle install
-  bundle exec rails db:migrate RAILS_ENV=development
+  gdk switch HEAD
   ```
 
 For more information about how to update GDK, see [Update GDK](../gdk_commands.md#update-gdk).

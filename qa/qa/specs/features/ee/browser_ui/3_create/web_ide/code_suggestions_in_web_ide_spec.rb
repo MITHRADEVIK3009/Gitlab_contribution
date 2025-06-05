@@ -97,12 +97,16 @@ module QA
             end
 
             context 'when seat is not assigned', :ai_gateway_no_seat_assigned do
-              it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451486'
+              # Code suggestions is included with Duo Core
+              it_behaves_like 'a code completion suggestion',
+                'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451486'
             end
           end
 
           context 'with no Duo Enterprise add-on', :ai_gateway_no_add_on do
-            it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452450'
+            # Code suggestions is included with Duo Core
+            it_behaves_like 'a code completion suggestion',
+              'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452450'
           end
         end
 

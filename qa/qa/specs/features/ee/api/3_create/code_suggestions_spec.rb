@@ -177,12 +177,14 @@ module QA
               end
 
               context 'when seat is not assigned', :ai_gateway_no_seat_assigned do
-                include_examples 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451487'
+                # Code suggestions is included with Duo Core
+                include_examples 'indirect code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451487'
               end
             end
 
             context 'with no Duo Enterprise add-on', :ai_gateway_no_add_on do
-              include_examples 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452448'
+              # Code suggestions is included with Duo Core
+              include_examples 'indirect code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452448'
             end
           end
 

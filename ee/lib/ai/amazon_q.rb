@@ -23,6 +23,7 @@ module Ai
         expires_in: 1.hour) do
           return false unless enabled?
           return false if application_settings.duo_never_on?
+          return false if project.namespace.namespace_settings.duo_availability == :never_on
 
           if project.group
             ancestors = project.group.self_and_ancestors_with_namespace_settings.reverse
@@ -30,8 +31,6 @@ module Ai
               return false if group.namespace_settings&.duo_availability == :never_on
             end
           end
-
-          return false if project.namespace.namespace_settings.duo_availability == :never_on
 
           true
         end

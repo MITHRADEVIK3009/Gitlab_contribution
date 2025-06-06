@@ -21,8 +21,9 @@ module Ai
           return false if application_settings.duo_never_on?
 
           if project.group
-            return false if project.group.self_and_ancestors.any? do |group|
-              group.namespace_settings&.duo_availability == :never_on
+            ancestors = project.group.self_and_ancestors.reverse
+            ancestors.each do |group|
+              return false if group.namespace_settings&.duo_availability == :never_on
             end
           end
 

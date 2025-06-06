@@ -63,22 +63,23 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
     let_it_be(:project) { create(:project, group: group) }
 
     context 'with various combinations of settings' do
-      where(:enabled, :app_duo_availability, :group_duo_availability, :project_duo_features_enabled, :namespace_duo_availability, :result) do
-        false | :default_on  | :default_on  | true  | :default_on  | false
-        true  | :never_on    | :default_on  | true  | :default_on  | false
-        true  | :default_on  | :never_on    | true  | :default_on  | false
-        true  | :default_on  | :default_on  | true  | :default_on  | true
-        true  | :default_off | :default_on  | true  | :default_on  | true
-        true  | :default_on  | :default_off | true  | :default_on  | true
-        true  | :default_off | :default_off | true  | :default_on  | true
-        true  | :default_on  | :default_on  | false | :default_on  | true
-        true  | :default_off | :default_on  | false | :default_on  | false
-        true  | :default_on  | :default_off | false | :default_on  | false
-        true  | :default_off | :default_off | false | :default_on  | false
-        true  | :default_on  | :default_on  | true  | :never_on    | false
-        true  | :default_on  | :default_on  | true  | :default_off | false
-        true  | :default_on  | :default_on  | false | :never_on    | false
-        true  | :default_on  | :default_on  | false | :default_off | false
+      where(:enabled, :app_duo_availability, :app_duo_never_on, :group_duo_availability, :project_duo_features_enabled, :namespace_duo_availability, :result) do
+        false | :default_on  | false | :default_on  | true  | :default_on  | false
+        true  | :never_on    | false | :default_on  | true  | :default_on  | false
+        true  | :default_on  | true  | :default_on  | true  | :default_on  | false
+        true  | :default_on  | false | :never_on    | true  | :default_on  | false
+        true  | :default_on  | false | :default_on  | true  | :default_on  | true
+        true  | :default_off | false | :default_on  | true  | :default_on  | true
+        true  | :default_on  | false | :default_off | true  | :default_on  | true
+        true  | :default_off | false | :default_off | true  | :default_on  | true
+        true  | :default_on  | false | :default_on  | false | :default_on  | true
+        true  | :default_off | false | :default_on  | false | :default_on  | false
+        true  | :default_on  | false | :default_off | false | :default_on  | false
+        true  | :default_off | false | :default_off | false | :default_on  | false
+        true  | :default_on  | false | :default_on  | true  | :never_on    | false
+        true  | :default_on  | false | :default_on  | true  | :default_off | false
+        true  | :default_on  | false | :default_on  | false | :never_on    | false
+        true  | :default_on  | false | :default_on  | false | :default_off | false
       end
 
       with_them do
@@ -86,6 +87,8 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
           allow(described_class).to receive(:enabled?).and_return(enabled)
           allow(::Gitlab::CurrentSettings.current_application_settings)
             .to receive(:duo_availability).and_return(app_duo_availability)
+          allow(::Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:duo_never_on?).and_return(app_duo_never_on)
           allow(group.namespace_settings).to receive(:duo_availability).and_return(group_duo_availability)
           allow(project.project_setting).to receive(:duo_features_enabled).and_return(project_duo_features_enabled)
           allow(project.namespace.namespace_settings).to receive(:duo_availability).and_return(namespace_duo_availability)
@@ -138,7 +141,7 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
         end
       end
 
-      context 'when parent group has duo_availability set to default_off but direct group has default_on' do
+      context 'when parent group has duo_availability set to never_on' do
         let_it_be(:parent_group) { create(:group) }
         let_it_be(:child_group) { create(:group, parent: parent_group) }
         let_it_be(:project_in_child) { create(:project, group: child_group) }
@@ -147,9 +150,11 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
           allow(described_class).to receive(:enabled?).and_return(true)
           allow(::Gitlab::CurrentSettings.current_application_settings)
             .to receive(:duo_availability).and_return(:default_on)
-          allow(parent_group.namespace_settings).to receive(:duo_availability).and_return(:default_off)
+          allow(::Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:duo_never_on?).and_return(false)
+          allow(parent_group.namespace_settings).to receive(:duo_availability).and_return(:never_on)
           allow(child_group.namespace_settings).to receive(:duo_availability).and_return(:default_on)
-          allow(project_in_child.project_setting).to receive(:duo_features_enabled).and_return(false)
+          allow(project_in_child.project_setting).to receive(:duo_features_enabled).and_return(true)
           allow(project_in_child.namespace.namespace_settings).to receive(:duo_availability).and_return(:default_on)
           allow(Rails.cache).to receive(:fetch).and_yield
         end
@@ -337,3 +342,21 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
   end
 end
 
+      context 'when application settings have duo_never_on? set to true' do
+        let(:project_without_group) { build(:project, group: nil) }
+
+        before do
+          allow(described_class).to receive(:enabled?).and_return(true)
+          allow(::Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:duo_availability).and_return(:default_on)
+          allow(::Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:duo_never_on?).and_return(true)
+          allow(project_without_group.project_setting).to receive(:duo_features_enabled).and_return(true)
+          allow(project_without_group.namespace.namespace_settings).to receive(:duo_availability).and_return(:default_on)
+          allow(Rails.cache).to receive(:fetch).and_yield
+        end
+
+        it 'returns false regardless of other settings' do
+          expect(described_class.feature_available_for_project?(project: project_without_group)).to be(false)
+        end
+      end

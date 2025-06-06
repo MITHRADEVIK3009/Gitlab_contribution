@@ -20,8 +20,7 @@ _postgresql-seed-dbs-heading:
 	@echo "${DIVIDER}"
 
 .PHONY: _postgresql-environment
-_postgresql-environment: Procfile postgresql/data postgresql-geo/data postgresql-geo/data/gitlab.conf
-	$(Q)gdk start db
+_postgresql-environment: Procfile postgresql/data postgresql-geo/data postgresql-geo/data/gitlab.conf ensure-databases-running
 
 .PHONY: _postgresql-seed-rails
 _postgresql-seed-rails: _postgresql-environment

@@ -31,6 +31,10 @@ add_tool_initializer() {
   local shell_file="$1"
   local init_command="$2"
 
+  if [[ "${shell_file}" == "${HOME}/.zshrc" && ! -f "${shell_file}" ]]; then
+    shell_file="${HOME}/.zprofile"
+  fi
+
   [[ -f "${shell_file}" ]] && {
     if ! grep -Fq "${init_command}" "${shell_file}"; then
       echo -e "\n# Added by GDK bootstrap\n${init_command}" >> "${shell_file}"

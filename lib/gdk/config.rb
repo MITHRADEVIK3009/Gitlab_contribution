@@ -412,7 +412,7 @@ module GDK
         string(:sslmode) { 'disable' }
       end
 
-      string(:version) { 'v4.14.0-gitlab' }
+      string(:version) { 'v4.23.1-gitlab' }
     end
 
     settings :object_store do

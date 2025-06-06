@@ -25,9 +25,7 @@ RSpec.describe 'rake preflight-checks', :hide_output do
     let(:messages) { ['error message'] }
 
     it 'exits with an error message' do
-      expect { task.execute }
-        .to output(/error message/).to_stderr
-        .and raise_error(RuntimeError, 'Preflight checks failed')
+      expect { task.execute }.to raise_error(GDK::UserInteractionRequired, /error message/)
 
       expect(checker).to have_received(:check_all)
     end

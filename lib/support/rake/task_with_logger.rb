@@ -41,6 +41,8 @@ module Support
               warn e.backtrace
             end
 
+            raise if e.is_a?(GDK::UserInteractionRequired)
+
             error = LoggerError.new(self, e, logger)
 
             attachment = { filename: "log/#{name}.txt", bytes: GDK::ConfigRedactor.new.redact_logfile(logger.tail(max_lines: 100, exclude_gems: false)) }

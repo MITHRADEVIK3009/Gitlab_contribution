@@ -1714,38 +1714,6 @@ RSpec.describe GDK::Config do
         end
       end
 
-      describe 'topology_service' do
-        describe '#enabled' do
-          it 'defaults to true' do
-            expect(config.gitlab.topology_service.enabled).to be(true)
-          end
-        end
-
-        describe '#address' do
-          it 'defaults to the localhost:grpc_port' do
-            expect(config.gitlab.topology_service.address).to eq("gdk.example.com:9095")
-          end
-        end
-
-        describe 'certificate files' do
-          let(:certs_directory) { "/home/git/gdk/gitlab-topology-service/tmp/certs" }
-
-          it 'they default to the certificate files in the temp directory' do
-            expect(config.gitlab.topology_service.ca_file).to eq(Pathname.new(File.join(certs_directory, "ca-cert.pem")))
-            expect(config.gitlab.topology_service.certificate_file).to eq(Pathname.new(File.join(certs_directory, "client-cert.pem")))
-            expect(config.gitlab.topology_service.private_key_file).to eq(Pathname.new(File.join(certs_directory, "client-key.pem")))
-          end
-        end
-      end
-
-      describe 'cell' do
-        describe '#cell_id' do
-          it 'defaults to 1' do
-            expect(config.gitlab.cell.id).to eq(1)
-          end
-        end
-      end
-
       describe 'puma' do
         describe 'threads_min' do
           it 'is 1 by default' do
@@ -1898,6 +1866,86 @@ RSpec.describe GDK::Config do
       describe '#sidekiq_routing_rules' do
         it 'defaults to routing all to the default queue' do
           expect(config.gitlab.rails_background_jobs.sidekiq_routing_rules).to eq([["*", "default"]])
+        end
+      end
+    end
+
+    describe 'cell' do
+      describe '#cell_id' do
+        it 'defaults to 1' do
+          expect(config.gitlab.cell.id).to eq(1)
+        end
+      end
+
+      describe 'topology_service_client' do
+        describe '#enabled' do
+          it 'defaults to true' do
+            expect(config.gitlab.cell.topology_service_client.enabled).to be(true)
+          end
+
+          context 'replacing the default value' do
+            before do
+              yaml['gitlab'] = {
+                'cell' => {
+                  'topology_service_client' => {
+                    'enabled' => false
+                  }
+                }
+              }
+            end
+
+            it { expect(config.gitlab.cell.topology_service_client.enabled).to be(false) }
+          end
+        end
+
+        describe '#address' do
+          it 'defaults to the localhost:grpc_port' do
+            expect(config.gitlab.cell.topology_service_client.address).to eq("gdk.example.com:9095")
+          end
+
+          context 'replacing the default value' do
+            before do
+              yaml['gitlab'] = {
+                'cell' => {
+                  'topology_service_client' => {
+                    'address' => '127.0.0.1:6000'
+                  }
+                }
+              }
+            end
+
+            it { expect(config.gitlab.cell.topology_service_client.address).to eq('127.0.0.1:6000') }
+          end
+        end
+
+        describe 'certificate files' do
+          let(:certs_directory) { "/home/git/gdk/gitlab-topology-service/tmp/certs" }
+
+          it 'they default to the certificate files in the temp directory' do
+            expect(config.gitlab.cell.topology_service_client.ca_file).to eq(Pathname.new(File.join(certs_directory, "ca-cert.pem")))
+            expect(config.gitlab.cell.topology_service_client.certificate_file).to eq(Pathname.new(File.join(certs_directory, "client-cert.pem")))
+            expect(config.gitlab.cell.topology_service_client.private_key_file).to eq(Pathname.new(File.join(certs_directory, "client-key.pem")))
+          end
+
+          context 'replacing the default value' do
+            before do
+              yaml['gitlab'] = {
+                'cell' => {
+                  'topology_service_client' => {
+                    'ca_file' => 'custom-ca-cert.pem',
+                    'private_key_file' => 'custom-client-key.pem',
+                    'certificate_file' => 'custom-client-cert.pem'
+                  }
+                }
+              }
+            end
+
+            it 'reflects the changes in the config' do
+              expect(config.gitlab.cell.topology_service_client.ca_file).to eq(Pathname.new('custom-ca-cert.pem'))
+              expect(config.gitlab.cell.topology_service_client.private_key_file).to eq(Pathname.new('custom-client-key.pem'))
+              expect(config.gitlab.cell.topology_service_client.certificate_file).to eq(Pathname.new('custom-client-cert.pem'))
+            end
+          end
         end
       end
     end
@@ -3524,11 +3572,47 @@ RSpec.describe GDK::Config do
       it 'defaults to true' do
         expect(config.gitlab_topology_service.enabled).to be(true)
       end
+
+      context 'replacing the default value' do
+        before do
+          yaml['gitlab_topology_service'] = {
+            'enabled' => false
+          }
+        end
+
+        it { expect(config.gitlab_topology_service.enabled).to be(false) }
+      end
+    end
+
+    describe '#auto_update' do
+      it 'defaults to true' do
+        expect(config.gitlab_topology_service.auto_update).to be(true)
+      end
+
+      context 'replacing the default value' do
+        before do
+          yaml['gitlab_topology_service'] = {
+            'auto_update' => false
+          }
+        end
+
+        it { expect(config.gitlab_topology_service.auto_update).to be(false) }
+      end
     end
 
     describe '#grpc_port' do
       it 'defaults to 9095' do
         expect(config.gitlab_topology_service.grpc_port).to eq(9095)
+      end
+
+      context 'replacing the default value' do
+        before do
+          yaml['gitlab_topology_service'] = {
+            'grpc_port' => 6000
+          }
+        end
+
+        it { expect(config.gitlab_topology_service.grpc_port).to eq(6000) }
       end
     end
 
@@ -3536,15 +3620,41 @@ RSpec.describe GDK::Config do
       it 'defaults to 9096' do
         expect(config.gitlab_topology_service.rest_port).to eq(9096)
       end
+
+      context 'replacing the default value' do
+        before do
+          yaml['gitlab_topology_service'] = {
+            'rest_port' => 6000
+          }
+        end
+
+        it { expect(config.gitlab_topology_service.rest_port).to eq(6000) }
+      end
     end
 
     describe 'certificate files' do
       let(:certs_directory) { "/home/git/gdk/gitlab-topology-service/tmp/certs" }
 
       it 'they default to the certificate files in the temp directory' do
-        expect(config.gitlab.topology_service.ca_file).to eq(Pathname.new(File.join(certs_directory, "ca-cert.pem")))
-        expect(config.gitlab.topology_service.certificate_file).to eq(Pathname.new(File.join(certs_directory, "client-cert.pem")))
-        expect(config.gitlab.topology_service.private_key_file).to eq(Pathname.new(File.join(certs_directory, "client-key.pem")))
+        expect(config.gitlab_topology_service.certificate_file).to eq(Pathname.new(File.join(certs_directory, "server-cert.pem")))
+        expect(config.gitlab_topology_service.key_file).to eq(Pathname.new(File.join(certs_directory, "server-key.pem")))
+        expect(config.gitlab_topology_service.client_certificate_file).to eq(Pathname.new(File.join(certs_directory, "client-cert.pem")))
+      end
+
+      context 'replacing the default value' do
+        before do
+          yaml['gitlab_topology_service'] = {
+            'certificate_file' => 'custom-cert.pem',
+            'key_file' => 'custom-key.pem',
+            'client_certificate_file' => 'custom-client-cert.pem'
+          }
+        end
+
+        it 'reflects the changes in the config' do
+          expect(config.gitlab_topology_service.certificate_file).to eq(Pathname.new('custom-cert.pem'))
+          expect(config.gitlab_topology_service.key_file).to eq(Pathname.new('custom-key.pem'))
+          expect(config.gitlab_topology_service.client_certificate_file).to eq(Pathname.new('custom-client-cert.pem'))
+        end
       end
     end
   end

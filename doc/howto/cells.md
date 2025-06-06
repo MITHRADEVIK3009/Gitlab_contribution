@@ -105,14 +105,14 @@ Here's an example config with cell-specific configuration being overridden:
 
    ```yaml
    cells:
-     enabled: true
-     instance_count: 1
-     instances:
-       config: # Only for cell-2
+      enabled: true
+      instance_count: 1
+      instances:
+      - config: # Only for cell-2
          gitlab:
-           rails:
-             session_store:
-               session_cookie_token_prefix: abcd
+            rails:
+               session_store:
+                  session_cookie_token_prefix: abcd
    ```
 
 1. Run `gdk cells up`.
@@ -147,8 +147,8 @@ Which is when the legacy cell becomes part of the cluster.
 But if for some reason it's needed to exclude the primary cell, to simulate prior phases (Phases 3 - 5), you can
 follow the following steps.
 
-1. Disable Topology service client for the primary cell by running `gdk config set gitlab.topology_service.enabled false`
-1. Enable Topology service client for all the rest of cells in your primary `gdk.yml` by having something looks like this:
+1. Disable the Topology Service client for the primary cell by running `gdk config set gitlab.cell.topology_service_client.enabled false`
+1. Enable Topology Service client for all other cells in your primary `gdk.yml` by enabling it for each cell:
 so your `gdk.yml` can look like this:
 
     ```yaml
@@ -157,9 +157,10 @@ so your `gdk.yml` can look like this:
       instance_count: 1
       instances:
       - config:
-          gitlab:
-            topology_service:
-              enabled: true
+         gitlab:
+            cell:
+               topology_service_client:
+                  enabled: true
     ```
 
     Overriding specific configuration in additional is explained in details in a previous section in this documentation file.
@@ -264,11 +265,11 @@ gdk restart
 
 ### Topology Service configuration
 
-In the GitLab Rails app, the topology service is configured in the `config/gitlab.yml` file using
-the GDK setting `gitlab.topology_service`.
+In the GitLab Rails app, the topology service client is configured in the `config/gitlab.yml` file using
+the GDK setting `gitlab.cell.topology_service_client`.
 
 If `gitlab_topology_service.enabled` is `true` and thus the Topology Service is enabled, then the
-GDK configuration setting `gitlab.topology_service.*` will point by default to the Topology Service.
+GDK configuration setting `gitlab.cell.topology_service_client.*` will point by default to the Topology Service.
 
-You can override the settings under `gitlab.topology_service` to point them to another Topology
-Service. These settings are inherited by all the cells.
+You can override the client settings under `gitlab.cell.topology_service_client` to point it to another Topology
+Service.

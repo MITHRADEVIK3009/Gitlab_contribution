@@ -71,18 +71,18 @@ RSpec.describe CellManager do
             cell:
               id: 2
               database: { skip_sequence_alteration: false }
+              topology_service_client:
+                address: other address
+                enabled: true
+                ca_file: #{GDK.config.gitlab.cell.topology_service_client.ca_file}
+                private_key_file: #{GDK.config.gitlab.cell.topology_service_client.private_key_file}
+                certificate_file: #{GDK.config.gitlab.cell.topology_service_client.certificate_file}
             rails:
               port: #{GDK.config.port}
               hostname: #{GDK.config.hostname}
               session_store:
                 unique_cookie_key_postfix: false
                 session_cookie_token_prefix: cell-2
-            topology_service:
-              address: other address
-              enabled: true
-              ca_file: #{GDK.config.gitlab.topology_service.ca_file}
-              private_key_file: #{GDK.config.gitlab.topology_service.private_key_file}
-              certificate_file: #{GDK.config.gitlab.topology_service.certificate_file}
         YAML
       end
 
@@ -100,18 +100,18 @@ RSpec.describe CellManager do
             cell:
               id: 3
               database: { skip_sequence_alteration: false }
+              topology_service_client:
+                address: #{GDK.config.gitlab.cell.topology_service_client.address}
+                enabled: true
+                ca_file: other ca_file
+                private_key_file: #{GDK.config.gitlab.cell.topology_service_client.private_key_file}
+                certificate_file: #{GDK.config.gitlab.cell.topology_service_client.certificate_file}
             rails:
               port: #{GDK.config.port}
               hostname: #{GDK.config.hostname}
               session_store:
                 unique_cookie_key_postfix: false
                 session_cookie_token_prefix: cell-3
-            topology_service:
-              address: #{GDK.config.gitlab.topology_service.address}
-              enabled: true
-              ca_file: other ca_file
-              private_key_file: #{GDK.config.gitlab.topology_service.private_key_file}
-              certificate_file: #{GDK.config.gitlab.topology_service.certificate_file}
         YAML
       end
 
@@ -129,18 +129,18 @@ RSpec.describe CellManager do
             cell:
               id: 4
               database: { skip_sequence_alteration: false }
+              topology_service_client:
+                address: #{GDK.config.gitlab.cell.topology_service_client.address}
+                enabled: true
+                ca_file: #{GDK.config.gitlab.cell.topology_service_client.ca_file}
+                private_key_file: #{GDK.config.gitlab.cell.topology_service_client.private_key_file}
+                certificate_file: #{GDK.config.gitlab.cell.topology_service_client.certificate_file}
             rails:
               hostname: #{GDK.config.hostname}
               port: #{GDK.config.port}
               session_store:
                 unique_cookie_key_postfix: false
                 session_cookie_token_prefix: cell-4
-            topology_service:
-              address: #{GDK.config.gitlab.topology_service.address}
-              enabled: true
-              ca_file: #{GDK.config.gitlab.topology_service.ca_file}
-              private_key_file: #{GDK.config.gitlab.topology_service.private_key_file}
-              certificate_file: #{GDK.config.gitlab.topology_service.certificate_file}
         YAML
       end
 
@@ -161,12 +161,14 @@ RSpec.describe CellManager do
             instances:
             - config:
                 gitlab:
-                  topology_service:
-                    address: other address
+                  cell:
+                    topology_service_client:
+                      address: other address
             - config:
                 gitlab:
-                  topology_service:
-                    ca_file: other ca_file
+                  cell:
+                    topology_service_client:
+                      ca_file: other ca_file
                 gitlab_topology_service:
                   enabled: true
             - # cell 4 has no overrides

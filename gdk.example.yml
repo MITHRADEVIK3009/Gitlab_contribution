@@ -123,6 +123,12 @@ gitlab:
     database:
       skip_sequence_alteration: true
     id: 1
+    topology_service_client:
+      address: 127.0.0.1:9095
+      ca_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/ca-cert.pem"
+      certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-cert.pem"
+      enabled: true
+      private_key_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-key.pem"
   default_branch: master
   dir: "/home/git/gdk/gitlab"
   gitaly_disable_request_limits: false
@@ -176,12 +182,6 @@ gitlab:
     - cronjob
     timeout: 10
     verbose: false
-  topology_service:
-    address: 127.0.0.1:9095
-    ca_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/ca-cert.pem"
-    certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-cert.pem"
-    enabled: true
-    private_key_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-key.pem"
 gitlab_ai_gateway:
   auto_update: true
   enabled: false

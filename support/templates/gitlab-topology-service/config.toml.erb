@@ -1,6 +1,6 @@
 env = "development"
 
-<%- if config.gitlab.topology_service.enabled -%>
+<%- if config.gitlab.cell.topology_service_client.enabled -%>
 [[cells]]
 id = <%= config.gitlab.cell.id %>
 address = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>"

@@ -847,18 +847,17 @@ production: &base
     # Default is '.gitlab_workhorse_secret' relative to Rails.root (i.e. root of the GitLab app).
     # secret_file: /home/git/gitlab/.gitlab_workhorse_secret
 
-  <%- if config.gitlab.topology_service.enabled -%>
+  <%- if config.gitlab.cell.topology_service_client.enabled -%>
   cell:
     enabled: true
     id: <%= config.gitlab.cell.id %>
     database:
       skip_sequence_alteration: <%= config.gitlab.cell.database.skip_sequence_alteration %>
     topology_service_client:
-      enabled: true
-      address: <%= config.gitlab.topology_service.address %>
-      ca_file: <%= config.gitlab.topology_service.ca_file %>
-      private_key_file: <%= config.gitlab.topology_service.private_key_file %>
-      certificate_file: <%= config.gitlab.topology_service.certificate_file %>
+      address: <%= config.gitlab.cell.topology_service_client.address %>
+      ca_file: <%= config.gitlab.cell.topology_service_client.ca_file %>
+      private_key_file: <%= config.gitlab.cell.topology_service_client.private_key_file %>
+      certificate_file: <%= config.gitlab.cell.topology_service_client.certificate_file %>
   <%- end -%>
 
   gitlab_kas:

@@ -177,7 +177,7 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
       it 'caches the result' do
         expect(Rails.cache).to receive(:fetch).with(
           ["amazon_q_available", project.id, project.updated_at, 
-           project.group&.self_and_ancestors&.map { |g| g.namespace_settings&.updated_at },
+           project.group&.self_and_ancestors_with_namespace_settings&.map { |g| g.namespace_settings&.updated_at },
            ::Gitlab::CurrentSettings.current_application_settings.updated_at],
           expires_in: 1.hour
         ).and_return(true)

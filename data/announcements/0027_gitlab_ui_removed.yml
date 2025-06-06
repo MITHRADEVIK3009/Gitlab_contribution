@@ -1,0 +1,6 @@
+---
+header: GitLab UI service removed from GDK
+body: |
+  GDK has been updated to remove the GitLab UI service.
+
+  If you run into any issues or have feedback, please share them here: <https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2728>.

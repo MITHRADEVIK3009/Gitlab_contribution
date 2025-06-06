@@ -35,7 +35,6 @@ namespace :reconfigure do
     gitlab-elasticsearch-indexer-setup
     gitlab-k8s-agent-setup
     gitlab-pages-setup
-    gitlab-ui-setup
     gitlab-zoekt-setup
     grafana-setup
     object-storage-setup

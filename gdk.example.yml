@@ -269,9 +269,6 @@ gitlab_topology_service:
   grpc_port: 9095
   key_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/server-key.pem"
   rest_port: 9096
-gitlab_ui:
-  auto_update: true
-  enabled: false
 grafana:
   enabled: false
   port: 4000
@@ -519,7 +516,6 @@ repositories:
   gitlab_runner: https://gitlab.com/gitlab-org/gitlab-runner.git
   gitlab_shell: https://gitlab.com/gitlab-org/gitlab-shell.git
   gitlab_topology_service: https://gitlab.com/gitlab-org/cells/topology-service.git
-  gitlab_ui: https://gitlab.com/gitlab-org/gitlab-ui.git
   gitlab_zoekt_indexer: https://gitlab.com/gitlab-org/gitlab-zoekt-indexer.git
   omnibus_gitlab: https://gitlab.com/gitlab-org/omnibus-gitlab.git
   openbao_internal: https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal.git

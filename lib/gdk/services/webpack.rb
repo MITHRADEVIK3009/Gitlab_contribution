@@ -28,8 +28,7 @@ module GDK
           DEV_SERVER_PORT: config.webpack.port,
           DEV_SERVER_PUBLIC_ADDR: config.webpack.__dev_server_public,
           DEV_SERVER_HOST: config.webpack.host,
-          DEV_SERVER_ALLOWED_HOSTS: config.webpack.allowed_hosts.join(','),
-          GITLAB_UI_WATCH: config.gitlab_ui?
+          DEV_SERVER_ALLOWED_HOSTS: config.webpack.allowed_hosts.join(',')
         }.compact
       end
     end

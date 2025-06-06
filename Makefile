@@ -112,7 +112,6 @@ docs-gitlab-com-setup \
 gitlab-elasticsearch-indexer-setup \
 gitlab-k8s-agent-setup \
 gitlab-pages-setup \
-gitlab-ui-setup \
 gitlab-workhorse-setup \
 gitlab-zoekt-setup \
 gitlab-ai-gateway-setup \
@@ -188,7 +187,6 @@ unlock-dependency-installers:
 	.gitlab-bundle \
 	.gitlab-shell-bundle \
 	.gitlab-yarn \
-	.gitlab-ui-yarn \
 	.gitlab-lefthook
 
 gdk.yml:

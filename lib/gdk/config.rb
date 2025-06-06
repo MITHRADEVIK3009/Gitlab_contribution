@@ -128,7 +128,6 @@ module GDK
       string(:gitlab_shell) { 'https://gitlab.com/gitlab-org/gitlab-shell.git' }
       string(:gitlab_topology_service) { 'https://gitlab.com/gitlab-org/cells/topology-service.git' }
       string(:gitlab_runner) { 'https://gitlab.com/gitlab-org/gitlab-runner.git' }
-      string(:gitlab_ui) { 'https://gitlab.com/gitlab-org/gitlab-ui.git' }
       string(:gitlab_zoekt_indexer) { 'https://gitlab.com/gitlab-org/gitlab-zoekt-indexer.git' }
       string(:omnibus_gitlab) { 'https://gitlab.com/gitlab-org/omnibus-gitlab.git' }
       string(:openbao_internal) { 'https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal.git' }
@@ -336,11 +335,6 @@ module GDK
         array(:allowed_scopes) { [] }
       end
       string(:__version) { ConfigHelper.version_from(config, 'gitlab/GITLAB_SHELL_VERSION') }
-    end
-
-    settings :gitlab_ui do
-      bool(:enabled) { false }
-      bool(:auto_update) { true }
     end
 
     settings :rails_web do

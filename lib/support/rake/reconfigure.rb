@@ -36,7 +36,6 @@ module Support
           make_task('gitlab-observability-backend-setup', enabled: config.gitlab_observability_backend?),
           make_task('gitlab-k8s-agent-setup', enabled: config.gitlab_k8s_agent?),
           make_task('gitlab-pages-setup', enabled: config.gitlab_pages?),
-          make_task('gitlab-ui-setup', enabled: config.gitlab_ui?),
           make_task('gitlab-zoekt-setup', enabled: config.zoekt?),
           make_task('grafana-setup', enabled: config.grafana?),
           make_task('object-storage-setup', enabled: config.object_store?),

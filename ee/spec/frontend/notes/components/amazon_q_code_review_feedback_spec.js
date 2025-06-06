@@ -1,4 +1,4 @@
-import { shallowMount, nextTick } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
 import { GlDisclosureDropdownItem } from '@gitlab/ui';
 import AmazonQCodeReviewFeedback, { EVENT_CATEGORY, EVENT_ACTION } from 'ee/notes/components/amazon_q_code_review_feedback.vue';
 import DuoChatFeedbackModal from 'ee/ai/components/duo_chat_feedback_modal.vue';
@@ -28,7 +28,7 @@ describe('AmazonQCodeReviewFeedback', () => {
   });
 
   it('renders the feedback modal', () => {
-    expect(wrapper.find('[ref="feedbackModal"]').exists()).toBe(true);
+    expect(wrapper.findComponent(DuoChatFeedbackModal).exists()).toBe(true);
   });
 
   it('shows the feedback modal when button is clicked', () => {
@@ -47,7 +47,7 @@ describe('AmazonQCodeReviewFeedback', () => {
       extendedFeedback: 'Great review!',
     };
     
-    wrapper.find('[ref="feedbackModal"]').vm.$emit('feedback-submitted', feedbackData);
+    wrapper.findComponent(DuoChatFeedbackModal).vm.$emit('feedback-submitted', feedbackData);
     
     expect(trackSpy).toHaveBeenCalledWith(EVENT_ACTION, {
       label: 'code_review_feedback',
@@ -63,7 +63,7 @@ describe('AmazonQCodeReviewFeedback', () => {
   it('sets feedbackReceived to true after feedback is submitted', () => {
     expect(wrapper.vm.feedbackReceived).toBe(false);
     
-    wrapper.find('[ref="feedbackModal"]').vm.$emit('feedback-submitted', {
+    wrapper.findComponent(DuoChatFeedbackModal).vm.$emit('feedback-submitted', {
       feedbackOptions: ['helpful'],
     });
     
@@ -71,11 +71,8 @@ describe('AmazonQCodeReviewFeedback', () => {
   });
 
   it('does not show the feedback button after feedback is received', async () => {
-    wrapper.find('[ref="feedbackModal"]').vm.$emit('feedback-submitted', {
-      feedbackOptions: ['helpful'],
-    });
-    
-    await nextTick();
+    wrapper.setData({ feedbackReceived: true });
+    await wrapper.vm.$nextTick();
     
     expect(wrapper.findComponent(GlDisclosureDropdownItem).exists()).toBe(false);
   });

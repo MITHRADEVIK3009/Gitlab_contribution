@@ -30,7 +30,6 @@ import {
 import NoteActions from './note_actions.vue';
 import NoteBody from './note_body.vue';
 import NoteHeader from './note_header.vue';
-import AmazonQCodeReviewFeedbackDropdown from 'ee/notes/components/amazon_q_code_review_feedback_dropdown.vue';
 
 export default {
   name: 'NoteableNote',
@@ -42,7 +41,6 @@ export default {
     TimelineEntryItem,
     GlAvatarLink,
     GlAvatar,
-    AmazonQCodeReviewFeedbackDropdown,
   },
   directives: {
     SafeHtml,
@@ -508,12 +506,6 @@ export default {
           </template>
           <span v-if="commit" v-safe-html="actionText"></span>
         </note-header>
-        <amazon-q-code-review-feedback-dropdown
-          v-if="isAmazonQCodeReview"
-          :note-id="note.id"
-          :note-author-id="authorId"
-          class="gl-ml-3"
-        />
         <note-actions
           :author="author"
           :author-id="authorId"

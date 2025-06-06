@@ -30,6 +30,7 @@ import {
 import NoteActions from './note_actions.vue';
 import NoteBody from './note_body.vue';
 import NoteHeader from './note_header.vue';
+import AmazonQCodeReviewFeedbackDropdown from 'ee/notes/components/amazon_q_code_review_feedback_dropdown.vue';
 
 export default {
   name: 'NoteableNote',
@@ -41,6 +42,7 @@ export default {
     TimelineEntryItem,
     GlAvatarLink,
     GlAvatar,
+    AmazonQCodeReviewFeedbackDropdown,
   },
   directives: {
     SafeHtml,
@@ -173,8 +175,12 @@ export default {
     },
     isAmazonQCodeReview() {
       // Check if this is an Amazon Q code review note
-      const reviewMessage = s__("AmazonQ|I'm reviewing this merge request for security vulnerabilities");
-      return this.note.note?.includes(reviewMessage) && this.note.author?.username === 'amazon-q';
+      const reviewMessage = s__(
+        "AmazonQ|I'm reviewing this merge request for security vulnerabilities",
+      );
+      const isReviewNote =
+        this.note.note?.includes(reviewMessage) && this.note.author?.username === 'amazon-q';
+      return isReviewNote;
     },
     noteAnchorId() {
       return `note_${this.note.id}`;
@@ -502,6 +508,12 @@ export default {
           </template>
           <span v-if="commit" v-safe-html="actionText"></span>
         </note-header>
+        <amazon-q-code-review-feedback-dropdown
+          v-if="isAmazonQCodeReview"
+          :note-id="note.id"
+          :note-author-id="authorId"
+          class="gl-ml-3"
+        />
         <note-actions
           :author="author"
           :author-id="authorId"

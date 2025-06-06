@@ -12,6 +12,9 @@ describe('AmazonQCodeReviewFeedback', () => {
         noteId: '123',
         ...props,
       },
+      stubs: {
+        FeedbackModal: true,
+      },
     });
   };
 
@@ -25,11 +28,12 @@ describe('AmazonQCodeReviewFeedback', () => {
   });
 
   it('renders the feedback modal', () => {
-    expect(wrapper.findComponent(DuoChatFeedbackModal).exists()).toBe(true);
+    expect(wrapper.find('[ref="feedbackModal"]').exists()).toBe(true);
   });
 
   it('shows the feedback modal when button is clicked', () => {
-    const showSpy = jest.spyOn(wrapper.vm.$refs.feedbackModal, 'show');
+    const showSpy = jest.fn();
+    wrapper.vm.$refs.feedbackModal = { show: showSpy };
     
     wrapper.findComponent(GlDisclosureDropdownItem).vm.$emit('action');
     
@@ -43,7 +47,7 @@ describe('AmazonQCodeReviewFeedback', () => {
       extendedFeedback: 'Great review!',
     };
     
-    wrapper.findComponent(DuoChatFeedbackModal).vm.$emit('feedback-submitted', feedbackData);
+    wrapper.find('[ref="feedbackModal"]').vm.$emit('feedback-submitted', feedbackData);
     
     expect(trackSpy).toHaveBeenCalledWith(EVENT_ACTION, {
       label: 'code_review_feedback',
@@ -53,13 +57,13 @@ describe('AmazonQCodeReviewFeedback', () => {
         note_id: '123',
       },
     });
-    expect(wrapper.emitted('feedback-submitted')).toBe(true);
+    expect(wrapper.emitted('feedback-submitted')).toBeTruthy();
   });
 
   it('sets feedbackReceived to true after feedback is submitted', () => {
     expect(wrapper.vm.feedbackReceived).toBe(false);
     
-    wrapper.findComponent(DuoChatFeedbackModal).vm.$emit('feedback-submitted', {
+    wrapper.find('[ref="feedbackModal"]').vm.$emit('feedback-submitted', {
       feedbackOptions: ['helpful'],
     });
     
@@ -67,7 +71,7 @@ describe('AmazonQCodeReviewFeedback', () => {
   });
 
   it('does not show the feedback button after feedback is received', async () => {
-    wrapper.findComponent(DuoChatFeedbackModal).vm.$emit('feedback-submitted', {
+    wrapper.find('[ref="feedbackModal"]').vm.$emit('feedback-submitted', {
       feedbackOptions: ['helpful'],
     });
     

@@ -20,6 +20,11 @@ export default {
       type: [String, Number],
       required: true,
     },
+    noteAuthorId: {
+      type: [String, Number],
+      required: false,
+      default: null,
+    },
   },
   data() {
     return {
@@ -53,20 +58,18 @@ export default {
 </script>
 
 <template>
-  <div>
-    <gl-disclosure-dropdown-item
-      v-if="!feedbackReceived"
-      data-testid="amazon-q-feedback-button"
-      @action="showFeedbackModal"
-    >
-      <template #list-item>
-        {{ feedbackText }}
-      </template>
-    </gl-disclosure-dropdown-item>
-    <feedback-modal
-      v-if="!feedbackReceived"
-      ref="feedbackModal"
-      @feedback-submitted="trackFeedback"
-    />
-  </div>
+  <gl-disclosure-dropdown-item
+    v-if="!feedbackReceived"
+    data-testid="amazon-q-feedback-button"
+    @action="showFeedbackModal"
+  >
+    <template #list-item>
+      {{ feedbackText }}
+    </template>
+  </gl-disclosure-dropdown-item>
+  <feedback-modal
+    v-if="!feedbackReceived"
+    ref="feedbackModal"
+    @feedback-submitted="trackFeedback"
+  />
 </template>

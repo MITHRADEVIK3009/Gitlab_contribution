@@ -159,8 +159,8 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
           allow(Rails.cache).to receive(:fetch).and_yield
         end
 
-        it 'checks all ancestors and returns false' do
-          expect(described_class.feature_available_for_project?(project: project_in_child)).to be_falsey
+        it 'does not check ancestors and returns true' do
+          expect(described_class.feature_available_for_project?(project: project_in_child)).to be_truthy
         end
       end
     end
@@ -176,8 +176,7 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
 
       it 'caches the result' do
         expect(Rails.cache).to receive(:fetch).with(
-          ["amazon_q_available", project.id, project.updated_at, 
-           project.group&.self_and_ancestors_with_namespace_settings&.map { |g| g.namespace_settings&.updated_at },
+          ["amazon_q_available", project.id, project.updated_at,
            ::Gitlab::CurrentSettings.current_application_settings.updated_at],
           expires_in: 1.hour
         ).and_return(true)
@@ -189,25 +188,6 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
         expect(Rails.cache).to receive(:fetch).once.and_return(true)
 
         2.times { described_class.feature_available_for_project?(project: project) }
-      end
-    end
-
-    context 'with performance optimizations', :performance do
-      let_it_be(:parent_group) { create(:group) }
-      let_it_be(:child_group) { create(:group, parent: parent_group) }
-      let_it_be(:project_in_child) { create(:project, group: child_group) }
-
-      before do
-        allow(described_class).to receive(:enabled?).and_return(true)
-        allow(::Gitlab::CurrentSettings.current_application_settings)
-          .to receive(:duo_availability).and_return(:default_on)
-        allow(Rails.cache).to receive(:fetch).and_yield
-      end
-
-      it 'efficiently checks ancestors' do
-        expect(child_group).to receive(:self_and_ancestors).once.and_call_original
-
-        described_class.feature_available_for_project?(project: project_in_child)
       end
     end
   end

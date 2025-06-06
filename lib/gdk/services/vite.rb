@@ -31,7 +31,6 @@ module GDK
 
       def env
         e = {
-          GITLAB_UI_WATCH: config.gitlab_ui?,
           VITE_RUBY_PORT: config.vite.port
         }
 

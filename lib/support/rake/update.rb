@@ -33,7 +33,6 @@ module Support
         CORE_TARGETS.map { |target| make_task(target) }
       end
 
-      # rubocop:disable Metrics/AbcSize
       def self.optional_tasks(config)
         [
           make_task('gitlab-http-router-update', enabled: config.gitlab_http_router.enabled?),
@@ -42,7 +41,6 @@ module Support
           make_task('gitlab-elasticsearch-indexer-update', enabled: config.elasticsearch.enabled?),
           make_task('gitlab-k8s-agent-update', enabled: config.gitlab_k8s_agent.enabled?),
           make_task('gitlab-pages-update', enabled: config.gitlab_pages.enabled?),
-          make_task('gitlab-ui-update', enabled: config.gitlab_ui.enabled?),
           make_task('gitlab-zoekt-update', enabled: config.zoekt.enabled?),
           make_task('gitlab-ai-gateway-update', enabled: config.gitlab_ai_gateway.enabled?),
           make_task('grafana-update', enabled: config.grafana.enabled?),
@@ -56,7 +54,6 @@ module Support
           make_task('nats-update', enabled: config.nats.enabled?)
         ]
       end
-      # rubocop:enable Metrics/AbcSize
 
       def self.make_task(target, enabled: true)
         MakeTask.new(target: target, enabled: enabled)

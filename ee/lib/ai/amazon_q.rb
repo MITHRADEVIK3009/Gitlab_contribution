@@ -16,7 +16,11 @@ module Ai
       end
 
       def feature_available_for_project?(project:)
-        Rails.cache.fetch(["amazon_q_available", project.id, project.updated_at], expires_in: 1.hour) do
+        Rails.cache.fetch(
+          ["amazon_q_available", project.id, project.updated_at,
+           project.group&.self_and_ancestors&.map { |g| g.namespace_settings&.updated_at },
+           ::Gitlab::CurrentSettings.current_application_settings.updated_at],
+        expires_in: 1.hour) do
           return false unless enabled?
           return false if application_settings.duo_never_on?
 

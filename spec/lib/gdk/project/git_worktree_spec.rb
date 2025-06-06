@@ -164,11 +164,25 @@ RSpec.describe GDK::Project::GitWorktree do
       it_behaves_like "it attempts to update the git worktree when branch is empty (detached head)"
     end
 
+    context 'when user has misconfigured Git authentication' do
+      it 'raises a GDK::UserInteractionRequired error' do
+        expect_update(
+          stash_result: stash_nothing_to_save,
+          fetch_success: false,
+          fetch_error: <<~ERROR
+            git@gitlab.com: Permission denied (publickey).
+            fatal: Could not read from remote repository.
+          ERROR
+        )
+        expect { new_subject.update }.to raise_error(GDK::UserInteractionRequired)
+      end
+    end
+
     def new_subject
       described_class.new(project_name, worktree_path, default_branch, revision, auto_rebase: auto_rebase)
     end
 
-    def expect_update(stash_result:, fetch_success: true)
+    def expect_update(stash_result:, fetch_success: true, fetch_error: nil)
       expect_shellout('git stash save -u', stdout: stash_result)
       expect_shellout('git rev-parse --is-shallow-repository', stdout: shallow_clone.to_s) unless expected_fetch_type == :fast
 
@@ -194,7 +208,7 @@ RSpec.describe GDK::Project::GitWorktree do
                   raise "unknown fetch type, expected one of :fetch_fast, :shallow, :all"
                 end
 
-      expect_shellout(command, success: fetch_success, stderr: "fetch_success: #{fetch_success}",
+      expect_shellout(command, success: fetch_success, stderr: fetch_error || "fetch_success: #{fetch_success}",
         args: { retry_attempts: described_class::NETWORK_RETRIES })
     end
 

@@ -42,7 +42,16 @@ module GDK
         args[:display_output] = false
         args[:retry_attempts] ||= DEFAULT_RETRY_ATTEMPTS
 
-        Shellout.new(command, chdir: worktree_path).execute(**args)
+        sh = Shellout.new(command, chdir: worktree_path).execute(**args)
+
+        if !sh.success? && sh.read_stderr.include?('Permission denied')
+          raise GDK::UserInteractionRequired.new(
+            "'#{command}' failed. Git does not have necessary permissions to fetch, please set up authentication and retry.",
+            docs: 'https://docs.gitlab.com/user/ssh/'
+          )
+        end
+
+        sh
       end
 
       def execute_rebase

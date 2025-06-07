@@ -787,6 +787,34 @@ RSpec.describe NotificationService, :mailer, feature_category: :team_planning do
       end
     end
 
+    describe '#deploy_token_about_to_expire_email' do
+      let_it_be(:project) { create(:project) }
+      let_it_be(:project_owner) { create(:user) }
+      let_it_be(:deploy_token) { create(:deploy_token, expires_at: 5.days.from_now.iso8601) }
+      let_it_be(:project_deploy_token) { create(:project_deploy_token, project: project, deploy_token: deploy_token) }
+
+      before do
+        project.add_owner(project_owner)
+      end
+
+      subject(:notification_service) { notification.deploy_token_about_to_expire_email(project_owner, deploy_token.name, project) }
+
+      it 'sends email to the project owner' do
+        expect { notification_service }.to have_enqueued_email(project_owner, deploy_token.name, project, {}, mail: "deploy_token_about_to_expire_email")
+      end
+
+      it "logs notification sent message" do
+        expect(Gitlab::AppLogger).to(
+          receive(:info)
+            .with({ message: "Notifying user about expiring deploy tokens",
+                    class: described_class,
+                    user_id: project_owner.id })
+        )
+
+        notification_service
+      end
+    end
+
     describe '#access_token_expired' do
       let_it_be(:user) { create(:user) }
       let_it_be(:pat) { create(:personal_access_token, user: user) }

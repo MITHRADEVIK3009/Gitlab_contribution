@@ -149,7 +149,7 @@ module Emails
       )
     end
 
-    def deploy_token_about_to_expire_mail(user, token_name, project, params = {})
+    def deploy_token_about_to_expire_email(user, token_name, project, params = {})
       return unless user
 
       params = params.with_indifferent_access
@@ -157,7 +157,7 @@ module Emails
       @user = user
       @project = project
       @target_url = project_settings_repository_url(project, anchor: "js-deploy-tokens")
-      @days_to_expire = params.fetch(:days_to_expire, DeployTokens::DAYS_TO_EXPIRE)
+      @days_to_expire = params.fetch(:days_to_expire, DeployToken::DAYS_TO_EXPIRE)
       @token_name = token_name
 
       email_with_layout(

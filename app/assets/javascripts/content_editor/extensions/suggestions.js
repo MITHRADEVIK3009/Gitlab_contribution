@@ -13,7 +13,6 @@ import Code from './code';
 
 const CODE_NODE_TYPES = [CodeBlockHighlight.name, Diagram.name, Frontmatter.name, Code.name];
 
-
 function createSuggestionPlugin({
   editor,
   char,

@@ -42,7 +42,8 @@ class UserDetail < ApplicationRecord
     (             #
       [0-9]{4}-   # 4 digits spaced by dash
     ){3}          # 3 times
-    [0-9]{4}      # end with 4 digits
+    [0-9]{3}      # 3 digits
+    [0-9X]        # last digit can be number or X
     \z            # end of string
   /x
 

@@ -35,23 +35,9 @@ export const createContentEditor = ({
   const eventHub = eventHubFactory();
   const assetResolver = new AssetResolver({ renderMarkdown });
   const serializer = new MarkdownSerializer({ serializerConfig });
-  const wrappedDataSources = { ...autocompleteDataSources };
-
-  if (typeof wrappedDataSources.members === 'function') {
-    const originalMembers = wrappedDataSources.members;
-
-    wrappedDataSources.members = (query, editor) => {
-      // disable @-autocomplete only when the cursor is in a fenced code block
-      if (editor.isActive('codeBlock')) {
-        return Promise.resolve({ items: [], command: () => {} });
-      }
-      // otherwise delegate back to GitLab's original member lookup
-      return originalMembers(query, editor);
-    };
-  }
 
   const autocompleteHelper = new AutocompleteHelper({
-    dataSourceUrls: wrappedDataSources,
+    dataSourceUrls: autocompleteDataSources,
     sidebarMediator,
   });
   const deserializer = createGlApiMarkdownDeserializer({

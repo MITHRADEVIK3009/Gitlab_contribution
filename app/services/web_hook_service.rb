@@ -313,14 +313,14 @@ class WebHookService
   strong_memoize_attr :request_payload
 
   def render_custom_template(template, params)
-    template.gsub(CUSTOM_TEMPLATE_INTERPOLATION_REGEX) {
+    template.gsub(CUSTOM_TEMPLATE_INTERPOLATION_REGEX) do
       parts = Regexp.last_match(1).split('.')
       if parts[0] == "$"
         JsonPath.new(Regexp.last_match(1)).on(params.to_json).to_json
-      else 
+      else
         params.dig(*parts)
       end
-    }
+    end
   end
 
   def raise_custom_webhook_template_error!(message)

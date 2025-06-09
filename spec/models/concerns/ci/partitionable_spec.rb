@@ -205,6 +205,7 @@ RSpec.describe Ci::Partitionable, feature_category: :continuous_integration do
         Ci::BuildMetadata
         Ci::BuildExecutionConfig
         Ci::BuildName
+        Ci::BuildPrerequisiteState
         Ci::BuildTag
         Ci::BuildSource
         Ci::JobAnnotation

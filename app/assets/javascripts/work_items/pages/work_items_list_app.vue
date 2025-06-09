@@ -317,7 +317,6 @@ export default {
       }
       return this.canBulkUpdate;
     },
-    // TODO: delete once https://gitlab.com/gitlab-org/gitlab/-/merge_requests/185081 is merged
     allowedWorkItemTypes() {
       if (this.isGroup) {
         return [];

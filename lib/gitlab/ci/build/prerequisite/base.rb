@@ -9,6 +9,8 @@ module Gitlab
 
           attr_reader :build
 
+          delegate :name, to: :class
+
           def initialize(build)
             @build = build
           end
@@ -18,6 +20,10 @@ module Gitlab
           end
 
           def complete!
+            satisfy_prerequisite
+          end
+
+          def satisfy_prerequisite
             raise NotImplementedError
           end
         end

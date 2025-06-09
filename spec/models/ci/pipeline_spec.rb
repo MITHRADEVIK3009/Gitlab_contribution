@@ -3613,7 +3613,7 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       end
 
       it 'retries only build' do
-        expect(latest_status).to contain_exactly('pending', 'failed')
+        expect(latest_status).to contain_exactly('preparing', 'failed')
       end
     end
 
@@ -3626,7 +3626,7 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       end
 
       it 'retries both builds' do
-        expect(latest_status).to contain_exactly('pending', 'created')
+        expect(latest_status).to contain_exactly('preparing', 'created')
       end
     end
 

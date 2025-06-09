@@ -14,20 +14,30 @@ RSpec.describe Ci::PrepareBuildService, feature_category: :continuous_integratio
 
     shared_examples 'build enqueueing' do
       it 'enqueues the build' do
+        # the build should have enqueue_preparing called once per prereq
         expect(build).to receive(:enqueue_preparing).once
 
         subject
       end
     end
 
-    context 'build has unmet prerequisites' do
-      let(:prerequisite) { double(complete!: true) }
+    context 'build has unmet prerequisites', :sidekiq_inline do
+      let(:prerequisite) { double(complete!: true, name: 12345) }
       let(:prerequisites) { [prerequisite] }
 
       it 'completes each prerequisite' do
+        # ensure worker is kicked off
+        expect(::Ci::BuildPrerequisiteWorker)
+          .to receive(:perform_async).once
+        # Ensure worker drives prereq state
+        expect(::Ci::BuildPrerequisiteState)
+          .to receive(:complete!).once
+        # ensure each prereq is executed by the worker
         expect(prerequisites).to all(receive(:complete!))
 
         subject
+        # verify the prereq states are persisted
+        expect(Ci::BuildPrerequisiteState.find_by(prereq_type: 12345).build_id).to eq(build.id)
       end
 
       include_examples 'build enqueueing'
@@ -61,6 +71,10 @@ RSpec.describe Ci::PrepareBuildService, feature_category: :continuous_integratio
 
     context 'build has no prerequisites' do
       let(:prerequisites) { [] }
+
+      it 'spawns no workers' do
+        expect(Ci::BuildPrepareWorker).not_to receive(:perform_async)
+      end
 
       include_examples 'build enqueueing'
     end

@@ -9,13 +9,16 @@ module Ci
     end
 
     def execute
-      prerequisites.each(&:complete!)
-
-      build.enqueue_preparing!
-    rescue StandardError => e
-      Gitlab::ErrorTracking.track_exception(e, build_id: build.id)
-
-      build.drop(:unmet_prerequisites)
+      # Async execute each prereq
+      prerequisites.map do |prereq|
+        p = Ci::BuildPrerequisiteState.create!(
+          build_id: build.id,
+          project_id: build.project.id,
+          prereq_type: prereq.name,
+          partition_id: build.partition_id
+        )
+        Ci::BuildPrerequisiteWorker.perform_async(p.id)
+      end
     end
 
     private

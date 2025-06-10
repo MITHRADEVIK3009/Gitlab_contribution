@@ -127,11 +127,6 @@ export default {
     ),
   },
   props: {
-    allowedWorkItemTypes: {
-      type: Array,
-      required: false,
-      default: () => [],
-    },
     alwaysShowWorkItemTypeSelect: {
       type: Boolean,
       required: false,
@@ -377,12 +372,6 @@ export default {
     },
     workItemTypesForSelect() {
       let workItemTypes = this.workItemTypes ?? [];
-
-      if (this.allowedWorkItemTypes.length) {
-        workItemTypes = workItemTypes.filter((workItemType) =>
-          this.allowedWorkItemTypes.includes(workItemType.name),
-        );
-      }
 
       return workItemTypes.map((workItemType) => ({
         value: workItemType.id,

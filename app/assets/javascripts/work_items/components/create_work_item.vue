@@ -371,7 +371,7 @@ export default {
       return findWidget(WIDGET_TYPE_CRM_CONTACTS, this.workItem);
     },
     workItemTypesForSelect() {
-      let workItemTypes = this.workItemTypes ?? [];
+      const workItemTypes = this.workItemTypes ?? [];
 
       return workItemTypes.map((workItemType) => ({
         value: workItemType.id,

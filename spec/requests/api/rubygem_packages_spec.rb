@@ -300,11 +300,11 @@ RSpec.describe API::RubygemPackages, feature_category: :package_registry do
 
         it 'sends use_final_store_path with false' do
           expect(::Packages::PackageFileUploader).to receive(:workhorse_authorize).with(
-             hash_including(use_final_store_path: false)
+            hash_including(use_final_store_path: false)
           ).and_call_original
 
           authorize_upload_file(workhorse_headers.merge(personal_access_token_header))
-        end 
+        end
       end
     end
   end

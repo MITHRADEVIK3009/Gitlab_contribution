@@ -976,39 +976,6 @@ describeSkipVue3(skipReason, () => {
       expect(findCreateWorkItemModal().exists()).toBe(showNewWorkItem);
     });
 
-    describe('allowedWorkItemTypes', () => {
-      it('returns empty array when group', async () => {
-        mountComponent({ provide: { isGroup: true } });
-        await waitForPromises();
-
-        expect(findCreateWorkItemModal().props('allowedWorkItemTypes')).toEqual([]);
-      });
-
-      it('returns project-level types when project', async () => {
-        mountComponent({ provide: { isGroup: false } });
-        await waitForPromises();
-
-        expect(findCreateWorkItemModal().props('allowedWorkItemTypes')).toEqual([
-          WORK_ITEM_TYPE_NAME_INCIDENT,
-          WORK_ITEM_TYPE_NAME_ISSUE,
-          WORK_ITEM_TYPE_NAME_TASK,
-        ]);
-      });
-
-      it('returns project-level types including okr types when project and when okrs is enabled', async () => {
-        mountComponent({ provide: { isGroup: false, hasOkrsFeature: true } });
-        await waitForPromises();
-
-        expect(findCreateWorkItemModal().props('allowedWorkItemTypes')).toEqual([
-          WORK_ITEM_TYPE_NAME_INCIDENT,
-          WORK_ITEM_TYPE_NAME_ISSUE,
-          WORK_ITEM_TYPE_NAME_TASK,
-          WORK_ITEM_TYPE_NAME_KEY_RESULT,
-          WORK_ITEM_TYPE_NAME_OBJECTIVE,
-        ]);
-      });
-    });
-
     describe('alwaysShowWorkItemTypeSelect', () => {
       it.each`
         workItemType                 | value

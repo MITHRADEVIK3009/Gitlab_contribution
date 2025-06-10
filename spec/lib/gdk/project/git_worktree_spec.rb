@@ -178,6 +178,20 @@ RSpec.describe GDK::Project::GitWorktree do
       end
     end
 
+    context 'when user has expired SSH key' do
+      it 'raises a GDK::UserInteractionRequired error' do
+        expect_update(
+          stash_result: stash_nothing_to_save,
+          fetch_success: false,
+          fetch_error: <<~ERROR
+            remote: ERROR: Your SSH key has expired.
+            fatal: Could not read from remote repository.
+          ERROR
+        )
+        expect { new_subject.update }.to raise_error(GDK::UserInteractionRequired)
+      end
+    end
+
     def new_subject
       described_class.new(project_name, worktree_path, default_branch, revision, auto_rebase: auto_rebase)
     end

@@ -115,11 +115,20 @@ module API
             tags %w[rubygem_packages]
           end
           post 'gems/authorize' do
-            authorize_workhorse!(
+            authorize_workhorse!(**authorize_workhorse_params)
+          end
+
+          def authorize_workhorse_params
+            project = authorized_user_project
+
+            params = {
               subject: project,
-              has_length: false,
               maximum_size: project.actual_limits.rubygems_max_file_size
-            )
+            }
+            if ::Feature.enabled?(:skip_copy_operation_in_rubygem_packages_upload, project)
+              params[:use_final_store_path] = true
+            end
+            params
           end
 
           desc 'Upload a gem' do

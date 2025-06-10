@@ -59,7 +59,6 @@ module Packages
         # We must pass the file again so that CarrierWave can handle the update
         package_file.update!(
           file_name: "#{gemspec.name}-#{gemspec.version}.gem",
-          file: package_file.file,
           package_id: package.id
         )
       end

@@ -77,19 +77,6 @@ export default {
     isIncident() {
       return this.workItemType === WORK_ITEM_TYPE_NAME_INCIDENT;
     },
-    allowedWorkItemTypes() {
-      if (
-        [
-          WORK_ITEM_TYPE_NAME_ISSUE,
-          WORK_ITEM_TYPE_NAME_INCIDENT,
-          WORK_ITEM_TYPE_NAME_TASK,
-        ].includes(this.workItemType)
-      ) {
-        return BASE_ALLOWED_CREATE_TYPES;
-      }
-
-      return [];
-    },
   },
   methods: {
     updateWorkItemType(type) {
@@ -160,7 +147,6 @@ export default {
       :related-item="relatedItem"
       :should-discard-draft="shouldDiscardDraft"
       :always-show-work-item-type-select="!isGroup"
-      :allowed-work-item-types="allowedWorkItemTypes"
       @updateType="updateWorkItemType($event)"
       @confirmCancel="handleConfirmCancellation"
       @discardDraft="handleDiscardDraft('createPage')"

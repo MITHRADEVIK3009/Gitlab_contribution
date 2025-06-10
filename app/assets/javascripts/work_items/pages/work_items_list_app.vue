@@ -1004,7 +1004,6 @@ export default {
             </gl-button>
             <create-work-item-modal
               v-if="showNewWorkItem"
-              :allowed-work-item-types="allowedWorkItemTypes"
               :always-show-work-item-type-select="!isEpicsList"
               :full-path="rootPageFullPath"
               :is-group="isGroup"
@@ -1034,7 +1033,6 @@ export default {
               </gl-button>
               <create-work-item-modal
                 v-if="showNewWorkItem"
-                :allowed-work-item-types="allowedWorkItemTypes"
                 :always-show-work-item-type-select="!isEpicsList"
                 :full-path="rootPageFullPath"
                 :is-group="isGroup"

@@ -317,20 +317,6 @@ export default {
       }
       return this.canBulkUpdate;
     },
-    allowedWorkItemTypes() {
-      if (this.isGroup) {
-        return [];
-      }
-
-      if (this.glFeatures.okrsMvc && this.hasOkrsFeature) {
-        return BASE_ALLOWED_CREATE_TYPES.concat(
-          WORK_ITEM_TYPE_NAME_KEY_RESULT,
-          WORK_ITEM_TYPE_NAME_OBJECTIVE,
-        );
-      }
-
-      return BASE_ALLOWED_CREATE_TYPES;
-    },
     apiFilterParams() {
       return convertToApiParams(this.filterTokens);
     },

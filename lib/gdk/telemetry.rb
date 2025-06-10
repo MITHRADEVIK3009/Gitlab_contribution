@@ -234,8 +234,7 @@ module GDK
 
       event_payload = payload.dup
       event_payload[:value] = value
-
-      extras.each { |k, v| event_payload[k] = v } unless extras.empty?
+      event_payload[:extras] = extras unless extras.empty?
 
       client.track("Custom #{metric}", event_payload)
     end

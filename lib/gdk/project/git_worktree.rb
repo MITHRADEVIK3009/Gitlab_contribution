@@ -51,6 +51,13 @@ module GDK
           )
         end
 
+        if !sh.success? && sh.read_stderr.include?('Your SSH key has expired')
+          raise GDK::UserInteractionRequired.new(
+            "'#{command}' failed. Your SSH key expired, please generate a new SSH key and add it to your GitLab account.",
+            docs: 'https://docs.gitlab.com/user/ssh/'
+          )
+        end
+
         sh
       end
 

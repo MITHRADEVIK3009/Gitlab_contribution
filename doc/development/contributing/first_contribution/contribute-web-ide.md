@@ -33,7 +33,7 @@ to GitLab code using the Web IDE.
 
    - Keyboard shortcut: <kbd>.</kbd>
 
-1. Update the string from `Syntax highlighting theme` to `Code syntax highlighting theme`.
+1. Update the string from `Code syntax highlighting theme` to `Code syntax highlighting theme`.
 
 1. Save your changes.
 

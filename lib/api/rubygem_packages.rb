@@ -123,6 +123,7 @@ module API
 
             params = {
               subject: project,
+              has_length: false,
               maximum_size: project.actual_limits.rubygems_max_file_size
             }
 

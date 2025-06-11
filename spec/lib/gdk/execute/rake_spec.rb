@@ -47,6 +47,7 @@ RSpec.describe GDK::Execute::Rake do
       subject(:rake) { described_class.new('--version') } # valid command that has no side-effect
 
       it 'allows passing extra parameters to shellout and runs with success' do
+        allow(GDK::Dependencies).to receive(:asdf_available?).and_return(false)
         rake.execute_in_gdk(display_output: false)
 
         expect(rake.success?).to be_truthy
@@ -133,6 +134,7 @@ RSpec.describe GDK::Execute::Rake do
 
     context 'with a successful rake execution' do
       it 'returns true' do
+        allow(GDK::Dependencies).to receive(:asdf_available?).and_return(false)
         allow(shellout_mock).to receive(:success?).and_return(true)
 
         rake.execute_in_gdk(display_output: false)

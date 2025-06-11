@@ -167,9 +167,30 @@ module GDK
       end
     end
 
+    def bury_hash!(hash = {})
+      key_value_pairs = {}
+      stack = [[[], hash]]
+
+      until stack.empty?
+        path, current_hash = stack.pop
+
+        current_hash.each do |key, value|
+          current_path = path + [key]
+
+          if value.is_a?(Hash)
+            stack.push([current_path, value])
+          else
+            key_value_pairs[current_path] = value
+          end
+        end
+      end
+
+      bury_multiple!(key_value_pairs)
+    end
+
     def bury_multiple!(key_value_pairs)
       key_value_pairs.each do |key, value|
-        bury!(key, value)
+        bury!(*key, value)
       end
     end
 

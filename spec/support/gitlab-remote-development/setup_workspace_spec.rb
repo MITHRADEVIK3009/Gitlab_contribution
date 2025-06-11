@@ -14,13 +14,14 @@ RSpec.describe SetupWorkspace do
   let(:username) { SecureRandom.hex }
   let(:prompt_message) { GDK::Telemetry::PROMPT_TEXT }
   let(:telemetry_enabled) { true }
+  let(:bootstrap_pid) { SecureRandom.random_number(1000).to_i }
 
   let(:workspace) { described_class.new }
 
   before do
     stub_const('GDK::Config::FILE', temp_path.join('gdk.yml'))
     stub_persisted_gdk_yaml({ 'telemetry' => { 'enabled' => telemetry_enabled } })
-    stub_backup
+    stub_save_config
 
     stub_env('SERVICE_PORT_GDK', port)
     stub_env('GL_WORKSPACE_DOMAIN_TEMPLATE', '${PORT}.test.dev')
@@ -28,7 +29,6 @@ RSpec.describe SetupWorkspace do
     allow(Process).to receive(:clock_gettime).and_return(0, duration)
 
     allow(SecureRandom).to receive(:hex).and_return(username)
-    allow(workspace).to receive_messages(execute_bootstrap: [success, duration])
 
     stub_prompt('y', prompt_message)
 
@@ -42,7 +42,8 @@ RSpec.describe SetupWorkspace do
         stub_gitlab_workspace_context(false)
 
         expect(GDK::Output).to receive(:info).with(%(Nothing to do as we're not a GitLab Workspace.\n\n))
-
+        expect(Process).not_to receive(:spawn)
+        expect(GDK.config).not_to receive(:save_yaml!)
         workspace.run
       end
     end
@@ -50,6 +51,7 @@ RSpec.describe SetupWorkspace do
     context 'when we are in a GitLab Workspace context' do
       before do
         stub_gitlab_workspace_context(true)
+        stub_bootstrap_script(success)
       end
 
       context 'when GDK setup flag file does not exist' do
@@ -62,6 +64,12 @@ RSpec.describe SetupWorkspace do
 
         it 'executes the bootstrap script and creates GDK setup flag file' do
           expect(FileUtils).to receive(:touch).with(SetupWorkspace::GDK_SETUP_FLAG_FILE)
+
+          workspace.run
+        end
+
+        it 'saves the new configuration and the telemetry configuration' do
+          expect(GDK.config).to receive(:save_yaml!).twice
 
           workspace.run
         end
@@ -116,6 +124,70 @@ RSpec.describe SetupWorkspace do
             end
           end
         end
+
+        context 'when GDK_CONFIG is set' do
+          shared_examples 'environment configuration' do |format|
+            let(:wrong_type_config) do
+              {
+                'runner' => {
+                  'enabled' => 'abc'
+                }
+              }
+            end
+
+            let(:good_config) do
+              {
+                'runner' => {
+                  'enabled' => true
+                }
+              }
+            end
+
+            let(:webpack_and_vite_enabled) do
+              {
+                'webpack' => {
+                  'enabled' => true
+                },
+                'vite' => {
+                  'enabled' => true
+                }
+              }
+            end
+
+            it 'does gracefully handle type errors' do
+              stub_env('GDK_CONFIG', format.dump(wrong_type_config))
+              expect { workspace.run }.not_to raise_error
+              expect(GDK.config.runner.enabled).to be(false)
+              expect(GDK::Output).to have_received(:warn).with(/for setting 'runner.enabled' is not a valid bool/)
+            end
+
+            it 'does gracefully handle syntax errors' do
+              stub_env('GDK_CONFIG', '[')
+              expect { workspace.run }.not_to raise_error
+              expect(GDK::Output).to have_received(:warn).with(/Expected JSON or YAML/)
+            end
+
+            it 'does gracefully handle service configuration issues' do
+              stub_env('GDK_CONFIG', format.dump(webpack_and_vite_enabled))
+              expect { workspace.run }.not_to change { GDK.config.webpack.enabled? }
+              expect(GDK::Output).to have_received(:warn).with(/Running vite and webpack at the same time is unsupported/)
+            end
+
+            it 'does merge configurations' do
+              stub_env('GDK_CONFIG', format.dump(good_config))
+              expect { workspace.run }.not_to raise_error
+              expect(GDK.config.runner.enabled).to be(true)
+            end
+          end
+
+          context 'when additional GDK_CONFIG is provided as JSON' do
+            it_behaves_like 'environment configuration', JSON
+          end
+
+          context 'when additional GDK_CONFIG is provided as YAML' do
+            it_behaves_like 'environment configuration', YAML
+          end
+        end
       end
 
       context 'when GDK setup flag file exists' do
@@ -139,5 +211,15 @@ RSpec.describe SetupWorkspace do
 
     allow(Dir).to receive(:exist?).and_call_original
     allow(Dir).to receive(:exist?).with(described_class::ROOT_DIR).and_return(is_a_gitlab_workspace)
+  end
+
+  def stub_bootstrap_script(success)
+    status = instance_double(Process::Status, success?: success)
+    allow(Process).to receive(:spawn).and_return(bootstrap_pid)
+    allow(Process::Status).to receive(:wait).with(bootstrap_pid).and_return(status)
+  end
+
+  def stub_save_config
+    allow(GDK.config).to receive(:save_yaml!)
   end
 end

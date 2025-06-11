@@ -8,6 +8,7 @@ require_relative '../../lib/gdk'
 class SetupWorkspace
   ROOT_DIR = '/projects/gitlab-development-kit'
   GDK_SETUP_FLAG_FILE = "#{ROOT_DIR}/.cache/.gdk_setup_complete".freeze
+  BOOTSTRAP_SHELL_SCRIPT = "support/gitlab-remote-development/remote-development-gdk-bootstrap.sh"
 
   def initialize
     @hostname = Socket.gethostname
@@ -46,7 +47,7 @@ class SetupWorkspace
 
     # Instead GDK::Shellout use Process.spawn to let the process reuse the interactive TTY.
     # This is cructial to run command like `gdk update` in parallel.
-    pid = Process.spawn('support/gitlab-remote-development/remote-development-gdk-bootstrap.sh', chdir: ROOT_DIR)
+    pid = Process.spawn(BOOTSTRAP_SHELL_SCRIPT, chdir: ROOT_DIR)
     success = Process::Status.wait(pid).success?
 
     duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
@@ -59,7 +60,7 @@ class SetupWorkspace
   end
 
   def configure_gdk
-    new_values = {
+    workspace_defaults = {
       'listen_address' => @ip_address.to_s,
       'gitlab.rails.hostname' => @url.to_s,
       'gitlab.rails.https.enabled' => true,
@@ -74,7 +75,20 @@ class SetupWorkspace
       'asdf.opt_out' => true
     }
 
-    GDK.config.bury_multiple!(new_values)
+    GDK.config.bury_multiple!(workspace_defaults)
+
+    config_to_merge = environment_config
+
+    if config_to_merge
+      begin
+        GDK.config.bury_hash!(config_to_merge)
+        GDK.config.validate!
+        GDK::Services.enabled.each(&:validate!)
+      rescue StandardError => e
+        GDK::Output.warn("Failed to apply GDK_CONFIG environment variable: #{e.message}")
+      end
+    end
+
     GDK.config.save_yaml!
   end
 
@@ -93,6 +107,19 @@ class SetupWorkspace
     FileUtils.mkdir_p(File.dirname(GDK_SETUP_FLAG_FILE))
     FileUtils.touch(GDK_SETUP_FLAG_FILE)
     GDK::Output.success("You can access your GDK here: https://#{@url}")
+  end
+
+  def environment_config
+    config_env = ENV.fetch('GDK_CONFIG', nil)
+    return unless config_env
+
+    if config_env.strip.start_with?('{')
+      JSON.parse(config_env)
+    else
+      YAML.safe_load(config_env)
+    end
+  rescue StandardError
+    GDK::Output.warn('Failed to parse GDK_CONFIG environment variable. Expected JSON or YAML.')
   end
 end
 

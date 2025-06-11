@@ -127,7 +127,7 @@ export default {
     ),
   },
   props: {
-        allowedWorkItemTypes: {
+    allowedWorkItemTypes: {
       type: Array,
       required: false,
       default: () => [],
@@ -376,15 +376,13 @@ export default {
       return findWidget(WIDGET_TYPE_CRM_CONTACTS, this.workItem);
     },
     workItemTypesForSelect() {
-            let workItemTypes = this.workItemTypes ?? [];
+      let workItemTypes = this.workItemTypes ?? [];
 
       if (this.allowedWorkItemTypes.length) {
         workItemTypes = workItemTypes.filter((workItemType) =>
           this.allowedWorkItemTypes.includes(workItemType.name),
         );
       }
-
-      const workItemTypes = this.workItemTypes ?? [];
 
       return workItemTypes.map((workItemType) => ({
         value: workItemType.id,

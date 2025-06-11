@@ -20,6 +20,18 @@ RSpec.shared_examples 'conan ping endpoint' do
       expect(response).to have_gitlab_http_status(:not_found)
     end
   end
+
+  context 'when the conan_package_revisions_support FF is disabled' do
+    before do
+      stub_feature_flags(conan_package_revisions_support: false)
+    end
+
+    it 'contains "" in the X-Conan-Server-Capabilities header' do
+      get api(url), headers: headers
+
+      expect(response.headers['X-Conan-Server-Capabilities']).to be_empty
+    end
+  end
 end
 
 RSpec.shared_examples 'conan search endpoint' do |scope: :project|

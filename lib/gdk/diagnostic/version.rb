@@ -37,7 +37,7 @@ module GDK
       end
 
       def days_old
-        @days_old ||= days_between(::Date.today, version.current_commit.timestamp)
+        @days_old ||= days_between(::DateTime.now, version.current_commit.timestamp)
       end
 
       def days_between(start_date, end_date)

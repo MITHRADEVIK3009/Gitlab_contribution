@@ -575,7 +575,7 @@ This is often caused by having `GITLAB_SIMULATE_SAAS=1` in your `env.runit` file
 ```ruby
   root = User.first
   Users::CreditCardValidation.create!(user: root, credit_card_validated_at: Time.zone.now)
-  Users::PhoneNumberValidation.create!(user: root, validated_at: Time.zone.now, country: "US", phone_number: "17665554269")
+  Users::PhoneNumberValidation.create!(user: root, validated_at: Time.zone.now, country: "US", phone_number: "7665554269", international_dial_code: "+1")
 ```
 
 ## Orphaned `workerd` processes

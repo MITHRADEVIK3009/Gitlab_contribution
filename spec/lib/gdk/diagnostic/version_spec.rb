@@ -44,7 +44,7 @@ RSpec.describe GDK::Diagnostic::Version do
     describe '#detail' do
       it { expect(subject.detail).to eq(<<~MESSAGE) }
         An update for GDK is available.
-          - The latest commit of your GDK is 9 days old.
+          - The latest commit of your GDK is 10 days old.
           - Current commit (deadbeef) is 10 commits behind origin/main (d06f00d)
       MESSAGE
     end

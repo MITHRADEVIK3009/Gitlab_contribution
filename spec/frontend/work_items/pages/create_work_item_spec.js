@@ -86,7 +86,8 @@ describe('Create work item page component', () => {
     createComponent({ push: pushMock }, false);
 
     expect(findCreateWorkItem().props()).toMatchObject({
-      alwaysShowWorkItemTypeSelect: true
+      alwaysShowWorkItemTypeSelect: true,
+      allowedWorkItemTypes: ['Incident', 'Issue', 'Task'],
     });
   });
 

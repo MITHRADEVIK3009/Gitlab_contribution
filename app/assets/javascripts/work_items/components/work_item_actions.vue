@@ -368,6 +368,20 @@ export default {
     showChangeType() {
       return !this.isEpic && this.canUpdateMetadata;
     },
+    allowedWorkItemTypes() {
+      if (this.isGroup) {
+        return [];
+      }
+
+      if (this.glFeatures.okrsMvc && this.hasOkrsFeature) {
+        return BASE_ALLOWED_CREATE_TYPES.concat(
+          WORK_ITEM_TYPE_NAME_KEY_RESULT,
+          WORK_ITEM_TYPE_NAME_OBJECTIVE,
+        );
+      }
+
+      return BASE_ALLOWED_CREATE_TYPES;
+    },
     showMoveButton() {
       return this.workItemType === WORK_ITEM_TYPE_NAME_ISSUE && this.canMove;
     },
@@ -795,6 +809,7 @@ export default {
     </gl-modal>
 
     <create-work-item-modal
+      :allowed-work-item-types="allowedWorkItemTypes"
       :always-show-work-item-type-select="!isGroup"
       :full-path="fullPath"
       :visible="isCreateWorkItemModalVisible"

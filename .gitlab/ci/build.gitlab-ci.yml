@@ -8,7 +8,7 @@
 build-docs:
   stage: build
   extends:
-    - .rules:deploy-pages
+    - .rules:docs-code-changes
   image: ${GITLAB_DEPENDENCY_PROXY}hugomods/hugo:node-lts-${HUGO_VERSION}
   script:
     - apk add git

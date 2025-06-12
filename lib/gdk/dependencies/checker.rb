@@ -20,6 +20,7 @@ module GDK
       end
 
       def check_all
+        check_mise_installed
         check_ruby_version
         check_nodejs_version
         check_yarn_version
@@ -44,6 +45,10 @@ module GDK
         Utils.find_executable(binary).tap do |result|
           @error_messages << missing_dependency(name) unless result
         end
+      end
+
+      def check_mise_installed
+        check_binary('mise') if config.mise.enabled?
       end
 
       def check_ruby_version

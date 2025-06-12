@@ -4,6 +4,7 @@ import VueApollo from 'vue-apollo';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import SidebarParticipants from '~/sidebar/components/participants/sidebar_participants.vue';
+import Participants from '~/sidebar/components/participants/participants.vue';
 import SidebarParticipantsWidget from '~/sidebar/components/participants/sidebar_participants_widget.vue';
 import epicParticipantsQuery from '~/sidebar/queries/epic_participants.query.graphql';
 import { epicParticipantsResponse } from '../../mock_data';
@@ -15,7 +16,7 @@ describe('Sidebar Participants Widget', () => {
   let wrapper;
   let fakeApollo;
 
-  const findParticipants = () => wrapper.findComponent(SidebarParticipants);
+  const findParticipants = () => wrapper.findComponent(Participants);
 
   const createComponent = ({
     participantsQueryHandler = jest.fn().mockResolvedValue(epicParticipantsResponse()),

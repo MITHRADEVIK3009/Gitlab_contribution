@@ -2,6 +2,7 @@
 import { __ } from '~/locale';
 import { participantsQueries } from '../../queries/constants';
 import SidebarParticipants from './sidebar_participants.vue';
+import Participants from './participants.vue';
 
 export default {
   i18n: {
@@ -9,6 +10,7 @@ export default {
   },
   components: {
     SidebarParticipants,
+    Participants,
   },
   props: {
     iid: {
@@ -63,12 +65,22 @@ export default {
 </script>
 
 <template>
-  <sidebar-participants
-    :loading="isLoading"
-    :participants="participants"
-    :number-of-less-participants="8"
-    :lazy="false"
-    class="block participants"
-    @toggleSidebar="$emit('toggleSidebar')"
-  />
+  <span>
+    <sidebar-participants
+      :loading="isLoading"
+      :participants="participants"
+      :number-of-less-participants="8"
+      :lazy="false"
+      class="block participants"
+      @toggleSidebar="$emit('toggleSidebar')"
+    />
+    <participants
+      :loading="isLoading"
+      :participants="participants"
+      :number-of-less-participants="8"
+      :lazy="false"
+      class="block participants"
+      @toggleSidebar="$emit('toggleSidebar')"
+    />
+  </span>
 </template>

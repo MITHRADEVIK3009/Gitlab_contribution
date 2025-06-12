@@ -93,6 +93,7 @@ export default {
   <div>
     <div
       v-if="showParticipantLabel"
+      :title="participantLabel"
       class="gl-mb-2 gl-flex gl-items-center gl-gap-2 gl-font-bold gl-leading-24 gl-text-default"
     >
       {{ participantLabel }}

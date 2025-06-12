@@ -38,6 +38,8 @@ import {
   INSTANCE_TYPE,
   I18N_FETCH_ERROR,
   FILTER_CSS_CLASSES,
+  PARAM_KEY_PROJECT,
+  PARAM_KEY_GROUP,
 } from '../constants';
 import { captureException } from '../sentry_utils';
 
@@ -137,42 +139,58 @@ export default {
           avatar_url: gon.current_user_avatar_url,
         });
       }
+      const isFilteringByProject = Boolean(
+        this.search.filters.find((f) => f.type === PARAM_KEY_PROJECT),
+      );
+      const isFilteringByGroup = Boolean(
+        this.search.filters.find((f) => f.type === PARAM_KEY_GROUP),
+      );
+      const notExclusive = !isFilteringByProject && !isFilteringByProject;
+      const groupTokenObject = {
+        ...groupTokenConfig,
+        fetchGroups: (search) => {
+          return this.$apollo
+            .query({
+              query: groupsAutocompleteQuery,
+              variables: { search },
+            })
+            .then(({ data }) => data.currentUser.groups.nodes);
+        },
+        defaultGroups: [],
+      };
 
-      return [
-        pausedTokenConfig,
-        statusTokenConfig,
-        versionTokenConfig,
-        {
-          ...creatorTokenConfig,
-          fetchUsers: (search) => {
-            return this.$apollo
-              .query({
-                query: usersSearchAllQuery,
-                variables: { search },
-              })
-              .then(({ data }) => data.users.nodes);
-          },
-          defaultUsers: [],
-          preloadedUsers,
+      const tokens = [];
+      // Add tokens one at a time, to allow for exclusive options
+      // to still be alphabetically ordered
+      tokens.push({
+        ...creatorTokenConfig,
+        fetchUsers: (search) => {
+          return this.$apollo
+            .query({
+              query: usersSearchAllQuery,
+              variables: { search },
+            })
+            .then(({ data }) => data.users.nodes);
         },
-        {
-          ...tagTokenConfig,
-          recentSuggestionsStorageKey: `${this.$options.filteredSearchNamespace}-recent-tags`,
-        },
-        upgradeStatusTokenConfig,
-        {
-          ...groupTokenConfig,
-          fetchGroups: (search) => {
-            return this.$apollo
-              .query({
-                query: groupsAutocompleteQuery,
-                variables: { search },
-              })
-              .then(({ data }) => data.currentUser.groups.nodes);
-          },
-        },
-        projectTokenConfig,
-      ];
+        defaultUsers: [],
+        preloadedUsers,
+      });
+      if (isFilteringByGroup || notExclusive) {
+        tokens.push(groupTokenObject);
+      }
+      tokens.push(pausedTokenConfig);
+      if (isFilteringByProject || notExclusive) {
+        tokens.push(projectTokenConfig);
+      }
+      tokens.push(statusTokenConfig);
+      tokens.push({
+        ...tagTokenConfig,
+        recentSuggestionsStorageKey: `${this.$options.filteredSearchNamespace}-recent-tags`,
+      });
+      tokens.push(versionTokenConfig);
+      tokens.push(upgradeStatusTokenConfig);
+
+      return tokens;
     },
     isSearchFiltered() {
       return isSearchFiltered(this.search);

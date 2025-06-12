@@ -43,6 +43,8 @@ import {
   PARAM_KEY_TAG,
   PARAM_KEY_VERSION,
   PARAM_KEY_CREATOR,
+  PARAM_KEY_GROUP,
+  PARAM_KEY_PROJECT,
   STATUS_ONLINE,
   DEFAULT_MEMBERSHIP,
   RUNNER_PAGE_SIZE,
@@ -299,24 +301,32 @@ describe('AdminRunnersApp', () => {
 
       expect(findRunnerFilteredSearchBar().props('tokens')).toEqual([
         expect.objectContaining({
+          type: PARAM_KEY_CREATOR,
+          title: 'Creator',
+        }),
+        expect.objectContaining({
+          type: PARAM_KEY_GROUP,
+          title: 'Group',
+        }),
+        expect.objectContaining({
           type: PARAM_KEY_PAUSED,
           options: expect.any(Array),
+        }),
+        expect.objectContaining({
+          type: PARAM_KEY_PROJECT,
+          title: 'Project',
         }),
         expect.objectContaining({
           type: PARAM_KEY_STATUS,
           options: expect.any(Array),
         }),
         expect.objectContaining({
-          type: PARAM_KEY_VERSION,
-          title: 'Version starts with',
-        }),
-        expect.objectContaining({
-          type: PARAM_KEY_CREATOR,
-          title: 'Creator',
-        }),
-        expect.objectContaining({
           type: PARAM_KEY_TAG,
           recentSuggestionsStorageKey: `${ADMIN_FILTERED_SEARCH_NAMESPACE}-recent-tags`,
+        }),
+        expect.objectContaining({
+          type: PARAM_KEY_VERSION,
+          title: 'Version starts with',
         }),
         upgradeStatusTokenConfig,
       ]);

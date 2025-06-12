@@ -20,4 +20,5 @@ gdk cells start
 gdk cells status
 
 export GDK_DIR="/home/gdk/gdk/gitlab-cells/cell-2"
+cd $GDK_DIR
 support/ci/test_url

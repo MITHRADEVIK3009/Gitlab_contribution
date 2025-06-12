@@ -502,16 +502,17 @@ Under the runner key you can define the following settings for the [GitLab Runne
 
 | Setting | Default | Description |
 | --- | ------ | ----- |
-| `enabled` | `false` | Set this to `true` to enable the `runner` service. |
+| `bin` | `/usr/local/bin/gitlab-runner` | Path to local runner binary when using `install_mode: binary`. |
 | `config_file` | `$GDK_ROOT/gitlab-runner-config.toml` | Path to your runner's `config.toml`. Defaults to GDK-managed config file. |
-| `install_mode` | `binary` | Set this to `docker` in order to create a Docker container instead of using a local `gitlab-runner` binary. |
-| `executor` | `docker` | Set this to `shell` if you want to use a shell executor. |
-| `image` | `gitlab/gitlab-runner:latest` | Docker image to use for the runner when using `install_mode: docker`. |
+| `docker_host` | `""` | Set this to change the location of the Docker socket. |
 | `docker_pull` | `always` | Docker pull option when running the runner Docker image. For available options, see [`docker run`](https://docs.docker.com/engine/reference/commandline/run/#pull) documentation. |
-| `pull_policy` | `if-not-present` | Docker pull policy for the job image. |
-| `bin` | `/usr/loca/bin/gitlab-runner` | Path to local runner binary when using `install_mode: binary`. |
+| `enabled` | `false` | Set this to `true` to enable the `runner` service. |
+| `executor` | `docker` | Set this to `shell` if you want to use a shell executor. |
 | `extra_hosts` | `[]` | Sets the value of the `extra_hosts = []` key under `[runners.docker]` in the runner config. If using the Docker runner, these hosts are added to the container as `--add-host` flags. |
+| `image` | `gitlab/gitlab-runner:latest` | Docker image to use for the runner when using `install_mode: docker`. |
+| `install_mode` | `binary` | Set this to `docker` in order to create a Docker container instead of using a local `gitlab-runner` binary. |
 | `network_mode_host` | `false` | Set this to `true` to set `network_mode = "host"` for the `[runners.docker]` section (only on Linux). |
+| `pull_policy` | `if-not-present` | Docker pull policy for the job image. |
 | `token` | Empty | Runner token to add to the runner config. |
 
 ## Vite settings

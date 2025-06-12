@@ -6,7 +6,7 @@ task 'preflight-checks' do
   checker.check_all
 
   unless checker.error_messages.empty?
-    messages = checker.error_messages.map { |m| m.dup.prepend('- ') }.join("\n")
+    messages = checker.error_messages.map { |m| m.nil? ? "" : m.dup.prepend('- ') }.join("\n")
     raise GDK::UserInteractionRequired, "Some required dependencies are not installed:\n\n#{messages}"
   end
 end

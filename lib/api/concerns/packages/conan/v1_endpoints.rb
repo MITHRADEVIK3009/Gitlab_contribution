@@ -17,14 +17,6 @@ module API
           include SharedEndpoints
 
           included do
-            helpers do
-              def x_conan_server_capabilities_header
-                return [] unless Feature.enabled?(:conan_package_revisions_support, Feature.current_request)
-
-                ['revisions']
-              end
-            end
-
             desc 'Ping the Conan API' do
               detail 'This feature was introduced in GitLab 12.2'
               success code: 200

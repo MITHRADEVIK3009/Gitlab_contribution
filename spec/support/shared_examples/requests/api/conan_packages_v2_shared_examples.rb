@@ -2,13 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.shared_examples 'conan package revisions feature flag check' do
+RSpec.shared_examples 'conan package revisions feature flag check' do |api_type:|
   before do
-    stub_feature_flags(conan_package_revisions_support: false)
+    if api_type == :project
+      stub_feature_flags(conan_package_revisions_support: false)
+    else
+      stub_feature_flags(conan_package_revisions_support_instance_level: false)
+    end
   end
 
   it_behaves_like 'returning response status with message', status: :not_found,
-    message: "404 'conan_package_revisions_support' feature flag is disabled Not Found"
+    message: "404 'conan_package_revisions_support#{api_type == :project ? '' : '_instance_level'}' " \
+      'feature flag is disabled Not Found'
 end
 
 RSpec.shared_examples 'package without revisions returns not found' do |resource: 'Revision'|
@@ -124,7 +129,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
     let(:url_suffix) { "users/check_credentials" }
 
     it_behaves_like 'conan check_credentials endpoint'
-    it_behaves_like 'conan package revisions feature flag check' do
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type do
       subject { get api(url), headers: headers }
     end
   end
@@ -140,7 +145,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
     it_behaves_like 'conan search endpoint with access to package registry for everyone' if api_type == :project
 
     it_behaves_like 'conan FIPS mode'
-    it_behaves_like 'conan package revisions feature flag check'
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type
   end
 
   describe "GET /api/v4/#{api_type == :project ? 'projects/:id/' : ''}packages/conan/v2/conans/:package_name/" \
@@ -172,7 +177,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
 
     subject(:request) { get api(url), headers: headers }
 
-    it_behaves_like 'conan package revisions feature flag check'
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type
     it_behaves_like 'packages feature check'
     it_behaves_like 'recipe file download endpoint'
 
@@ -227,7 +232,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
 
     subject(:request) { get api(url), headers: headers }
 
-    it_behaves_like 'conan package revisions feature flag check'
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type
     it_behaves_like 'packages feature check'
     it_behaves_like 'package file download endpoint'
 
@@ -279,7 +284,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
 
       subject(:request) { put api(url), headers: headers_with_token }
 
-      it_behaves_like 'conan package revisions feature flag check'
+      it_behaves_like 'conan package revisions feature flag check', api_type: api_type
       it_behaves_like 'packages feature check'
       it_behaves_like 'workhorse recipe file upload endpoint', revision: true
     end
@@ -293,7 +298,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
           headers: headers_with_token
       end
 
-      it_behaves_like 'conan package revisions feature flag check'
+      it_behaves_like 'conan package revisions feature flag check', api_type: api_type
       it_behaves_like 'packages feature check'
       it_behaves_like 'workhorse authorize endpoint'
     end
@@ -309,7 +314,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
 
       subject(:request) { put api(url), headers: headers_with_token }
 
-      it_behaves_like 'conan package revisions feature flag check'
+      it_behaves_like 'conan package revisions feature flag check', api_type: api_type
       it_behaves_like 'packages feature check'
       it_behaves_like 'workhorse package file upload endpoint', revision: true
     end
@@ -325,7 +330,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
 
       subject(:request) { put api(url), headers: headers_with_token }
 
-      it_behaves_like 'conan package revisions feature flag check'
+      it_behaves_like 'conan package revisions feature flag check', api_type: api_type
       it_behaves_like 'packages feature check'
       it_behaves_like 'workhorse authorize endpoint'
     end
@@ -360,7 +365,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
       end
     end
 
-    it_behaves_like 'conan package revisions feature flag check'
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type
     it_behaves_like 'enforcing read_packages job token policy'
 
     if api_type == :project
@@ -387,7 +392,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
 
     subject(:request) { delete api(url), headers: headers }
 
-    it_behaves_like 'conan package revisions feature flag check'
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type
     it_behaves_like 'packages feature check'
     it_behaves_like 'conan FIPS mode'
     it_behaves_like 'rejects invalid recipe'
@@ -465,7 +470,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
       ])
     end
 
-    it_behaves_like 'conan package revisions feature flag check'
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type
     it_behaves_like 'packages feature check'
     it_behaves_like 'enforcing read_packages job token policy'
 
@@ -545,7 +550,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
       subject(:request) { api_request }
     end
 
-    it_behaves_like 'conan package revisions feature flag check'
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type
     it_behaves_like 'packages feature check'
 
     if api_type == :project
@@ -652,7 +657,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
       it_behaves_like 'project not found by recipe'
     end
 
-    it_behaves_like 'conan package revisions feature flag check'
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type
   end
 
   describe "GET /api/v4/#{api_type == :project ? 'projects/:id/' : ''}packages/conan/v2/conans/:package_name/" \
@@ -672,7 +677,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
       it_behaves_like 'project not found by recipe'
     end
 
-    it_behaves_like 'conan package revisions feature flag check'
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type
   end
 
   describe "DELETE /api/v4/#{api_type == :project ? 'projects/:id/' : ''}packages/conan/v2/conans/:package_name/" \
@@ -692,7 +697,7 @@ RSpec.shared_examples 'conan v2 api endpoints' do |api_type:|
 
     subject(:request) { delete api(url), headers: headers }
 
-    it_behaves_like 'conan package revisions feature flag check'
+    it_behaves_like 'conan package revisions feature flag check', api_type: api_type
     it_behaves_like 'packages feature check'
     it_behaves_like 'conan FIPS mode'
     it_behaves_like 'rejects invalid recipe'

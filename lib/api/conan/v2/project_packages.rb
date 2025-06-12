@@ -11,6 +11,12 @@ module API
 
         resource :projects, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
           namespace ':id/packages/conan/v2' do
+            before do
+              if Feature.disabled?(:conan_package_revisions_support, Feature.current_request)
+                not_found!("'conan_package_revisions_support' feature flag is disabled")
+              end
+            end
+
             include ::API::Concerns::Packages::Conan::V2Endpoints
           end
         end

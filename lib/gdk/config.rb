@@ -132,7 +132,7 @@ module GDK
       string(:omnibus_gitlab) { 'https://gitlab.com/gitlab-org/omnibus-gitlab.git' }
       string(:openbao_internal) { 'https://gitlab.com/gitlab-org/govern/secrets-management/openbao-internal.git' }
       string(:registry) { 'https://gitlab.com/gitlab-org/container-registry.git' }
-      string(:gitlab_observability_backend) { 'git@gitlab.com:gitlab-org/opstrace/opstrace.git' }
+      string(:gitlab_observability_backend) { 'https://gitlab.com/gitlab-org/opstrace/opstrace.git' }
       string(:siphon) { 'https://gitlab.com/gitlab-org/analytics-section/siphon.git' }
       string(:duo_workflow_executor) { 'https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-executor.git' }
     end
@@ -666,7 +666,6 @@ module GDK
             (i + 2) * parent.parent.__global_sequence_range
           ]
         end
-        string(:gitlab_repo) { "git@gitlab.com:gitlab-org/gitlab.git" }
         hash_setting(:config, merge: true) do
           main_config = parent.config
           topology_service_client = main_config.gitlab.cell.topology_service_client

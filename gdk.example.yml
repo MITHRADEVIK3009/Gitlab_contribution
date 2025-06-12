@@ -510,7 +510,7 @@ repositories:
   gitlab_elasticsearch_indexer: https://gitlab.com/gitlab-org/gitlab-elasticsearch-indexer.git
   gitlab_http_router: https://gitlab.com/gitlab-org/cells/http-router.git
   gitlab_k8s_agent: https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent.git
-  gitlab_observability_backend: git@gitlab.com:gitlab-org/opstrace/opstrace.git
+  gitlab_observability_backend: https://gitlab.com/gitlab-org/opstrace/opstrace.git
   gitlab_operator: https://gitlab.com/gitlab-org/cloud-native/gitlab-operator.git
   gitlab_pages: https://gitlab.com/gitlab-org/gitlab-pages.git
   gitlab_runner: https://gitlab.com/gitlab-org/gitlab-runner.git

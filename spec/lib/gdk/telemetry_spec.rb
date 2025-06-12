@@ -111,6 +111,24 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
     end
   end
 
+  describe '.send_custom_event' do
+    let(:client) { double('Client') } # rubocop:todo RSpec/VerifiedDoubles
+
+    before do
+      allow(described_class).to receive_messages(telemetry_enabled?: true, client: client)
+      allow(client).to receive(:track)
+      allow(client).to receive(:identify)
+    end
+
+    it 'does not overwrite existing keys with custom parameters' do
+      extras = { value: 'should_not_overwrite' }
+
+      described_class.send_custom_event('test_metric', 1.23, extras: extras)
+
+      expect(client).to have_received(:track).with('Custom test_metric', hash_including(value: 1.23, extras: extras))
+    end
+  end
+
   describe '.client' do
     let(:mocked_client) { instance_double(GitlabSDK::Client) }
     let(:ci) { false }

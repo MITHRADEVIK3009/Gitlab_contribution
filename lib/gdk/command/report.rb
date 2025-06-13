@@ -37,7 +37,7 @@ module GDK
 
       REPOSITORY_NAMES = %w[gdk gitaly gitlab].freeze
       NEW_ISSUE_URL = 'https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/new?issue[label]=~Category:GDK'
-      LABELING = '/label ~type::bug ~bug::functional ~Category:GDK ~gdk-report ~group::developer tooling'
+      LABELING = '/label ~type::bug ~bug::functional ~Category:GDK ~gdk-report ~"group::developer tooling" ~"developer-tooling::support request"'
       COPY_COMMANDS = [
         'pbcopy', # macOS
         'xclip -selection clipboard', # Linux

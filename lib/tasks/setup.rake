@@ -7,7 +7,13 @@ task 'preflight-checks' do
 
   unless checker.error_messages.empty?
     messages = checker.error_messages.map { |m| m.nil? ? "" : m.dup.prepend('- ') }.join("\n")
-    raise GDK::UserInteractionRequired, "Some required dependencies are not installed:\n\n#{messages}"
+    fix = if Utils.executable_exist?('brew')
+            "To fix this, run: cd #{GDK.config.gdk_root} && brew bundle install"
+          else
+            "To fix this, see https://gitlab-org.gitlab.io/gitlab-development-kit/advanced/."
+          end
+
+    raise GDK::UserInteractionRequired, "Missing software needed for GDK:\n\n#{messages}\n\n#{fix}"
   end
 end
 

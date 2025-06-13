@@ -83,7 +83,7 @@ module GDK
       end
     end
 
-    def download_package
+    def download_package(retries: 3)
       if platform_specific && !GDK::PackageHelper.supported_os_arch?
         GDK::Output.info("Unsupported OS or architecture detected in #{GDK::Machine.package_platform}.
           To continue, please enable local compilation and then update by running `gdk config set #{package_basename}.skip_compile false && gdk update`.
@@ -116,6 +116,9 @@ module GDK
 
       FileUtils.rm_f(package_path)
       store_commit_sha(current_commit_sha)
+    rescue StandardError
+      retry if (retries -= 1).positive?
+      raise
     end
 
     def extract_package(destination_path)

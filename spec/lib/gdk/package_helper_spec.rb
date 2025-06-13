@@ -268,9 +268,14 @@ RSpec.describe GDK::PackageHelper do
         stub_request(:get, versioned_uri.to_s).to_return(status: 502, body: 'Error message')
       end
 
-      it 'raises an error' do
-        expect(GDK::Output).to receive(:info).with(include('Downloading package from'))
+      it 'retries 3 times and raises an error' do
+        expect(GDK::Output).to receive(:info).with(include('Downloading package from')).exactly(3).times
         expect { package_helper.download_package }.to raise_error(RuntimeError, /Download failed: Error message/)
+      end
+
+      it 'respects custom retry count' do
+        expect(GDK::Output).to receive(:info).with(include('Downloading package from')).twice
+        expect { package_helper.download_package(retries: 2) }.to raise_error(RuntimeError, /Download failed: Error message/)
       end
     end
 

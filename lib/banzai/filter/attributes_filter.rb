@@ -35,9 +35,9 @@ module Banzai
       # Allowed classes and their corresponding class selector
       CLASS_REGEX = %r{\A\.(?<class_name>[\w-]+)\z}
       ALLOWED_CLASSES = {
-        'float-right': { class: '.glfm-float-right' },
-        'float-left': { class: '.glfm-float-left' },
-        'float-none': { class: '.glfm-float-none' }
+        'float-right': { class: 'glfm-float-right' },
+        'float-left': { class: 'glfm-float-left' },
+        'float-none': { class: 'glfm-float-none' }
       }.freeze
 
       def call

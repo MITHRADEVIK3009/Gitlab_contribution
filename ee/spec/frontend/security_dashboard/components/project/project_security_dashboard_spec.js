@@ -11,9 +11,12 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { useFakeDate } from 'helpers/fake_date';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import PdfExportButton from 'ee/security_dashboard/components/shared/pdf_export_button.vue';
 import { mockProjectSecurityChartsWithData, mockSeverityCountsWithData } from '../../mock_data';
 
 Vue.use(VueApollo);
+
+jest.mock('~/alert');
 
 describe('Project Security Dashboard component', () => {
   let wrapper;
@@ -24,15 +27,22 @@ describe('Project Security Dashboard component', () => {
   const findLineChart = () => wrapper.findComponent(GlLineChart);
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findSecurityTrainingPromoBanner = () => wrapper.findComponent(SecurityTrainingPromoBanner);
+  const findExportButton = () => wrapper.findComponent(PdfExportButton);
 
   const createApolloProvider = (...queries) => {
     return createMockApollo([...queries]);
   };
 
+  const defaultProps = {
+    projectFullPath,
+    shouldShowPromoBanner: false,
+  };
+
   const createWrapper = ({
     historyQueryData,
     severitiesCountQueryData,
-    shouldShowPromoBanner = false,
+    props = {},
+    vulnerabilitiesPdfExport = true,
   } = {}) => {
     severitiesCountQueryHandler = jest.fn().mockResolvedValue(severitiesCountQueryData);
 
@@ -42,12 +52,17 @@ describe('Project Security Dashboard component', () => {
         [severitiesCountQuery, severitiesCountQueryHandler],
       ),
       propsData: {
-        projectFullPath,
-        shouldShowPromoBanner,
+        ...defaultProps,
+        ...props,
       },
       stubs: {
         GlSprintf,
         PageHeading,
+      },
+      provide: {
+        glFeatures: {
+          vulnerabilitiesPdfExport,
+        },
       },
     });
   };
@@ -145,9 +160,25 @@ describe('Project Security Dashboard component', () => {
 
   describe('promo banner', () => {
     it.each([[true], [false]])('when prop is %s', async (shouldShowPromoBanner) => {
-      createWrapper({ shouldShowPromoBanner });
+      createWrapper({ props: { shouldShowPromoBanner } });
       await waitForPromises();
       expect(findSecurityTrainingPromoBanner().exists()).toBe(shouldShowPromoBanner);
+    });
+  });
+
+  describe('export button', () => {
+    it('should display the export button', () => {
+      createWrapper();
+      expect(findExportButton().exists()).toBe(true);
+    });
+  });
+
+  describe('when vulnerabilitiesPdfExport is false', () => {
+    it('should not display the export button', () => {
+      createWrapper({
+        vulnerabilitiesPdfExport: false,
+      });
+      expect(findExportButton().exists()).toBe(false);
     });
   });
 });

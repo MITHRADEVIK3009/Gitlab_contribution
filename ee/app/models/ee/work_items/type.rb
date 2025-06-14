@@ -7,6 +7,14 @@ module EE
       extend ::Gitlab::Utils::Override
       include ::Gitlab::Utils::StrongMemoize
 
+      # These widgets require some configuration at the group level
+      # so we need to hide these for personal namespaces
+      EXCLUDED_USER_NAMESPACE_LICENSED_WIDGETS = [
+        ::WorkItems::Widgets::Iteration,
+        ::WorkItems::Widgets::CustomFields,
+        ::WorkItems::Widgets::Status
+      ].freeze
+
       LICENSED_WIDGETS = {
         iterations: ::WorkItems::Widgets::Iteration,
         issue_weights: ::WorkItems::Widgets::Weight,
@@ -47,6 +55,8 @@ module EE
       def widgets(resource_parent)
         strong_memoize_with(:widgets, resource_parent) do
           unavailable_widgets = unlicensed_widget_classes(resource_parent)
+          namespace = resource_parent.respond_to?(:namespace) ? resource_parent.namespace : resource_parent
+          unavailable_widgets += EXCLUDED_USER_NAMESPACE_LICENSED_WIDGETS if namespace.user_namespace?
 
           if epic? && !resource_parent.try(:work_items_beta_feature_flag_enabled?)
             unavailable_widgets << ::WorkItems::Widgets::Assignees
@@ -80,23 +90,22 @@ module EE
       def custom_lifecycle_for(namespace_id)
         return unless namespace_id
 
-        lifecycle = ::WorkItems::TypeCustomLifecycle.find_by(
-          work_item_type_id: id,
-          namespace_id: namespace_id
-        )&.lifecycle
-
-        return unless lifecycle
-
-        ::WorkItems::Statuses::Custom::Lifecycle
-          .includes(lifecycle_statuses: :status)
-          .find_by(id: lifecycle.id)
+        ::Gitlab::SafeRequestStore.fetch(['WorkItemTypeCustomLifecycle', id, namespace_id]) do
+          ::WorkItems::Statuses::Custom::Lifecycle
+            .includes(:statuses)
+            .joins(:type_custom_lifecycles)
+            .find_by(
+              namespace_id: namespace_id,
+              type_custom_lifecycles: { work_item_type_id: id, namespace_id: namespace_id }
+            )
+        end
       end
-
-      private
 
       def system_defined_lifecycle
         ::WorkItems::Statuses::SystemDefined::Lifecycle.of_work_item_base_type(base_type.to_sym)
       end
+
+      private
 
       def unlicensed_widget_classes(resource_parent)
         LICENSED_WIDGETS.flat_map do |licensed_feature, widget_class|
@@ -112,10 +121,7 @@ module EE
 
         group = resource_parent.is_a?(Group) ? resource_parent : resource_parent.group
 
-        unless ::Feature.enabled?(:work_item_epics, resource_parent.root_ancestor,
-          type: :beta) && Ability.allowed?(user, :create_epic, group)
-          ee_base_types -= %w[epic]
-        end
+        ee_base_types -= %w[epic] unless Ability.allowed?(user, :create_epic, group)
 
         project = if resource_parent.is_a?(Project)
                     resource_parent

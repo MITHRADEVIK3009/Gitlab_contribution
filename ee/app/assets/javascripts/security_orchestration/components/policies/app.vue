@@ -32,6 +32,8 @@ import {
   DEPRECATED_CUSTOM_SCAN_PROPERTY,
   POLICY_TYPE_FILTER_OPTIONS,
   ACTION_LIMIT,
+  POLICIES_PER_PAGE,
+  PIPELINE_TYPE_COMBINED_TYPE_MAP,
 } from './constants';
 
 const NAMESPACE_QUERY_DICT = {
@@ -113,8 +115,8 @@ export default {
       },
       variables() {
         return {
-          fullPath: this.namespacePath,
-          relationship: this.selectedPolicySource,
+          ...this.queryVariables,
+          ...(this.type ? { type: this.type } : {}),
         };
       },
       result({ data }) {
@@ -133,10 +135,7 @@ export default {
         return NAMESPACE_QUERY_DICT.scanExecution[this.namespaceType];
       },
       variables() {
-        return {
-          fullPath: this.namespacePath,
-          relationship: this.selectedPolicySource,
-        };
+        return this.queryVariables;
       },
       update(data) {
         return data?.namespace?.scanExecutionPolicies?.nodes ?? [];
@@ -154,10 +153,7 @@ export default {
         return NAMESPACE_QUERY_DICT.scanResult[this.namespaceType];
       },
       variables() {
-        return {
-          fullPath: this.namespacePath,
-          relationship: this.selectedPolicySource,
-        };
+        return this.queryVariables;
       },
       update(data) {
         return data?.namespace?.scanResultPolicies?.nodes ?? [];
@@ -175,10 +171,7 @@ export default {
         return NAMESPACE_QUERY_DICT.pipelineExecution[this.namespaceType];
       },
       variables() {
-        return {
-          fullPath: this.namespacePath,
-          relationship: this.selectedPolicySource,
-        };
+        return this.queryVariables;
       },
       update(data) {
         return data?.namespace?.pipelineExecutionPolicies?.nodes ?? [];
@@ -193,10 +186,7 @@ export default {
         return NAMESPACE_QUERY_DICT.pipelineExecutionSchedule[this.namespaceType];
       },
       variables() {
-        return {
-          fullPath: this.namespacePath,
-          relationship: this.selectedPolicySource,
-        };
+        return this.queryVariables;
       },
       update(data) {
         return data?.namespace?.pipelineExecutionSchedulePolicies?.nodes ?? [];
@@ -211,10 +201,7 @@ export default {
         return NAMESPACE_QUERY_DICT.vulnerabilityManagement[this.namespaceType];
       },
       variables() {
-        return {
-          fullPath: this.namespacePath,
-          relationship: this.selectedPolicySource,
-        };
+        return this.queryVariables;
       },
       update(data) {
         return data?.namespace?.vulnerabilityManagementPolicies?.nodes ?? [];
@@ -228,6 +215,7 @@ export default {
   data() {
     const selectedPolicySource = extractSourceParameter(getParameterByName('source'));
     const selectedPolicyType = extractTypeParameter(getParameterByName('type'));
+    const type = PIPELINE_TYPE_COMBINED_TYPE_MAP[selectedPolicyType] || '';
 
     return {
       hasPolicyProject: Boolean(this.assignedPolicyProject?.id),
@@ -242,9 +230,16 @@ export default {
       vulnerabilityManagementPolicies: [],
       pageInfo: {},
       securityPolicies: [],
+      type,
     };
   },
   computed: {
+    queryVariables() {
+      return {
+        fullPath: this.namespacePath,
+        relationship: this.selectedPolicySource,
+      };
+    },
     hasExceedingScheduledLimitPolicies() {
       return this.policiesByType[POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value]?.some(
         ({ yaml }) =>
@@ -302,6 +297,9 @@ export default {
           groupedPolicies[POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter] || [],
         [POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION.value]:
           groupedPolicies[POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter] || [],
+        [POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION_SCHEDULE.value]:
+          groupedPolicies[POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecutionSchedule.urlParameter] ||
+          [],
         [POLICY_TYPE_FILTER_OPTIONS.VULNERABILITY_MANAGEMENT.value]:
           groupedPolicies[POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.urlParameter] || [],
       };
@@ -358,6 +356,11 @@ export default {
 
       this.shouldUpdatePolicyList = shouldUpdatePolicyList;
 
+      if (this.hasCombinedList) {
+        this.$apollo.queries.securityPolicies.refetch();
+        return;
+      }
+
       this.$apollo.queries.scanExecutionPolicies.refetch();
       this.$apollo.queries.scanResultPolicies.refetch();
       this.$apollo.queries.pipelineExecutionPolicies.refetch();
@@ -367,8 +370,32 @@ export default {
     handleUpdatePolicySource(value) {
       this.selectedPolicySource = value;
     },
-    handleUpdatePolicyType(value) {
+    async handleUpdatePolicyType(value) {
+      if (this.hasCombinedList) {
+        this.type = PIPELINE_TYPE_COMBINED_TYPE_MAP[value] || '';
+      }
+
       this.selectedPolicyType = value;
+    },
+    async handlePageChange(isNext = false) {
+      const pageVariables = isNext
+        ? { after: this.pageInfo.endCursor }
+        : { before: this.pageInfo.startCursor, first: null, last: POLICIES_PER_PAGE };
+
+      try {
+        const { data } = await this.$apollo.queries.securityPolicies.fetchMore({
+          variables: {
+            ...this.queryVariables,
+            ...pageVariables,
+          },
+        });
+        const { pageInfo = {}, nodes = [] } = data?.namespace?.securityPolicies ?? {};
+
+        this.pageInfo = pageInfo;
+        this.securityPolicies = nodes;
+      } catch (e) {
+        createPolicyFetchError(e);
+      }
     },
   },
 };
@@ -389,8 +416,11 @@ export default {
       :selected-policy-source="selectedPolicySource"
       :selected-policy-type="selectedPolicyType"
       :linked-spp-items="linkedSppItems"
+      :page-info="pageInfo"
       :policies-by-type="policiesByType"
       @cleared-selected="handleClearedSelected"
+      @next-page="handlePageChange(true)"
+      @prev-page="handlePageChange(false)"
       @update-policy-source="handleUpdatePolicySource"
       @update-policy-type="handleUpdatePolicyType"
     />

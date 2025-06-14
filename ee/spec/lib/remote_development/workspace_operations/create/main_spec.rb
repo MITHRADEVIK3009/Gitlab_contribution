@@ -8,9 +8,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::Main, feature_cat
     [
       [RemoteDevelopment::WorkspaceOperations::Create::AgentValidator, :and_then],
       [RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher, :and_then],
-      [RemoteDevelopment::WorkspaceOperations::Create::DevfileValidator, :and_then],
-      [RemoteDevelopment::WorkspaceOperations::Create::DevfileFlattener, :and_then],
-      [RemoteDevelopment::WorkspaceOperations::Create::DevfileValidator, :and_then],
+      [RemoteDevelopment::DevfileOperations::DevfileProcessor, :and_then],
       [RemoteDevelopment::WorkspaceOperations::Create::VolumeDefiner, :map],
       [RemoteDevelopment::WorkspaceOperations::Create::ToolsInjectorComponentInserter, :map],
       [RemoteDevelopment::WorkspaceOperations::Create::MainComponentUpdater, :map],
@@ -115,50 +113,38 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::Main, feature_cat
           },
         ],
         [
-          "when DevfileFetcher returns WorkspaceCreateDevfileYamlParseFailed",
+          "when DevfileProcessor returns DevfileYamlParseFailed",
           {
-            step_class: RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher,
-            returned_message: lazy { RemoteDevelopment::Messages::WorkspaceCreateDevfileYamlParseFailed.new(err_message_content) }
+            step_class: RemoteDevelopment::DevfileOperations::DevfileProcessor,
+            returned_message: lazy { RemoteDevelopment::Messages::DevfileYamlParseFailed.new(err_message_content) }
           },
           {
             status: :error,
-            message: lazy { "Workspace create devfile yaml parse failed: #{error_details}" },
+            message: lazy { "Devfile yaml parse failed: #{error_details}" },
             reason: :bad_request
           },
         ],
         [
-          "when DevfileValidator returns WorkspaceCreateDevfileValidationFailed before devfile is flattened",
+          "when DevfileProcessor returns DevfileRestrictionsFailed",
           {
-            step_class: RemoteDevelopment::WorkspaceOperations::Create::DevfileValidator,
-            returned_message: lazy { RemoteDevelopment::Messages::WorkspaceCreateDevfileValidationFailed.new(err_message_content) }
+            step_class: RemoteDevelopment::DevfileOperations::DevfileProcessor,
+            returned_message: lazy { RemoteDevelopment::Messages::DevfileRestrictionsFailed.new(err_message_content) }
           },
           {
             status: :error,
-            message: lazy { "Workspace create devfile validation failed: #{error_details}" },
+            message: lazy { "Devfile restrictions failed: #{error_details}" },
             reason: :bad_request
           },
         ],
         [
-          "when DevfileFlattener returns WorkspaceCreateDevfileValidationFailed",
+          "when DevfileProcessor returns DevfileFlattenFailed",
           {
-            step_class: RemoteDevelopment::WorkspaceOperations::Create::DevfileFlattener,
-            returned_message: lazy { RemoteDevelopment::Messages::WorkspaceCreateDevfileFlattenFailed.new(err_message_content) }
+            step_class: RemoteDevelopment::DevfileOperations::DevfileProcessor,
+            returned_message: lazy { RemoteDevelopment::Messages::DevfileFlattenFailed.new(err_message_content) }
           },
           {
             status: :error,
-            message: lazy { "Workspace create devfile flatten failed: #{error_details}" },
-            reason: :bad_request
-          },
-        ],
-        [
-          "when DevfileValidator returns WorkspaceCreateDevfileValidationFailed after devfile is flattened",
-          {
-            step_class: RemoteDevelopment::WorkspaceOperations::Create::DevfileValidator,
-            returned_message: lazy { RemoteDevelopment::Messages::WorkspaceCreateDevfileValidationFailed.new(err_message_content) }
-          },
-          {
-            status: :error,
-            message: lazy { "Workspace create devfile validation failed: #{error_details}" },
+            message: lazy { "Devfile flatten failed: #{error_details}" },
             reason: :bad_request
           },
         ],

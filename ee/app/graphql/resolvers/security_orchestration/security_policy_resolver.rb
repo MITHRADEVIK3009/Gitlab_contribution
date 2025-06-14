@@ -4,6 +4,7 @@ module Resolvers
   module SecurityOrchestration
     class SecurityPolicyResolver < BaseResolver
       include ResolvesOrchestrationPolicy
+      include ConstructSecurityPolicies
 
       type Types::SecurityOrchestration::SecurityPolicyType, null: true
       calls_gitaly!
@@ -17,6 +18,11 @@ module Resolvers
         description: 'Filter policies that are scoped to the project.',
         required: false,
         default_value: true
+
+      argument :type, ::Types::SecurityOrchestration::PolicyTypeEnum,
+        description: 'Filter policies by type.',
+        required: false,
+        default_value: nil
 
       def resolve(**args)
         ensure_feature_available!

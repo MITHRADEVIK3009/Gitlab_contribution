@@ -5,7 +5,8 @@ require 'spec_helper'
 RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_workflow do
   include HttpBasicAuthHelpers
 
-  let_it_be(:group) { create(:group) }
+  let_it_be(:ai_settings) { create(:namespace_ai_settings, duo_workflow_mcp_enabled: true) }
+  let_it_be(:group) { create(:group, ai_settings: ai_settings) }
   let_it_be(:project) { create(:project, :repository, group: group) }
   let_it_be(:user) { create(:user, maintainer_of: project) }
 
@@ -357,6 +358,7 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       expect(json_response['pre_approved_agent_privileges']).to eq(workflow.pre_approved_agent_privileges)
       expect(json_response['pre_approved_agent_privileges_names']).to eq(["read_write_files"])
       expect(json_response['allow_agent_to_request_user']).to be(true)
+      expect(json_response['mcp_enabled']).to be(true)
       expect(json_response['status']).to eq("created")
       expect(response.headers['X-Gitlab-Enabled-Feature-Flags']).to include('test-feature')
     end
@@ -364,6 +366,29 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
     context 'when authenticated with a token that has the ai_workflows scope' do
       it 'returns the Ai::DuoWorkflows::Workflow' do
         get api(path, oauth_access_token: ai_workflows_oauth_token)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['id']).to eq(workflow.id)
+      end
+    end
+
+    context 'when authenticated with a composite identity token' do
+      let_it_be(:service_account) do
+        create(:user, :service_account, developer_of: workflow.project, composite_identity_enforced: true)
+      end
+
+      let_it_be(:composite_oauth_token) do
+        create(:oauth_access_token, user: service_account, scopes: ['ai_workflows', "user:#{user.id}"])
+      end
+
+      before do
+        allow(Gitlab::AiGateway).to receive(:public_headers)
+          .with(user: service_account, service_name: :duo_workflow)
+          .and_return({})
+      end
+
+      it 'returns the Ai::DuoWorkflows::Workflow' do
+        get api(path, oauth_access_token: composite_oauth_token)
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['id']).to eq(workflow.id)

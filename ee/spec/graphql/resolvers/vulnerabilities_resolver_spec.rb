@@ -353,23 +353,17 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
     end
 
     context 'when owasp_top_10 is given' do
-      let(:params) { { owasp_top_ten: ['A1:2017-Injection', 'A1:2021-Broken Access Control'] } }
+      let(:params) { { owasp_top_ten: ['A1:2017-Injection'] } }
 
       let_it_be(:vuln_read_with_owasp_top_10_first) do
         create(:vulnerability_read, :with_owasp_top_10,
           owasp_top_10: 'A1:2017-Injection', severity: :high, project: project)
       end
 
-      let_it_be(:vuln_read_with_owasp_top_10_second) do
-        create(:vulnerability_read, :with_owasp_top_10,
-          owasp_top_10: 'A1:2021-Broken Access Control', severity: :low, project: project)
-      end
-
       let_it_be(:vuln_read) { create(:vulnerability_read, severity: :medium) }
 
       it 'only returns vulnerabilities with owasp_top_10' do
-        is_expected.to contain_exactly(vuln_read_with_owasp_top_10_first.vulnerability,
-          vuln_read_with_owasp_top_10_second.vulnerability)
+        is_expected.to contain_exactly(vuln_read_with_owasp_top_10_first.vulnerability)
       end
     end
 
@@ -447,6 +441,10 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
           expect do
             resolve(described_class, obj: vulnerable, args: params, ctx: { current_user: current_user }).to_a
           end.not_to exceed_query_limit(control)
+        end
+
+        context 'when owasp_top_ten_2021 includes "none" and other values' do
+          it_behaves_like 'validates owasp_top_ten_2021 filter', :params
         end
       end
     end
@@ -609,30 +607,52 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
 
     let(:event) { 'called_vulnerability_api' }
     let(:category) { described_class.name }
-    let(:additional_properties) { { label: 'graphql' } }
 
-    describe 'at the Project level' do
-      it_behaves_like 'internal event tracking' do
-        let(:project) { proj }
-        let(:namespace) { group }
-        let(:vulnerable) { proj }
+    shared_examples 'tracks events at different levels' do |use_elasticsearch|
+      let(:additional_properties) { { label: 'graphql', value: use_elasticsearch ? 1 : 0 } }
+
+      before do
+        if use_elasticsearch
+          allow_next_instance_of(described_class) do |instance|
+            allow(instance).to receive(:use_elasticsearch?).and_return(true)
+          end
+        end
+      end
+
+      context 'for Project level' do
+        it_behaves_like 'internal event tracking' do
+          let(:project) { proj }
+          let(:namespace) { group }
+          let(:vulnerable) { proj }
+        end
+      end
+
+      context 'for Group level' do
+        it_behaves_like 'internal event tracking' do
+          let(:project) { nil }
+          let(:namespace) { group }
+          let(:vulnerable) { group }
+        end
+      end
+
+      # Elasticsearch is not supported on InstanceSecurityDashboard.
+      unless use_elasticsearch
+        context 'for Instance level' do
+          it_behaves_like 'internal event tracking' do
+            let(:project) { nil }
+            let(:namespace) { nil }
+            let(:vulnerable) { InstanceSecurityDashboard.new(user, project_ids: [proj.id]) }
+          end
+        end
       end
     end
 
-    describe 'at the Group level' do
-      it_behaves_like 'internal event tracking' do
-        let(:project) { nil }
-        let(:namespace) { group }
-        let(:vulnerable) { group }
-      end
+    context 'when using postgres' do
+      it_behaves_like 'tracks events at different levels', false
     end
 
-    describe 'at the Instance level' do
-      it_behaves_like 'internal event tracking' do
-        let(:project) { nil }
-        let(:namespace) { nil }
-        let(:vulnerable) { InstanceSecurityDashboard.new(user, project_ids: [proj.id]) }
-      end
+    context 'when using elasticsearch' do
+      it_behaves_like 'tracks events at different levels', true
     end
   end
 end

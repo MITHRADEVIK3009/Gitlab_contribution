@@ -13,6 +13,8 @@ title: Repositories API
 
 {{< /details >}}
 
+Use this API to manage your [GitLab repository](../user/project/repository/_index.md).
+
 ## List repository tree
 
 Get a list of repository files and directories in a project. This endpoint can
@@ -25,14 +27,7 @@ in the Git internals documentation.
 
 {{< alert type="warning" >}}
 
-This endpoint changed to [keyset-based pagination](rest/_index.md#keyset-based-pagination)
-in GitLab 15.0. Iterating pages of results with a number (`?page=2`) is unsupported.
-
-{{< /alert >}}
-
-{{< alert type="warning" >}}
-
-In version 17.7, the error handling behavior when a requested path is not found is updated.
+GitLab version 17.7 changes the error handling behavior when a requested path is not found.
 The endpoint now returns a status code `404 Not Found`. Previously, the status code was `200 OK`.
 
 If your implementation relies on receiving a `200` status code with an empty array for
@@ -129,7 +124,7 @@ Supported attributes:
 | `id`      | integer or string | yes      | The ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
 | `sha`     | string         | yes      | The blob SHA. |
 
-## Raw blob content
+## Get raw blob content
 
 Get the raw file contents for a blob, by blob SHA. This endpoint can be accessed
 without authentication if the repository is publicly accessible.
@@ -247,7 +242,7 @@ Example response:
 }
 ```
 
-## Contributors
+## Get contributor list
 
 {{< history >}}
 
@@ -298,7 +293,7 @@ Example response:
 }]
 ```
 
-## Merge Base
+## Get merge base
 
 Get the common ancestor for 2 or more refs, such as commit SHAs, branch names, or tags.
 
@@ -341,8 +336,6 @@ Example response:
 
 {{< history >}}
 
-- Commit range limits [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/89032) in GitLab 15.1 [with a flag](../administration/feature_flags.md) named `changelog_commits_limitation`. Disabled by default.
-- [Enabled on GitLab.com and by default on GitLab Self-Managed](https://gitlab.com/gitlab-org/gitlab/-/issues/33893) in GitLab 15.3.
 - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/364101) in GitLab 17.3. Feature flag `changelog_commits_limitation` removed.
 
 {{< /history >}}

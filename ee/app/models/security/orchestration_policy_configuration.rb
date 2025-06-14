@@ -113,6 +113,19 @@ module Security
       end
     end
 
+    def latest_commit_before_configured_at
+      return if configured_at.nil?
+
+      capture_git_error(:commits) do
+        policy_repo.commits(
+          default_branch_or_main,
+          before: configured_at,
+          limit: 1
+        ).first
+      end
+    end
+    strong_memoize_attr :latest_commit_before_configured_at
+
     def policy_by_type(type_or_types)
       return [] if policy_hash.blank?
 
@@ -157,7 +170,11 @@ module Security
       return [] if policy_hash.blank?
 
       policy_hash.flat_map do |type, policies|
-        policies.map { |policy| policy.merge(type: type.to_s) }
+        next if available_policy_types.exclude?(type)
+
+        policies.map do |policy|
+          policy.merge(type: type.to_s)
+        end
       end.compact_blank
     end
 
@@ -244,7 +261,19 @@ module Security
       experiments.dig(experimental_feature_name.to_s, 'configuration') || {}
     end
 
+    def first_configuration_for_the_management_project?
+      self.class.for_management_project(security_policy_management_project_id)
+      .where(self.class.arel_table[:created_at].lt(created_at))
+      .none?
+    end
+
     private
+
+    def available_policy_types
+      policies_to_exclude = experiment_enabled?(:pipeline_execution_schedule_policy) ? [] : [:pipeline_execution_schedule_policy]
+
+      AVAILABLE_POLICY_TYPES - policies_to_exclude
+    end
 
     def yaml_differs_from_db?(policies_persisted_in_database, policies_in_policy_yaml)
       policy_changes(policies_persisted_in_database.undeleted, policies_in_policy_yaml).any?(&:present?)

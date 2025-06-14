@@ -35,6 +35,19 @@ RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature
   let(:variable_value) { "value 1" }
   let(:workspaces_group_settings_path) { "/groups/#{group.name}/-/settings/workspaces" }
 
+  let(:user_defined_commands) do
+    [
+      {
+        id: "user-defined-command",
+        exec: {
+          component: "tooling-container",
+          commandLine: "echo 'user-defined postStart command'",
+          hotReloadCapable: false
+        }
+      }
+    ]
+  end
+
   # @param [String] state
   # @return [void]
   def expect_workspace_state_indicator(state)
@@ -64,15 +77,7 @@ RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature
       wait_for_requests
     end
 
-    begin
-      allow_agent_button = find('button', text: 'Allow agent', visible: true, wait: 2)
-    rescue Capybara::ElementNotFound
-      # Work around for bug when sometimes the button is not visible when test is run in local development, as part of a
-      # suite. See https://gitlab.com/gitlab-org/gitlab/-/issues/536663 for follow-up investigation of root cause.
-      allow_agent_button = find('button', text: 'Allow agent', visible: false)
-    end
-
-    allow_agent_button.click
+    click_button 'Allow agent'
 
     expect(page).to have_selector(gitlab_badge_selector, text: 'Allowed')
 
@@ -176,7 +181,8 @@ RSpec.describe 'Remote Development workspaces', :freeze_time, :api, :js, feature
           dns_zone: workspaces_agent_config.dns_zone,
           namespace_path: group.path,
           project_name: project.path,
-          image_pull_secrets: image_pull_secrets
+          image_pull_secrets: image_pull_secrets,
+          user_defined_commands: user_defined_commands
         )
 
       # SIMULATE RECONCILE RESPONSE TO AGENTK SENDING NEW WORKSPACE

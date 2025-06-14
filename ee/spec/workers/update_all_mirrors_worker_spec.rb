@@ -36,26 +36,6 @@ RSpec.describe UpdateAllMirrorsWorker, feature_category: :source_code_management
       worker.perform
     end
 
-    it 'removes metadata except correlation_id from the application context before scheduling mirrors', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/516801' do
-      inner_context = nil
-      outer_context = nil
-
-      Gitlab::ApplicationContext.with_context(project: build(:project)) do
-        outer_context = Gitlab::ApplicationContext.current
-
-        expect(worker).to receive(:schedule_mirrors!) do
-          inner_context = Gitlab::ApplicationContext.current
-
-          # `schedule_mirrors!` needs to return an integer.
-          0
-        end
-      end
-
-      worker.perform
-
-      expect(inner_context).to eq(outer_context.slice('correlation_id', 'meta.sidekiq_destination_shard_redis'))
-    end
-
     it 'schedules mirrors' do
       expect(worker).to receive(:schedule_mirrors!).and_call_original
 
@@ -126,34 +106,30 @@ RSpec.describe UpdateAllMirrorsWorker, feature_category: :source_code_management
     end
   end
 
-  describe '#fail_stuck_mirrors!', :freeze_time do
+  describe '#fail_stuck_mirrors!' do
     let_it_be_with_reload(:project) { create(:project, :mirror) }
 
     before do
-      project.import_state.update_columns(status: :scheduled, last_update_scheduled_at: 1.hour.ago)
-    end
-
-    context 'when project import state has exceeded the stuck threshold' do
-      it 'updates import state to failed', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/500814' do
-        expect(project.import_state.scheduled?).to be(true)
-
-        worker.fail_stuck_mirrors!
-
-        expect(project.import_state.reload.failed?).to be(true)
-      end
+      project.import_state.update!(status: :scheduled, last_update_scheduled_at: Time.current)
     end
 
     context 'when project import state has yet to exceed the stuck threshold' do
       before do
-        stub_const("#{described_class.name}::STUCK_JOBS_DURATION_THRESHOLD", 2.hours.ago)
+        travel_to(20.minutes.from_now)
       end
 
       it 'does not update import state' do
-        expect(project.import_state.scheduled?).to be(true)
+        expect { worker.fail_stuck_mirrors! }.not_to change { project.import_state.reload.status }.from('scheduled')
+      end
+    end
 
-        worker.fail_stuck_mirrors!
+    context 'when project import state has exceeded the stuck threshold' do
+      before do
+        travel_to(40.minutes.from_now)
+      end
 
-        expect(project.import_state.reload.scheduled?).to be(true)
+      it 'updates import state to failed' do
+        expect { worker.fail_stuck_mirrors! }.to change { project.import_state.reload.status }.from('scheduled').to('failed')
       end
     end
   end

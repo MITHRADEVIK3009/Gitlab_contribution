@@ -7,7 +7,8 @@ module EE
       EE_SETTINGS_PARAMS = [
         :prevent_forking_outside_group,
         :remove_dormant_members,
-        :remove_dormant_members_period
+        :remove_dormant_members_period,
+        :allow_enterprise_bypass_placeholder_confirmation
       ].freeze
 
       override :execute
@@ -65,6 +66,10 @@ module EE
         if insight_project_id
           group_projects = ::GroupProjectsFinder.new(group: group, current_user: current_user, options: { exclude_shared: true, include_subgroups: true }).execute
           params.delete(:insight_attributes) unless group_projects.exists?(insight_project_id) # rubocop:disable CodeReuse/ActiveRecord
+        end
+
+        unless ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing) && ::Feature.enabled?(:use_web_based_commit_signing_enabled, group)
+          params.delete(:web_based_commit_signing_enabled)
         end
 
         super
@@ -153,10 +158,14 @@ module EE
       end
 
       def update_cascading_settings
-        settings = group.namespace_settings
+        previous_changes = group.namespace_settings.previous_changes
 
-        if settings.previous_changes.include?(:duo_features_enabled)
+        if previous_changes.include?(:duo_features_enabled)
           ::Namespaces::CascadeDuoFeaturesEnabledWorker.perform_async(group.id)
+        end
+
+        if previous_changes.include?(:web_based_commit_signing_enabled)
+          ::Namespaces::CascadeWebBasedCommitSigningEnabledWorker.perform_async(group.id)
         end
       end
 

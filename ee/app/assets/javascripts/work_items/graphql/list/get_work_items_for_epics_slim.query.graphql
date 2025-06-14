@@ -34,6 +34,7 @@ query getWorkItemsForEpicsSlim(
   $beforeCursor: String
   $firstPageSize: Int
   $lastPageSize: Int
+  $customField: [WorkItemWidgetCustomFieldFilterInputType!]
 ) {
   group(fullPath: $fullPath) {
     id
@@ -69,6 +70,7 @@ query getWorkItemsForEpicsSlim(
       before: $beforeCursor
       first: $firstPageSize
       last: $lastPageSize
+      customField: $customField
     ) {
       pageInfo {
         ...PageInfo

@@ -25,6 +25,8 @@ RSpec.describe WorkItems::Statuses::Custom::Lifecycle, feature_category: :team_p
     it { is_expected.to belong_to(:default_open_status).class_name('WorkItems::Statuses::Custom::Status') }
     it { is_expected.to belong_to(:default_closed_status).class_name('WorkItems::Statuses::Custom::Status') }
     it { is_expected.to belong_to(:default_duplicate_status).class_name('WorkItems::Statuses::Custom::Status') }
+    it { is_expected.to belong_to(:created_by) }
+    it { is_expected.to belong_to(:updated_by) }
     it { is_expected.to have_many(:lifecycle_statuses) }
     it { is_expected.to have_many(:statuses).through(:lifecycle_statuses) }
     it { is_expected.to have_many(:type_custom_lifecycles) }
@@ -216,6 +218,12 @@ RSpec.describe WorkItems::Statuses::Custom::Lifecycle, feature_category: :team_p
 
     it "returns false if the statuts does not exists in the lifecycle" do
       expect(custom_lifecycle.has_status_id?(in_dev_status.id)).to be false
+    end
+  end
+
+  describe '#default_statuses' do
+    it 'returns an array of default statuses' do
+      expect(custom_lifecycle.default_statuses).to contain_exactly(open_status, closed_status, duplicate_status)
     end
   end
 end

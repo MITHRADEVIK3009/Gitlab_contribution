@@ -60,6 +60,7 @@ module EE
 
       accepts_nested_attributes_for :gitlab_subscription, update_only: true
       accepts_nested_attributes_for :namespace_limit
+      accepts_nested_attributes_for :ai_settings, update_only: true
 
       has_one :audit_event_http_namespace_filter, class_name: 'AuditEvents::Streaming::HTTP::NamespaceFilter'
       has_one :audit_event_http_instance_namespace_filter,
@@ -83,6 +84,7 @@ module EE
         class_name: 'Ci::Minutes::InstanceRunnerMonthlyUsage',
         inverse_of: :root_namespace
       has_many :custom_lifecycles, class_name: 'WorkItems::Statuses::Custom::Lifecycle'
+      has_many :custom_statuses, class_name: 'WorkItems::Statuses::Custom::Status'
 
       scope :include_gitlab_subscription, -> { includes(:gitlab_subscription) }
       scope :include_gitlab_subscription_with_hosted_plan, -> { includes(gitlab_subscription: :hosted_plan) }
@@ -176,6 +178,8 @@ module EE
       delegate :pipeline_execution_policies_per_configuration_limit,
         :pipeline_execution_policies_per_configuration_limit=,
         to: :namespace_settings, allow_nil: true
+      delegate :duo_workflow_mcp_enabled, :duo_workflow_mcp_enabled=, to: :ai_settings,
+        allow_nil: true
 
       # `eligible_additional_purchased_storage_size` uses a FF to start checking `additional_purchased_storage_ends_on`
       # if the FF is enabled before returning `additional_purchased_storage_size`
@@ -210,6 +214,10 @@ module EE
       )
 
       delegate :security_policy_management_project, to: :security_orchestration_policy_configuration, allow_nil: true
+
+      delegate :allow_enterprise_bypass_placeholder_confirmation,
+        :allow_enterprise_bypass_placeholder_confirmation=,
+        to: :namespace_settings, allow_nil: true
 
       before_create :sync_membership_lock_with_parent
 
@@ -599,6 +607,7 @@ module EE
 
       ::Security::PolicySetting.instance.csp_namespace_id == id
     end
+    strong_memoize_attr :designated_as_csp?
 
     def self_and_ancestor_ids_with_csp
       return self_and_ancestor_ids unless csp_enabled?(self)
@@ -693,6 +702,10 @@ module EE
 
     def lifecycles
       custom_lifecycles.exists? ? custom_lifecycles : ::WorkItems::Statuses::SystemDefined::Lifecycle.all
+    end
+
+    def statuses
+      custom_statuses.exists? ? custom_statuses : ::WorkItems::Statuses::SystemDefined::Status.all
     end
 
     private

@@ -32,6 +32,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_many(:audit_events_streaming_instance_namespace_filters).class_name('AuditEvents::Instance::NamespaceFilter') }
   it { is_expected.to have_many(:custom_lifecycles).class_name('WorkItems::Statuses::Custom::Lifecycle') }
   it { is_expected.to have_one(:ai_settings).class_name('Ai::NamespaceSetting') }
+  it { is_expected.to have_many(:custom_statuses).class_name('WorkItems::Statuses::Custom::Status') }
 
   it { is_expected.to delegate_method(:trial?).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:trial_ends_on).to(:gitlab_subscription) }
@@ -49,6 +50,11 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to delegate_method(:lock_duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:duo_availability).to(:namespace_settings) }
   it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
+  it { is_expected.to delegate_method(:allow_enterprise_bypass_placeholder_confirmation).to(:namespace_settings).allow_nil }
+  it { is_expected.to delegate_method(:allow_enterprise_bypass_placeholder_confirmation=).to(:namespace_settings).with_arguments(:args) }
+  it { is_expected.to delegate_method(:duo_workflow_mcp_enabled).to(:ai_settings).allow_nil }
+  it { is_expected.to delegate_method(:duo_workflow_mcp_enabled=).to(:ai_settings).with_arguments(:args).allow_nil }
+  it { is_expected.to accept_nested_attributes_for(:ai_settings).update_only(true) }
 
   shared_examples 'plan helper' do |namespace_plan|
     let(:namespace) { create(:namespace_with_plan, plan: "#{plan_name}_plan") }
@@ -2796,6 +2802,27 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       it 'returns custom lifecycles' do
         expect(namespace.lifecycles).to contain_exactly(custom_lifecycle)
+      end
+    end
+  end
+
+  describe '#statuses' do
+    context 'with system-defined statuses' do
+      let_it_be(:system_defined_statuses_names) do
+        ::WorkItems::Statuses::SystemDefined::Status.all.map(&:name)
+      end
+
+      it 'returns system-defined statuses' do
+        expect(namespace.statuses.map(&:name)).to eq(system_defined_statuses_names)
+      end
+    end
+
+    context 'with custom statuses' do
+      let!(:custom_status_1) { create(:work_item_custom_status, namespace: namespace) }
+      let!(:custom_status_2) { create(:work_item_custom_status, :closed, namespace: namespace) }
+
+      it 'returns custom statuses' do
+        expect(namespace.statuses).to contain_exactly(custom_status_1, custom_status_2)
       end
     end
   end

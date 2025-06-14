@@ -134,14 +134,6 @@ RSpec.describe Epics::TreeReorderService, feature_category: :portfolio_managemen
               end
 
               it_behaves_like 'reorder objects and returns success status'
-
-              context 'when work_item_epics feature is disabled' do
-                before do
-                  stub_feature_flags(work_item_epics: false)
-                end
-
-                it_behaves_like 'reorder objects and returns success status'
-              end
             end
           end
 
@@ -400,13 +392,11 @@ RSpec.describe Epics::TreeReorderService, feature_category: :portfolio_managemen
                 end
 
                 let_it_be(:parent_link1) do
-                  create(:parent_link, work_item_parent: synced_epic.work_item,
-                    work_item: WorkItem.find_by_id(issue1.id), relative_position: 10)
+                  epic_issue1.work_item_parent_link
                 end
 
                 let_it_be(:parent_link2) do
-                  create(:parent_link, work_item_parent: synced_epic.work_item,
-                    work_item: WorkItem.find_by_id(issue2.id), relative_position: 20)
+                  epic_issue2.work_item_parent_link
                 end
 
                 let(:params) do
@@ -513,14 +503,6 @@ RSpec.describe Epics::TreeReorderService, feature_category: :portfolio_managemen
                 end
 
                 it_behaves_like 'new parent not in an ancestor group'
-
-                context 'when work_item_epics flag is disabled' do
-                  before do
-                    stub_feature_flags(work_item_epics: false)
-                  end
-
-                  it_behaves_like 'new parent not in an ancestor group'
-                end
               end
 
               context 'when the new parent is in a descendant group' do

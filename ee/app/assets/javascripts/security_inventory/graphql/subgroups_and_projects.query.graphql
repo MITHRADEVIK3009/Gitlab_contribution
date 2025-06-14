@@ -29,6 +29,13 @@ query SubgroupsAndProjects(
         avatarUrl
         webUrl
         updatedAt
+        analyzerStatuses {
+          success
+          failure
+          notConfigured
+          analyzerType
+          updatedAt
+        }
         vulnerabilityNamespaceStatistic {
           critical
           high
@@ -36,6 +43,7 @@ query SubgroupsAndProjects(
           info
           medium
           unknown
+          updatedAt
         }
       }
     }
@@ -65,6 +73,7 @@ query SubgroupsAndProjects(
           info
           medium
           unknown
+          updatedAt
         }
         analyzerStatuses {
           status

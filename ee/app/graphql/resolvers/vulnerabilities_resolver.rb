@@ -27,11 +27,8 @@ module Resolvers
     argument :owasp_top_ten, [Types::VulnerabilityOwaspTop10Enum],
       required: false,
       as: :owasp_top_10,
-      description: 'Filter vulnerabilities by OWASP Top 10 category. Wildcard value `NONE` is also supported ' \
-                   'but it cannot be combined with other OWASP top 10 values. ' \
-                   'Experimental support for OWASP 2021 values is deprecated ' \
-                   'and the removal is tracked in <https://gitlab.com/gitlab-org/gitlab/-/issues/539250> ' \
-                   'Instead, use the `owasp_top_ten_2021` argument to continue filtering by OWASP 2021 values.'
+      description: 'Filter vulnerabilities by OWASP Top 10 2017 category. Wildcard value `NONE` is also supported ' \
+                   'but it cannot be combined with other OWASP top 10 values.'
 
     argument :owasp_top_ten_2021, [::Types::Vulnerabilities::Owasp2021Top10Enum],
       required: false,
@@ -107,14 +104,13 @@ module Resolvers
       return Vulnerability.none unless vulnerable
 
       validate_filters(args)
+      set_data_source(args)
       track_event
 
       args[:scanner_id] = resolve_gids(args[:scanner_id], ::Vulnerabilities::Scanner) if args[:scanner_id]
 
       disabled_filters = context.response_extensions["disabled_filters"] ||= []
       disabled_filters << :identifier_name unless search_by_identifier_allowed_on_db?(vulnerable: vulnerable)
-
-      set_data_source(args)
 
       fetch_vulnerabilities(args)
     end
@@ -170,7 +166,7 @@ module Resolvers
     end
 
     def vulnerabilities_from_es(finder_params)
-      apply_lookahead(::Security::VulnerabilityElasticFinder.new(vulnerable, finder_params).execute)
+      apply_lookahead(::Security::VulnerabilityElasticSearchFinder.new(vulnerable, finder_params).execute)
     end
 
     def wrap_with_vulnerability(associations)
@@ -220,7 +216,8 @@ module Resolvers
         project: vulnerable.is_a?(::Project) ? vulnerable : nil,
         namespace: vulnerable.is_a?(::Group) ? vulnerable : nil,
         additional_properties: {
-          label: 'graphql'
+          label: 'graphql',
+          value: using_elasticsearch ? 1 : 0
         }
       )
     end

@@ -28,17 +28,32 @@ module EE
           deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
         mount_mutation ::Mutations::Issues::SetEscalationPolicy
         mount_mutation ::Mutations::Issues::PromoteToEpic,
-          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+          deprecated: {
+            reason: 'Replaced by `WorkItem` type. For more information, see [migration guide](https://docs.gitlab.com/api/graphql/epic_work_items_api_migration_guide/)',
+            milestone: '17.5'
+          }
         mount_mutation ::Mutations::EpicTree::Reorder,
           deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
         mount_mutation ::Mutations::Epics::Update,
-          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+          deprecated: {
+            reason: 'Replaced by `WorkItem` type. For more information, see [migration guide](https://docs.gitlab.com/api/graphql/epic_work_items_api_migration_guide/)',
+            milestone: '17.5'
+          }
         mount_mutation ::Mutations::Epics::Create,
-          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+          deprecated: {
+            reason: 'Replaced by `WorkItem` type. For more information, see [migration guide](https://docs.gitlab.com/api/graphql/epic_work_items_api_migration_guide/)',
+            milestone: '17.5'
+          }
         mount_mutation ::Mutations::Epics::SetSubscription,
-          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+          deprecated: {
+            reason: 'Replaced by `WorkItem` type. For more information, see [migration guide](https://docs.gitlab.com/api/graphql/epic_work_items_api_migration_guide/)',
+            milestone: '17.5'
+          }
         mount_mutation ::Mutations::Epics::AddIssue,
-          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+          deprecated: {
+            reason: 'Replaced by `WorkItem` type. For more information, see [migration guide](https://docs.gitlab.com/api/graphql/epic_work_items_api_migration_guide/)',
+            milestone: '17.5'
+          }
         mount_mutation ::Mutations::Geo::Registries::Update, experiment: { milestone: '16.1' }
         mount_mutation ::Mutations::Geo::Registries::BulkUpdate, experiment: { milestone: '16.4' }
         mount_mutation ::Mutations::GitlabSubscriptions::Activate
@@ -64,10 +79,10 @@ module EE
         mount_mutation ::Mutations::RequirementsManagement::CreateRequirement
         mount_mutation ::Mutations::RequirementsManagement::ExportRequirements
         mount_mutation ::Mutations::RequirementsManagement::UpdateRequirement
-        mount_mutation ::Mutations::SecretsManagement::ProjectSecretsManagerInitialize
-        mount_mutation ::Mutations::SecretsManagement::ProjectSecretCreate
-        mount_mutation ::Mutations::SecretsManagement::ProjectSecretDelete
-        mount_mutation ::Mutations::SecretsManagement::ProjectSecretUpdate
+        mount_mutation ::Mutations::SecretsManagement::ProjectSecretsManagers::Initialize
+        mount_mutation ::Mutations::SecretsManagement::ProjectSecrets::Create
+        mount_mutation ::Mutations::SecretsManagement::ProjectSecrets::Delete
+        mount_mutation ::Mutations::SecretsManagement::ProjectSecrets::Update
         mount_mutation ::Mutations::SecretsManagement::Permissions::Update
         mount_mutation ::Mutations::SecretsManagement::Permissions::Delete
         mount_mutation ::Mutations::Security::Finding::CreateIssue
@@ -154,6 +169,7 @@ module EE
         mount_mutation ::Mutations::SecurityPolicy::UnassignSecurityPolicyProject
         mount_mutation ::Mutations::SecurityPolicy::CreateSecurityPolicyProject
         mount_mutation ::Mutations::SecurityPolicy::CreateSecurityPolicyProjectAsync, experiment: { milestone: '17.3' }
+        mount_mutation ::Mutations::SecurityPolicy::ResyncSecurityPolicies, experiment: { milestone: '18.1' }
         mount_mutation ::Mutations::Security::CiConfiguration::ConfigureDependencyScanning
         mount_mutation ::Mutations::Security::CiConfiguration::ConfigureContainerScanning
         mount_mutation ::Mutations::Security::TrainingProviderUpdate
@@ -294,10 +310,12 @@ module EE
           experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Ai::DuoSettings::Update, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Ai::DeleteConversationThread, experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::Ai::DuoWorkflows::DeleteWorkflow, experiment: { milestone: '18.1' }
         mount_mutation ::Mutations::Authz::LdapAdminRoleLinks::Create, experiment: { milestone: '17.11' }
         mount_mutation ::Mutations::Authz::LdapAdminRoleLinks::Destroy, experiment: { milestone: '18.0' }
         mount_mutation ::Mutations::Authz::AdminRoles::LdapSync, experiment: { milestone: '18.0' }
         mount_mutation ::Mutations::Ai::ModelSelection::Namespaces::Update, experiment: { milestone: '18.1' }
+        mount_mutation ::Mutations::WorkItems::Lifecycles::Update, experiment: { milestone: '18.1' }
 
         prepend(Types::DeprecatedMutations)
       end

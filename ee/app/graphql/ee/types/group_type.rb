@@ -9,18 +9,27 @@ module EE
         field :epics_enabled, GraphQL::Types::Boolean,
           null: true,
           description: "Indicates if Epics are enabled for namespace.",
-          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+          deprecated: {
+            reason: 'Replaced by `WorkItem` type. For more information, see [migration guide](https://docs.gitlab.com/api/graphql/epic_work_items_api_migration_guide/)',
+            milestone: '17.5'
+          }
 
         field :epic, ::Types::EpicType,
           null: true, description: 'Find a single epic.',
           resolver: ::Resolvers::EpicsResolver.single,
-          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+          deprecated: {
+            reason: 'Replaced by `WorkItem` type. For more information, see [migration guide](https://docs.gitlab.com/api/graphql/epic_work_items_api_migration_guide/)',
+            milestone: '17.5'
+          }
 
         field :epics, ::Types::EpicType.connection_type,
           null: true, description: 'Find epics.',
           extras: [:lookahead],
           resolver: ::Resolvers::EpicsResolver,
-          deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
+          deprecated: {
+            reason: 'Replaced by `WorkItem` type. For more information, see [migration guide](https://docs.gitlab.com/api/graphql/epic_work_items_api_migration_guide/)',
+            milestone: '17.5'
+          }
 
         field :epic_board, ::Types::Boards::EpicBoardType,
           null: true, description: 'Find a single epic board.',
@@ -315,7 +324,6 @@ module EE
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
-          experiment: { milestone: '17.3' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::MemberApprovalResolver,
           description: 'Pending member promotions of the group.'
 
@@ -372,6 +380,37 @@ module EE
           description: 'Status for all analyzers in the group.',
           experiment: { milestone: '18.0' }
 
+        field :compliance_requirement_control_coverage,
+          ::Types::ComplianceManagement::ComplianceFramework::RequirementControlCoverageType,
+          null: true,
+          description: 'Compliance control status summary showing count of passed, failed, and pending controls.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::RequirementControlCoverageResolver,
+          authorize: :read_compliance_dashboard,
+          experiment: { milestone: '18.1' }
+
+        field :compliance_frameworks_coverage_details,
+          ::Types::ComplianceManagement::ComplianceFramework::FrameworkCoverageDetailType.connection_type,
+          null: true,
+          description: 'Detailed compliance framework coverage for each framework in the group.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::FrameworkCoverageDetailsResolver,
+          authorize: :read_compliance_dashboard,
+          experiment: { milestone: '18.1' }
+
+        field :maven_virtual_registries,
+          EE::Types::VirtualRegistries::Packages::Maven::MavenVirtualRegistryType.connection_type,
+          null: true,
+          description: 'Maven virtual registries registered to the group. ' \
+            'Returns null if the `maven_virtual_registry` feature flag is disabled.',
+          experiment: { milestone: '18.1' }
+
+        field :compliance_framework_coverage_summary,
+          ::Types::ComplianceManagement::ComplianceFramework::FrameworkCoverageSummaryType,
+          null: true,
+          description: 'Summary of compliance framework coverage in a group and its subgroups.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::FrameworkCoverageSummaryResolver,
+          authorize: :read_compliance_dashboard,
+          experiment: { milestone: '18.1' }
+
         def epics_enabled
           object.licensed_feature_available?(:epics)
         end
@@ -408,6 +447,11 @@ module EE
               loader.call(group, group.analyzer_group_statuses)
             end
           end
+        end
+
+        def maven_virtual_registries
+          ::VirtualRegistries::Packages::Maven::Registry.for_group(object) if ::Feature.enabled?(
+            :maven_virtual_registry, current_user)
         end
       end
     end

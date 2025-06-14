@@ -795,14 +795,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
                 )
               end
 
-              context 'when the feature flag `static_licenses` is disabled' do
-                before do
-                  stub_feature_flags(static_licenses: false)
-                end
-
-                it { is_expected.to be_truthy }
-              end
-
               it { is_expected.to be_truthy }
             end
 
@@ -1382,20 +1374,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
           let!(:license_1) { create(:software_license_policy, project: project, software_license: apache_2_0, software_license_spdx_identifier: apache_2_0.spdx_identifier) }
           let(:mit) { build(:software_license, :mit) }
           let!(:license_2) { create(:software_license_policy, project: project, software_license: mit, software_license_spdx_identifier: mit.spdx_identifier) }
-
-          context 'when the feature flag `static_licenses` is disabled' do
-            before do
-              stub_feature_flags(static_licenses: false)
-            end
-
-            it 'returns key with license information' do
-              expect_any_instance_of(Ci::CompareLicenseScanningReportsService)
-                .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
-
-              expect(subject[:key].last).to include("software_license_policies/query-")
-              expect(subject[:data]['existing_licenses'].last.dig('classification', 'approval_status')).to eq('unclassified')
-            end
-          end
 
           it 'returns key with license information' do
             expect_any_instance_of(Ci::CompareLicenseScanningReportsService)
@@ -2107,6 +2085,47 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     end
   end
 
+  describe '#synchronize_approval_rules_from_target_project' do
+    let_it_be_with_reload(:merge_request) { create(:ee_merge_request, target_project: project, source_project: project) }
+    let_it_be(:code_coverage_project_approval_rule) do
+      create(:approval_project_rule, :code_coverage, project: project, approvals_required: 2)
+    end
+
+    let_it_be(:license_scanning_project_approval_rule) do
+      create(:approval_project_rule, :license_scanning, project: project, approvals_required: 2)
+    end
+
+    let_it_be(:scan_finding_project_approval_rule) do
+      create(:approval_project_rule, :scan_finding, project: project, approvals_required: 2)
+    end
+
+    let_it_be(:any_merge_request_project_approval_rule) do
+      create(:approval_project_rule, :any_merge_request, project: project, approvals_required: 2)
+    end
+
+    subject { merge_request.synchronize_approval_rules_from_target_project }
+
+    it 'resets security rules approvals but keeps code_coverage rule approvals' do
+      subject
+
+      expect(merge_request.approval_rules.map { |rule| [rule.report_type, rule.approvals_required] })
+        .to match_array([['license_scanning', 0], ['code_coverage', 2], ['scan_finding', 0], ['any_merge_request', 0]])
+    end
+
+    context 'with feature flag policy_mergability_check false' do
+      before do
+        stub_feature_flags(policy_mergability_check: false)
+      end
+
+      it 'does not reset any approval rules' do
+        subject
+
+        expect(merge_request.approval_rules.map { |rule| [rule.report_type, rule.approvals_required] })
+          .to match_array([['license_scanning', 2], ['code_coverage', 2], ['scan_finding', 2], ['any_merge_request', 2]])
+      end
+    end
+  end
+
   describe '#sync_project_approval_rules_for_policy_configuration' do
     let_it_be(:merge_request) { create(:ee_merge_request, source_project: project) }
     let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration, project: project) }
@@ -2550,21 +2569,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     end
 
     subject(:pipeline) { merge_request.comparison_base_pipeline(service_class) }
-
-    context 'when the service class is not `Ci::CompareSecurityReportsService`' do
-      let(:service_class) { ::Ci::CompareCodequalityReportsService }
-
-      before do
-        allow(merge_request).to receive_messages(merge_base_pipeline: nil, base_pipeline: nil)
-      end
-
-      it 'follows the normal execution order' do
-        pipeline
-
-        expect(merge_request).to have_received(:merge_base_pipeline)
-        expect(merge_request).to have_received(:base_pipeline)
-      end
-    end
 
     context 'when the service class is `Ci::CompareSecurityReportsService`' do
       let(:service_class) { ::Ci::CompareSecurityReportsService }
@@ -3061,37 +3065,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       it 'returns nil' do
         expect(pipeline).to be_nil
       end
-    end
-  end
-
-  describe '#find_pipeline_with_dependency_scanning_reports' do
-    let_it_be(:merge_request) { create(:merge_request) }
-    let_it_be(:pipeline_with_ds) { create(:ee_ci_pipeline, :with_dependency_scanning_feature_branch) }
-    let_it_be(:pipeline_without_ds) { create(:ee_ci_pipeline) }
-
-    it 'returns the pipeline with dependency_scanning reports' do
-      pipelines = [pipeline_without_ds, pipeline_with_ds]
-
-      result = merge_request.find_pipeline_with_dependency_scanning_reports(pipelines)
-
-      expect(result).to eq(pipeline_with_ds)
-    end
-
-    it 'returns nil if no pipeline has dependency_scanning reports' do
-      pipelines = [pipeline_without_ds]
-
-      result = merge_request.find_pipeline_with_dependency_scanning_reports(pipelines)
-
-      expect(result).to be_nil
-    end
-
-    it 'returns the first pipeline with dependency_scanning reports if multiple exist' do
-      another_pipeline_with_ds = create(:ee_ci_pipeline, :with_dependency_scanning_feature_branch)
-      pipelines = [pipeline_without_ds, pipeline_with_ds, another_pipeline_with_ds]
-
-      result = merge_request.find_pipeline_with_dependency_scanning_reports(pipelines)
-
-      expect(result).to eq(pipeline_with_ds)
     end
   end
 

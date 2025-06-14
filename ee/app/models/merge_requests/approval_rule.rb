@@ -10,11 +10,15 @@ module MergeRequests
 
     # If we allow overriding in subgroups there can be multiple groups
     has_many :approval_rules_groups
-    has_many :groups, through: :approval_rules_groups
+    # TODO https://gitlab.com/gitlab-org/gitlab/-/issues/547609
+    # In v1 approval rules, 'groups' refers to groups that can approve.
+    # We have renamed this association to source_groups until we can
+    # update callers to use approver_groups.
+    has_many :source_groups, through: :approval_rules_groups, source: :group
 
     # When this originated from group there is only one group
     has_one :approval_rules_group, inverse_of: :approval_rule
-    has_one :group, through: :approval_rules_group
+    has_one :source_group, through: :approval_rules_group, source: :group
 
     # When this originated from group there are multiple projects
     has_many :approval_rules_projects
@@ -57,11 +61,16 @@ module MergeRequests
 
     def security_orchestration_policy_configuration_id; end
 
-    # Eventually we will update callers to use approver_users, but for now
-    # this is simpler than introducing feature flag logic in all the caller
-    # locations.
+    # TODO https://gitlab.com/gitlab-org/gitlab/-/issues/547609
+    # Eventually we will update callers to use approver_users
+    # and approver_groups, but for now this is simpler than introducing
+    # feature flag logic in all the caller locations.
     def users
       approver_users
+    end
+
+    def groups
+      approver_groups
     end
 
     def source_rule; end
@@ -79,16 +88,7 @@ module MergeRequests
     # enabled on project settings.
     # @return [Array<User>]
     def approvers
-      scope_or_array = filter_inactive_approvers(with_role_approvers)
-
-      return scope_or_array unless merge_request.author
-      return scope_or_array if project.merge_requests_author_approval?
-
-      if scope_or_array.respond_to?(:where)
-        scope_or_array.where.not(id: merge_request.author)
-      else
-        scope_or_array - [merge_request.author]
-      end
+      filter_inactive_approvers(with_role_approvers)
     end
     strong_memoize_attr :approvers
 
@@ -98,6 +98,12 @@ module MergeRequests
 
     def report_type
       nil
+    end
+
+    def editable_by_user?(user)
+      user.present? &&
+        user_defined? &&
+        editable?(user)
     end
 
     private
@@ -121,6 +127,19 @@ module MergeRequests
       else
         User.from_union([approver_users, group_users])
       end
+    end
+
+    def editable?(user)
+      user.can_admin_all_resources? ||
+        (merge_request.project.can_override_approvers? &&
+         (assigned_or_authored_by_with_access?(user) ||
+          merge_request.project.team.member?(user, Gitlab::Access::MAINTAINER)))
+    end
+
+    def assigned_or_authored_by_with_access?(user)
+      merge_request.assignee_or_author?(user) &&
+        (merge_request.project.member?(user) ||
+         merge_request.project.project_feature.merge_requests_access_level == Featurable::PUBLIC)
     end
 
     def ensure_single_sharding_key

@@ -108,6 +108,20 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
 
         it_behaves_like 'work_item_type returning only licensed widgets'
       end
+
+      context 'when parent is a project in user_namespace' do
+        let(:parent) { create(:project) }
+        let(:feature) { feature_widget.first }
+        let(:widget_classes) { WorkItems::Type::EXCLUDED_USER_NAMESPACE_LICENSED_WIDGETS }
+
+        subject(:returned_widgets) { work_item_type.widgets(parent) }
+
+        it 'does not return the widgets excluded in user namespace' do
+          widget_classes.each do |widget|
+            expect(returned_widgets.map(&:widget_class)).not_to include(widget)
+          end
+        end
+      end
     end
   end
 
@@ -152,7 +166,7 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
 
       context 'when create_group_level_work_items is disabled' do
         before do
-          stub_feature_flags(create_group_level_work_items: false, work_item_epics: false)
+          stub_feature_flags(create_group_level_work_items: false)
         end
 
         it { is_expected.to be_empty }
@@ -227,11 +241,10 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
       end
     end
 
-    context 'when work_item_epics is disabled' do
+    context 'when epics are licensed' do
       let_it_be(:epic) { create(:work_item_type, :epic) }
 
       before do
-        stub_feature_flags(work_item_epics: false)
         stub_licensed_features(epics: true)
       end
 
@@ -244,7 +257,6 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
       let_it_be(:epic) { create(:work_item_type, :epic) }
 
       before do
-        stub_feature_flags(work_item_epics: true)
         stub_licensed_features(epics: true)
         allow(Ability).to receive(:allowed?).with(guest_user, :create_epic,
           resource_parent.group).and_return(false)
@@ -441,11 +453,31 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
     end
 
     context 'when custom lifecycle exists for the type and namespace' do
-      it 'returns the lifecycle' do
-        type_custom_lifecycle = create(:work_item_type_custom_lifecycle, work_item_type: work_item_type,
-          namespace: namespace)
+      let_it_be(:lifecycle) do
+        create(:work_item_custom_lifecycle, namespace: namespace)
+      end
 
-        expect(custom_lifecycle_result).to eq(type_custom_lifecycle.lifecycle)
+      before do
+        create(:work_item_type_custom_lifecycle, namespace: namespace, work_item_type: work_item_type,
+          lifecycle: lifecycle)
+      end
+
+      it 'returns the lifecycle' do
+        expect(custom_lifecycle_result).to eq(lifecycle)
+      end
+
+      context 'with RequestStore enabled', :request_store do
+        it 'returns the cached lifecycle' do
+          work_item_type.custom_lifecycle_for(namespace.id)
+
+          result = nil
+          queries = ActiveRecord::QueryRecorder.new do
+            result = work_item_type.custom_lifecycle_for(namespace.id)
+          end
+
+          expect(queries.count).to eq(0)
+          expect(result).to eq(lifecycle)
+        end
       end
     end
 

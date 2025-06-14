@@ -6,20 +6,26 @@ RSpec.describe ::Search::Zoekt::TaskSerializerService, feature_category: :global
   let_it_be(:node) { create(:zoekt_node) }
   let_it_be(:task) { create(:zoekt_task, node: node) }
 
-  let(:service) { described_class.new(task) }
+  let(:service) { described_class.new(task, node) }
 
   subject(:execute_task) { service.execute }
 
   describe '.execute' do
     it 'passes arguments to new and calls execute' do
-      expect(described_class).to receive(:new).with(task).and_return(service)
+      expect(described_class).to receive(:new).with(task, node).and_return(service)
       expect(service).to receive(:execute)
 
-      described_class.execute(task)
+      described_class.execute(task, node)
     end
   end
 
   describe '#execute' do
+    let(:project) { task.zoekt_repository.project }
+
+    before do
+      allow(project).to receive(:archived?).and_return(true)
+    end
+
     it 'serializes the task' do
       expect(execute_task[:name]).to eq(:index)
       expect(execute_task[:payload].keys).to contain_exactly(
@@ -28,8 +34,16 @@ RSpec.describe ::Search::Zoekt::TaskSerializerService, feature_category: :global
         :RepoId,
         :FileSizeLimit,
         :Timeout,
-        :Parallelism
+        :Parallelism,
+        :Metadata
       )
+
+      meta = execute_task[:payload][:Metadata]
+      expect(meta[:traversal_ids]).to eq(project.namespace_ancestry)
+      expect(meta[:visibility_level]).to eq(project.visibility_level.to_s)
+      expect(meta[:repository_access_level]).to eq(project.repository_access_level.to_s)
+      expect(meta[:forked]).to eq("f")
+      expect(meta[:archived]).to eq("t")
     end
 
     context 'when local socket is used' do
@@ -57,7 +71,8 @@ RSpec.describe ::Search::Zoekt::TaskSerializerService, feature_category: :global
           :FileSizeLimit,
           :Timeout,
           :Force,
-          :Parallelism
+          :Parallelism,
+          :Metadata
         )
       end
     end

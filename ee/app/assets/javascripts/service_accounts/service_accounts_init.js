@@ -18,10 +18,11 @@ export default (el) => {
     serviceAccountsPath,
     serviceAccountsDeletePath,
     serviceAccountsDocsPath,
+    serviceAccountsEditPath,
     accessTokenMaxDate,
     accessTokenMinDate,
+    accessTokenAvailableScopes,
     accessTokenCreate,
-    serviceAccountsEditPath,
     accessTokenRevoke,
     accessTokenRotate,
     accessTokenShow,
@@ -29,7 +30,7 @@ export default (el) => {
 
   const router = createRouter(basePath);
 
-  injectVueAppBreadcrumbs(router, ServiceAccountsBreadcrumb, null, {}, { singleNavOptIn: true });
+  injectVueAppBreadcrumbs(router, ServiceAccountsBreadcrumb);
 
   return new Vue({
     el,
@@ -39,12 +40,13 @@ export default (el) => {
     provide: {
       isGroup: parseBoolean(isGroup),
       serviceAccountsPath,
+      serviceAccountsDeletePath,
       serviceAccountsDocsPath,
+      serviceAccountsEditPath,
       accessTokenMaxDate,
       accessTokenMinDate,
+      accessTokenAvailableScopes: JSON.parse(accessTokenAvailableScopes),
       accessTokenCreate,
-      serviceAccountsEditPath,
-      serviceAccountsDeletePath,
       accessTokenRevoke,
       accessTokenRotate,
       accessTokenShow,

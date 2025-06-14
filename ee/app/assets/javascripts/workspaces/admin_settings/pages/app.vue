@@ -1,20 +1,35 @@
 <script>
-import { GlBadge, GlTableLite, GlToggle, GlLink } from '@gitlab/ui';
+import {
+  GlBadge,
+  GlTableLite,
+  GlSkeletonLoader,
+  GlLink,
+  GlAlert,
+  GlSprintf,
+  GlKeysetPagination,
+} from '@gitlab/ui';
 import { s__ } from '~/locale';
 import SettingsBlock from '~/vue_shared/components/settings/settings_block.vue';
+import { helpPagePath } from '~/helpers/help_page_helper';
 
-import { AVAILABILITY_TEXT, CONNECTION_STATUS_TEXT, CONNECTION_STATUS } from '../constants';
 import AvailabilityPopover from '../components/availability_popover.vue';
+import ClusterAgentAvailabilityToggle from '../components/availability_toggle.vue';
+import GetOrganizationWorkspacesClusterAgentsQuery from '../components/get_organization_workspaces_cluster_agents_query.vue';
 
 export default {
   name: 'WorkspacesAgentAvailabilityApp',
   components: {
     SettingsBlock,
+    GetOrganizationWorkspacesClusterAgentsQuery,
     AvailabilityPopover,
+    ClusterAgentAvailabilityToggle,
     GlTableLite,
     GlBadge,
-    GlToggle,
+    GlSkeletonLoader,
     GlLink,
+    GlAlert,
+    GlSprintf,
+    GlKeysetPagination,
   },
   inject: {
     organizationId: {
@@ -26,41 +41,20 @@ export default {
       default: false,
     },
   },
-  methods: {
-    getBadgeVariant(status) {
-      switch (status) {
-        case CONNECTION_STATUS.CONNECTED:
-          return 'success';
-        default:
-          return 'neutral';
-      }
-    },
-    getStatusText(status) {
-      return CONNECTION_STATUS_TEXT[status] ?? null;
-    },
-    getAvailabilityText(availability) {
-      return AVAILABILITY_TEXT[availability] ?? null;
+  computed: {
+    helpUrl() {
+      return helpPagePath('user/workspace/gitlab_agent_configuration');
     },
   },
-  // TODO: replace with GQL query - https://gitlab.com/gitlab-org/gitlab/-/issues/513370
-  mockData: [
-    {
-      name: 'remotedev',
-      group: 'GitLab.com',
-      project: 'GitLab Shell',
-      availability: 'available',
-      status: 'connected',
-      url: '',
+  methods: {
+    getStatusBadgeMetadata(item) {
+      const { isConnected } = item;
+      return {
+        text: isConnected ? s__('Workspaces|Connected') : s__('Workspaces|Not connected'),
+        variant: isConnected ? 'success' : 'neutral',
+      };
     },
-    {
-      name: 'ws-agent',
-      group: 'GitLab.com',
-      project: 'GitLab Shell',
-      status: 'not_connected',
-      availability: 'blocked',
-      url: '',
-    },
-  ],
+  },
   fields: [
     {
       key: 'name',
@@ -83,60 +77,87 @@ export default {
       label: s__('Workspaces|Availability'),
     },
   ],
-  SETTINGS_TITLE: s__('Workspaces|Workspaces Agent Availability'),
-  SETTINGS_DESCRIPTION: s__(
-    'Workspaces|Configure which Kubernetes agents are available for new workspaces. These settings do not affect existing workspaces.',
-  ),
 };
 </script>
 <template>
-  <settings-block :title="$options.SETTINGS_TITLE" :default-expanded="defaultExpanded">
+  <settings-block
+    :title="s__('Workspaces|Available agents for workspaces')"
+    :default-expanded="defaultExpanded"
+  >
     <template #description>
-      {{ $options.SETTINGS_DESCRIPTION }}
+      <gl-sprintf
+        :message="
+          s__(
+            'Workspaces|Configure which Kubernetes agents are available for new workspaces. %{learnMore}',
+          )
+        "
+      >
+        <template #learnMore>
+          <gl-link :href="helpUrl" target="_blank">{{
+            s__('Workspaces|Learn more about agents.')
+          }}</gl-link>
+        </template>
+      </gl-sprintf>
     </template>
     <template #default>
-      <div>
-        <gl-table-lite
-          v-if="$options.mockData.length"
-          responsive
-          :items="$options.mockData"
-          :fields="$options.fields"
-        >
-          <template #head(availability)="{ label }">
-            <div class="gl-flex gl-items-center gl-gap-3">
-              <span>{{ label }}</span>
-              <availability-popover />
-            </div>
-          </template>
-          <template #cell(name)="{ item }">
-            <gl-link
-              class="gl-font-bold"
-              data-test-id="agent-name"
-              :href="item.url"
-              target="_blank"
-              >{{ item.name }}</gl-link
+      <get-organization-workspaces-cluster-agents-query :organization-id="organizationId">
+        <template #default="{ loading, pagination, agents, error }">
+          <div>
+            <gl-alert v-if="error" variant="danger" :dismissible="false"
+              >{{ s__('Workspaces|Could not load agents. Refresh the page to try again.') }}
+            </gl-alert>
+            <gl-skeleton-loader v-else-if="loading" :lines="5" :width="600" />
+            <div
+              v-else-if="!loading && !agents.length"
+              data-testid="agent-availability-empty-state"
             >
-          </template>
-          <template #cell(status)="{ item }">
-            <gl-badge v-if="item.status" :variant="getBadgeVariant(item.status)">{{
-              getStatusText(item.status)
-            }}</gl-badge>
-          </template>
-          <template #cell(availability)="{ item }">
-            <div class="gl-flex gl-flex-row gl-items-center gl-gap-3">
-              <gl-toggle
-                :value="item.availability === 'available'"
-                :label="getAvailabilityText(item.availability)"
-                label-position="hidden"
-              />
-              <p class="gl-mb-0">{{ getAvailabilityText(item.availability) }}</p>
+              {{ s__('Workspaces|No agents found.') }}
             </div>
-          </template>
-        </gl-table-lite>
-        <div v-else data-testid="workspaces-agent-availability-empty-state">
-          {{ s__('Workspaces|No agents available') }}
-        </div>
-      </div>
+            <div v-else class="gl-flex gl-flex-col gl-items-center gl-gap-3">
+              <gl-table-lite
+                responsive
+                :items="agents"
+                :fields="$options.fields"
+                :aria-busy="loading"
+              >
+                <template #head(availability)="{ label }">
+                  <div class="gl-flex gl-items-center gl-gap-3">
+                    <span>{{ label }}</span>
+                    <availability-popover />
+                  </div>
+                </template>
+                <template #cell(name)="{ item }">
+                  <gl-link
+                    data-testid="agent-link"
+                    class="gl-font-bold"
+                    :href="item.url"
+                    target="_blank"
+                    >{{ item.name }}</gl-link
+                  >
+                </template>
+                <template #cell(status)="{ item }">
+                  <gl-badge :variant="getStatusBadgeMetadata(item).variant">{{
+                    getStatusBadgeMetadata(item).text
+                  }}</gl-badge>
+                </template>
+                <template #cell(availability)="{ item }">
+                  <cluster-agent-availability-toggle
+                    :agent-id="item.id"
+                    :is-mapped="item.isMapped"
+                  />
+                </template>
+              </gl-table-lite>
+              <gl-keyset-pagination
+                v-if="!loading && pagination.show"
+                :has-next-page="pagination.hasNextPage"
+                :has-previous-page="pagination.hasPreviousPage"
+                @prev="pagination.prevPage"
+                @next="pagination.nextPage"
+              />
+            </div>
+          </div>
+        </template>
+      </get-organization-workspaces-cluster-agents-query>
     </template>
   </settings-block>
 </template>

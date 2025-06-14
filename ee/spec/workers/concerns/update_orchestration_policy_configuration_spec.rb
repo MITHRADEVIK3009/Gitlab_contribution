@@ -84,6 +84,24 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
         expect { execute }.to change { configuration.reload.configured_at }.from(nil).to(Time.current)
       end
 
+      # This spec ensures that `configured_at` is updated before enqueuing the `PersistSecurityPoliciesWorker`
+      # as we fetch the `latest_commit_before_configured_at` inside `CollectPoliciesAuditEvents`.
+      it 'updates the configuration.configured_at before enqueuing PersistSecurityPoliciesWorker', :freeze_time do
+        expect(configuration).to receive(:update!).with(experiments: anything).ordered.and_call_original
+
+        expect(configuration).to receive(:update!)
+          .with(configured_at: Time.current)
+          .ordered
+          .and_call_original
+
+        expect(Security::PersistSecurityPoliciesWorker).to receive(:perform_async)
+          .with(configuration.id, { 'force_resync' => false })
+          .ordered
+          .and_call_original
+
+        execute
+      end
+
       it 'executes ProcessRuleService for each policy' do
         active_policies[:scan_execution_policy].each_with_index do |policy, policy_index|
           expect_next_instance_of(
@@ -128,7 +146,8 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
             end
 
             it 'does not persist policies' do
-              expect(persistence_worker).not_to receive(:perform_async).with(configuration.id, { force_resync: false })
+              expect(persistence_worker).not_to receive(:perform_async).with(configuration.id,
+                { 'force_resync' => false })
 
               execute
             end
@@ -148,7 +167,7 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
               let(:force_resync) { true }
 
               it 'persists policies' do
-                expect(persistence_worker).to receive(:perform_async).with(configuration.id, { force_resync: true })
+                expect(persistence_worker).to receive(:perform_async).with(configuration.id, { 'force_resync' => true })
 
                 execute
               end
@@ -161,7 +180,7 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
             end
 
             it 'persists policies' do
-              expect(persistence_worker).to receive(:perform_async).with(configuration.id, { force_resync: false })
+              expect(persistence_worker).to receive(:perform_async).with(configuration.id, { 'force_resync' => false })
 
               execute
             end

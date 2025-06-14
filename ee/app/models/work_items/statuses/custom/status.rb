@@ -14,6 +14,8 @@ module WorkItems
         enum :category, CATEGORIES
 
         belongs_to :namespace
+        belongs_to :created_by, class_name: 'User', optional: true
+        belongs_to :updated_by, class_name: 'User', optional: true
 
         has_many :lifecycle_statuses,
           class_name: 'WorkItems::Statuses::Custom::LifecycleStatus',
@@ -41,6 +43,10 @@ module WorkItems
         # Update doesn't change the overall status per namespace count
         # because you won't be able to change the namespace through the API.
         validate :validate_statuses_per_namespace_limit, on: :create
+
+        def self.find_by_namespace_and_name(namespace_id, name)
+          find_by(namespace_id: namespace_id, name: name)
+        end
 
         def icon_name
           CATEGORY_ICONS[category.to_sym]

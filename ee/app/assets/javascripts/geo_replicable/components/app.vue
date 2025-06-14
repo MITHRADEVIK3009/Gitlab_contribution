@@ -2,7 +2,7 @@
 import { GlLoadingIcon } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
-import GeoListBulkActions from 'ee/geo_shared/list/components/geo_list_bulk_actions.vue';
+import GeoListTopBar from 'ee/geo_shared/list/components/geo_list_top_bar.vue';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { visitUrl, pathSegments, queryToObject, setUrlParams } from '~/lib/utils/url_utility';
 import {
@@ -11,11 +11,10 @@ import {
   getReplicableTypeFilter,
   processFilters,
 } from '../filters';
-import { REPLICATION_STATUS_STATES_ARRAY, BULK_ACTIONS } from '../constants';
+import { REPLICATION_STATUS_STATES_ARRAY, TOKEN_TYPES, BULK_ACTIONS } from '../constants';
 import GeoReplicable from './geo_replicable.vue';
 import GeoReplicableEmptyState from './geo_replicable_empty_state.vue';
 import GeoReplicableFilterBar from './geo_replicable_filter_bar.vue';
-import GeoReplicableFilteredSearchBar from './geo_replicable_filtered_search_bar.vue';
 import GeoFeedbackBanner from './geo_feedback_banner.vue';
 
 export default {
@@ -23,10 +22,9 @@ export default {
   components: {
     GlLoadingIcon,
     GeoReplicableFilterBar,
-    GeoReplicableFilteredSearchBar,
+    GeoListTopBar,
     GeoReplicable,
     GeoReplicableEmptyState,
-    GeoListBulkActions,
     GeoFeedbackBanner,
   },
   mixins: [glFeatureFlagsMixin()],
@@ -45,6 +43,16 @@ export default {
     ...mapState(['isLoading', 'replicableItems']),
     hasReplicableItems() {
       return this.replicableItems.length > 0;
+    },
+    activeReplicableType() {
+      const activeFilter = this.activeFilters.find(
+        ({ type }) => type === TOKEN_TYPES.REPLICABLE_TYPE,
+      );
+
+      return activeFilter?.value;
+    },
+    activeFilteredSearchFilters() {
+      return this.activeFilters.filter(({ type }) => type !== TOKEN_TYPES.REPLICABLE_TYPE);
     },
   },
   created() {
@@ -69,12 +77,15 @@ export default {
 
       this.activeFilters = [getReplicableTypeFilter(segments.pop()), ...filters];
     },
-    onSearch(filters) {
+    handleListboxChange(val) {
+      this.handleSearch([getReplicableTypeFilter(val), ...this.activeFilteredSearchFilters]);
+    },
+    handleSearch(filters) {
       const { query, url } = processFilters(filters);
 
       visitUrl(setUrlParams(query, url.href, true));
     },
-    onBulkAction(action) {
+    handleBulkAction(action) {
       this.initiateAllReplicableAction({ action });
     },
   },
@@ -86,15 +97,17 @@ export default {
   <article class="geo-replicable-container">
     <geo-feedback-banner />
     <geo-replicable-filter-bar v-if="!glFeatures.geoReplicablesFilteredListView" />
-    <template v-else>
-      <geo-replicable-filtered-search-bar :active-filters="activeFilters" @search="onSearch" />
-      <geo-list-bulk-actions
-        v-if="hasReplicableItems"
-        :bulk-actions="$options.BULK_ACTIONS"
-        class="gl-my-5 gl-flex gl-justify-end"
-        @bulkAction="onBulkAction"
-      />
-    </template>
+    <geo-list-top-bar
+      v-else
+      :listbox-header-text="s__('Geo|Select replicable type')"
+      :active-listbox-item="activeReplicableType"
+      :active-filtered-search-filters="activeFilteredSearchFilters"
+      :show-actions="hasReplicableItems"
+      :bulk-actions="$options.BULK_ACTIONS"
+      @listboxChange="handleListboxChange"
+      @search="handleSearch"
+      @bulkAction="handleBulkAction"
+    />
 
     <gl-loading-icon v-if="isLoading" size="xl" />
     <template v-else>

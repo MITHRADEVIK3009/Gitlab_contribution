@@ -521,6 +521,7 @@ export default {
 
     <template #dropdown>
       <gl-collapsible-listbox
+        block
         class="gl-mb-3 gl-max-w-full"
         :items="listboxItems"
         searchable
@@ -534,6 +535,7 @@ export default {
       >
         <template #toggle>
           <gl-button
+            id="board-value-dropdown"
             class="gl-flex gl-max-w-full gl-items-center gl-truncate"
             :class="{ '!gl-shadow-inner-1-red-400': !selectedIdValid }"
             button-text-classes="gl-flex"

@@ -39,6 +39,24 @@ module API
           declared(params, include_missing: false)
             .merge({ users: bot_users, impersonation: false })
         end
+
+        def bot_resource(token)
+          member = token.user.members.first
+
+          return unless member
+
+          member.source
+        end
+
+        def validate_bot_tokens(token, bot_resource)
+          unless token.user.project_bot?
+            forbidden!("Cannot revoke resource access token: Token does not belong to bot user")
+          end
+
+          return unless bot_resource&.root_ancestor != user_group
+
+          forbidden!("Cannot access resource access token: Token belongs to a resource outside group's hierarchy")
+        end
       end
 
       namespace 'groups/:id/manage' do
@@ -76,6 +94,30 @@ module API
 
             revoke_token(token, group: user_group)
           end
+
+          desc 'Rotate personal access token' do
+            detail 'Rotates a personal access token.'
+            success Entities::PersonalAccessTokenWithToken
+          end
+          params do
+            optional :expires_at,
+              type: Date,
+              desc: "The expiration date of the token",
+              documentation: { example: '2021-01-31' }
+          end
+          post ':pat_id/rotate' do
+            token = find_token(params[:pat_id])
+
+            # Since this ability is PAT policy it does not check whether token user belongs to
+            # group, hence we need to include this check at API level separately
+            if users.include?(token.user) && Ability.allowed?(current_user, :rotate_token, token)
+              new_token = rotate_token(token, declared_params)
+
+              present new_token, with: Entities::PersonalAccessTokenWithToken
+            else
+              forbidden!
+            end
+          end
         end
 
         resources :resource_access_tokens do
@@ -104,17 +146,48 @@ module API
               { code: 400, message: 'Bad Request' }
             ]
           end
+          params do
+            optional :expires_at,
+              type: Date,
+              desc: "The expiration date of the token",
+              documentation: { example: '2021-01-31' }
+          end
           delete ':prat_id' do
             token = find_token(params[:prat_id])
-
-            unless token.user.project_bot?
-              forbidden!("Cannot revoke resource access token: token belongs to a human user, not a bot")
-            end
+            bot_resource = bot_resource(token)
+            validate_bot_tokens(token, bot_resource)
 
             service = ::ResourceAccessTokens::RevokeService
-              .new(current_user, user_group, token).execute
+              .new(current_user, bot_resource, token).execute
 
             service.success? ? no_content! : bad_request!(service.message)
+          end
+
+          desc 'Rotate a resource access token for the group' do
+            detail 'Rotate a resource access token by using the ID of the resource access token.'
+            success code: 204
+            failure [
+              { code: 400, message: 'Bad Request' }
+            ]
+          end
+          params do
+            optional :expires_at,
+              type: Date,
+              desc: "The expiration date of the token",
+              documentation: { example: '2021-01-31' }
+          end
+          post ':prat_id/rotate' do
+            resource_accessible = Ability.allowed?(current_user, :manage_resource_access_tokens, user_group)
+            forbidden! unless resource_accessible
+
+            token = find_token(params[:prat_id])
+
+            bot_resource = bot_resource(token)
+            validate_bot_tokens(token, bot_resource)
+
+            new_token = rotate_token_for_resource(token, bot_resource, declared_params)
+
+            present new_token, with: Entities::ResourceAccessTokenWithToken
           end
         end
 

@@ -123,7 +123,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           'forward_deployment_enabled' => 'ci_',
           'forward_deployment_rollback_allowed' => 'ci_',
           'keep_latest_artifact' => '',
-          'restrict_user_defined_variables' => '',
           'pipeline_variables_minimum_override_role' => 'ci_',
           'runner_token_expiration_interval' => '',
           'separated_caches' => 'ci_',
@@ -5345,6 +5344,79 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
       it 'returns nil' do
         expect(project.reload.container_scanning_for_registry_enabled).to be_nil
+      end
+    end
+  end
+
+  describe '#has_container_registry_immutable_tag_rules?' do
+    let_it_be_with_refind(:project) { create(:project) }
+
+    subject { project.has_container_registry_immutable_tag_rules? }
+
+    before_all do
+      create(:container_registry_protection_tag_rule, project: project)
+    end
+
+    context 'when there is no immutable tag rule' do
+      it { is_expected.to be false }
+    end
+
+    context 'when there is an immutable tag rule' do
+      before_all do
+        create(:container_registry_protection_tag_rule, :immutable, tag_name_pattern: 'immutable', project: project)
+      end
+
+      it { is_expected.to be true }
+    end
+
+    it 'memoizes calls with the same parameters' do
+      allow(project.container_registry_protection_tag_rules).to receive(:immutable).and_call_original
+
+      2.times do
+        project.has_container_registry_immutable_tag_rules?
+      end
+
+      expect(project.container_registry_protection_tag_rules).to have_received(:immutable).once
+    end
+  end
+
+  describe '#has_linked_configurations?' do
+    let(:project) { build_stubbed(:project) }
+    let(:assoc) { instance_double(ActiveRecord::Associations::Association) }
+    let(:target) { double('target') }
+    let(:scope) { double('scope') }
+    let(:loaded) { true }
+
+    before do
+      allow(project)
+        .to receive(:association)
+        .with(:security_policy_management_project_linked_configurations)
+        .and_return(assoc)
+
+      allow(assoc).to receive(:loaded?).and_return(loaded)
+      allow(assoc).to receive(:target).and_return(target)
+      allow(assoc).to receive(:scope).and_return(scope)
+      allow(scope).to receive(:exists?).and_return(true)
+      allow(target).to receive(:any?).and_return(true)
+    end
+
+    context 'when the association is already loaded' do
+      it 'calls #any? on the target' do
+        expect(target).to receive(:any?)
+        expect(scope).not_to receive(:exists?)
+
+        project.has_linked_configurations?
+      end
+    end
+
+    context 'when the association is not loaded' do
+      let(:loaded) { false }
+
+      it 'calls #exists? on the scope' do
+        expect(scope).to receive(:exists?)
+        expect(target).not_to receive(:any?)
+
+        project.has_linked_configurations?
       end
     end
   end

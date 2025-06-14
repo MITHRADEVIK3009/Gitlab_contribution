@@ -4,9 +4,10 @@ import Vuex from 'vuex';
 import { GlLink, GlSprintf } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { REPLICATION_STATUS_STATES } from 'ee/geo_shared/constants';
 import GeoReplicableItem from 'ee/geo_replicable/components/geo_replicable_item.vue';
-import GeoReplicableStatus from 'ee/geo_replicable/components/geo_replicable_status.vue';
-import GeoReplicableTimeAgo from 'ee/geo_replicable/components/geo_replicable_time_ago.vue';
+import GeoListItemStatus from 'ee/geo_shared/list/components/geo_list_item_status.vue';
+import GeoListItemTimeAgo from 'ee/geo_shared/list/components/geo_list_item_time_ago.vue';
 import { ACTION_TYPES } from 'ee/geo_replicable/constants';
 import { getStoreConfig } from 'ee/geo_replicable/store';
 import {
@@ -60,12 +61,12 @@ describe('GeoReplicableItem', () => {
 
   const findReplicableItemHeader = () => wrapper.findByTestId('replicable-item-header');
   const findReplicableItemSyncStatus = () =>
-    findReplicableItemHeader().findComponent(GeoReplicableStatus);
+    findReplicableItemHeader().findComponent(GeoListItemStatus);
   const findResyncButton = () => wrapper.findByTestId('geo-resync-item');
   const findReverifyButton = () => wrapper.findByTestId('geo-reverify-item');
   const findReplicableItemNoLinkText = () => findReplicableItemHeader().find('span');
   const findReplicableDetailsLink = () => wrapper.findComponent(GlLink);
-  const findReplicableItemTimeAgos = () => wrapper.findAllComponents(GeoReplicableTimeAgo);
+  const findReplicableItemTimeAgos = () => wrapper.findAllComponents(GeoListItemTimeAgo);
   const findReplicableTimeAgosDateStrings = () =>
     findReplicableItemTimeAgos().wrappers.map((w) => w.props('dateString'));
   const findReplicableTimeAgosDefaultTexts = () =>
@@ -82,8 +83,16 @@ describe('GeoReplicableItem', () => {
         createComponent(null, { verificationEnabled });
       });
 
-      it('renders GeoReplicableStatus', () => {
-        expect(findReplicableItemSyncStatus().exists()).toBe(true);
+      it('renders GeoListItemStatus with correct props', () => {
+        const expectedState = REPLICATION_STATUS_STATES.PENDING;
+
+        expect(findReplicableItemSyncStatus().props('statusArray')).toStrictEqual([
+          {
+            tooltip: `Replication: ${expectedState.title}`,
+            icon: expectedState.icon,
+            variant: expectedState.variant,
+          },
+        ]);
       });
 
       it(`${showResyncAction ? 'does' : 'does not'} render Resync Button`, () => {
@@ -169,11 +178,11 @@ describe('GeoReplicableItem', () => {
       createComponent(null, { verificationEnabled: 'true' });
     });
 
-    it('renders GeoReplicableTimeAgo component for each element in timeAgoArray', () => {
+    it('renders GeoListItemTimeAgo component for each element in timeAgoArray', () => {
       expect(findReplicableItemTimeAgos().length).toBe(2);
     });
 
-    it('passes the correct date strings to the GeoReplicableTimeAgo component', () => {
+    it('passes the correct date strings to the GeoListItemTimeAgo component', () => {
       expect(findReplicableTimeAgosDateStrings().length).toBe(2);
       expect(findReplicableTimeAgosDateStrings()).toStrictEqual([
         mockReplicable.lastSyncedAt,
@@ -181,7 +190,7 @@ describe('GeoReplicableItem', () => {
       ]);
     });
 
-    it('passes the correct date defaultTexts to the GeoReplicableTimeAgo component', () => {
+    it('passes the correct date defaultTexts to the GeoListItemTimeAgo component', () => {
       expect(findReplicableTimeAgosDefaultTexts().length).toBe(2);
       expect(findReplicableTimeAgosDefaultTexts()).toStrictEqual([
         GeoReplicableItem.i18n.unknown,
@@ -195,11 +204,11 @@ describe('GeoReplicableItem', () => {
       createComponent(null, { verificationEnabled: 'false' });
     });
 
-    it('renders GeoReplicableTimeAgo component for each element in timeAgoArray', () => {
+    it('renders GeoListItemTimeAgo component for each element in timeAgoArray', () => {
       expect(findReplicableItemTimeAgos().length).toBe(2);
     });
 
-    it('passes the correct date strings to the GeoReplicableTimeAgo component', () => {
+    it('passes the correct date strings to the GeoListItemTimeAgo component', () => {
       expect(findReplicableTimeAgosDateStrings().length).toBe(2);
       expect(findReplicableTimeAgosDateStrings()).toStrictEqual([
         mockReplicable.lastSyncedAt,
@@ -207,7 +216,7 @@ describe('GeoReplicableItem', () => {
       ]);
     });
 
-    it('passes the correct date defaultTexts to the GeoReplicableTimeAgo component', () => {
+    it('passes the correct date defaultTexts to the GeoListItemTimeAgo component', () => {
       expect(findReplicableTimeAgosDefaultTexts().length).toBe(2);
       expect(findReplicableTimeAgosDefaultTexts()).toStrictEqual([
         GeoReplicableItem.i18n.unknown,

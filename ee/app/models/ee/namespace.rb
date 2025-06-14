@@ -60,6 +60,7 @@ module EE
 
       accepts_nested_attributes_for :gitlab_subscription, update_only: true
       accepts_nested_attributes_for :namespace_limit
+      accepts_nested_attributes_for :ai_settings, update_only: true
 
       has_one :audit_event_http_namespace_filter, class_name: 'AuditEvents::Streaming::HTTP::NamespaceFilter'
       has_one :audit_event_http_instance_namespace_filter,
@@ -213,6 +214,10 @@ module EE
       )
 
       delegate :security_policy_management_project, to: :security_orchestration_policy_configuration, allow_nil: true
+
+      delegate :allow_enterprise_bypass_placeholder_confirmation,
+        :allow_enterprise_bypass_placeholder_confirmation=,
+        to: :namespace_settings, allow_nil: true
 
       before_create :sync_membership_lock_with_parent
 

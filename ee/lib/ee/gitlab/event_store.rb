@@ -93,6 +93,7 @@ module EE
           store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyCreatedEvent
           store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyDeletedEvent
           store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyUpdatedEvent
+          store.subscribe ::Security::SyncPolicyWorker, to: ::Security::PolicyResyncEvent
 
           store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::ProtectedBranchCreatedEvent
           store.subscribe ::Security::SyncPolicyEventWorker, to: ::Repositories::ProtectedBranchDestroyedEvent
@@ -132,6 +133,10 @@ module EE
 
           store.subscribe ::Security::AnalyzersStatus::ProcessArchivedEventsWorker, to: ::Projects::ProjectArchivedEvent
           store.subscribe ::Security::AnalyzersStatus::ProcessDeletedEventsWorker, to: ::Projects::ProjectDeletedEvent
+          store.subscribe ::Security::AnalyzersStatus::ProcessGroupTransferEventsWorker,
+            to: ::Groups::GroupTransferedEvent
+          store.subscribe ::Security::AnalyzersStatus::ProcessProjectTransferEventsWorker,
+            to: ::Projects::ProjectTransferedEvent
         end
 
         def subscribe_to_external_issue_links_events(store)

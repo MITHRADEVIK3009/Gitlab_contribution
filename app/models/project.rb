@@ -1562,8 +1562,10 @@ class Project < ApplicationRecord
   end
 
   def merge_base_commit(first_commit_id, second_commit_id)
-    sha = repository.merge_base(first_commit_id, second_commit_id)
-    commit_by(oid: sha) if sha
+    strong_memoize(:"merge_base_commit_#{first_commit_id}_#{second_commit_id}") do
+      sha = repository.merge_base(first_commit_id, second_commit_id)
+      commit_by(oid: sha) if sha
+    end
   end
 
   def saved?
@@ -2727,7 +2729,7 @@ class Project < ApplicationRecord
     Gitlab::Ci::Variables::Collection.new
       .append(key: 'CI', value: 'true')
       .append(key: 'GITLAB_CI', value: 'true')
-      .append(key: 'CI_SERVER_FQDN', value: Gitlab.config.gitlab_ci.server_fqdn)
+      .append(key: 'CI_SERVER_FQDN', value: Gitlab.config.gitlab.server_fqdn)
       .append(key: 'CI_SERVER_URL', value: Gitlab.config.gitlab.url)
       .append(key: 'CI_SERVER_HOST', value: Gitlab.config.gitlab.host)
       .append(key: 'CI_SERVER_PORT', value: Gitlab.config.gitlab.port.to_s)
@@ -3588,12 +3590,6 @@ class Project < ApplicationRecord
   def has_container_registry_protected_tag_rules?(action:, access_level:, include_immutable: true)
     strong_memoize_with(:has_container_registry_protected_tag_rules, action, access_level, include_immutable) do
       container_registry_protection_tag_rules.for_actions_and_access([action], access_level, include_immutable:).exists?
-    end
-  end
-
-  def has_container_registry_immutable_tag_rules?
-    strong_memoize_with(:has_container_registry_immutable_tag_rules) do
-      container_registry_protection_tag_rules.immutable.exists?
     end
   end
 

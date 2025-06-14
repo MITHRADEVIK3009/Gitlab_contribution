@@ -380,11 +380,35 @@ module EE
           description: 'Status for all analyzers in the group.',
           experiment: { milestone: '18.0' }
 
+        field :compliance_requirement_control_coverage,
+          ::Types::ComplianceManagement::ComplianceFramework::RequirementControlCoverageType,
+          null: true,
+          description: 'Compliance control status summary showing count of passed, failed, and pending controls.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::RequirementControlCoverageResolver,
+          authorize: :read_compliance_dashboard,
+          experiment: { milestone: '18.1' }
+
+        field :compliance_frameworks_coverage_details,
+          ::Types::ComplianceManagement::ComplianceFramework::FrameworkCoverageDetailType.connection_type,
+          null: true,
+          description: 'Detailed compliance framework coverage for each framework in the group.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::FrameworkCoverageDetailsResolver,
+          authorize: :read_compliance_dashboard,
+          experiment: { milestone: '18.1' }
+
         field :maven_virtual_registries,
           EE::Types::VirtualRegistries::Packages::Maven::MavenVirtualRegistryType.connection_type,
           null: true,
-          description: 'Maven virtual registries registered to the group.',
-          resolver: ::Resolvers::VirtualRegistries::Packages::Maven::MavenVirtualRegistryResolver,
+          description: 'Maven virtual registries registered to the group. ' \
+            'Returns null if the `maven_virtual_registry` feature flag is disabled.',
+          experiment: { milestone: '18.1' }
+
+        field :compliance_framework_coverage_summary,
+          ::Types::ComplianceManagement::ComplianceFramework::FrameworkCoverageSummaryType,
+          null: true,
+          description: 'Summary of compliance framework coverage in a group and its subgroups.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::FrameworkCoverageSummaryResolver,
+          authorize: :read_compliance_dashboard,
           experiment: { milestone: '18.1' }
 
         def epics_enabled
@@ -423,6 +447,11 @@ module EE
               loader.call(group, group.analyzer_group_statuses)
             end
           end
+        end
+
+        def maven_virtual_registries
+          ::VirtualRegistries::Packages::Maven::Registry.for_group(object) if ::Feature.enabled?(
+            :maven_virtual_registry, current_user)
         end
       end
     end

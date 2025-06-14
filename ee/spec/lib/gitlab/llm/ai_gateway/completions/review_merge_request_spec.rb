@@ -4,11 +4,12 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_category: :code_review_workflow do
   let(:review_prompt_class) { Gitlab::Llm::Templates::ReviewMergeRequest }
-  let(:summary_prompt_class) { Gitlab::Llm::Templates::SummarizeReview }
+  let(:summarize_review_class) { Gitlab::Llm::AiGateway::Completions::SummarizeReview }
   let(:tracking_context) { { action: :review_merge_request, request_id: 'uuid' } }
   let(:options) { { progress_note_id: progress_note.id } }
   let(:create_note_allowed?) { true }
   let(:prompt_version) { '1.0.0' }
+  let(:received_model_metadata) { nil }
 
   let_it_be(:duo_code_review_bot) { create(:user, :duo_code_review_bot) }
   let_it_be(:project) do
@@ -60,9 +61,41 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
 
   subject(:completion) { described_class.new(review_prompt_message, review_prompt_class, options) }
 
+  describe '#root_namespace' do
+    context 'when the target project is in a subgroup' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:subgroup) { create(:group, parent: group) }
+      let_it_be(:project) { create(:project, :repository, group: subgroup) }
+      let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+
+      it 'returns the root namespace' do
+        expect(completion.root_namespace).to eq(group)
+      end
+    end
+
+    context 'when the target project is in a group at the root level' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:project) { create(:project, :repository, group: group) }
+      let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+
+      it 'returns the root namespace' do
+        expect(completion.root_namespace).to eq(group)
+      end
+    end
+
+    context 'when the target project is in a user namespace' do
+      it 'returns the root namespace' do
+        expect(completion.root_namespace).to eq(project.root_namespace)
+      end
+    end
+  end
+
   describe '#execute' do
     let(:combined_review_prompt) { { messages: ['This is the combined review prompt'] } }
-    let(:summary_prompt) { { messages: ['This is a summary prompt'] } }
+    let(:summary_answer) { 'This is a summary response' }
+    let(:summary_response_modifier) do
+      { ai_message: instance_double(Gitlab::Llm::AiMessage, content: summary_answer, errors: []) }
+    end
 
     let(:prompt_inputs) do
       {
@@ -70,7 +103,8 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         mr_description: 'MR Description',
         diff_lines: 'Diff lines',
         full_file_intro: 'Full file intro',
-        full_content_section: 'Full content section'
+        full_content_section: 'Full content section',
+        custom_instructions_section: 'Custom instructions section'
       }
     end
 
@@ -82,7 +116,10 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
     end
 
     before do
+      stub_feature_flags(ai_model_switching: false)
       stub_feature_flags(duo_code_review_claude_4_0_rollout: false)
+      stub_feature_flags(duo_code_review_custom_instructions: false)
+      stub_feature_flags(use_claude_code_completion: false)
 
       allow_next_instance_of(
         review_prompt_class,
@@ -90,23 +127,10 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         mr_description: merge_request.description,
         diffs_and_paths: kind_of(Hash),
         files_content: kind_of(Hash),
+        custom_instructions: [],
         user: user
       ) do |template|
         allow(template).to receive(:to_prompt_inputs).and_return(prompt_inputs)
-      end
-
-      allow_next_instance_of(summary_prompt_class) do |template|
-        allow(template).to receive(:to_prompt).and_return(summary_prompt)
-      end
-
-      allow_next_instance_of(Gitlab::Llm::Anthropic::Client, user,
-        unit_primitive: 'review_merge_request',
-        tracking_context: tracking_context
-      ) do |client|
-        allow(client)
-          .to receive(:messages_complete)
-          .with(summary_prompt)
-          .and_return(summary_response&.to_json)
       end
 
       allow_next_instance_of(Gitlab::Llm::AiGateway::Client, user,
@@ -119,18 +143,45 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
             base_url: Gitlab::AiGateway.url,
             prompt_name: :review_merge_request,
             inputs: prompt_inputs,
-            model_metadata: nil,
+            model_metadata: received_model_metadata,
             prompt_version: prompt_version
           )
           .and_return(
             instance_double(HTTParty::Response, body: combined_review_response.to_json, success?: true)
           )
       end
+
+      allow_next_instance_of(summarize_review_class) do |completions|
+        allow(completions).to receive(:execute).and_return(summary_response_modifier)
+      end
+    end
+
+    shared_examples_for 'review merge request with prompt version' do
+      it 'sends AIGW request with correct model metadata' do
+        expect_next_instance_of(Gitlab::Llm::AiGateway::Client, user,
+          service_name: :review_merge_request,
+          tracking_context: tracking_context
+        ) do |client|
+          allow(client)
+            .to receive(:complete_prompt)
+            .with(
+              base_url: Gitlab::AiGateway.url,
+              prompt_name: :review_merge_request,
+              inputs: prompt_inputs,
+              model_metadata: received_model_metadata,
+              prompt_version: prompt_version
+            )
+            .and_return(
+              instance_double(HTTParty::Response, body: combined_review_response.to_json, success?: true)
+            )
+        end
+
+        completion.execute
+      end
     end
 
     context 'when passing file contents to ai_prompt_class' do
       let(:combined_review_response) { '<review></review>' }
-      let(:summary_response) { nil }
       let(:updated_file_content) { "existing line 1\nexisting line 2\n" }
       let(:updated_blob) { instance_double(Blob, data: updated_file_content) }
       let(:diff_files) do
@@ -178,7 +229,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
               base_url: Gitlab::AiGateway.url,
               prompt_name: :review_merge_request,
               inputs: prompt_inputs,
-              model_metadata: nil,
+              model_metadata: received_model_metadata,
               prompt_version: prompt_version
             )
             .and_return(
@@ -244,7 +295,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       end
 
       let(:summary_answer) { 'Helpful review summary' }
-      let(:summary_response) { { content: [{ text: summary_answer }] } }
 
       it 'creates diff notes on new and updated files' do
         completion.execute
@@ -408,7 +458,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       end
 
       context 'when draft_notes is empty after mapping DraftNote objects' do
-        let(:summary_response) { nil }
         let(:combined_review_response) do
           <<~RESPONSE
             <review>
@@ -429,7 +478,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       end
 
       context 'when draft_notes is empty after mapping DraftNote objects and no comments provided' do
-        let(:summary_response) { nil }
         let(:combined_review_response) do
           <<~RESPONSE
           <review>
@@ -657,12 +705,13 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         end
 
         context 'when summary returned an error' do
-          let(:summary_response) do
+          let(:summary_response_modifier) do
             {
-              "error" =>
-              {
-                "message" => 'Oh, no. Something went wrong!'
-              }
+              ai_message: instance_double(
+                Gitlab::Llm::AiMessage,
+                content: '',
+                errors: ['Oh, no. Something went wrong!']
+              )
             }
           end
 
@@ -687,8 +736,10 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           end
         end
 
-        context 'when summary response is nil' do
-          let(:summary_response) { nil }
+        context 'when summary response is blank' do
+          let(:summary_response_modifier) do
+            { ai_message: instance_double(Gitlab::Llm::AiMessage, content: '', errors: []) }
+          end
 
           it 'creates a note with an error message' do
             completion.execute
@@ -740,7 +791,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       end
 
       context 'when there is an error due of large prompt' do
-        let(:summary_response) { nil }
         let(:retry_response) { { "content" => [{ "text" => "<review></review>" }] } }
 
         let(:example_error_response) do
@@ -778,7 +828,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
                 base_url: Gitlab::AiGateway.url,
                 prompt_name: :review_merge_request,
                 inputs: kind_of(Hash),
-                model_metadata: nil,
+                model_metadata: received_model_metadata,
                 prompt_version: prompt_version
               )
               .and_return(example_error_response)
@@ -796,7 +846,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
                   base_url: Gitlab::AiGateway.url,
                   prompt_name: :review_merge_request,
                   inputs: kind_of(Hash),
-                  model_metadata: nil,
+                  model_metadata: received_model_metadata,
                   prompt_version: prompt_version
                 )
                 .and_return(example_retry_response)
@@ -841,7 +891,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       end
 
       context 'with a successful response containing comments' do
-        let(:summary_response) { nil }
         let(:combined_review_response) do
           <<~RESPONSE
             <review>
@@ -908,7 +957,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
 
     context 'when the AI response is <review></review>' do
       let(:combined_review_response) { ' <review></review> ' }
-      let(:summary_response) { nil }
 
       it 'does not call DraftNote#new' do
         expect(DraftNote).not_to receive(:new)
@@ -923,7 +971,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
 
     context 'when the chat client returns an unsuccessful response' do
       let(:combined_review_response) { { detail: 'Error' } }
-      let(:summary_response) { nil }
 
       it 'does not call DraftNote#new' do
         expect(DraftNote).not_to receive(:new)
@@ -934,7 +981,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
 
     context 'when the AI response is empty' do
       let(:combined_review_response) { {} }
-      let(:summary_response) { nil }
 
       it 'does not call DraftNote#new' do
         expect(DraftNote).not_to receive(:new)
@@ -955,8 +1001,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           </review>
         RESPONSE
       end
-
-      let(:summary_response) { { content: [{ text: 'Summary' }] } }
 
       before do
         allow(merge_request).to receive(:ai_reviewable_diff_files).and_return([instance_double(Gitlab::Diff::File,
@@ -1019,8 +1063,8 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       context 'when an error occurs during review' do
         before do
           error = StandardError.new("Test error")
-          allow_next_instance_of(Gitlab::Llm::Anthropic::Client) do |client|
-            allow(client).to receive(:messages_complete).and_raise(error)
+          allow_next_instance_of(Gitlab::Llm::AiGateway::Client) do |client|
+            allow(client).to receive(:complete_prompt).and_raise(error)
           end
         end
 
@@ -1030,6 +1074,287 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
             .with(user: user, project: merge_request.project)
             .exactly(1).times
         end
+      end
+    end
+
+    context "with custom instructions" do
+      let(:prompt_version) { '1.2.0' }
+
+      before do
+        stub_feature_flags(duo_code_review_custom_instructions: true)
+      end
+
+      context 'when custom instructions file does not exist' do
+        it 'passes empty custom instructions to the review prompt' do
+          expect(review_prompt_class).to receive(:new).with(
+            hash_including(
+              custom_instructions: []
+            )
+          )
+
+          completion.execute
+        end
+      end
+
+      context 'when custom instructions file exists' do
+        let(:yaml_content) do
+          <<~YAML
+            ---
+            instructions:
+              - name: Ruby Style Guide
+                instructions: Follow Ruby style conventions and best practices
+                fileFilters:
+                  - "*.rb"
+                  - "**/*.rb"
+              - name: JavaScript Linting
+                instructions: Ensure proper JavaScript formatting and lint rules
+                fileFilters:
+                  - "*.js"
+                  - "**/*.js"
+              - name: Markdown Standards
+                instructions: Check for proper markdown formatting
+                fileFilters:
+                  - "*.md"
+          YAML
+        end
+
+        let(:blob_data) { yaml_content }
+        let(:blob) { instance_double(Blob, data: blob_data) }
+
+        before do
+          allow(merge_request.project.repository).to receive(:blob_at)
+            .with(merge_request.target_branch_sha, '.gitlab/duo/mr-review-instructions.yaml')
+            .and_return(blob)
+        end
+
+        it 'loads and filters custom instructions based on file patterns' do
+          expected_instructions = [
+            {
+              'name' => 'Markdown Standards',
+              'instructions' => 'Check for proper markdown formatting',
+              'glob_pattern' => '*.md'
+            }
+          ]
+
+          expect(review_prompt_class).to receive(:new).with(
+            hash_including(
+              custom_instructions: expected_instructions
+            )
+          )
+
+          completion.execute
+        end
+
+        context 'when YAML has multiple patterns matching same files' do
+          let(:yaml_content) do
+            <<~YAML
+              ---
+              instructions:
+                - name: General Code Review
+                  instructions: Review for general code quality
+                  fileFilters:
+                    - "*.md"
+                - name: Markdown Specific
+                  instructions: Markdown specific instructions
+                  fileFilters:
+                    - "*.md"
+            YAML
+          end
+
+          it 'includes all matching instructions' do
+            expected_instructions = [
+              {
+                'name' => 'General Code Review',
+                'instructions' => 'Review for general code quality',
+                'glob_pattern' => '*.md'
+              },
+              {
+                'name' => 'Markdown Specific',
+                'instructions' => 'Markdown specific instructions',
+                'glob_pattern' => '*.md'
+              }
+            ]
+
+            expect(review_prompt_class).to receive(:new).with(
+              hash_including(
+                custom_instructions: expected_instructions
+              )
+            )
+
+            completion.execute
+          end
+        end
+
+        context 'when no file patterns match the diff files' do
+          let(:yaml_content) do
+            <<~YAML
+              ---
+              instructions:
+                - name: Python Style
+                  instructions: Follow Python conventions
+                  fileFilters:
+                    - "*.py"
+            YAML
+          end
+
+          it 'passes empty custom instructions array' do
+            expect(review_prompt_class).to receive(:new).with(
+              hash_including(
+                custom_instructions: []
+              )
+            )
+
+            completion.execute
+          end
+        end
+
+        context 'when YAML file is malformed or has invalid structure' do
+          let(:yaml_content) { 'invalid: yaml: content: [malformed' }
+
+          before do
+            allow(Gitlab::ErrorTracking).to receive(:track_exception)
+          end
+
+          it 'handles errors gracefully and passes empty instructions' do
+            expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
+              instance_of(Psych::SyntaxError),
+              project_id: merge_request.project.id,
+              merge_request_id: merge_request.id
+            )
+
+            expect(review_prompt_class).to receive(:new).with(
+              hash_including(
+                custom_instructions: []
+              )
+            )
+
+            completion.execute
+          end
+
+          context 'with missing instructions key' do
+            let(:yaml_content) do
+              <<~YAML
+                ---
+                invalid_key: some_value
+                not_instructions: true
+              YAML
+            end
+
+            it 'returns empty instructions array' do
+              expect(review_prompt_class).to receive(:new).with(
+                hash_including(
+                  custom_instructions: []
+                )
+              )
+
+              completion.execute
+            end
+          end
+        end
+      end
+
+      context 'when duo_code_review_custom_instructions feature flag is disabled' do
+        let(:prompt_version) { '1.0.0' }
+
+        let(:yaml_content) do
+          <<~YAML
+            ---
+            instructions:
+              - name: Markdown Standards
+                instructions: Check for proper markdown formatting
+                fileFilters:
+                  - "*.md"
+          YAML
+        end
+
+        let(:blob_data) { yaml_content }
+        let(:blob) { instance_double(Blob, data: blob_data) }
+
+        before do
+          stub_feature_flags(duo_code_review_custom_instructions: false)
+          allow(merge_request.project.repository).to receive(:blob_at)
+            .with(merge_request.target_branch_sha, '.gitlab/duo/mr-review-instructions.yaml')
+            .and_return(blob)
+        end
+
+        it 'does not load custom instructions even if file exists' do
+          expect(review_prompt_class).to receive(:new).with(
+            hash_including(
+              custom_instructions: []
+            )
+          )
+
+          completion.execute
+        end
+
+        it 'does not attempt to read the custom instructions file' do
+          expect(merge_request.project.repository).not_to receive(:blob_at)
+            .with(merge_request.target_branch_sha, '.gitlab/duo/mr-review-instructions.yaml')
+
+          completion.execute
+        end
+
+        it 'uses prompt version 1.0.0' do
+          allow_next_instance_of(Gitlab::Llm::AiGateway::Client, user,
+            service_name: :review_merge_request,
+            tracking_context: tracking_context
+          ) do |client|
+            expect(client)
+              .to receive(:complete_prompt)
+              .with(
+                hash_including(prompt_version: '1.0.0')
+              )
+          end
+
+          completion.execute
+        end
+      end
+    end
+
+    context 'when use_claude_code_completion feature flag is enabled for the root namespace of the merge request' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:subgroup) { create(:group, parent: group) }
+      let_it_be(:project) { create(:project, :repository, group: subgroup) }
+      let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+
+      before do
+        stub_feature_flags(use_claude_code_completion: group)
+      end
+
+      it_behaves_like 'review merge request with prompt version' do
+        let(:prompt_version) { '0.9.0' }
+      end
+    end
+
+    context 'with model switching enabled' do
+      before do
+        stub_feature_flags(ai_model_switching: true)
+      end
+
+      it_behaves_like 'review merge request with prompt version'
+
+      context 'when the model is pinned to a specific model' do
+        let_it_be(:group) { create(:group) }
+        let_it_be(:subgroup) { create(:group, parent: group) }
+        let_it_be(:project) { create(:project, :repository, group: subgroup) }
+        let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+
+        let(:received_model_metadata) do
+          {
+            feature_setting: 'review_merge_request',
+            identifier: 'claude_sonnet_3_7',
+            provider: 'gitlab'
+          }
+        end
+
+        before do
+          create(:ai_namespace_feature_setting,
+            namespace: group,
+            feature: 'review_merge_request'
+          )
+        end
+
+        it_behaves_like 'review merge request with prompt version'
       end
     end
   end

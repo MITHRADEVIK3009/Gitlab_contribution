@@ -12,6 +12,7 @@ module Gitlab
           DRAFT_NOTES_COUNT_LIMIT = 50
           PRIORITY_THRESHOLD = 3
           UNIT_PRIMITIVE = 'review_merge_request'
+          CUSTOM_INSTRUCTIONS_FILE_PATH = '.gitlab/duo/mr-review-instructions.yaml'
           COMMENT_METRICS = %i[
             total_comments
             p1_comments
@@ -87,19 +88,31 @@ module Gitlab
             @prompt_inputs
           end
 
+          # required for model switching
+          override :root_namespace
+          def root_namespace
+            merge_request.target_project.root_ancestor
+          end
+
           private
 
           attr_reader :progress_note
 
           override :prompt_version
           def prompt_version
-            version = '1.0.0' # Claude 3.7 Sonnet
-
-            if Feature.enabled?(:duo_code_review_claude_4_0_rollout, user)
-              version = '1.1.0' # Claude 4.0 Sonnet
+            # For specific customers, we want to use Claude 3.5 Sonnet for Duo Code Reviews
+            # It uses the `use_claude_code_completion` feature flag because
+            # it is tied to the usage of Claude models for AI features, so it is apt to use it here
+            # as well. This check can be removed once we have enabled model switching.
+            if Feature.enabled?(:use_claude_code_completion, root_namespace)
+              '0.9.0' # Claude 3.5 Sonnet
+            elsif duo_code_review_custom_instructions_enabled?
+              '1.2.0' # Claude 4.0 Sonnet with custom instructions
+            elsif Feature.enabled?(:duo_code_review_claude_4_0_rollout, user)
+              '1.1.0' # Claude 4.0 Sonnet
+            else
+              '1.0.0' # Claude 3.7 Sonnet
             end
-
-            version
           end
 
           def user
@@ -150,7 +163,10 @@ module Gitlab
             end
 
             response = process_review_with_retry(diffs_and_paths, files_content)
-            return if note_not_required?(response)
+            if note_not_required?(response)
+              log_duo_code_review_internal_event('encounter_duo_code_review_error_during_review')
+              return
+            end
 
             # TODO: move the file to ::Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::ResponseBodyParser
             parsed_body = ::Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::ResponseBodyParser
@@ -203,6 +219,11 @@ module Gitlab
           end
           strong_memoize_attr :duo_code_review_logging_enabled?
 
+          def duo_code_review_custom_instructions_enabled?
+            Feature.enabled?(:duo_code_review_custom_instructions, user)
+          end
+          strong_memoize_attr :duo_code_review_custom_instructions_enabled?
+
           def process_comments(comments, diff_file, diff_refs)
             comments.each do |comment|
               line = match_comment_to_diff_line(comment, diff_file.diff_lines)
@@ -242,14 +263,6 @@ module Gitlab
             }
           end
 
-          def ai_client
-            @ai_client ||= ::Gitlab::Llm::Anthropic::Client.new(
-              user,
-              unit_primitive: UNIT_PRIMITIVE,
-              tracking_context: tracking_context
-            )
-          end
-
           def review_bot
             Users::Internal.duo_code_review_bot
           end
@@ -266,8 +279,49 @@ module Gitlab
               mr_description: merge_request.description,
               diffs_and_paths: diffs_and_paths,
               files_content: files_content,
+              custom_instructions: load_custom_instructions(diffs_and_paths.keys),
               user: user
             ).to_prompt_inputs
+          end
+
+          def load_custom_instructions(file_paths)
+            return [] unless duo_code_review_custom_instructions_enabled?
+
+            all_instructions = load_project_custom_instructions
+            return [] if all_instructions.blank?
+
+            # Select instructions whose glob patterns match any of the diff files
+            all_instructions.select do |instruction|
+              file_paths.any? { |path| File.fnmatch?(instruction[:glob_pattern], path) }
+            end.uniq
+          end
+
+          def load_project_custom_instructions
+            blob = merge_request.project.repository.blob_at(
+              merge_request.target_branch_sha,
+              CUSTOM_INSTRUCTIONS_FILE_PATH
+            )
+
+            return [] unless blob
+
+            yaml_content = YAML.safe_load(blob.data)
+            return [] unless yaml_content&.dig('instructions')
+
+            yaml_content['instructions'].flat_map do |group|
+              Array(group['fileFilters']).map do |pattern|
+                {
+                  name: group['name'],
+                  instructions: group['instructions'],
+                  glob_pattern: pattern
+                }.with_indifferent_access
+              end
+            end
+          rescue StandardError => e
+            Gitlab::ErrorTracking.track_exception(e,
+              project_id: merge_request.project.id,
+              merge_request_id: merge_request.id
+            )
+            []
           end
 
           def review_response_for_prompt_inputs
@@ -282,11 +336,23 @@ module Gitlab
           end
 
           def summary_response_for(draft_notes)
-            summary_prompt = Gitlab::Llm::Templates::SummarizeReview.new(draft_notes).to_prompt
+            action_name = :summarize_review
+            message_attributes = {
+              request_id: SecureRandom.uuid,
+              content: action_name.to_s.humanize,
+              role: ::Gitlab::Llm::AiMessage::ROLE_USER,
+              ai_action: action_name,
+              user: user,
+              context: ::Gitlab::Llm::AiMessageContext.new(resource: resource)
+            }
+            summary_prompt_message = ::Gitlab::Llm::AiMessage.for(action: action_name).new(message_attributes)
+            summarize_review = Gitlab::Llm::AiGateway::Completions::SummarizeReview.new(
+              summary_prompt_message,
+              nil,
+              { draft_notes: draft_notes }
+            )
 
-            response = ai_client.messages_complete(**summary_prompt)
-
-            ::Gitlab::Llm::Anthropic::ResponseModifiers::ReviewMergeRequest.new(response)
+            summarize_review.execute
           end
 
           def log_comment_metrics
@@ -370,11 +436,14 @@ module Gitlab
 
           def summary_note(draft_notes)
             response = summary_response_for(draft_notes)
+            ai_message = response[:ai_message]
 
-            if response.errors.any? || response.response_body.blank?
+            if ai_message.blank? || ai_message.errors.any? || ai_message.content.blank?
+              log_duo_code_review_internal_event('encounter_duo_code_review_error_during_review')
+
               self.class.error_msg
             else
-              response.response_body
+              ai_message.content
             end
           end
 

@@ -84,6 +84,11 @@ module PersonalAccessTokens
         return if token.expires_at.nil?
 
         token_lifetime = token.expires_at - token.created_at.to_date
+
+        if token_lifetime > PersonalAccessToken.max_expiration_lifetime_in_days
+          token_lifetime = PersonalAccessToken.max_expiration_lifetime_in_days
+        end
+
         return Time.zone.today + token_lifetime
       end
 

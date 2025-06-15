@@ -76,6 +76,26 @@ RSpec.describe PersonalAccessTokens::RotateService, feature_category: :system_ac
         expect(new_token.expires_at).to eql(Time.zone.today + 30.days)
       end
 
+      context 'when lifetime is longer than PersonalAccessToken.max_expiration_lifetime_in_days' do
+        let(:token) do
+          create(:personal_access_token,
+            user: current_user,
+            created_at: Time.zone.today - PersonalAccessToken.max_expiration_lifetime_in_days.days,
+            expires_at: Time.zone.today + 30.days)
+        end
+
+        it 'limits the lifetime of the new token to PersonalAccessToken.max_expiration_lifetime_in_days',
+          :freeze_time do
+          travel 1.day
+
+          response
+
+          new_token = response.payload[:personal_access_token]
+          max_expiration_lifetime = Time.zone.today + PersonalAccessToken.max_expiration_lifetime_in_days.days
+          expect(new_token.expires_at).to eql(max_expiration_lifetime)
+        end
+      end
+
       context 'when token never expires' do
         before do
           allow_next_instance_of(PersonalAccessToken) do |token|

@@ -6,7 +6,6 @@ import { __, s__ } from '~/locale';
 import localRoadmapSettingsQuery from '../queries/local_roadmap_settings.query.graphql';
 import {
   getPresetTypeForTimeframeRangeType,
-  getTimeframeForRangeType,
   mapLocalSettings,
 } from '../utils/roadmap_utils';
 import { PRESET_TYPES, DATE_RANGES } from '../constants';
@@ -39,18 +38,6 @@ export default {
   },
   computed: {
     ...mapLocalSettings(['presetType']),
-    daterangeDropdownText() {
-      switch (this.selectedDaterange) {
-        case DATE_RANGES.CURRENT_QUARTER:
-          return s__('GroupRoadmap|This quarter');
-        case DATE_RANGES.CURRENT_YEAR:
-          return s__('GroupRoadmap|This year');
-        case DATE_RANGES.THREE_YEARS:
-          return s__('GroupRoadmap|Within 3 years');
-        default:
-          return '';
-      }
-    },
     availablePresets() {
       const quarters = { text: __('By quarter'), value: PRESET_TYPES.QUARTERS };
       const months = { text: __('By month'), value: PRESET_TYPES.MONTHS };
@@ -66,9 +53,6 @@ export default {
     },
   },
   methods: {
-    handleDaterangeSelect(value) {
-      this.selectedDaterange = value;
-    },
     handleDaterangeDropdownOpen() {
       this.initialSelectedDaterange = this.selectedDaterange;
     },
@@ -84,13 +68,6 @@ export default {
       if (presetType !== this.presetType) {
         this.setDaterange({ timeframeRangeType: this.selectedDaterange, presetType });
       }
-    },
-    setDaterange({ timeframeRangeType, presetType }) {
-      const timeframe = getTimeframeForRangeType({
-        timeframeRangeType,
-        presetType,
-      });
-      this.$emit('setDateRange', { timeframeRangeType, presetType, timeframe });
     },
   },
   i18n: {

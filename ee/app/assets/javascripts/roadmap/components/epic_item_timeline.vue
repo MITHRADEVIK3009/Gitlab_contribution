@@ -28,20 +28,8 @@ export default {
   },
   mixins: [CommonMixin, QuartersPresetMixin, MonthsPresetMixin, WeeksPresetMixin],
   props: {
-    timeframeItem: {
-      type: [Date, Object],
-      required: true,
-    },
     epic: {
       type: Object,
-      required: true,
-    },
-    startDate: {
-      type: Date,
-      required: true,
-    },
-    endDate: {
-      type: Date,
       required: true,
     },
     clientWidth: {

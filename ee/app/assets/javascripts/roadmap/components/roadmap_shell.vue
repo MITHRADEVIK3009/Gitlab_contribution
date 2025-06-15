@@ -159,8 +159,6 @@ export default {
   >
     <roadmap-timeline-section
       ref="roadmapTimeline"
-      :preset-type="presetType"
-      :epics="epics"
       :timeframe="timeframe"
     />
     <milestones-list-section

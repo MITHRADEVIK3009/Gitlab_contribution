@@ -17,14 +17,14 @@ export default {
   },
   mixins: [CommonMixin],
   props: {
-    presetType: {
-      type: String,
-      required: true,
-    },
-    epics: {
-      type: Array,
-      required: true,
-    },
+    // presetType: {
+    //   type: String,
+    //   required: true,
+    // },
+    // epics: {
+    //   type: Array,
+    //   required: true,
+    // },
     timeframe: {
       type: Array,
       required: true,

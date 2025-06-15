@@ -17,10 +17,6 @@ export default {
   },
   mixins: [CommonMixin, QuartersPresetMixin, MonthsPresetMixin, WeeksPresetMixin],
   props: {
-    timeframeItem: {
-      type: [Date, Object],
-      required: true,
-    },
     milestone: {
       type: Object,
       required: true,

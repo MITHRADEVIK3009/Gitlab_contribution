@@ -5,12 +5,7 @@ import { mapLocalSettings } from '../utils/roadmap_utils';
 
 export default {
   mixins: [CommonMixin],
-  props: {
-    timeframeItem: {
-      type: [Date, Object],
-      required: true,
-    },
-  },
+  props: {},
   data() {
     const currentDate = new Date();
     currentDate.setHours(0, 0, 0, 0);

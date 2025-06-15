@@ -165,9 +165,6 @@ export default {
       const last = this.timeframe.length - 1;
       return this.timeframe[last];
     },
-    isWarningVisible() {
-      return !this.isWarningDismissed && this.epics.length > gon?.roadmap_epics_limit;
-    },
   },
   methods: {
     toggleSettings() {
@@ -210,7 +207,6 @@ export default {
       <gl-loading-icon v-if="epicsFetchInProgress" class="gl-my-5" size="lg" />
       <epics-list-empty
         v-else-if="epicsFetchResultEmpty"
-        :preset-type="presetType"
         :timeframe-start="timeframeStart"
         :timeframe-end="timeframeEnd"
         :has-filters-applied="hasFiltersApplied"

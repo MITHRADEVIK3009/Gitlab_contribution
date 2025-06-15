@@ -28,10 +28,6 @@ export default {
     'isChildEpics',
   ],
   props: {
-    presetType: {
-      type: String,
-      required: true,
-    },
     timeframeStart: {
       type: [Date, Object],
       required: true,

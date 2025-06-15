@@ -186,11 +186,9 @@ export default {
         <current-day-indicator
           v-if="index === todaysIndex"
           :preset-type="presetType"
-          :timeframe-item="timeframeItem"
         />
         <epic-item-timeline
           v-if="index === roadmapItemIndex"
-          :timeframe-item="timeframeItem"
           :epic="epic"
           :start-date="startDate"
           :end-date="endDate"

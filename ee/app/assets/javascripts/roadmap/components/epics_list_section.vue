@@ -204,7 +204,7 @@ export default {
           :key="index"
           class="epic-timeline-cell gl-flex"
         >
-          <current-day-indicator/>
+          <current-day-indicator />
         </span>
       </div>
     </div>

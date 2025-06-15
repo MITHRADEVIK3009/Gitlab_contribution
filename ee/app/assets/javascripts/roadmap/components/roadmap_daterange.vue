@@ -4,10 +4,7 @@ import { GlCollapsibleListbox, GlFormGroup, GlFormRadioGroup } from '@gitlab/ui'
 import { __, s__ } from '~/locale';
 
 import localRoadmapSettingsQuery from '../queries/local_roadmap_settings.query.graphql';
-import {
-  getPresetTypeForTimeframeRangeType,
-  mapLocalSettings,
-} from '../utils/roadmap_utils';
+import { getPresetTypeForTimeframeRangeType, mapLocalSettings } from '../utils/roadmap_utils';
 import { PRESET_TYPES, DATE_RANGES } from '../constants';
 
 export default {

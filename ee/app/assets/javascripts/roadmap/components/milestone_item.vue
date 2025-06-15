@@ -35,16 +35,6 @@ export default {
   },
   computed: {
     ...mapLocalSettings(['presetType', 'timeframe']),
-    startDate() {
-      return this.milestone.startDateOutOfRange
-        ? this.milestone.originalStartDate
-        : this.milestone.startDate;
-    },
-    endDate() {
-      return this.milestone.endDateOutOfRange
-        ? this.milestone.originalEndDate
-        : this.milestone.endDate;
-    },
     smallClass() {
       const smallStyleClass = 'milestone-small';
       const minimumStyleClass = 'milestone-minimum';

@@ -3,7 +3,6 @@ import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
 
 import groupMilestones from '../queries/group_milestones.query.graphql';
-import localRoadmapSettingsQuery from '../queries/local_roadmap_settings.query.graphql';
 import { getEpicsTimeframeRange, mapLocalSettings } from '../utils/roadmap_utils';
 import {
   formatRoadmapItemDetails,
@@ -44,7 +43,6 @@ export default {
       containerStyles: {},
       canCalculateEpicsListHeight: false,
       milestones: [],
-      localRoadmapSettings: {},
     };
   },
   apollo: {
@@ -87,9 +85,6 @@ export default {
           message: s__('GroupRoadmap|Something went wrong while fetching milestones'),
         });
       },
-    },
-    localRoadmapSettings: {
-      query: localRoadmapSettingsQuery,
     },
   },
   computed: {
@@ -157,10 +152,7 @@ export default {
     :style="containerStyles"
     @scroll="handleScroll"
   >
-    <roadmap-timeline-section
-      ref="roadmapTimeline"
-      :timeframe="timeframe"
-    />
+    <roadmap-timeline-section ref="roadmapTimeline" :timeframe="timeframe" />
     <milestones-list-section
       v-if="displayMilestones"
       :milestones="milestonesToShow"

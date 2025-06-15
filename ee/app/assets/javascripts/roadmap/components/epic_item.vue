@@ -54,12 +54,7 @@ export default {
     },
   },
   data() {
-    const currentDate = new Date();
-    currentDate.setHours(0, 0, 0, 0);
-
     return {
-      currentDate,
-      isExpanded: false,
       childEpics: [],
       localRoadmapSettings: null,
     };
@@ -183,10 +178,7 @@ export default {
           However, we are doing a duplicate check (index === todaysIndex) here -
           so that the the indicator is rendered once.
           This optimization is only done in this component(EpicItem). -->
-        <current-day-indicator
-          v-if="index === todaysIndex"
-          :preset-type="presetType"
-        />
+        <current-day-indicator v-if="index === todaysIndex" :preset-type="presetType" />
         <epic-item-timeline
           v-if="index === roadmapItemIndex"
           :epic="epic"

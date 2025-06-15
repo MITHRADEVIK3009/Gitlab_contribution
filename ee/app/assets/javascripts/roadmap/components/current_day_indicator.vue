@@ -6,15 +6,7 @@ import { mapLocalSettings } from '../utils/roadmap_utils';
 export default {
   mixins: [CommonMixin],
   props: {},
-  data() {
-    const currentDate = new Date();
-    currentDate.setHours(0, 0, 0, 0);
-
-    return {
-      currentDate,
-      indicatorStyles: {},
-    };
-  },
+  data() {},
   apollo: {
     // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     localRoadmapSettings: {

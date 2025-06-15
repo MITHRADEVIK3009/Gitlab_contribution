@@ -31,7 +31,7 @@ export default {
       :key="timeframeItem.id"
       class="milestone-timeline-cell border-right border-bottom gl-relative gl-table-cell"
     >
-      <current-day-indicator/>
+      <current-day-indicator />
       <template v-if="milestonesExpanded">
         <milestone-item
           v-for="milestone in milestones"

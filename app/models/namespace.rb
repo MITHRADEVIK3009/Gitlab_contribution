@@ -826,7 +826,20 @@ class Namespace < ApplicationRecord
     traversal_ids.join(',')
   end
 
+  def new_work_item_email_address(author)
+    return unless Gitlab::Email::IncomingEmail.supports_work_item_creation? && author
+
+    author.ensure_incoming_email_token!
+
+    # example: incoming+h5bp-html5-boilerplate-8-1234567890abcdef123456789-work-item@localhost.com
+    Gitlab::Email::IncomingEmail.reply_address("#{full_path_slug}-#{id}-#{author.incoming_email_token}-work-item")
+  end
+
   private
+
+  def full_path_slug
+    Gitlab::Utils.slugify(full_path.to_s)
+  end
 
   def parent_organization_match
     return unless parent

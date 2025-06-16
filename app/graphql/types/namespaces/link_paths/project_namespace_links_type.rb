@@ -23,6 +23,10 @@ module Types
           url_helpers.new_comment_template_paths(group, project)&.dig(0, :href)
         end
 
+        def new_work_item_email_address
+          object.new_work_item_email_address(current_user)
+        end
+
         private
 
         def project

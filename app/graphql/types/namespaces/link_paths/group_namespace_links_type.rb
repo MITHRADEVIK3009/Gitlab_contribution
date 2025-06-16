@@ -28,6 +28,10 @@ module Types
         def new_comment_template
           url_helpers.new_comment_template_paths(group)&.dig(0, :href)
         end
+
+        def new_work_item_email_address
+          object.new_work_item_email_address(current_user)
+        end
       end
     end
   end

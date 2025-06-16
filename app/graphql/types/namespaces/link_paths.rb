@@ -72,6 +72,11 @@ module Types
         null: true,
         description: 'Namespace sign_in_path.'
 
+      field :new_work_item_email_address,
+        GraphQL::Types::String,
+        null: true,
+        description: 'Namespace new_work_item_email_address.'
+
       def self.type_mappings
         TYPE_MAPPINGS
       end

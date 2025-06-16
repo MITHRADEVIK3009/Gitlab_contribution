@@ -31,6 +31,10 @@ module Gitlab
         enabled? && supports_wildcard?
       end
 
+      def supports_work_item_creation?
+        enabled? && supports_wildcard?
+      end
+
       def reply_address(key)
         incoming_email_config.address.sub(WILDCARD_PLACEHOLDER, key)
       end

@@ -45,7 +45,18 @@ module Support
 
             error = LoggerError.new(self, e, logger)
 
-            attachment = { filename: "log/#{name}.txt", bytes: GDK::ConfigRedactor.new.redact_logfile(logger.tail(max_lines: 100, exclude_gems: false)) }
+            tail = logger.tail(max_lines: 100, exclude_gems: false)
+
+            if tail.include?('Failed to open TCP connection to sentry.example.com')
+              raise GDK::UserInteractionRequired,
+                <<~MSG
+                  You've configured your local GitLab instance to use a non-existent Sentry host. This is unsupported because it fails specific Rake tasks invoked by GDK.
+
+                  Please disable the Sentry settings in your GitLab installation in Admin > Settings > Metrics and profiling > Sentry.
+                MSG
+            end
+
+            attachment = { filename: "log/#{name}.txt", bytes: GDK::ConfigRedactor.new.redact_logfile(tail) }
             GDK::Telemetry.capture_exception(error, attachment: attachment)
 
             raise error

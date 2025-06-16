@@ -49,6 +49,12 @@ RSpec.describe 'Auto-DevOps.gitlab-ci.yml', feature_category: :auto_devops do
 
         build_podman = pipeline.builds.find_by(name: 'build_podman')
         expect(String(build_podman.variables.to_hash['CI_JOB_IMAGE'])).to eql('${AUTO_BUILD_PODMAN_IMAGE}:${AUTO_BUILD_IMAGE_VERSION}')
+        expect(build_podman.options).to include(
+          services: [{ name: '${AUTO_BUILD_PODMAN_IMAGE}:${AUTO_BUILD_IMAGE_VERSION}' }]
+        )
+        expect(build_podman.options).not_to include(
+          services: [{ name: 'docker::20.10.12-dind' }]
+        )
 
         expect(ExpandVariables.expand(build_podman.image.name, build_podman.variables.sort_and_expand_all)).to start_with("registry.gitlab.com/gitlab-org/cluster-integration/auto-build-image/podman")
       end

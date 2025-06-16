@@ -49,15 +49,15 @@ RSpec.describe 'Auto-DevOps.gitlab-ci.yml', feature_category: :auto_devops do
 
         build_podman = pipeline.builds.find_by(name: 'build_podman')
         expect(String(build_podman.variables.to_hash['CI_JOB_IMAGE'])).to eql('${AUTO_BUILD_PODMAN_IMAGE}:${AUTO_BUILD_IMAGE_VERSION}')
-        expect(build_podman.options.services).to include(
+        expect(build_podman.options[:services]).to include(
           [{
             alias: "podman",
             command: ["podman", "system", "service", "--time=0", "tcp://0.0.0.0:3000"],
             name: '${AUTO_BUILD_PODMAN_IMAGE}:${AUTO_BUILD_IMAGE_VERSION}',
-            variables: { DOCKER_STORAGE: "vfs" },
+            variables: { DOCKER_STORAGE: "vfs" }
           }]
         )
-        expect(build_podman.options.services).not_to include(
+        expect(build_podman.options[:services]).not_to include(
           [{ name: 'docker::20.10.12-dind' }]
         )
 

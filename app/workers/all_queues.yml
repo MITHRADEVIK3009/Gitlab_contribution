@@ -643,7 +643,7 @@
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
-  :idempotent: false
+  :idempotent: true
   :tags: []
   :queue_namespace: :cronjob
 - :name: cronjob:environments_auto_delete_cron

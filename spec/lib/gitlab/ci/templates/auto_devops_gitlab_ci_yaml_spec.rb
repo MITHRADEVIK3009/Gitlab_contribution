@@ -57,9 +57,7 @@ RSpec.describe 'Auto-DevOps.gitlab-ci.yml', feature_category: :auto_devops do
             variables: { DOCKER_STORAGE: "vfs" }
           }
         )
-        expect(build_podman.options[:services]).not_to include(
-          { name: 'docker::20.10.12-dind' }
-        )
+        expect(build_podman.options[:services].length).to eql(1)
 
         expect(ExpandVariables.expand(build_podman.image.name, build_podman.variables.sort_and_expand_all)).to start_with("registry.gitlab.com/gitlab-org/cluster-integration/auto-build-image/podman")
       end

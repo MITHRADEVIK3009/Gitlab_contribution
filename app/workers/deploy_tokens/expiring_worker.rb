@@ -6,7 +6,7 @@ module DeployTokens
     include Gitlab::Utils::StrongMemoize
     idempotent!
 
-    data_consistency :delayed
+    data_consistency :sticky
 
     include CronjobQueue
 

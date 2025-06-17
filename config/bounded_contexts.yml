@@ -248,6 +248,11 @@ domains:
     feature_categories:
       - pages
 
+  DeployTokens:
+  description: Managing deploy tokens
+  feature_categories:
+    - system_access
+
   Projects:
     description: Managing projects as workspaces and their lifecycle. Feature specific behavior must not go here.
     feature_categories:

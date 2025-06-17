@@ -57,7 +57,7 @@ RSpec.describe 'Auto-DevOps.gitlab-ci.yml', feature_category: :auto_devops do
             variables: { DOCKER_STORAGE: "vfs" }
           }
         )
-        expect(build_podman.options[:services].length).to eql(1)
+        expect(build_podman.options[:services].length).to be(1)
 
         expect(ExpandVariables.expand(build_podman.image.name, build_podman.variables.sort_and_expand_all)).to start_with("registry.gitlab.com/gitlab-org/cluster-integration/auto-build-image/podman")
       end

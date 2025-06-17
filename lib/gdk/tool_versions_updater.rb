@@ -200,7 +200,7 @@ module GDK
       base_command = tool_version_manager == 'mise' ? 'mise install -y' : 'asdf install'
       cmd = tool && version ? "#{base_command} #{tool} #{version}" : base_command
 
-      GDK::Shellout.new(cmd, chdir: GDK.root).execute
+      GDK::Shellout.new(cmd).execute
     end
 
     def tool_version_manager

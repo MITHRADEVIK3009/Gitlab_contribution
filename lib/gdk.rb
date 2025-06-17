@@ -10,6 +10,7 @@ $LOAD_PATH.unshift(__dir__)
 require 'pathname'
 require 'securerandom'
 require 'zeitwerk'
+require 'bundler'
 
 require_relative 'gdk_src'
 
@@ -43,11 +44,13 @@ module GDK
     @pwd = Dir.pwd
     Dir.chdir(GDK.root)
 
-    preload_team_member_info
-    set_mac_env_vars
-    setup_rake
+    Bundler.with_unbundled_env do
+      preload_team_member_info
+      set_mac_env_vars
+      setup_rake
 
-    Command.run(ARGV)
+      Command.run(ARGV)
+    end
   ensure
     Dir.chdir(@pwd)
     @pwd = nil

@@ -52,7 +52,7 @@ RSpec.describe 'Auto-DevOps.gitlab-ci.yml', feature_category: :auto_devops do
           expect(build_names).to include('build_podman', 'test')
         end
 
-        if 'uses the podman image' do
+        it 'uses the podman image' do
           expect(String(build_podman.variables.to_hash['CI_JOB_IMAGE'])).to eql('${AUTO_BUILD_PODMAN_IMAGE}:${AUTO_BUILD_IMAGE_VERSION}')
           expect(ExpandVariables.expand(build_podman.image.name, build_podman.variables.sort_and_expand_all)).to start_with("registry.gitlab.com/gitlab-org/cluster-integration/auto-build-image/podman")
         end

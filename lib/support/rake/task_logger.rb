@@ -7,7 +7,6 @@ module Support
     class TaskLogger
       def self.set_current!(logger)
         Thread.current[:gdk_task_logger] = logger
-        logger&.create_latest_symlink!(@symlink_mutex ||= Mutex.new)
       end
 
       def self.current
@@ -24,6 +23,16 @@ module Support
 
       def self.logs_dir
         "#{GDK.root}/log/gdk/rake-#{TaskLogger.start_time.strftime('%Y-%m-%d_%H-%M-%S_%L')}"
+      end
+
+      def self.create_latest_symlink!
+        link_name = "#{GDK.root}/log/gdk/rake-latest"
+        logs_dir = TaskLogger.logs_dir
+
+        return unless Dir.exist?(logs_dir)
+
+        FileUtils.rm_rf(link_name) if File.exist?(link_name) || File.symlink?(link_name)
+        FileUtils.ln_sf(TaskLogger.logs_dir, link_name)
       end
 
       attr_reader :file_path, :recent_line
@@ -77,15 +86,6 @@ module Support
         lines.join("\n")
       end
 
-      def create_latest_symlink!(mutex)
-        mutex.synchronize do
-          link_name = "#{GDK.root}/log/gdk/rake-latest"
-          next if File.symlink?(link_name) && File.readlink(link_name) == TaskLogger.logs_dir
-
-          FileUtils.ln_sf(TaskLogger.logs_dir, link_name)
-        end
-      end
-
       private
 
       def create_logs_dir!
@@ -128,3 +128,7 @@ module Kernel
   end
 end
 # rubocop:enable GitlabSecurity/PublicSend
+
+at_exit do
+  Support::Rake::TaskLogger.create_latest_symlink!
+end

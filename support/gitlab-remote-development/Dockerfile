@@ -18,6 +18,9 @@ ENV WORKSPACE_DIR_NAME ${HOME}/workspace
 ENV ASDF_DIR=$WORKSPACE_DIR_NAME/.asdf
 ENV ASDF_DATA_DIR=$WORKSPACE_DIR_NAME/.asdf
 
+# See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2611
+ENV VITE_RUBY_SKIP_PROXY=false
+
 # --- Install vale (scripts/lint-doc.sh dependency)
 COPY --from=vale-source /bin/vale /usr/bin/vale
 

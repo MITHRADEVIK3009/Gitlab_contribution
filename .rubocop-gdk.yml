@@ -21,6 +21,7 @@ AllCops:
     - 'danger/**/*'
     - 'dev/**/*'
     - 'duo-workflow-executor/**/*'
+    - 'duo-workflow-service/**/*'
     - 'elasticsearch/**/*'
     - 'gitaly/**/*'
     - 'gitlab-ai-gateway/**/*'

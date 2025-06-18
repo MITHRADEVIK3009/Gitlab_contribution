@@ -28,6 +28,9 @@ and adjust as needed. For example, to change the listen port from the default `2
    sshd:
      listen_port: 2223
    ```
+   
+   Make sure the port matches the value in `sshd.listen` in `<gdk-root>/gitlab-shell/config.yml`.
+   In case of multiple sites (for example, Geo or Cells), you need to ensure they use different ports in the GDK.
 
 1. Run `gdk reconfigure` to configure the `sshd` service.
 

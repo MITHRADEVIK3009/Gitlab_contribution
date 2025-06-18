@@ -113,7 +113,7 @@ class NotifyPreview < ActionMailer::Preview
   end
 
   def deploy_token_about_to_expire_email
-    Notify.deploy_token_about_to_expire_email(user, 'token_name', project)
+    Notify.deploy_token_about_to_expire_email(user, 'token_name', project).message
   end
 
   def ssh_key_expired_email

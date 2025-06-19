@@ -444,6 +444,10 @@ RSpec.describe 'Epics through GroupQuery', feature_category: :portfolio_manageme
       before do
         create_list(:note_on_epic, 2, noteable: epic_a)
         create(:note_on_epic, noteable: epic_b)
+
+        # Ensure user activity is already tracked to prevent conditional tracking
+        # during N+1 query measurement (Users::ActivityService line 21)
+        user.update_attribute(:last_activity_on, Time.zone.today)
       end
 
       include_examples 'N+1 query check'

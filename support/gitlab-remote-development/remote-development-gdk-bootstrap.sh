@@ -91,6 +91,8 @@ copy_items_from_bootstrap() {
 reconfigure_and_migrate() {
   install_gems
 
+  gdk rake generate_config_files
+
   gdk reconfigure
 
   bundle exec rake gitlab-db-migrate

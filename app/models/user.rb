@@ -619,6 +619,7 @@ class User < ApplicationRecord
   end
   scope :by_username, ->(usernames) { iwhere(username: Array(usernames).map(&:to_s)) }
   scope :by_name, ->(names) { iwhere(name: Array(names)) }
+  scope :by_incoming_email_token, ->(token) { where(incoming_email_token: token) }
   scope :by_login, ->(login) do
     return none if login.blank?
 
@@ -1051,6 +1052,10 @@ class User < ApplicationRecord
 
     def find_by_username!(username)
       by_username(username).take!
+    end
+
+    def find_by_incoming_email_token(token)
+      by_incoming_email_token(token).take
     end
 
     # Returns a user for the given SSH key. Deploy keys are excluded.

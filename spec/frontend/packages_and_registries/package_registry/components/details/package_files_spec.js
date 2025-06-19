@@ -2,6 +2,7 @@ import {
   GlAlert,
   GlDisclosureDropdown,
   GlFormCheckbox,
+  GlIcon,
   GlLoadingIcon,
   GlModal,
   GlKeysetPagination,
@@ -946,22 +947,19 @@ describe('Package Files', () => {
       });
     });
 
-    it('renders groups with correct labels and metadata', () => {
+    it('renders groups with correct icons and metadata', () => {
       const groupRows = findAllGroupRows();
 
       expect(groupRows).toHaveLength(3);
 
       expect(groupRows.at(0).text()).toContain('rrev1');
-      expect(groupRows.at(0).find('.gl-badge').text()).toBe('Recipe Revision');
-      expect(groupRows.at(0).text()).toContain('5');
+      expect(groupRows.at(0).findComponent(GlIcon).props('name')).toBe('book');
 
       expect(groupRows.at(1).text()).toContain('pref1');
-      expect(groupRows.at(1).find('.gl-badge').text()).toBe('Package Reference');
-      expect(groupRows.at(1).text()).toContain('3');
+      expect(groupRows.at(1).findComponent(GlIcon).props('name')).toBe('package');
 
       expect(groupRows.at(2).text()).toContain('prev1');
-      expect(groupRows.at(2).find('.gl-badge').text()).toBe('Package Revision');
-      expect(groupRows.at(2).text()).toContain('3');
+      expect(groupRows.at(2).findComponent(GlIcon).props('name')).toBe('doc-versions');
     });
 
     it('renders files with correct names', () => {

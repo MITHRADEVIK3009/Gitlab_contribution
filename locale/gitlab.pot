@@ -44078,12 +44078,6 @@ msgstr ""
 msgid "PackageRegistry|Other versions"
 msgstr ""
 
-msgid "PackageRegistry|Package Reference"
-msgstr ""
-
-msgid "PackageRegistry|Package Revision"
-msgstr ""
-
 msgid "PackageRegistry|Package asset deleted successfully"
 msgstr ""
 
@@ -44177,9 +44171,6 @@ msgid "PackageRegistry|PyPI"
 msgstr ""
 
 msgid "PackageRegistry|Readme"
-msgstr ""
-
-msgid "PackageRegistry|Recipe Revision"
 msgstr ""
 
 msgid "PackageRegistry|Recipe: %{recipe}"

@@ -11,7 +11,6 @@ import {
   GlModal,
   GlSprintf,
   GlKeysetPagination,
-  GlBadge,
   GlIcon,
 } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -61,7 +60,6 @@ export default {
     GlModal,
     GlKeysetPagination,
     GlSprintf,
-    GlBadge,
     FileIcon,
     TimeAgoTooltip,
     FileSha,
@@ -487,9 +485,9 @@ export default {
         packageRevisionId,
       } = this.getFileMetadataIds(file);
 
-      const addGroupIfNotExists = ({ id, fileName, badge, level, map }) => {
+      const addGroupIfNotExists = ({ id, fileName, icon, level, map }) => {
         if (!map.has(id)) {
-          const row = { id, fileName, badge, level, isGroup: true, files: [] };
+          const row = { id, fileName, icon, level, isGroup: true, files: [] };
           map.set(id, row);
           rows.push(row);
         }
@@ -499,7 +497,7 @@ export default {
         addGroupIfNotExists({
           id: recipeRevisionId,
           fileName: recipeRevision,
-          badge: this.$options.i18n.recipeRevision,
+          icon: 'book',
           level: 0,
           map: recipeRevisions,
         });
@@ -509,7 +507,7 @@ export default {
         addGroupIfNotExists({
           id: packageReferenceId,
           fileName: packageReference,
-          badge: this.$options.i18n.packageReference,
+          icon: 'package',
           level: recipeRevision ? 1 : 0,
           map: packageReferences,
         });
@@ -519,7 +517,7 @@ export default {
         addGroupIfNotExists({
           id: packageRevisionId,
           fileName: packageRevision,
-          badge: this.$options.i18n.packageRevision,
+          icon: 'doc-versions',
           level: recipeRevision ? 2 : 1,
           map: packageRevisions,
         });
@@ -563,9 +561,6 @@ export default {
     deleteSelected: s__('PackageRegistry|Delete selected'),
     moreActionsText: __('More actions'),
     fetchPackageFilesErrorMessage: FETCH_PACKAGE_FILES_ERROR_MESSAGE,
-    recipeRevision: s__('PackageRegistry|Recipe Revision'),
-    packageReference: s__('PackageRegistry|Package Reference'),
-    packageRevision: s__('PackageRegistry|Package Revision'),
   },
   modal: {
     fileDeletePrimaryAction: {
@@ -663,17 +658,8 @@ export default {
             class="gl-display-flex gl-align-items-center"
           >
             <template v-if="item.isGroup">
+              <gl-icon v-if="item.icon" :name="item.icon" class="gl-mr-2" />
               <span class="gl-font-bold">{{ item.fileName }}</span>
-              <gl-badge v-if="item.badge" size="sm" class="gl-ml-2" variant="info">{{
-                item.badge
-              }}</gl-badge>
-              <span
-                v-if="item.files.length"
-                class="gl-font-sm gl-align-items-center gl-display-inline-flex gl-ml-2"
-              >
-                <gl-icon name="doc-compressed" class="gl-mr-1" />
-                {{ item.files.length }}
-              </span>
             </template>
 
             <template v-else>

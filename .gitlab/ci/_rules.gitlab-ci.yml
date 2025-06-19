@@ -157,6 +157,8 @@
 .rules:gitlab-gdk-in-a-box-code-changes:
   rules:
     - <<: *if-release-image
+    - <<: *if-merge-request-expedited
+      when: never
     - <<: *if-merge-request
       changes: *gitlab-gdk-in-a-box-code-changes
 
@@ -184,6 +186,8 @@
 .rules:gitlab-remote-code-changes:
   rules:
     - <<: *if-release-image
+    - <<: *if-merge-request-expedited
+      when: never
     - <<: *if-merge-request
       changes: *gitlab-remote-code-changes
 

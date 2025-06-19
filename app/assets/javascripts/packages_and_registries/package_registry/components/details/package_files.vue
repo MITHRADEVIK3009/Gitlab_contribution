@@ -350,20 +350,20 @@ export default {
       };
       return paddingClasses[level] || 'gl-pl-0';
     },
+    isValidGroupWithFiles(item) {
+      return item.isGroup && item.files && item.files.length > 0;
+    },
     isGroupSelected(item) {
-      if (!item.isGroup || !item.files) return false;
-      if (item.files.length === 0) return false;
+      if (!this.isValidGroupWithFiles(item)) return false;
       return item.files.every((file) => this.isSelected(file));
     },
     isGroupIndeterminate(item) {
-      if (!item.isGroup || !item.files) return false;
-      if (item.files.length === 0) return false;
+      if (!this.isValidGroupWithFiles(item)) return false;
       const selectedCount = item.files.filter((file) => this.isSelected(file)).length;
       return selectedCount > 0 && selectedCount < item.files.length;
     },
     toggleGroupSelection(item, selected) {
-      if (!item.isGroup || !item.files) return;
-      if (item.files.length === 0) return;
+      if (!this.isValidGroupWithFiles(item)) return;
 
       this.$nextTick(() => {
         const allCheckboxes = document.querySelectorAll('[id^="file-checkbox-"]');
@@ -563,8 +563,6 @@ export default {
     deleteSelected: s__('PackageRegistry|Delete selected'),
     moreActionsText: __('More actions'),
     fetchPackageFilesErrorMessage: FETCH_PACKAGE_FILES_ERROR_MESSAGE,
-    expand: __('Expand'),
-    collapse: __('Collapse'),
     recipeRevision: s__('PackageRegistry|Recipe Revision'),
     packageReference: s__('PackageRegistry|Package Reference'),
     packageRevision: s__('PackageRegistry|Package Revision'),

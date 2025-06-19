@@ -86,6 +86,19 @@ not in `development`. For example,
 `Don't know how to build task 'db:test:prepare:geo'`, since
 `RAILS_ENV=development` is implied.
 
+You can run the following to set up the Geo tracking database on your primary for testing:
+
+```shell
+RAILS_ENV=test bin/rails db:create:geo
+RAILS_ENV=test bin/rails db:migrate:geo
+```
+
+Confirm running secondary tests on the primary by running secondary specific tests, for example:
+
+```shell
+rspec ee/spec/requests/api/graphql/geo/registries_spec.rb
+```
+
 ### On a secondary
 
 You should be able to run tests on GDKs that are configured as secondary sites,

@@ -36,6 +36,9 @@ USER gdk
 
 SHELL ["/bin/bash", "-c"]
 
+# See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2611
+ENV VITE_RUBY_SKIP_PROXY=false
+
 # Prepare Mise
 RUN mkdir -p ~/.config/mise \
     && curl https://mise.run | sh \

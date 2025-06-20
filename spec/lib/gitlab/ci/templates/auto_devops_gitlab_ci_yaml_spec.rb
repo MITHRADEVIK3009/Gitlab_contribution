@@ -45,7 +45,6 @@ RSpec.describe 'Auto-DevOps.gitlab-ci.yml', feature_category: :auto_devops do
       context 'when using podman' do
         before do
           create(:ci_variable, project: project, key: 'AUTO_DEVOPS_PODMAN', value: 'true')
-          build_podman = pipeline.builds.find_by(name: 'build_podman')
         end
 
         it 'creates a specific build and a test job' do
@@ -53,11 +52,15 @@ RSpec.describe 'Auto-DevOps.gitlab-ci.yml', feature_category: :auto_devops do
         end
 
         it 'uses the podman image' do
+          build_podman = pipeline.builds.find_by(name: 'build_podman')
+
           expect(String(build_podman.variables.to_hash['CI_JOB_IMAGE'])).to eql('${AUTO_BUILD_PODMAN_IMAGE}:${AUTO_BUILD_IMAGE_VERSION}')
           expect(ExpandVariables.expand(build_podman.image.name, build_podman.variables.sort_and_expand_all)).to start_with("registry.gitlab.com/gitlab-org/cluster-integration/auto-build-image/podman")
         end
 
         it 'only starts a single podman system service' do
+          build_podman = pipeline.builds.find_by(name: 'build_podman')
+
           expect(build_podman.options[:services].length).to be(1)
           expect(build_podman.options[:services]).to include(
             {

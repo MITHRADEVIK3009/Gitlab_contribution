@@ -6,7 +6,7 @@ module Types
       class Base < BasePermissionType
         graphql_name 'NamespacePermissions'
 
-        abilities :admin_label
+        abilities :admin_label, :create_work_item
 
         ability_field :read_namespace
       end

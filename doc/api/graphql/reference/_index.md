@@ -43240,7 +43240,37 @@ four standard [pagination arguments](#pagination-arguments):
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| <a id="workitemwidgethierarchychildrenstate"></a>`state` | [`WorkItemState`](#workitemstate) | Current state of the child work items. Returns all states when omitted. |
+| <a id="workitemwidgethierarchychildrenassigneeusernames"></a>`assigneeUsernames` | [`[String!]`](#string) | Usernames of users assigned to the work item. |
+| <a id="workitemwidgethierarchychildrenassigneewildcardid"></a>`assigneeWildcardId` | [`AssigneeWildcardId`](#assigneewildcardid) | Filter by assignee wildcard. Incompatible with `assigneeUsernames`. |
+| <a id="workitemwidgethierarchychildrenauthorusername"></a>`authorUsername` | [`String`](#string) | Filter work items by author username. |
+| <a id="workitemwidgethierarchychildrenclosedafter"></a>`closedAfter` | [`Time`](#time) | Work items closed after the date. |
+| <a id="workitemwidgethierarchychildrenclosedbefore"></a>`closedBefore` | [`Time`](#time) | Work items closed before the date. |
+| <a id="workitemwidgethierarchychildrenconfidential"></a>`confidential` | [`Boolean`](#boolean) | Filter for confidential work items. If `false`, excludes confidential work items. If `true`, returns only confidential work items. |
+| <a id="workitemwidgethierarchychildrencreatedafter"></a>`createdAfter` | [`Time`](#time) | Work items created after the timestamp. |
+| <a id="workitemwidgethierarchychildrencreatedbefore"></a>`createdBefore` | [`Time`](#time) | Work items created before the timestamp. |
+| <a id="workitemwidgethierarchychildrencrmcontactid"></a>`crmContactId` | [`String`](#string) | Filter by ID of CRM contact. |
+| <a id="workitemwidgethierarchychildrencrmorganizationid"></a>`crmOrganizationId` | [`String`](#string) | Filter by ID of CRM contact organization. |
+| <a id="workitemwidgethierarchychildrendueafter"></a>`dueAfter` | [`Time`](#time) | Work items due after the timestamp. |
+| <a id="workitemwidgethierarchychildrenduebefore"></a>`dueBefore` | [`Time`](#time) | Work items due before the timestamp. |
+| <a id="workitemwidgethierarchychildreniids"></a>`iids` | [`[String!]`](#string) | List of IIDs of work items. For example, `["1", "2"]`. |
+| <a id="workitemwidgethierarchychildrenin"></a>`in` | [`[IssuableSearchableField!]`](#issuablesearchablefield) | Specify the fields to perform the search in. Defaults to `[TITLE, DESCRIPTION]`. Requires the `search` argument.'. |
+| <a id="workitemwidgethierarchychildrenlabelname"></a>`labelName` | [`[String!]`](#string) | Labels applied to the work item. |
+| <a id="workitemwidgethierarchychildrenmilestonetitle"></a>`milestoneTitle` | [`[String!]`](#string) | Milestone applied to the work item. |
+| <a id="workitemwidgethierarchychildrenmilestonewildcardid"></a>`milestoneWildcardId` | [`MilestoneWildcardId`](#milestonewildcardid) | Filter by milestone ID wildcard. Incompatible with `milestoneTitle`. |
+| <a id="workitemwidgethierarchychildrenmyreactionemoji"></a>`myReactionEmoji` | [`String`](#string) | Filter by reaction emoji applied by the current user. Wildcard values `NONE` and `ANY` are supported. |
+| <a id="workitemwidgethierarchychildrennot"></a>`not` | [`NegatedWorkItemFilterInput`](#negatedworkitemfilterinput) | Negated work item arguments. |
+| <a id="workitemwidgethierarchychildrenor"></a>`or` | [`UnionedWorkItemFilterInput`](#unionedworkitemfilterinput) | List of arguments with inclusive `OR`. |
+| <a id="workitemwidgethierarchychildrenparentids"></a>`parentIds` | [`[WorkItemID!]`](#workitemid) | Filter work items by global IDs of their parent items (maximum is 100 items). |
+| <a id="workitemwidgethierarchychildrenreleasetag"></a>`releaseTag` | [`[String!]`](#string) | Release tag associated with the work item's milestone. Ignored when parent is a group. |
+| <a id="workitemwidgethierarchychildrenreleasetagwildcardid"></a>`releaseTagWildcardId` | [`ReleaseTagWildcardId`](#releasetagwildcardid) | Filter by release tag wildcard. |
+| <a id="workitemwidgethierarchychildrensearch"></a>`search` | [`String`](#string) | Search query for title or description. |
+| <a id="workitemwidgethierarchychildrensort"></a>`sort` | [`WorkItemSort`](#workitemsort) | Sort work item child items. |
+| <a id="workitemwidgethierarchychildrenstate"></a>`state` | [`IssuableState`](#issuablestate) | Current state of the work item. |
+| <a id="workitemwidgethierarchychildrensubscribed"></a>`subscribed` | [`SubscriptionStatus`](#subscriptionstatus) | Work items the current user is subscribed to. |
+| <a id="workitemwidgethierarchychildrentimeframe"></a>`timeframe` | [`Timeframe`](#timeframe) | List items overlapping the given timeframe. |
+| <a id="workitemwidgethierarchychildrentypes"></a>`types` | [`[IssueType!]`](#issuetype) | Filter work items by the given work item types. |
+| <a id="workitemwidgethierarchychildrenupdatedafter"></a>`updatedAfter` | [`Time`](#time) | Work items updated after the timestamp. |
+| <a id="workitemwidgethierarchychildrenupdatedbefore"></a>`updatedBefore` | [`Time`](#time) | Work items updated before the timestamp. |
 
 ### `WorkItemWidgetIteration`
 

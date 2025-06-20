@@ -53,11 +53,22 @@ module WorkItems
     end
 
     def by_work_item_parent_ids(items)
-      work_item_parent_ids = params[:work_item_parent_ids]
+      parent_ids = Array(params[:work_item_parent_ids])
 
-      return items unless work_item_parent_ids.present?
+      return items unless parent_ids.present?
 
-      items.with_work_item_parent_ids(work_item_parent_ids)
+      # When sorting by relative_position and querying for children of specific parents,
+      # we need to use the relative_position from the parent link, not the work item itself
+      if sort_by_parent_link_relative_position?
+        items.with_work_item_parent_ids_ordered_by_relative_position(parent_ids)
+      else
+        items.with_work_item_parent_ids(parent_ids)
+      end
+    end
+
+    def sort_by_parent_link_relative_position?
+      params[:sort]&.to_s&.in?(%w[relative_position relative_position_asc]) &&
+        params[:work_item_parent_ids].present?
     end
 
     def accessible_projects

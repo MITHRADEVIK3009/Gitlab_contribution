@@ -1,0 +1,7 @@
+---
+name: work_item_children_filter_sort
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/issues/526569
+milestone: '18.1'
+type: development
+group: group::project management
+default_enabled: false

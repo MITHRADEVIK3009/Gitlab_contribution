@@ -61,6 +61,12 @@ class WorkItem < Issue
       .where(work_item_parent_links: { work_item_parent_id: parent_ids })
   }
 
+  scope :with_work_item_parent_ids_ordered_by_relative_position, ->(parent_ids) {
+    joins("INNER JOIN work_item_parent_links ON work_item_parent_links.work_item_id = issues.id")
+      .where(work_item_parent_links: { work_item_parent_id: parent_ids })
+      .reorder(work_item_children_keyset_order_config)
+  }
+
   class << self
     def find_by_namespace_and_iid!(namespace, iid)
       find_by!(namespace: namespace, iid: iid)
@@ -143,9 +149,12 @@ class WorkItem < Issue
     end
 
     def work_item_children_keyset_order(_work_item)
-      keyset_order = work_item_children_keyset_order_config
-
-      keyset_order.apply_cursor_conditions(joins(:parent_link)).reorder(keyset_order)
+      # Order by state first (opened before closed), then relative position, then ID
+      joins(:parent_link).order(
+        'issues.state_id ASC',
+        'work_item_parent_links.relative_position ASC NULLS LAST',
+        'issues.id ASC'
+      )
     end
 
     def linked_items_keyset_order

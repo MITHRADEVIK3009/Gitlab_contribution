@@ -328,7 +328,16 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
               create(:parent_link, work_item_parent: work_item, work_item: first_child, relative_position: 1)
             end
 
+            before do
+              stub_feature_flags(work_item_children_filter_sort: true)
+            end
+
             it 'places children according to relative_position at the beginning of the children list' do
+              # Debug: Check actual relative_position values
+              work_item.child_links.each do |link|
+                puts "Child ID: #{link.work_item.id}, Relative Position: #{link.relative_position}"
+              end
+
               ordered_list = [first_child, oldest_child, child_item1, child_item2, newest_child]
 
               expect(hierarchy_children.pluck('id')).to eq(ordered_list.map(&:to_gid).map(&:to_s))

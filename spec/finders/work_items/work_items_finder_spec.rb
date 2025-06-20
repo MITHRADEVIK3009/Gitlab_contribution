@@ -147,4 +147,107 @@ RSpec.describe WorkItems::WorkItemsFinder, feature_category: :team_planning do
       end
     end
   end
+
+  describe '#by_work_item_parent_ids' do
+    include_context '{Issues|WorkItems}Finder#execute context', :work_item
+
+    let(:finder) { described_class.new(user, params) }
+    let(:params) { { work_item_parent_ids: [parent_item.id] } }
+
+    let_it_be(:parent_item) { create(:work_item, project: project1) }
+    let_it_be(:child1) { create(:work_item, :task, project: project1, title: 'Child 1') }
+    let_it_be(:child2) { create(:work_item, :task, project: project1, title: 'Child 2') }
+    let_it_be(:unrelated_item) { create(:work_item, :task, project: project1, title: 'Unrelated') }
+
+    before_all do
+      create(:parent_link, work_item_parent: parent_item, work_item: child1)
+      create(:parent_link, work_item_parent: parent_item, work_item: child2)
+    end
+
+    subject(:items) { finder.execute }
+
+    context 'when filtering by parent work item' do
+      it 'returns only children of the specified parent' do
+        expect(items).to contain_exactly(child1, child2)
+        expect(items).not_to include(unrelated_item)
+      end
+
+      context 'with additional filters' do
+        let_it_be(:label) { create(:label, project: project1) }
+        let(:params) { { work_item_parent_ids: [parent_item.id], label_name: [label.title] } }
+
+        before do
+          child1.labels << label
+        end
+
+        it 'applies all filters' do
+          expect(items).to contain_exactly(child1)
+        end
+      end
+
+      context 'with sorting' do
+        let(:params) { { work_item_parent_ids: [parent_item.id], sort: 'title_asc' } }
+
+        it 'sorts the children' do
+          expect(items.pluck(:title)).to match_array(['Child 1', 'Child 2'])
+        end
+      end
+
+      context 'with state filtering' do
+        let_it_be(:closed_child) { create(:work_item, :task, :closed, project: project1, title: 'Closed Child') }
+        let(:params) { { work_item_parent_ids: [parent_item.id], state: 'opened' } }
+
+        before_all do
+          create(:parent_link, work_item_parent: parent_item, work_item: closed_child)
+        end
+
+        it 'filters by state' do
+          expect(items).to contain_exactly(child1, child2)
+          expect(items).not_to include(closed_child)
+        end
+      end
+    end
+
+    context 'when parent_work_item_id is not provided' do
+      let(:params) { {} }
+
+      it 'returns all work items' do
+        expect(items).to include(parent_item, child1, child2, unrelated_item)
+      end
+    end
+
+    context 'with cross-project parent-child relationships' do
+      let_it_be(:other_project) { create(:project) }
+      let_it_be(:cross_project_child) { create(:work_item, :task, project: other_project) }
+
+      before_all do
+        other_project.add_developer(user)
+        create(:parent_link, work_item_parent: parent_item, work_item: cross_project_child)
+      end
+
+      it 'includes children from other projects if user has access' do
+        expect(items).to include(cross_project_child)
+      end
+
+      context 'when filtering by project' do
+        let(:params) { { work_item_parent_ids: [parent_item.id], project_id: project1.id } }
+
+        it 'respects project filter' do
+          expect(items).to contain_exactly(child1, child2)
+          expect(items).not_to include(cross_project_child)
+        end
+      end
+
+      context 'when user does not have access to cross-project child' do
+        before do
+          other_project.project_members.find_by(user: user)&.destroy!
+        end
+
+        it 'excludes children from projects without access' do
+          expect(items).to contain_exactly(child1, child2)
+          expect(items).not_to include(cross_project_child)
+        end
+      end
+    end
+  end
 end

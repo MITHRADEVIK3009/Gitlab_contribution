@@ -1,5 +1,5 @@
 ---
-title: Migrate to `mise` for dependency management
+title: Migrate to mise for dependency management
 ---
 
 > [!important]

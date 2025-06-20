@@ -12,7 +12,8 @@ module Gitlab
         include ReplyProcessing
 
         HANDLER_WORK_ITEM_BASE_REGEX = /(?<namespace_slug>.+)-(?<namespace_id>\d+)/
-        HANDLER_REGEX        = /\A#{HANDLER_WORK_ITEM_BASE_REGEX}-(?<incoming_email_token>.+)-work-item\z/
+        HANDLER_REGEX = /\A#{HANDLER_WORK_ITEM_BASE_REGEX}-(?<incoming_email_token>.+)-work-item\z/
+        attr_reader :namespace_slug, :namespace_id, :incoming_email_token
 
         def initialize(mail, mail_key)
           super
@@ -53,6 +54,17 @@ module Gitlab
           :receive_email_create_work_item
         end
 
+        def namespace
+          return @namespace if instance_variable_defined?(:@namespace)
+
+          if namespace_id
+            @namespace = Namespace.find_by_id(namespace_id)
+            @namespace = nil unless valid_namespace_slug?(@namespace)
+          end
+
+          @namespace
+        end
+
         private
 
         def create_work_item
@@ -64,6 +76,12 @@ module Gitlab
               description: message_including_reply_or_only_quotes
             }
           ).execute
+        end
+
+        def valid_namespace_slug?(found_namespace)
+          return false unless found_namespace
+
+          namespace_slug == found_namespace.full_path
         end
       end
     end

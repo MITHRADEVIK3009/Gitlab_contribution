@@ -99,3 +99,8 @@ self_signed_cert = false
 [transactions]
 enabled = true
 <% end %>
+
+<%- if config.gitaly.bundle_uri? -%>
+[bundle_uri]
+go_cloud_url = "<%= config.gitaly.bundle_uri.go_cloud_url %>"
+<% end %>

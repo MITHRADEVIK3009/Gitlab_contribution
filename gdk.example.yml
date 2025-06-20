@@ -99,6 +99,9 @@ gitaly:
   backup:
     enabled: false
     go_cloud_url: s3://gitaly-backups?awssdk=v2&disable_https=true&use_path_style=true&region=gdk&endpoint=http%3A%2F%2F127.0.0.1%3A9000
+  bundle_uri:
+    enabled: false
+    go_cloud_url: s3://gitaly-bundles?awssdk=v2&disable_https=true&use_path_style=true&region=gdk&endpoint=http%3A%2F%2F127.0.0.1%3A9000
   config_file: "/home/git/gdk/gitaly/gitaly.config.toml"
   dir: "/home/git/gdk/gitaly"
   enable_all_feature_flags: false
@@ -342,6 +345,8 @@ object_store:
       bucket: ci-secure-files
     gitaly_backups:
       bucket: gitaly-backups
+    gitaly_bundles:
+      bucket: gitaly-bundles
   port: 9000
 omniauth:
   github:

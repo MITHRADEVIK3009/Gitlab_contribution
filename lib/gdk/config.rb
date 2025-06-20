@@ -438,7 +438,8 @@ module GDK
           'terraform_state' => { 'bucket' => 'terraform' },
           'pages' => { 'bucket' => 'pages' },
           'ci_secure_files' => { 'bucket' => 'ci-secure-files' },
-          'gitaly_backups' => { 'bucket' => 'gitaly-backups' }
+          'gitaly_backups' => { 'bucket' => 'gitaly-backups' },
+          'gitaly_bundles' => { 'bucket' => 'gitaly-bundles' }
         }
       end
     end
@@ -913,6 +914,26 @@ module GDK
         bool(:enabled) { config.object_store? }
         string(:go_cloud_url) do
           bucket = config.object_store.objects['gitaly_backups']['bucket']
+          connection = config.object_store.connection
+          case connection['provider']
+          when 'AWS'
+            disable_ssl = connection['endpoint'].to_s.start_with?('http://')
+            path_style = !!connection['path_style']
+            region_endpoint = connection.slice('region', 'endpoint')
+            other_params = "&#{URI.encode_www_form(region_endpoint)}" unless region_endpoint.empty?
+            "s3://#{bucket}?awssdk=v2&disable_https=#{disable_ssl}&use_path_style=#{path_style}#{other_params}"
+          when 'AzureRM'
+            storage_account = connection['azure_storage_account_name']
+            "azblob://#{bucket}?storage_account=#{storage_account}"
+          when 'Google'
+            "gs://#{bucket}"
+          end
+        end
+      end
+      settings :bundle_uri do
+        bool(:enabled) { config.object_store? }
+        string(:go_cloud_url) do
+          bucket = config.object_store.objects['gitaly_bundles']['bucket']
           connection = config.object_store.connection
           case connection['provider']
           when 'AWS'

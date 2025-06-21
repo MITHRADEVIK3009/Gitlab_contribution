@@ -15,6 +15,7 @@ module Gitlab
     InvalidRecordError = Class.new(ProcessingError)
     InvalidNoteError = Class.new(InvalidRecordError)
     InvalidIssueError = Class.new(InvalidRecordError)
+    InvalidWorkItemError = Class.new(InvalidRecordError)
     InvalidMergeRequestError = Class.new(InvalidRecordError)
     UnknownIncomingEmail = Class.new(ProcessingError)
     InvalidAttachment = Class.new(ProcessingError)

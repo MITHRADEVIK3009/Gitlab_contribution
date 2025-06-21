@@ -117,7 +117,7 @@ module Gitlab
         def valid_namespace_slug?(found_namespace)
           return false unless found_namespace
 
-          namespace_slug == found_namespace.full_path
+          namespace_slug == found_namespace.full_path_slug
         end
 
         def strip_quick_actions(content)

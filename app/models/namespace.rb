@@ -835,11 +835,11 @@ class Namespace < ApplicationRecord
     Gitlab::Email::IncomingEmail.reply_address("#{full_path_slug}-#{id}-#{author.incoming_email_token}-work-item")
   end
 
-  private
-
   def full_path_slug
     Gitlab::Utils.slugify(full_path.to_s)
   end
+
+  private
 
   def parent_organization_match
     return unless parent

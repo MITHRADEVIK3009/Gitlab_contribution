@@ -11,11 +11,12 @@ import { apolloProvider } from '~/graphql_shared/issuable_client';
 import App from './components/app.vue';
 import WorkItemBreadcrumb from './components/work_item_breadcrumb.vue';
 import activeDiscussionQuery from './components/design_management/graphql/client/active_design_discussion.query.graphql';
+import { WORK_ITEM_TYPE_NAME_EPIC } from './constants';
 import { createRouter } from './router';
 
 Vue.use(VueApollo);
 
-export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
+export const initWorkItemsRoot = ({ workItemType, workspaceType, withTabs } = {}) => {
   const el = document.querySelector('#js-work-items');
 
   if (!el) {
@@ -36,17 +37,18 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
     labelsManagePath,
     registerPath,
     signInPath,
+    hasBlockedIssuesFeature,
     hasGroupBulkEditFeature,
     hasIterationsFeature,
     hasOkrsFeature,
     hasSubepicsFeature,
     hasIssuableHealthStatusFeature,
+    hasCustomFieldsFeature,
     newCommentTemplatePaths,
     reportAbusePath,
     defaultBranch,
     initialSort,
     isSignedIn,
-    workItemType,
     hasEpicsFeature,
     showNewWorkItem,
     canCreateEpic,
@@ -59,12 +61,14 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
     hasLinkedItemsEpicsFeature,
     canCreateProjects,
     newProjectPath,
+    projectNamespaceFullPath,
     hasIssueDateFilterFeature,
     timeTrackingLimitToHours,
     initialEmail,
     canCreateIssue,
     resetPath,
     hasStatusFeature,
+    workItemPlanningViewEnabled,
   } = el.dataset;
 
   const isGroup = workspaceType === WORKSPACE_GROUP;
@@ -73,7 +77,7 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
 
   const breadcrumbParams = { workItemType, isGroup };
 
-  if (isGroup) {
+  if (workItemType === WORK_ITEM_TYPE_NAME_EPIC) {
     listPath = epicsListPath;
     breadcrumbParams.listPath = epicsListPath;
   } else {
@@ -104,6 +108,7 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
       fullPath,
       isGroup,
       isProject: !isGroup,
+      hasBlockedIssuesFeature: parseBoolean(hasBlockedIssuesFeature),
       hasGroupBulkEditFeature: parseBoolean(hasGroupBulkEditFeature),
       hasIssueWeightsFeature: parseBoolean(hasIssueWeightsFeature),
       hasOkrsFeature: parseBoolean(hasOkrsFeature),
@@ -115,6 +120,7 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
       signInPath,
       hasIterationsFeature: parseBoolean(hasIterationsFeature),
       hasIssuableHealthStatusFeature: parseBoolean(hasIssuableHealthStatusFeature),
+      hasCustomFieldsFeature: parseBoolean(hasCustomFieldsFeature),
       reportAbusePath,
       groupPath,
       groupId,
@@ -133,12 +139,14 @@ export const initWorkItemsRoot = ({ workspaceType, withTabs } = {}) => {
       canCreateProjects: parseBoolean(canCreateProjects),
       newIssuePath: '',
       newProjectPath,
+      projectNamespaceFullPath,
       hasIssueDateFilterFeature: parseBoolean(hasIssueDateFilterFeature),
       timeTrackingLimitToHours: parseBoolean(timeTrackingLimitToHours),
       initialEmail,
       canCreateIssue: parseBoolean(canCreateIssue),
       resetPath,
       hasStatusFeature: parseBoolean(hasStatusFeature),
+      workItemPlanningViewEnabled: parseBoolean(workItemPlanningViewEnabled),
     },
     mounted() {
       performanceMarkAndMeasure({

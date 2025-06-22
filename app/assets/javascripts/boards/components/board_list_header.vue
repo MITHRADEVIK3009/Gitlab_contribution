@@ -119,6 +119,15 @@ export default {
     listTitle() {
       return this.list?.label?.description || this.list?.assignee?.name || this.list.title || '';
     },
+    listStatus() {
+      return this.list?.status || {};
+    },
+    listStatusColor() {
+      return this.listStatus?.color;
+    },
+    listStatusIconName() {
+      return this.listStatus?.iconName;
+    },
     isIterationList() {
       return this.listType === ListType.iteration;
     },
@@ -327,7 +336,7 @@ export default {
     class="board-header gl-relative"
     data-testid="board-list-header"
   >
-    <h3
+    <div
       :class="{
         'gl-cursor-grab': userCanDrag,
         'gl-h-full gl-py-3': list.collapsed && !isSwimlanesHeader,
@@ -377,9 +386,21 @@ export default {
           class="gl-mr-3"
         />
       </a>
+      <gl-icon
+        v-if="listType === 'status'"
+        data-testid="status-icon"
+        :name="listStatusIconName"
+        :size="12"
+        :class="{
+          'gl-mt-2': list.collapsed,
+          'gl-mx-2': !list.collapsed,
+          'gl-shrink-0': true,
+        }"
+        :style="{ color: listStatusColor }"
+      />
       <!-- EE end -->
-      <div
-        class="board-title-text"
+      <h2
+        class="gl-text-bold board-title-text gl-text-base"
         :class="{
           'gl-hidden': list.collapsed && isSwimlanesHeader,
           'gl-mx-0 gl-my-3 gl-flex-grow-0 gl-rotate-90 gl-py-0': list.collapsed,
@@ -387,6 +408,7 @@ export default {
         }"
       >
         <!-- EE start -->
+
         <span
           v-if="listType !== 'label'"
           v-gl-tooltip.hover
@@ -416,7 +438,7 @@ export default {
           :scoped="showScopedLabels(list.label)"
           :title="list.label.title"
         />
-      </div>
+      </h2>
 
       <!-- EE start -->
       <span
@@ -531,6 +553,6 @@ export default {
           @click="openSidebarSettings"
         />
       </gl-button-group>
-    </h3>
+    </div>
   </header>
 </template>

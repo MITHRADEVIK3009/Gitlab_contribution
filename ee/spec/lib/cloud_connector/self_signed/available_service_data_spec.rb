@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe CloudConnector::SelfSigned::AvailableServiceData, :saas, feature_category: :cloud_connector do
+RSpec.describe CloudConnector::SelfSigned::AvailableServiceData, :saas, feature_category: :plan_provisioning do
   let(:cut_off_date) { 1.month.ago }
   let(:bundled_with) { {} }
   let(:backend) { 'gitlab-ai-gateway' }
@@ -138,14 +138,6 @@ RSpec.describe CloudConnector::SelfSigned::AvailableServiceData, :saas, feature_
           end
 
           include_examples 'issue a token with scopes'
-
-          context 'with cloud_connector_new_purchase_lookup disabled' do
-            before do
-              stub_feature_flags(cloud_connector_new_purchase_lookup: false)
-            end
-
-            include_examples 'issue a token with scopes'
-          end
         end
       end
 
@@ -163,14 +155,6 @@ RSpec.describe CloudConnector::SelfSigned::AvailableServiceData, :saas, feature_
         let(:scopes) { duo_pro_scopes }
 
         include_examples 'issue a token with scopes'
-
-        context 'with cloud_connector_new_purchase_lookup disabled' do
-          before do
-            stub_feature_flags(cloud_connector_new_purchase_lookup: false)
-          end
-
-          include_examples 'issue a token with scopes'
-        end
       end
     end
   end

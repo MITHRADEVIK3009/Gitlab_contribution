@@ -5,6 +5,7 @@ module RemoteDevelopment
     module Create
       class InternalPoststartCommandsInserter
         include CreateConstants
+        include WorkspaceOperationsConstants
         include Files
         include RemoteDevelopmentConstants
 
@@ -61,10 +62,10 @@ module RemoteDevelopment
             id: clone_project_command_id,
             exec: {
               commandLine: clone_project_script,
-              component: main_component_name
+              component: main_component_name,
+              label: INTERNAL_BLOCKING_COMMAND_LABEL
             }
           }
-          poststart_events << clone_project_command_id
 
           # Add the start_sshd event
           start_sshd_command_id = "gl-start-sshd-command"
@@ -72,10 +73,10 @@ module RemoteDevelopment
             id: start_sshd_command_id,
             exec: {
               commandLine: INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT,
-              component: main_component_name
+              component: main_component_name,
+              label: INTERNAL_BLOCKING_COMMAND_LABEL
             }
           }
-          poststart_events << start_sshd_command_id
 
           # Add the start_vscode event
           start_vscode_command_id = "gl-init-tools-command"
@@ -83,16 +84,16 @@ module RemoteDevelopment
             id: start_vscode_command_id,
             exec: {
               commandLine: INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT,
-              component: main_component_name
+              component: main_component_name,
+              label: INTERNAL_BLOCKING_COMMAND_LABEL
             }
           }
-          poststart_events << start_vscode_command_id
 
           # Add the sleep_until_container_is_running event
           sleep_until_container_is_running_command_id = "gl-sleep-until-container-is-running-command"
           sleep_until_container_is_running_script =
             format(
-              INTERNAL_POSTSTART_COMMAND_SLEEP_UNTIL_CONTAINER_IS_RUNNING_SCRIPT,
+              INTERNAL_POSTSTART_COMMAND_SLEEP_UNTIL_WORKSPACE_IS_RUNNING_SCRIPT,
               workspace_reconciled_actual_state_file_path: WORKSPACE_RECONCILED_ACTUAL_STATE_FILE_PATH
             )
 
@@ -100,10 +101,18 @@ module RemoteDevelopment
             id: sleep_until_container_is_running_command_id,
             exec: {
               commandLine: sleep_until_container_is_running_script,
-              component: main_component_name
+              component: main_component_name,
+              label: INTERNAL_COMMAND_LABEL
             }
           }
-          poststart_events << sleep_until_container_is_running_command_id
+
+          # Prepend internal commands so they are executed before any user-defined poststart events.
+          poststart_events.prepend(
+            clone_project_command_id,
+            start_sshd_command_id,
+            start_vscode_command_id,
+            sleep_until_container_is_running_command_id
+          )
 
           context
         end

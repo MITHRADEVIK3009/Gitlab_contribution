@@ -758,9 +758,6 @@ version to reference other projects from the same namespace.
 
 GitLab Flavored Markdown recognizes the following:
 
-<!-- When epics as work items are generally available and feature flag `work_item_epics` is removed,
-update the Epic entry to use only the `#` symbol. -->
-
 | References                                                                           | Input                                                 | Cross-project reference                        | Shortcut inside the same namespace |
 |--------------------------------------------------------------------------------------|-------------------------------------------------------|------------------------------------------------|------------------------------------|
 | Specific user                                                                        | `@user_name`                                          |                                                |                                    |
@@ -770,7 +767,7 @@ update the Epic entry to use only the `#` symbol. -->
 | Issue                                                                                | ``#123``                                              | `namespace/project#123`                        | `project#123`                      |
 | Merge request                                                                        | `!123`                                                | `namespace/project!123`                        | `project!123`                      |
 | Snippet                                                                              | `$123`                                                | `namespace/project$123`                        | `project$123`                      |
-| [Epic](group/epics/_index.md)                                                        | `&123` or ``#123`` (when [the new look for epics](group/epics/epic_work_items.md) is enabled) | `group1/subgroup&123` or `group1/subgroup#123` | |
+| [Epic](group/epics/_index.md)                                                        | `#123`  | `group1/subgroup&123` or `group1/subgroup#123` | |
 | [Iteration](group/iterations/_index.md)                                              | `*iteration:"iteration title"`                        |                                                |                                    |
 | [Iteration cadence](group/iterations/_index.md) by ID<sup>1</sup>                    | `[cadence:123]`                                       |                                                |                                    |
 | [Iteration cadence](group/iterations/_index.md) by title (one word)<sup>1</sup>      | `[cadence:plan]`                                      |                                                |                                    |
@@ -819,14 +816,12 @@ For example:
 {{< history >}}
 
 - Support for work items (tasks, objectives, and key results) [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/390854) in GitLab 16.0.
+- Supported for epics in GitLab 17.7, when `work_item_epics` flag got enabled by default.
+- Generally available for epics in GitLab 18.1.
 
 {{< /history >}}
 
-<!-- When epics as work items are generally available and `work_item_epics` flag is removed,
-refactor the link below and add a history note -->
-
-To include the title in the rendered link of an epic ([using the new look](group/epics/epic_work_items.md)),
-issue, task, objective, key result, merge request, or epic:
+To include the title in the rendered link of an issue, task, objective, key result, merge request, or epic:
 
 - Add a plus (`+`) at the end of the reference.
 
@@ -840,14 +835,12 @@ URL references like `https://gitlab.com/gitlab-org/gitlab/-/issues/1234+` are al
 
 - Support for issues and merge requests [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/386937) in GitLab 15.10.
 - Support for work items (tasks, objectives, and key results) [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/390854) in GitLab 16.0.
+- Supported for epics in GitLab 17.7, when `work_item_epics` flag got enabled by default.
+- Generally available for epics in GitLab 18.1.
 
 {{< /history >}}
 
-<!-- When epics as work items are generally available and `work_item_epics` flag is removed,
-refactor the link below and add a history note -->
-
-To include an extended summary in the rendered link of an epic ([using the new look](group/epics/epic_work_items.md)),
-issue, task, objective, key result, or merge request:
+To include an extended summary in the rendered link of an epic, issue, task, objective, key result, or merge request:
 
 - Add a `+s` at the end of the reference.
 
@@ -866,7 +859,7 @@ To update the rendered references if the assignee, milestone, or health status c
 
 {{< history >}}
 
-- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/29663) in GitLab 17.3 [with a flag](../administration/feature_flags.md) named `comment_tooltips`. Disabled by default.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/29663) in GitLab 17.3 [with a flag](../administration/feature_flags/_index.md) named `comment_tooltips`. Disabled by default.
 - Feature flag removed in GitLab 17.6
 
 {{< /history >}}
@@ -1540,7 +1533,7 @@ For more information, see the [Kroki integration](../administration/integration/
 
 {{< history >}}
 
-- LaTeX-compatible fencing [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/21757) in GitLab 15.4 [with a flag](../administration/feature_flags.md) named `markdown_dollar_math`. Disabled by default. Enabled on GitLab.com.
+- LaTeX-compatible fencing [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/21757) in GitLab 15.4 [with a flag](../administration/feature_flags/_index.md) named `markdown_dollar_math`. Disabled by default. Enabled on GitLab.com.
 - LaTeX-compatible fencing [generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/371180) in GitLab 15.8. Feature flag `markdown_dollar_math` removed.
 
 {{< /history >}}
@@ -2055,7 +2048,7 @@ For example:
 
   ```markdown
   [^1]: This text is inside a footnote.
-  [footnote-42]: This text is another footnote.
+  [^footnote-42]: This text is another footnote.
   ```
 
 When rendered, footnotes look similar to:

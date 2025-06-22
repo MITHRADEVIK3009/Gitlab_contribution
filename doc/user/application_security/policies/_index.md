@@ -123,7 +123,7 @@ Assuming no policies are enforced, consider the following examples:
 
 {{< history >}}
 
-- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/135398) in GitLab 16.7 [with a flag](../../../administration/feature_flags.md) named `security_policies_policy_scope`. Enabled by default.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/135398) in GitLab 16.7 [with a flag](../../../administration/feature_flags/_index.md) named `security_policies_policy_scope`. Enabled by default.
 - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/443594) in GitLab 16.11. Feature flag `security_policies_policy_scope` removed.
 - Scoping by group [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/468384) in GitLab 17.4.
 
@@ -320,12 +320,12 @@ Use the policy editor to create, edit, and delete policies:
 
    The policy editor has two modes:
 
-   - The visual _Rule_ mode allows you to construct and preview policy
+   - The visual **Rule mode** allows you to construct and preview policy
      rules using rule blocks and related controls.
 
      ![Policy Editor Rule Mode](img/policy_rule_mode_v15_9.png)
 
-   - YAML mode allows you to enter a policy definition in `.yaml` format
+   - **YAML mode** allows you to enter a policy definition in `.yaml` format
      and is aimed at expert users and cases that the Rule mode doesn't
      support.
 
@@ -345,6 +345,64 @@ Use the policy editor to create, edit, and delete policies:
    If you are a project owner and a security policy project is not associated with this project,
    a security policy project is created and linked to this project when the merge request is created.
 
+### Annotate IDs in `policy.yml`
+
+{{< details >}}
+
+Status: Experiment
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/497774) as an [experiment](../../../policy/development_stages_support.md) in GitLab 18.1 with an `annotate_ids` option defined in the `policy.yml` file.
+
+{{< /history >}}
+
+To simplify your `policy.yml` file, GitLab can automatically add comments after IDs, such as project IDs, group IDs, user IDs, or compliance framework IDs. The annotations help users identify the meaning or origin of each ID, which makes the `policy.yml` file easier to understand and maintain.
+
+To enable this experimental feature, add an `annotate_ids` section to the `experiments` section in the `.gitlab/security-policies/policy.yml` file for your security policy project:
+
+```yaml
+experiments:
+  annotate_ids:
+    enabled: true
+```
+
+After you enable the option, any change to the security policies made with the GitLab [policy editor](#policy-editor) creates annotation comments next to the IDs in the `policy.yml` file.
+
+{{< alert type="note" >}}
+
+To apply the annotations, you must use the policy editor. If you edit the `policy.yml` file manually (for example, with a Git commit), the annotations are not applied.
+
+{{< /alert>}}
+
+For example:
+
+```yaml
+# Example policy.yml with annotated IDs
+approval_policy:
+- name: Your policy name
+  # ... other policy fields ...
+  policy_scope:
+    projects:
+      including:
+      - id: 361 # my-group/my-project
+  actions:
+  - type: require_approval
+    approvals_required: 1
+    user_approvers_ids:
+    - 75 # jane.doe
+    group_approvers_ids:
+    - 203 # security-approvers
+```
+
+{{< alert type="note" >}}
+
+When you apply annotations for the first time, GitLab creates the annotations for all IDs in the `policy.yml` file, including those in policies that you aren't editing.
+
+{{< /alert >}}
+
 ## Troubleshooting
 
 When working with security policies, consider these troubleshooting tips:
@@ -360,3 +418,17 @@ When working with security policies, consider these troubleshooting tips:
   contact your group administrator to ensure you have the necessary permissions in the group.
 
 If you are still experiencing issues, you can [view recent reported bugs](https://gitlab.com/gitlab-org/gitlab/-/issues/?sort=popularity&state=opened&label_name%5B%5D=group%3A%3Asecurity%20policies&label_name%5B%5D=type%3A%3Abug&first_page_size=20) and raise new unreported issues.
+
+### Resynchronize policies with the GraphQL API
+
+If you notice inconsistencies in any of the policies, such as policies that aren't being enforced or approvals that are incorrect, you can manually force a resynchronization of the policies with the GraphQL `resyncSecurityPolicies` mutation:
+
+```graphql
+mutation {
+  resyncSecurityPolicies(input: { fullPath: "group-or-project-path" }) {
+    errors
+  }
+}
+```
+
+Set `fullPath` to the path of the project or group to which the security policy project is assigned.

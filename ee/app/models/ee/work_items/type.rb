@@ -90,23 +90,20 @@ module EE
       def custom_lifecycle_for(namespace_id)
         return unless namespace_id
 
-        lifecycle = ::WorkItems::TypeCustomLifecycle.find_by(
-          work_item_type_id: id,
-          namespace_id: namespace_id
-        )&.lifecycle
-
-        return unless lifecycle
-
         ::WorkItems::Statuses::Custom::Lifecycle
-          .includes(lifecycle_statuses: :status)
-          .find_by(id: lifecycle.id)
+          .includes(:statuses)
+          .joins(:type_custom_lifecycles)
+          .find_by(
+            namespace_id: namespace_id,
+            type_custom_lifecycles: { work_item_type_id: id, namespace_id: namespace_id }
+          )
       end
-
-      private
 
       def system_defined_lifecycle
         ::WorkItems::Statuses::SystemDefined::Lifecycle.of_work_item_base_type(base_type.to_sym)
       end
+
+      private
 
       def unlicensed_widget_classes(resource_parent)
         LICENSED_WIDGETS.flat_map do |licensed_feature, widget_class|
@@ -122,10 +119,7 @@ module EE
 
         group = resource_parent.is_a?(Group) ? resource_parent : resource_parent.group
 
-        unless ::Feature.enabled?(:work_item_epics, resource_parent.root_ancestor,
-          type: :beta) && Ability.allowed?(user, :create_epic, group)
-          ee_base_types -= %w[epic]
-        end
+        ee_base_types -= %w[epic] unless Ability.allowed?(user, :create_epic, group)
 
         project = if resource_parent.is_a?(Project)
                     resource_parent

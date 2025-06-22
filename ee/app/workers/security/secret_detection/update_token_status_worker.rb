@@ -27,7 +27,8 @@ module Security
         @pipeline = Ci::Pipeline.find_by_id(pipeline_id)
         return unless @pipeline
 
-        return unless Feature.enabled?(:validity_checks, @pipeline.project)
+        return unless Feature.enabled?(:validity_checks, @pipeline.project) &&
+          @pipeline.project.security_setting&.validity_checks_enabled
 
         @token_lookup_service = Security::SecretDetection::TokenLookupService.new
 
@@ -120,7 +121,10 @@ module Security
       def token_status(token)
         return 'unknown' unless token
 
-        token.active? ? 'active' : 'inactive'
+        return token.active? ? 'active' : 'inactive' if token.respond_to?(:active?)
+
+        # Tokens without active? method (e.g., GroupScimAuthAccessToken) are assumed to be active
+        'active'
       end
 
       # Builds attributes for FindingTokenStatus records grouped by token SHA.

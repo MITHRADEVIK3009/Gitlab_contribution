@@ -402,7 +402,7 @@ RSpec.describe Admin::ApplicationSettingsController, feature_category: :shared d
 
       it_behaves_like 'renders correct panels' do
         before do
-          stub_ee_application_setting(check_namespace_plan: true)
+          stub_saas_features(gitlab_com_subscriptions: true)
         end
 
         let(:action) { 'namespace_storage' }
@@ -470,16 +470,15 @@ RSpec.describe Admin::ApplicationSettingsController, feature_category: :shared d
 
     context 'when setting disabled_direct_code_suggestions' do
       it 'does not update settings when duo pro is not available' do
-        allow(CloudConnector::AvailableServices)
-          .to receive_message_chain(:find_by_name, :purchased?).and_return(false)
-
         expect { put :update, params: { application_setting: { disabled_direct_code_suggestions: true } } }
           .not_to change { ApplicationSetting.current.reload.disabled_direct_code_suggestions }
       end
 
       it 'updates settings when duo pro is available' do
-        allow(CloudConnector::AvailableServices)
-          .to receive_message_chain(:find_by_name, :purchased?).and_return(true)
+        allow(GitlabSubscriptions::AddOnPurchase)
+          .to receive(:find_for_unit_primitive)
+          .with(:complete_code, :instance)
+          .and_return(build_list(:gitlab_subscription_add_on_purchase, 1))
 
         put :update, params: { application_setting: { disabled_direct_code_suggestions: true } }
 
@@ -798,14 +797,14 @@ RSpec.describe Admin::ApplicationSettingsController, feature_category: :shared d
       sign_in(admin)
     end
 
-    it 'returns not found when namespace plans are not checked' do
+    it 'returns not found when gitlab_com_subscriptions are not available' do
       get :namespace_storage
 
       expect(response).to have_gitlab_http_status(:not_found)
     end
 
-    it 'returns ok when namespace plans are checked' do
-      stub_ee_application_setting(check_namespace_plan: true)
+    it 'returns ok when gitlab_com_subscriptions are available' do
+      stub_saas_features(gitlab_com_subscriptions: true)
 
       get :namespace_storage
 

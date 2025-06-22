@@ -1,5 +1,13 @@
 <script>
-import { GlForm, GlButton, GlSprintf, GlLink, GlFormFields, GlFormSelect } from '@gitlab/ui';
+import {
+  GlForm,
+  GlButton,
+  GlFormInput,
+  GlSprintf,
+  GlLink,
+  GlFormFields,
+  GlFormSelect,
+} from '@gitlab/ui';
 import { formValidators } from '@gitlab/ui/dist/utils';
 import csrf from '~/lib/utils/csrf';
 import { __, s__ } from '~/locale';
@@ -13,6 +21,7 @@ import {
   LEADS_LAST_NAME_LABEL,
   LEADS_PHONE_NUMBER_LABEL,
 } from 'ee/vue_shared/leads/constants';
+import ListboxInput from '~/vue_shared/components/listbox_input/listbox_input.vue';
 import countriesQuery from 'ee/subscriptions/graphql/queries/countries.query.graphql';
 import statesQuery from 'ee/subscriptions/graphql/queries/states.query.graphql';
 import autofocusonshow from '~/vue_shared/directives/autofocusonshow';
@@ -26,12 +35,16 @@ import {
   TRIAL_STATE_PROMPT,
 } from '../constants';
 
+export const CREATE_GROUP_OPTION_VALUE = '0';
+
 export default {
   name: 'CreateTrialForm',
   csrf,
   components: {
+    ListboxInput,
     GlForm,
     GlButton,
+    GlFormInput,
     GlSprintf,
     GlLink,
     GlFormFields,
@@ -42,6 +55,10 @@ export default {
   },
   props: {
     userData: {
+      type: Object,
+      required: true,
+    },
+    namespaceData: {
       type: Object,
       required: true,
     },
@@ -56,6 +73,9 @@ export default {
   },
   data() {
     return {
+      serverValidations: { new_group_name: this.namespaceData.createErrors },
+      selectedGroup: this.namespaceData.initialValue,
+      groupName: this.namespaceData.newGroupName,
       initialFormValues: {
         first_name: this.userData.firstName,
         last_name: this.userData.lastName,
@@ -72,6 +92,18 @@ export default {
   computed: {
     showCountry() {
       return !this.$apollo.queries.countries.loading;
+    },
+    showNamespaceSelector() {
+      return this.namespaceData.anyTrialEligibleNamespaces;
+    },
+    showNewGroupNameField() {
+      return (
+        !this.namespaceData.anyTrialEligibleNamespaces ||
+        this.selectedGroup === CREATE_GROUP_OPTION_VALUE
+      );
+    },
+    showCreateGroupButton() {
+      return this.selectedGroup !== CREATE_GROUP_OPTION_VALUE;
     },
     countryOptionsWithDefault() {
       return [
@@ -97,8 +129,43 @@ export default {
         ...this.states,
       ];
     },
+    groupOptions() {
+      return [
+        ...(this.selectedGroup === CREATE_GROUP_OPTION_VALUE ? [this.createGroupOption] : []),
+        ...this.namespaceData.items,
+      ];
+    },
     fields() {
       const result = {};
+
+      if (this.showNamespaceSelector) {
+        result.group = {
+          label: __('Group'),
+          groupAttrs: {
+            labelDescription: __('Your trial will be applied to this group.'),
+            class: 'gl-col-span-12',
+          },
+          validators: [
+            formValidators.factory(__('Please select a group for your trial.'), () => {
+              return this.selectedGroup || !this.namespaceData.anyTrialEligibleNamespaces;
+            }),
+          ],
+        };
+      }
+
+      if (this.showNewGroupNameField) {
+        result.new_group_name = {
+          label: __('New group name'),
+          groupAttrs: {
+            class: 'gl-col-span-12',
+          },
+          validators: [
+            formValidators.factory(__('You must enter a new group name.'), () => {
+              return this.groupName;
+            }),
+          ],
+        };
+      }
 
       if (this.userData.showNameFields) {
         Object.assign(result, {
@@ -190,11 +257,17 @@ export default {
 
       return result;
     },
+    createGroupOption() {
+      return { value: CREATE_GROUP_OPTION_VALUE, text: __('Create group') };
+    },
   },
   methods: {
     onSubmit() {
       trackSaasTrialLeadSubmit(this.gtmSubmitEventLabel, this.userData.emailDomain);
       this.$refs.form.$el.submit();
+    },
+    handleCreateGroupClick(onSelect) {
+      onSelect(CREATE_GROUP_OPTION_VALUE);
     },
     resetSelectedState() {
       if (!this.showState) {
@@ -250,8 +323,48 @@ export default {
       :form-id="$options.formId"
       :fields="fields"
       class="gl-grid md:gl-gap-x-4"
+      :server-validations="serverValidations"
       @submit="onSubmit"
     >
+      <template #input(group)>
+        <listbox-input
+          ref="namespaceListbox"
+          v-model="selectedGroup"
+          name="namespace_id"
+          label-for="namespace_id"
+          :items="groupOptions"
+          :default-toggle-text="__('Select a group')"
+          :block="true"
+          :fluid-width="true"
+        >
+          <template v-if="showCreateGroupButton" #footer="{ onSelect }">
+            <div
+              class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-dropdown-divider !gl-p-2 !gl-pt-0 gl-border-t-solid"
+            >
+              <gl-button
+                category="tertiary"
+                block
+                class="!gl-mt-2 !gl-justify-start"
+                data-testid="footer-bottom-button"
+                @click="handleCreateGroupClick(onSelect)"
+              >
+                {{ __('Create group') }}
+              </gl-button>
+            </div>
+          </template>
+        </listbox-input>
+      </template>
+
+      <template #input(new_group_name)>
+        <gl-form-input
+          ref="newGroupNameInput"
+          v-model="groupName"
+          v-autofocusonshow
+          name="new_group_name"
+          data-testid="new-group-name-input"
+        />
+      </template>
+
       <template v-if="!userData.showNameFields" #after(company_name)>
         <input
           type="hidden"
@@ -271,7 +384,6 @@ export default {
           id="country"
           v-model="selectedCountry"
           name="country"
-          class="gl-field-error-anchor"
           :options="countryOptionsWithDefault"
           value-field="id"
           text-field="name"
@@ -283,9 +395,7 @@ export default {
         <gl-form-select
           id="state"
           v-model="selectedState"
-          v-autofocusonshow
           name="state"
-          class="gl-field-error-anchor"
           :options="stateOptionsWithDefault"
           value-field="id"
           text-field="name"

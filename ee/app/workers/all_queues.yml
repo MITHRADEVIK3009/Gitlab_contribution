@@ -273,9 +273,19 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :cronjob
+- :name: cronjob:click_house_user_addon_assignment_versions_sync
+  :worker_name: ClickHouse::UserAddonAssignmentVersionsSyncWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :cronjob
 - :name: cronjob:cloud_connector_sync_service_token
   :worker_name: CloudConnector::SyncServiceTokenWorker
-  :feature_category: :cloud_connector
+  :feature_category: :system_access
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -1503,6 +1513,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: authn_cleanup_scim_group_memberships
+  :worker_name: Authn::CleanupScimGroupMembershipsWorker
+  :feature_category: :system_access
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: authn_sync_group_scim_identity_record
   :worker_name: Authn::SyncGroupScimIdentityRecordWorker
   :feature_category: :system_access
@@ -2583,6 +2603,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: merge_requests_policy_violations_detected_audit_event
+  :worker_name: MergeRequests::PolicyViolationsDetectedAuditEventWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: merge_requests_process_merge_audit_event
   :worker_name: MergeRequests::ProcessMergeAuditEventWorker
   :feature_category: :compliance_management
@@ -3226,6 +3256,26 @@
   :queue_namespace:
 - :name: security_analyzers_status_process_deleted_events
   :worker_name: Security::AnalyzersStatus::ProcessDeletedEventsWorker
+  :feature_category: :security_asset_inventories
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_analyzers_status_process_group_transfer_events
+  :worker_name: Security::AnalyzersStatus::ProcessGroupTransferEventsWorker
+  :feature_category: :security_asset_inventories
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_analyzers_status_process_project_transfer_events
+  :worker_name: Security::AnalyzersStatus::ProcessProjectTransferEventsWorker
   :feature_category: :security_asset_inventories
   :has_external_dependencies: false
   :urgency: :low

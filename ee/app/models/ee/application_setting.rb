@@ -38,6 +38,8 @@ module EE
         zoekt_cpu_to_tasks_ratio: [:float, { default: 1.0 }],
         zoekt_indexing_parallelism: [:integer, { default: 1 }],
         zoekt_rollout_batch_size: [:integer, { default: 32 }],
+        zoekt_indexing_timeout: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_INDEXING_TIMEOUT }],
+        zoekt_maximum_files: [:integer, { default: ::Search::Zoekt::Settings::DEFAULT_MAXIMUM_FILES }],
         zoekt_rollout_retry_interval: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL }],
         zoekt_lost_node_threshold: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD }]
 
@@ -126,6 +128,12 @@ module EE
         fetch_observability_alerts_from_cloud: [:boolean, { default: true }]
 
       validates :observability_settings, json_schema: { filename: "application_setting_observability_settings" }
+
+      jsonb_accessor :security_and_compliance_settings,
+        enforce_pipl_compliance: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }]
+
+      validates :security_and_compliance_settings,
+        json_schema: { filename: "security_and_compliance_settings", detail_errors: true }
 
       validates :mirror_capacity_threshold,
         :mirror_max_capacity,
@@ -307,6 +315,11 @@ module EE
       validates :zoekt_cpu_to_tasks_ratio, numericality: { greater_than: 0.0 }
       validates :zoekt_indexing_parallelism, numericality: { greater_than: 0 }
       validates :zoekt_rollout_batch_size, numericality: { greater_than: 0 }
+      validates :zoekt_indexing_timeout, format: {
+        with: ::Search::Zoekt::Settings::DURATION_INTERVAL_DISABLED_NOT_ALLOWED_REGEX,
+        message: N_('Must be in the following format: `30m`, `2h`, or `1d`')
+      }
+      validates :zoekt_maximum_files, numericality: { greater_than: 0 }
       validates :zoekt_rollout_retry_interval, format: {
         with: ::Search::Zoekt::Settings::DURATION_INTERVAL_REGEX,
         message: N_('Must be in the following format: `30m`, `2h`, or `1d`')
@@ -340,6 +353,9 @@ module EE
           default_project_deletion_protection: false,
           disable_personal_access_tokens: false,
           elasticsearch_url: ENV['ELASTIC_URL'] || 'http://localhost:9200',
+          elasticsearch_client_request_timeout: 0,
+          elasticsearch_max_bulk_size_mb: 10,
+          elasticsearch_worker_number_of_shards: 2,
           email_additional_text: nil,
           enforce_namespace_storage_limit: false,
           future_subscriptions: [],

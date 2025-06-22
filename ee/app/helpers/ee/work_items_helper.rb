@@ -9,6 +9,7 @@ module EE
       group = resource_parent.is_a?(Group) ? resource_parent : resource_parent.group
 
       super.merge(
+        has_blocked_issues_feature: resource_parent.licensed_feature_available?(:blocked_issues).to_s,
         has_issue_weights_feature: resource_parent.licensed_feature_available?(:issue_weights).to_s,
         has_okrs_feature: resource_parent.licensed_feature_available?(:okrs).to_s,
         has_epics_feature: resource_parent.licensed_feature_available?(:epics).to_s,
@@ -28,7 +29,8 @@ module EE
           resource_parent, format: :json, only_group_labels: true, include_ancestor_groups: true),
         epics_list_path: group_epics_path(resource_parent),
         has_linked_items_epics_feature: resource_parent.licensed_feature_available?(:linked_items_epics).to_s,
-        has_status_feature: resource_parent.licensed_feature_available?(:work_item_status).to_s
+        has_status_feature: resource_parent.licensed_feature_available?(:work_item_status).to_s,
+        has_custom_fields_feature: resource_parent.licensed_feature_available?(:custom_fields).to_s
       )
     end
 

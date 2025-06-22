@@ -1,11 +1,16 @@
 <script>
 import { GlBadge, GlPopover } from '@gitlab/ui';
 import { itemValidator } from 'ee/security_inventory/utils';
-import { SCANNER_POPOVER_GROUPS, SCANNER_TYPES } from '../constants';
-import ToolCoverageDetails from './tool_coverage_details.vue';
+import {
+  SCANNER_POPOVER_GROUPS,
+  SCANNER_TYPES,
+  SECRET_PUSH_PROTECTION_KEY,
+  CONTAINER_SCANNING_FOR_REGISTRY_KEY,
+} from '../constants';
+import ProjectToolCoverageDetails from './project_tool_coverage_details.vue';
 
 export default {
-  components: { GlBadge, GlPopover, ToolCoverageDetails },
+  components: { GlBadge, GlPopover, ProjectToolCoverageDetails },
   props: {
     item: {
       type: Object,
@@ -16,10 +21,25 @@ export default {
   methods: {
     getRelevantScannerData(scannerTypes) {
       return scannerTypes.map((type) => {
+        if (type === SECRET_PUSH_PROTECTION_KEY) {
+          return {
+            analyzerType: type,
+            status: this.item.secretPushProtectionEnabled ? 'SUCCESS' : 'DEFAULT',
+          };
+        }
+        if (type === CONTAINER_SCANNING_FOR_REGISTRY_KEY) {
+          return {
+            analyzerType: type,
+            status: this.item.containerScanningForRegistryEnabled ? 'SUCCESS' : 'DEFAULT',
+          };
+        }
+
         const existingScanner = this.item.analyzerStatuses.find(
           (scanner) => scanner.analyzerType === type,
         );
-        return existingScanner || { analyzerType: type };
+
+        const defaultType = { analyzerType: type };
+        return existingScanner || defaultType;
       });
     },
     scannerStyling(scannerTypes) {
@@ -30,7 +50,6 @@ export default {
       if (relevantScanner.some((status) => status.status === 'SUCCESS')) {
         return { variant: 'success', class: 'gl-border-transparent' };
       }
-      // otherwise assume status is SCANNER_DISABLED
       return { class: '!gl-bg-default !gl-text-neutral-600 gl-border-gray-200 gl-border-dashed' };
     },
     getToolCoverageTitle(key) {
@@ -45,7 +64,7 @@ export default {
 </script>
 
 <template>
-  <div class="gl-flex gl-flex-row gl-gap-2">
+  <div class="gl-flex gl-flex-row gl-flex-wrap gl-gap-2">
     <div v-for="(value, key) in $options.SCANNER_POPOVER_GROUPS" :key="key">
       <gl-badge
         :id="`tool-coverage-${key}-${item.path}`"
@@ -62,8 +81,7 @@ export default {
         :data-testid="`popover-${key}-${item.path}`"
         show-close-button
       >
-        <tool-coverage-details
-          :is-project="true"
+        <project-tool-coverage-details
           :security-scanner="getRelevantScannerData(value)"
           :web-url="item.webUrl"
         />

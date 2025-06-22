@@ -297,11 +297,6 @@ module EE
       licensed_feature_available?(:code_suggestions) || licensed_feature_available?(:ai_chat)
     end
 
-    override :namespace_work_items_enabled?
-    def namespace_work_items_enabled?
-      super || work_item_epics_enabled?
-    end
-
     override :supports_group_work_items?
     def supports_group_work_items?
       # For now we only support epics as group work items. We therefore can re-use `epics` as a licensed feature check.
@@ -309,8 +304,7 @@ module EE
     end
 
     def work_item_epics_enabled?
-      ::Feature.enabled?(:work_item_epics, root_ancestor) &&
-        licensed_feature_available?(:epics)
+      licensed_feature_available?(:epics)
     end
 
     def work_item_epics_ssot_enabled?
@@ -592,9 +586,7 @@ module EE
       email_domain = Mail::Address.new(email).domain&.downcase
       return false unless email_domain
 
-      verified_domains = all_projects_pages_domains(only_verified: true).map(&:domain).map(&:downcase)
-
-      verified_domains.include?(email_domain)
+      all_projects_pages_domains(only_verified: true).find_by_domain_case_insensitive(email_domain).present?
     end
 
     # Overrides a method defined in `::EE::Namespace`
@@ -1055,7 +1047,7 @@ module EE
     def can_manage_extensions_marketplace_for_enterprise_users?
       root? &&
         licensed_feature_available?(:disable_extensions_marketplace_for_enterprise_users) &&
-        ::WebIde::ExtensionMarketplace.feature_enabled_for_any_user?
+        ::WebIde::ExtensionMarketplace.feature_enabled_from_application_settings?
     end
 
     def enterprise_users_extensions_marketplace_enabled?

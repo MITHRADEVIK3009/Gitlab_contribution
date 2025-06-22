@@ -22,7 +22,9 @@ RSpec.describe ::Search::Zoekt::InfoService, :silence_stdout, feature_category: 
       zoekt_auto_index_root_namespace: true,
       zoekt_cpu_to_tasks_ratio: 1.5,
       zoekt_indexing_parallelism: 1,
+      zoekt_maximum_files: 500_000,
       zoekt_rollout_batch_size: 32,
+      zoekt_indexing_timeout: '30m',
       zoekt_rollout_retry_interval: '1d',
       zoekt_lost_node_threshold: '24h'
     )

@@ -7,7 +7,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
   # rubocop:todo Metrics/ParameterLists, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- Cleanup as part of https://gitlab.com/gitlab-org/gitlab/-/issues/421687
 
-  # @return [Array]
+  # @return [Array<Hash>]
   def create_desired_config_array
     json_content = RemoteDevelopment::FixtureFileHelpers.read_fixture_file('example.desired_config.json')
     Gitlab::Json.parse(json_content).map(&:deep_symbolize_keys)
@@ -322,20 +322,6 @@ RSpec.shared_context 'with remote development shared fixtures' do
     create_config_to_apply(workspace: workspace, **args).map { |resource| YAML.dump(resource.deep_stringify_keys) }.join
   end
 
-  # @param [RemoteDevelopment::Workspace] workspace
-  # @param [Hash] args
-  # @return [Array<Hash>]
-  def create_config_to_apply(workspace:, **args)
-    validate_hash_is_deep_symbolized(args)
-
-    desired_config_generator_version = workspace.desired_config_generator_version
-
-    method_name = "create_config_to_apply_v#{desired_config_generator_version}"
-    # rubocop:disable GitlabSecurity/PublicSend -- We are intentionally doing this send to dynamically select the generator version method
-    send(method_name, workspace: workspace, **args)
-    # rubocop:enable GitlabSecurity/PublicSend
-  end
-
   # rubocop:disable Metrics/ParameterLists, Metrics/AbcSize, Metrics/PerceivedComplexity -- Cleanup as part of https://gitlab.com/gitlab-org/gitlab/-/issues/421687
 
   # @param [RemoteDevelopment::Workspace] workspace
@@ -360,11 +346,13 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [String] namespace_path
   # @param [Array<Hash>] image_pull_secrets
   # @param [Boolean] include_scripts_resources
-  # @param [Boolean] legacy_scripts_in_container_command
+  # @param [Boolean] legacy_no_poststart_container_command
+  # @param [Boolean] legacy_poststart_container_command
+  # @param [Array<Hash>] user_defined_commands
   # @param [String] shared_namespace
   # @param [Boolean] core_resources_only
   # @return [Array<Hash>]
-  def create_config_to_apply_v3(
+  def create_config_to_apply(
     workspace:,
     started: true,
     desired_state_is_terminated: false,
@@ -390,10 +378,21 @@ RSpec.shared_context 'with remote development shared fixtures' do
     namespace_path: "test-group",
     image_pull_secrets: [],
     include_scripts_resources: true,
-    legacy_scripts_in_container_command: false,
+    legacy_no_poststart_container_command: false,
+    legacy_poststart_container_command: false,
+    user_defined_commands: [],
     shared_namespace: "",
     core_resources_only: false
   )
+    all_parameters =
+      method(__method__.to_s)
+        .parameters
+        .map(&:last)
+        .index_with { |name| binding.local_variable_get(name) }
+        .to_h
+
+    validate_hash_is_deep_symbolized(all_parameters)
+
     spec_replicas = started ? 1 : 0
     host_template_annotation = get_workspace_host_template_annotation(workspace.name, dns_zone)
 
@@ -442,7 +441,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
       use_kubernetes_user_namespaces: use_kubernetes_user_namespaces,
       default_runtime_class: default_runtime_class,
       include_scripts_resources: include_scripts_resources,
-      legacy_scripts_in_container_command: legacy_scripts_in_container_command
+      legacy_no_poststart_container_command: legacy_no_poststart_container_command,
+      legacy_poststart_container_command: legacy_poststart_container_command
     )
 
     workspace_service = workspace_service(
@@ -479,7 +479,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: workspace_inventory_annotations
+      annotations: workspace_inventory_annotations,
+      legacy_poststart_container_command: legacy_poststart_container_command,
+      user_defined_commands: user_defined_commands
     )
 
     secrets_inventory_config_map = secrets_inventory_config_map(
@@ -542,7 +544,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
       if include_all_resources
         resources << secrets_inventory_config_map if include_inventory
-        resources << workspace_resource_quota unless max_resources_per_workspace.blank? && shared_namespace.empty?
+        resources << workspace_resource_quota if workspace_resource_quota
         resources << secret_environment
         resources << secret_file
       end
@@ -586,7 +588,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [Hash] default_resources_per_workspace_container
   # @param [String] default_runtime_class
   # @param [Boolean] include_scripts_resources
-  # @param [Boolean] legacy_scripts_in_container_command
+  # @param [Boolean] legacy_no_poststart_container_command
+  # @param [Boolean] legacy_poststart_container_command
   # @param [Hash] labels
   # @param [Integer] spec_replicas
   # @param [Boolean] use_kubernetes_user_namespaces
@@ -599,7 +602,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
     default_resources_per_workspace_container: {},
     default_runtime_class: "",
     include_scripts_resources: true,
-    legacy_scripts_in_container_command: false,
+    legacy_no_poststart_container_command: false,
+    legacy_poststart_container_command: false,
     labels: {},
     spec_replicas: 1,
     use_kubernetes_user_namespaces: false
@@ -608,7 +612,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
       'allowPrivilegeEscalation' => allow_privilege_escalation,
       'privileged' => false,
       'runAsNonRoot' => true,
-      'runAsUser' => reconcile_constants_module::RUN_AS_USER
+      'runAsUser' => create_constants_module::RUN_AS_USER
     }
 
     deployment = {
@@ -701,8 +705,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
                     name: workspace_operations_constants_module::VARIABLES_VOLUME_NAME
                   },
                   {
-                    mountPath: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH,
-                    name: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
+                    mountPath: create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH,
+                    name: create_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
                   }
                 ],
                 securityContext: container_security_context,
@@ -721,9 +725,12 @@ RSpec.shared_context 'with remote development shared fixtures' do
                         "-c",
                         format(
                           files_module::KUBERNETES_POSTSTART_HOOK_COMMAND,
-                          run_poststart_commands_script_file_path:
-                            "#{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/" \
-                              "#{reconcile_constants_module::RUN_POSTSTART_COMMANDS_SCRIPT_NAME}" # rubocop:disable Layout/LineEndStringConcatenationIndentation -- Match default RubyMien formatting
+                          run_internal_blocking_poststart_commands_script_file_path:
+                            "#{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/" \
+                              "#{create_constants_module::RUN_INTERNAL_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}", # rubocop:disable Layout/LineEndStringConcatenationIndentation -- Match default RubyMine formatting
+                          run_non_blocking_poststart_commands_script_file_path:
+                            "#{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/" \
+                              "#{create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}" # rubocop:disable Layout/LineEndStringConcatenationIndentation -- Match default RubyMine formatting
                         )
                       ]
                     }
@@ -759,8 +766,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
                     name: workspace_operations_constants_module::VARIABLES_VOLUME_NAME
                   },
                   {
-                    mountPath: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH,
-                    name: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
+                    mountPath: create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH,
+                    name: create_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
                   }
                 ],
                 securityContext: container_security_context,
@@ -845,9 +852,9 @@ RSpec.shared_context 'with remote development shared fixtures' do
                 }
               },
               {
-                name: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME,
+                name: create_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME,
                 projected: {
-                  defaultMode: reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_DEFAULT_MODE,
+                  defaultMode: create_constants_module::WORKSPACE_SCRIPTS_VOLUME_DEFAULT_MODE,
                   sources: [
                     {
                       configMap: {
@@ -860,7 +867,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
             ],
             securityContext: {
               runAsNonRoot: true,
-              runAsUser: reconcile_constants_module::RUN_AS_USER,
+              runAsUser: create_constants_module::RUN_AS_USER,
               fsGroup: 0,
               fsGroupChangePolicy: "OnRootMismatch"
             }
@@ -873,16 +880,35 @@ RSpec.shared_context 'with remote development shared fixtures' do
     unless include_scripts_resources
       deployment[:spec][:template][:spec][:containers].each do |container|
         container[:volumeMounts].delete_if do |volume_mount|
-          volume_mount[:name] == reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
+          volume_mount[:name] == create_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
         end
       end
       deployment[:spec][:template][:spec][:volumes].delete_if do |volume|
-        volume[:name] == reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
+        volume[:name] == create_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
       end
       deployment[:spec][:template][:spec][:containers][0].delete(:lifecycle)
     end
 
-    if legacy_scripts_in_container_command
+    if legacy_poststart_container_command
+      deployment[:spec][:template][:spec][:containers][0][:lifecycle] = {
+        postStart: {
+          exec: {
+            command: [
+              "/bin/sh",
+              "-c",
+              format(
+                files_module::KUBERNETES_LEGACY_POSTSTART_HOOK_COMMAND,
+                run_internal_blocking_poststart_commands_script_file_path:
+                  "#{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/" \
+                    "#{create_constants_module::LEGACY_RUN_POSTSTART_COMMANDS_SCRIPT_NAME}" # rubocop:disable Layout/LineEndStringConcatenationIndentation -- Match default RubyMine formatting
+              )
+            ]
+          }
+        }
+      }
+    end
+
+    if legacy_no_poststart_container_command
       # Add the container args for the container where tools are injected
       deployment[:spec][:template][:spec][:containers][0][:args][0] =
         <<~YAML.chomp
@@ -1136,17 +1162,50 @@ RSpec.shared_context 'with remote development shared fixtures' do
   end
 
   # @return [String]
-  def postart_commands_script
+  def internal_blocking_poststart_commands_script
     <<~SCRIPT
       #!/bin/sh
-      echo "$(date -Iseconds): Running #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command..."
-      #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command || true
-      echo "$(date -Iseconds): Running #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command..."
-      #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command || true
-      echo "$(date -Iseconds): Running #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command..."
-      #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command || true
-      echo "$(date -Iseconds): Running #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command..."
-      #{reconcile_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command || true
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command..."
+      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command || true
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command..."
+      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command || true
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command..."
+      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command || true
+    SCRIPT
+  end
+
+  # @param [Array<String>] user_command_ids
+  # @return [String]
+  def non_blocking_poststart_commands_script(user_command_ids: [])
+    script = <<~SCRIPT
+      #!/bin/sh
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command..."
+      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command || true
+    SCRIPT
+
+    # Add user-defined commands if any
+    user_command_ids.each do |command_id|
+      script += <<~SCRIPT
+        echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/#{command_id}..."
+        #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/#{command_id} || true
+      SCRIPT
+    end
+
+    script
+  end
+
+  # @return [String]
+  def legacy_poststart_commands_script
+    <<~SCRIPT
+      #!/bin/sh
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command..."
+      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command || true
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command..."
+      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command || true
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command..."
+      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command || true
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command..."
+      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command || true
     SCRIPT
   end
 
@@ -1169,7 +1228,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @return [String]
   def sleep_until_container_is_running_script
     format(
-      RemoteDevelopment::Files::INTERNAL_POSTSTART_COMMAND_SLEEP_UNTIL_CONTAINER_IS_RUNNING_SCRIPT,
+      RemoteDevelopment::Files::INTERNAL_POSTSTART_COMMAND_SLEEP_UNTIL_WORKSPACE_IS_RUNNING_SCRIPT,
       workspace_reconciled_actual_state_file_path:
         workspace_operations_constants_module::WORKSPACE_RECONCILED_ACTUAL_STATE_FILE_PATH
     )
@@ -1179,8 +1238,42 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [String] workspace_namespace
   # @param [Hash] labels
   # @param [Hash] annotations
+  # @param [Boolean] legacy_poststart_container_command
+  # @param [Array<Hash>] user_defined_commands
   # @return [Hash]
-  def scripts_configmap(workspace_name:, workspace_namespace:, labels:, annotations:)
+  def scripts_configmap(
+    workspace_name:,
+    workspace_namespace:,
+    labels:,
+    annotations:,
+    legacy_poststart_container_command:,
+    user_defined_commands:
+  )
+    user_command_ids = user_defined_commands.pluck(:id)
+
+    data = {
+      "gl-clone-project-command": clone_project_script,
+      "gl-init-tools-command": files_module::INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT,
+      create_constants_module::RUN_INTERNAL_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym =>
+        internal_blocking_poststart_commands_script,
+      create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym =>
+        non_blocking_poststart_commands_script(user_command_ids: user_command_ids),
+      "gl-sleep-until-container-is-running-command": sleep_until_container_is_running_script,
+      "gl-start-sshd-command": files_module::INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT
+    }
+
+    if legacy_poststart_container_command
+      data.delete(create_constants_module::RUN_INTERNAL_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym)
+      data.delete(create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym)
+      data[create_constants_module::LEGACY_RUN_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym] =
+        legacy_poststart_commands_script
+    end
+
+    # Add each user-defined command to the data hash
+    user_defined_commands.each do |cmd|
+      data[cmd[:id].to_sym] = cmd[:exec][:commandLine]
+    end
+
     {
       apiVersion: "v1",
       kind: "ConfigMap",
@@ -1190,13 +1283,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
         name: "#{workspace_name}-scripts-configmap",
         namespace: workspace_namespace
       },
-      data: {
-        "gl-clone-project-command": clone_project_script,
-        "gl-init-tools-command": files_module::INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT,
-        reconcile_constants_module::RUN_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym => postart_commands_script,
-        "gl-sleep-until-container-is-running-command": sleep_until_container_is_running_script,
-        "gl-start-sshd-command": files_module::INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT
-      }
+      data: data
     }
   end
 

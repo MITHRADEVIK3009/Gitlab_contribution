@@ -8,6 +8,7 @@ module EE
 
         EE_SAFE_HOOK_RELATIONS = %i[
           escalation_policy
+          status
         ].freeze
 
         EE_SAFE_HOOK_ATTRIBUTES = %i[
@@ -21,6 +22,12 @@ module EE
 
           if issue.escalation_policies_available? && issue.escalation_status
             attrs[:escalation_policy] = issue.escalation_status.policy&.hook_attrs
+          end
+
+          if issue.supports_status?
+            status = issue.status_with_fallback
+
+            attrs[:status] = status.hook_attrs if status
           end
 
           attrs

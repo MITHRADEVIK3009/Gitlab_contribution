@@ -3,20 +3,19 @@ import { shallowMount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import { BULK_ACTIONS } from 'ee/geo_replicable/constants';
+import { BULK_ACTIONS, GEO_TROUBLESHOOTING_LINK } from 'ee/geo_replicable/constants';
 import GeoFeedbackBanner from 'ee/geo_replicable/components/geo_feedback_banner.vue';
 import GeoReplicableApp from 'ee/geo_replicable/components/app.vue';
 import GeoReplicable from 'ee/geo_replicable/components/geo_replicable.vue';
-import GeoReplicableEmptyState from 'ee/geo_replicable/components/geo_replicable_empty_state.vue';
+import GeoListEmptyState from 'ee/geo_shared/list/components/geo_list_empty_state.vue';
 import GeoReplicableFilterBar from 'ee/geo_replicable/components/geo_replicable_filter_bar.vue';
-import GeoReplicableFilteredSearchBar from 'ee/geo_replicable/components/geo_replicable_filtered_search_bar.vue';
-import GeoListBulkActions from 'ee/geo_shared/list/components/geo_list_bulk_actions.vue';
+import GeoListTopBar from 'ee/geo_shared/list/components/geo_list_top_bar.vue';
 import initStore from 'ee/geo_replicable/store';
 import { processFilters } from 'ee/geo_replicable/filters';
 import { TEST_HOST } from 'spec/test_constants';
+import setWindowLocation from 'helpers/set_window_location_helper';
 import { setUrlParams, visitUrl } from '~/lib/utils/url_utility';
 import {
-  MOCK_GEO_REPLICATION_SVG_PATH,
   MOCK_BASIC_GRAPHQL_DATA,
   MOCK_REPLICABLE_TYPE,
   MOCK_GRAPHQL_REGISTRY,
@@ -27,6 +26,9 @@ import {
 const MOCK_FILTERS = { foo: 'bar' };
 const MOCK_PROCESSED_FILTERS = { query: MOCK_FILTERS, url: { href: 'mock-url/params' } };
 const MOCK_UPDATED_URL = 'mock-url/params?foo=bar';
+
+const MOCK_BASE_LOCATION = `${TEST_HOST}/admin/geo/sites/2/replication/${MOCK_REPLICABLE_TYPE_FILTER.value}`;
+const MOCK_LOCATION_WITH_FILTERS = `${MOCK_BASE_LOCATION}?${MOCK_REPLICATION_STATUS_FILTER.type}=${MOCK_REPLICATION_STATUS_FILTER.value.data}`;
 
 jest.mock('~/lib/utils/url_utility', () => ({
   ...jest.requireActual('~/lib/utils/url_utility'),
@@ -45,8 +47,8 @@ describe('GeoReplicableApp', () => {
   let wrapper;
   let store;
 
-  const propsData = {
-    geoReplicableEmptySvgPath: MOCK_GEO_REPLICATION_SVG_PATH,
+  const defaultProvide = {
+    itemTitle: 'Test Item',
   };
 
   const createStore = (options) => {
@@ -57,8 +59,8 @@ describe('GeoReplicableApp', () => {
   const createComponent = ({ featureFlags = {} } = {}) => {
     wrapper = shallowMount(GeoReplicableApp, {
       store,
-      propsData,
       provide: {
+        ...defaultProvide,
         glFeatures: { ...featureFlags },
       },
     });
@@ -67,14 +69,10 @@ describe('GeoReplicableApp', () => {
   const findGeoReplicableContainer = () => wrapper.find('.geo-replicable-container');
   const findGlLoadingIcon = () => findGeoReplicableContainer().findComponent(GlLoadingIcon);
   const findGeoReplicable = () => findGeoReplicableContainer().findComponent(GeoReplicable);
-  const findGeoReplicableEmptyState = () =>
-    findGeoReplicableContainer().findComponent(GeoReplicableEmptyState);
+  const findGeoListEmptyState = () => findGeoReplicableContainer().findComponent(GeoListEmptyState);
   const findGeoReplicableFilterBar = () =>
     findGeoReplicableContainer().findComponent(GeoReplicableFilterBar);
-  const findGeoReplicableFilteredSearchBar = () =>
-    findGeoReplicableContainer().findComponent(GeoReplicableFilteredSearchBar);
-  const findGeoListBulkActions = () =>
-    findGeoReplicableContainer().findComponent(GeoListBulkActions);
+  const findGeoListTopBar = () => findGeoReplicableContainer().findComponent(GeoListTopBar);
   const findGeoFeedbackBanner = () => wrapper.findComponent(GeoFeedbackBanner);
 
   describe.each`
@@ -116,7 +114,7 @@ describe('GeoReplicableApp', () => {
         });
 
         it(`${showEmptyState ? 'shows' : 'hides'} the empty state`, () => {
-          expect(findGeoReplicableEmptyState().exists()).toBe(showEmptyState);
+          expect(findGeoListEmptyState().exists()).toBe(showEmptyState);
         });
 
         it(`${showLoader ? 'shows' : 'hides'} the loader`, () => {
@@ -125,6 +123,43 @@ describe('GeoReplicableApp', () => {
       });
     },
   );
+
+  describe.each`
+    geoReplicablesFilteredListView | hasFilters | mockLocation                  | statusFilter
+    ${false}                       | ${false}   | ${MOCK_BASE_LOCATION}         | ${null}
+    ${false}                       | ${true}    | ${MOCK_BASE_LOCATION}         | ${'test-filter'}
+    ${true}                        | ${false}   | ${MOCK_BASE_LOCATION}         | ${undefined}
+    ${true}                        | ${true}    | ${MOCK_LOCATION_WITH_FILTERS} | ${undefined}
+  `('empty state', ({ geoReplicablesFilteredListView, hasFilters, mockLocation, statusFilter }) => {
+    const MOCK_EMPTY_STATE = {
+      title: `There are no ${defaultProvide.itemTitle} to show`,
+      description:
+        'No %{itemTitle} were found. If you believe this may be an error, please refer to the %{linkStart}Geo Troubleshooting%{linkEnd} documentation for more information.',
+      itemTitle: defaultProvide.itemTitle,
+      helpLink: GEO_TROUBLESHOOTING_LINK,
+    };
+
+    describe(`when feature geoReplicablesFilteredListView is set to ${geoReplicablesFilteredListView}`, () => {
+      describe(`when filters are ${hasFilters}`, () => {
+        beforeEach(() => {
+          setWindowLocation(mockLocation);
+
+          createStore();
+          createComponent({ featureFlags: { geoReplicablesFilteredListView } });
+
+          store.state.statusFilter = statusFilter;
+          store.state.replicableItems = [];
+        });
+
+        it('renders GeoListEmptyState with correct props', () => {
+          expect(findGeoListEmptyState().props()).toStrictEqual({
+            emptyState: MOCK_EMPTY_STATE,
+            hasFilters,
+          });
+        });
+      });
+    });
+  });
 
   describe('filter bar', () => {
     describe('when feature geoReplicablesFilteredListView is disabled', () => {
@@ -137,30 +172,15 @@ describe('GeoReplicableApp', () => {
         expect(findGeoReplicableFilterBar().exists()).toBe(true);
       });
 
-      it('does not render filtered search bar', () => {
-        expect(findGeoReplicableFilteredSearchBar().exists()).toBe(false);
+      it('does not render top bar', () => {
+        expect(findGeoListTopBar().exists()).toBe(false);
       });
     });
 
     describe('when feature geoReplicablesFilteredListView is enabled', () => {
-      const originalHref = window.location.href;
-
-      afterEach(() => {
-        Object.defineProperty(window, 'location', {
-          writable: true,
-          value: { href: originalHref },
-        });
-      });
-
       describe('when no query is present', () => {
         beforeEach(() => {
-          Object.defineProperty(window, 'location', {
-            writable: true,
-            value: {
-              search: '',
-              href: `${TEST_HOST}/admin/geo/sites/2/replication/${MOCK_REPLICABLE_TYPE_FILTER.value}`,
-            },
-          });
+          setWindowLocation(MOCK_BASE_LOCATION);
 
           createStore();
           createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
@@ -170,22 +190,17 @@ describe('GeoReplicableApp', () => {
           expect(findGeoReplicableFilterBar().exists()).toBe(false);
         });
 
-        it('renders filtered search bar with correct activeFilters', () => {
-          expect(findGeoReplicableFilteredSearchBar().props('activeFilters')).toStrictEqual([
-            MOCK_REPLICABLE_TYPE_FILTER,
-          ]);
+        it('renders top bar with correct listbox item and no search filters', () => {
+          expect(findGeoListTopBar().props('activeListboxItem')).toBe(
+            MOCK_REPLICABLE_TYPE_FILTER.value,
+          );
+          expect(findGeoListTopBar().props('activeFilteredSearchFilters')).toStrictEqual([]);
         });
       });
 
       describe('when query is present', () => {
         beforeEach(() => {
-          Object.defineProperty(window, 'location', {
-            writable: true,
-            value: {
-              search: `?${MOCK_REPLICATION_STATUS_FILTER.type}=${MOCK_REPLICATION_STATUS_FILTER.value.data}`,
-              href: `${TEST_HOST}/admin/geo/sites/2/replication/${MOCK_REPLICABLE_TYPE_FILTER.value}`,
-            },
-          });
+          setWindowLocation(MOCK_LOCATION_WITH_FILTERS);
 
           createStore();
           createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
@@ -195,9 +210,11 @@ describe('GeoReplicableApp', () => {
           expect(findGeoReplicableFilterBar().exists()).toBe(false);
         });
 
-        it('renders filtered search bar with correct activeFilters', () => {
-          expect(findGeoReplicableFilteredSearchBar().props('activeFilters')).toStrictEqual([
-            MOCK_REPLICABLE_TYPE_FILTER,
+        it('renders top bar with correct listbox item and search filters', () => {
+          expect(findGeoListTopBar().props('activeListboxItem')).toBe(
+            MOCK_REPLICABLE_TYPE_FILTER.value,
+          );
+          expect(findGeoListTopBar().props('activeFilteredSearchFilters')).toStrictEqual([
             MOCK_REPLICATION_STATUS_FILTER,
           ]);
         });
@@ -206,50 +223,37 @@ describe('GeoReplicableApp', () => {
   });
 
   describe('bulk actions', () => {
-    describe('when feature geoReplicablesFilteredListView is disabled', () => {
+    beforeEach(() => {
+      createStore();
+      createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
+    });
+
+    describe('with no replicable items', () => {
       beforeEach(() => {
-        createStore();
-        createComponent({ featureFlags: { geoReplicablesFilteredListView: false } });
-        store.state.replicableItems = MOCK_BASIC_GRAPHQL_DATA;
+        store.state.replicableItems = [];
       });
 
-      it('does not render bulk actions', () => {
-        expect(findGeoListBulkActions().exists()).toBe(false);
+      it('renders top bar with showActions=false', () => {
+        expect(findGeoListTopBar().props('showActions')).toBe(false);
       });
     });
 
-    describe('when feature geoReplicablesFilteredListView is enabled', () => {
+    describe('with replicable items', () => {
       beforeEach(() => {
-        createStore();
-        createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
+        store.state.replicableItems = MOCK_BASIC_GRAPHQL_DATA;
       });
 
-      describe('with no replicable items', () => {
-        beforeEach(() => {
-          store.state.replicableItems = [];
-        });
-
-        it('does not render bulk actions', () => {
-          expect(findGeoListBulkActions().exists()).toBe(false);
-        });
+      it('renders top bar with showActions=true and correct actions', () => {
+        expect(findGeoListTopBar().props('showActions')).toBe(true);
+        expect(findGeoListTopBar().props('bulkActions')).toStrictEqual(BULK_ACTIONS);
       });
 
-      describe('with replicable items', () => {
-        beforeEach(() => {
-          store.state.replicableItems = MOCK_BASIC_GRAPHQL_DATA;
-        });
+      it('when top bar emits @bulkAction, initiateAllReplicableAction is called with correct action', async () => {
+        findGeoListTopBar().vm.$emit('bulkAction', BULK_ACTIONS[0].action);
+        await nextTick();
 
-        it('does render bulk actions with correct actions', () => {
-          expect(findGeoListBulkActions().props('bulkActions')).toStrictEqual(BULK_ACTIONS);
-        });
-
-        it('when bulk actions emits @bulkAction, initiateAllReplicableAction is called with correct action', async () => {
-          findGeoListBulkActions().vm.$emit('bulkAction', BULK_ACTIONS[0].action);
-          await nextTick();
-
-          expect(store.dispatch).toHaveBeenCalledWith('initiateAllReplicableAction', {
-            action: BULK_ACTIONS[0].action,
-          });
+        expect(store.dispatch).toHaveBeenCalledWith('initiateAllReplicableAction', {
+          action: BULK_ACTIONS[0].action,
         });
       });
     });
@@ -265,14 +269,40 @@ describe('GeoReplicableApp', () => {
     });
   });
 
-  describe('onSearch', () => {
+  describe('handleListboxChange', () => {
+    beforeEach(() => {
+      setWindowLocation(MOCK_LOCATION_WITH_FILTERS);
+
+      createStore();
+      createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
+    });
+
+    it('preserves filters while updating the replicable type before calling processFilters and visitUrl', () => {
+      const MOCK_NEW_REPLICABLE_TYPE = 'new_replicable_type';
+
+      findGeoListTopBar().vm.$emit('listboxChange', MOCK_NEW_REPLICABLE_TYPE);
+
+      expect(processFilters).toHaveBeenCalledWith([
+        { type: MOCK_REPLICABLE_TYPE_FILTER.type, value: MOCK_NEW_REPLICABLE_TYPE },
+        { type: MOCK_REPLICATION_STATUS_FILTER.type, value: MOCK_REPLICATION_STATUS_FILTER.value },
+      ]);
+      expect(setUrlParams).toHaveBeenCalledWith(
+        MOCK_PROCESSED_FILTERS.query,
+        MOCK_PROCESSED_FILTERS.url.href,
+        true,
+      );
+      expect(visitUrl).toHaveBeenCalledWith(MOCK_UPDATED_URL);
+    });
+  });
+
+  describe('handleSearch', () => {
     beforeEach(() => {
       createStore();
       createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
     });
 
     it('processes filters and calls visitUrl', () => {
-      findGeoReplicableFilteredSearchBar().vm.$emit('search', MOCK_FILTERS);
+      findGeoListTopBar().vm.$emit('search', MOCK_FILTERS);
 
       expect(processFilters).toHaveBeenCalledWith(MOCK_FILTERS);
       expect(setUrlParams).toHaveBeenCalledWith(

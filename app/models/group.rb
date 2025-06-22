@@ -232,6 +232,10 @@ class Group < Namespace
   scope :with_non_invite_group_members, -> { includes(:non_invite_group_members) }
   scope :with_request_group_members, -> { includes(:request_group_members) }
 
+  scope :in_accessible_sub_namespaces, -> do
+    where('id IN (SELECT id FROM accessible_sub_namespace_ids)')
+  end
+
   scope :by_id, ->(groups) { where(id: groups) }
 
   scope :by_ids_or_paths, ->(ids, paths) do
@@ -469,7 +473,7 @@ class Group < Namespace
     end
 
     def with_api_scopes
-      preload(:namespace_settings, :group_feature, :parent, :deletion_schedule)
+      preload(:namespace_settings, :namespace_details, :group_feature, :parent, :deletion_schedule)
     end
 
     # Handle project creation permissions based on application setting and group setting. The `default_project_creation`
@@ -1091,7 +1095,7 @@ class Group < Namespace
   end
 
   def work_item_epic_milestones_feature_flag_enabled?
-    feature_flag_enabled_for_self_or_ancestor?(:work_item_epic_milestones, type: :beta)
+    ::Feature.enabled?(:work_item_epic_milestones, root_ancestor, type: :beta)
   end
 
   def work_item_status_feature_available?
@@ -1103,10 +1107,6 @@ class Group < Namespace
     feature_flag_enabled_for_self_or_ancestor?(:continue_indented_text, type: :wip)
   end
 
-  def markdown_placeholders_feature_flag_enabled?
-    feature_flag_enabled_for_self_or_ancestor?(:markdown_placeholders, type: :gitlab_com_derisk)
-  end
-
   def glql_integration_feature_flag_enabled?
     feature_flag_enabled_for_self_or_ancestor?(:glql_integration)
   end
@@ -1115,22 +1115,13 @@ class Group < Namespace
     feature_flag_enabled_for_self_or_ancestor?(:glql_load_on_click)
   end
 
-  # Note: this method is overridden in EE to check the work_item_epics feature flag  which also enables this feature
-  def namespace_work_items_enabled?
-    ::Feature.enabled?(:namespace_level_work_items, self, type: :development)
-  end
-
-  def work_item_epics_list_enabled?
-    ::Feature.enabled?(:work_item_epics_list, root_ancestor, type: :wip)
-  end
-
   # overriden in EE
   def supports_group_work_items?
     false
   end
 
   def create_group_level_work_items_feature_flag_enabled?
-    ::Feature.enabled?(:create_group_level_work_items, self, type: :wip)
+    ::Feature.enabled?(:create_group_level_work_items, self, type: :wip) && supports_group_work_items?
   end
 
   def supports_lock_on_merge?

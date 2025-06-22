@@ -870,21 +870,6 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
               Mutations::WorkItems::Create::DISABLED_FF_ERROR
             ]
           end
-
-          context 'when the work_item_epics feature flag is disabled' do
-            before do
-              stub_feature_flags(work_item_epics: false)
-            end
-
-            it 'creates the work item' do
-              expect do
-                post_graphql_mutation(mutation, current_user: current_user)
-              end.to change { WorkItem.count }.by(1)
-
-              expect(response).to have_gitlab_http_status(:success)
-              expect(type_response).to include({ 'name' => 'Task' })
-            end
-          end
         end
 
         context 'when type is Epic' do
@@ -899,21 +884,6 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
 
             expect(response).to have_gitlab_http_status(:success)
             expect(type_response).to include({ 'name' => 'Epic' })
-          end
-
-          context 'when the work_item_epics feature flag is disabled' do
-            before do
-              stub_feature_flags(work_item_epics: false)
-            end
-
-            it 'creates the work item epic' do
-              expect do
-                post_graphql_mutation(mutation, current_user: current_user)
-              end.to change { WorkItem.count }.by(1)
-
-              expect(response).to have_gitlab_http_status(:success)
-              expect(type_response).to include({ 'name' => 'Epic' })
-            end
           end
         end
       end
@@ -1023,8 +993,8 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
   context 'with status widget input' do
     let_it_be(:work_item_type) { create(:work_item_type, :task) }
 
-    let(:status_id) { 2 }
-    let(:status_gid) { 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/2' }
+    let(:status) { build(:work_item_system_defined_status, :in_progress) }
+    let(:status_gid) { status.to_gid.to_s }
     let(:expected_error_message) do
       "Following widget keys are not supported by #{work_item_type.name} type: [:status_widget]"
     end
@@ -1050,6 +1020,17 @@ RSpec.describe 'Create a work item', feature_category: :team_planning do
       end
 
       it_behaves_like 'successful work item mutation with status widget'
+
+      context 'with custom status' do
+        let!(:lifecycle) do
+          create(:work_item_custom_lifecycle, namespace: group, work_item_types: [work_item_type])
+        end
+
+        let(:status) { create(:work_item_custom_status, name: 'In review', lifecycles: [lifecycle]) }
+
+        it_behaves_like 'successful work item mutation with status widget'
+      end
+
       it_behaves_like 'work item status widget mutation rejects invalid inputs'
 
       context 'when work item type does not support status widget' do

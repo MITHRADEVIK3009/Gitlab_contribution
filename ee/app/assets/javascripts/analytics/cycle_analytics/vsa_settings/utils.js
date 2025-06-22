@@ -1,10 +1,5 @@
 import { isEqual, pick } from 'lodash';
 import {
-  convertObjectPropsToCamelCase,
-  convertObjectPropsToSnakeCase,
-} from '~/lib/utils/common_utils';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import {
   isStartEvent,
   getAllowedEndEvents,
   eventToOption,
@@ -153,7 +148,7 @@ export const validateValueStreamName = ({ name = '' }) => {
  * @returns {Array} the array prepared to be submitted for persistence
  */
 export const formatStageDataForSubmission = (stages, isEditing = false) => {
-  return stages.map(({ id = null, custom = false, name, ...rest }) => {
+  return stages.map(({ id = null, custom = false, name, hidden, ...rest }) => {
     let editProps = { custom };
     if (isEditing) {
       // We can add a new stage to the value stream when either creating, or editing
@@ -163,17 +158,16 @@ export const formatStageDataForSubmission = (stages, isEditing = false) => {
     }
 
     const editableFields = pick(rest, editableFormFieldKeys);
-    if (editableFields.startEventLabelId) {
-      editableFields.startEventLabelId = getIdFromGraphQLId(editableFields.startEventLabelId);
-    }
-    if (editableFields.endEventLabelId) {
-      editableFields.endEventLabelId = getIdFromGraphQLId(editableFields.endEventLabelId);
-    }
+
+    // Stage event IDs are `lower_snake_case` for both the frontend and backend
+    // but we require `UPPER_SNAKE_CASE` with GraphQL.
+    editableFields.startEventIdentifier = editableFields.startEventIdentifier?.toUpperCase();
+    editableFields.endEventIdentifier = editableFields.endEventIdentifier?.toUpperCase();
 
     // While we work on https://gitlab.com/gitlab-org/gitlab/-/issues/321959 we should not allow editing default
     return custom
-      ? convertObjectPropsToSnakeCase({ ...editableFields, ...editProps, name })
-      : convertObjectPropsToSnakeCase({ ...editProps, name, custom: false });
+      ? { ...editableFields, ...editProps, name }
+      : { ...editProps, name, hidden, custom: false };
   });
 };
 
@@ -247,8 +241,16 @@ const prepareDefaultStage = (defaultStageConfig, { name, ...rest }) => {
  * @param {Object} errors - Key value pair of stage errors
  * @returns {Array} Returns and array of stage error objects
  */
-export const prepareStageErrors = (stages, errors) =>
-  stages.map((_, index) => convertObjectPropsToCamelCase(errors[index]) || {});
+export const prepareStageErrors = (stages, errors) => stages.map((_, index) => errors[index] || {});
+
+/**
+ * Sorts the inputs array so that any hidden stages are at the end of the list
+ *
+ * @param {Array} stages - an array of value stream stages
+ * @returns {Array} The sorted array of value stream stages
+ */
+export const sortStagesByHidden = (stages) =>
+  [...stages].sort(({ hidden: a = false }, { hidden: b = false }) => Number(a) - Number(b));
 
 const generateHiddenDefaultStages = (defaultStageConfig, stageNames) => {
   // We use the stage name to check for any default stages that might be hidden
@@ -272,7 +274,7 @@ export const generateInitialStageData = (defaultStageConfig, selectedValueStream
     selectedValueStreamStages.map((s) => s.name.toLowerCase()),
   );
   const combinedStages = [...selectedValueStreamStages, ...hiddenDefaultStages];
-  return combinedStages.map(
+  const formattedStages = combinedStages.map(
     ({ startEventIdentifier = null, endEventIdentifier = null, custom = false, ...rest }) => {
       const stageData =
         custom && startEventIdentifier && endEventIdentifier
@@ -288,4 +290,6 @@ export const generateInitialStageData = (defaultStageConfig, selectedValueStream
       return {};
     },
   );
+
+  return sortStagesByHidden(formattedStages);
 };

@@ -67,6 +67,15 @@ module GDK
         validate_config! if klass.validate_config?
         name = "gdk:rake" if klass == ::GDK::Command::Rake
 
+        if Dependencies.asdf_available?
+          GDK::Output.warn <<~MSG
+            You are using asdf to manage GDK dependencies. GDK drops support for asdf on #{GDK::Output.wrap_in_color('July 31st, 2025', Output::COLOR_CODE_YELLOW)}.
+
+            Please switch to mise as soon as possible: https://gitlab-org.gitlab.io/gitlab-development-kit/howto/mise/
+          MSG
+          sleep 5
+        end
+
         begin
           result = GDK::Telemetry.with_telemetry(name) { klass.new.run(argv) }
         rescue UserInteractionRequired => e

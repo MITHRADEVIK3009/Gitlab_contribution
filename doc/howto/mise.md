@@ -3,9 +3,11 @@ title: Migrate to `mise` for dependency management
 ---
 
 > [!important]
-> As of **April 1st**, `mise` is default tool version manager for GDK. If
-> you are still using `asdf`, please migrate to `mise` as soon as
-> possible to avoid any disruptions to your workflow.
+> As of **April 1st, 2025**, `mise` is default tool version manager for GDK.
+>
+> On **July 31st, 2025**, support for `asdf` is being dropped entirely.
+> Please migrate to `mise` as soon as possible to avoid interruptions to
+> your work.
 
 `mise` is the tool version manager used by GDK. It manages dependencies,
 such as Ruby or Go, automatically for you. For every project, it reads a

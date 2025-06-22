@@ -46796,6 +46796,9 @@ msgstr ""
 msgid "Preferences|Code Suggestions"
 msgstr ""
 
+msgid "Preferences|Code Syntax highlights"
+msgstr ""
+
 msgid "Preferences|Color for added lines"
 msgstr ""
 
@@ -46908,9 +46911,6 @@ msgid "Preferences|Sourcegraph"
 msgstr ""
 
 msgid "Preferences|Surround text selection when typing quotes or brackets"
-msgstr ""
-
-msgid "Preferences|Syntax highlights"
 msgstr ""
 
 msgid "Preferences|Tab width"

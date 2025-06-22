@@ -30,7 +30,7 @@
           mode.name,
           radio_options: { checked: user_color_mode_id == mode.id }
 
-  = render ::Layouts::SettingsSectionComponent.new(s_('Preferences|Syntax highlights'),
+  = render ::Layouts::SettingsSectionComponent.new(s_('Preferences|Code Syntax highlights'),
     id: 'syntax-highlighting-theme',
     options: { class: 'js-preferences-form' }) do |c|
     - c.with_description do

@@ -84,6 +84,14 @@ module EE
                 { success: false, message: 'Invalid OTP' }
               end
             end
+
+            override :access_check_result
+            def access_check_result
+              super
+            rescue Gitlab::GitAccess::GeoCustomSshError
+              access_checker = access_checker_for(actor, params[:protocol])
+              access_checker.geo_custom_ssh_action
+            end
           end
 
           namespace 'internal' do

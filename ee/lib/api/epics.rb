@@ -151,7 +151,7 @@ module API
         params do
           requires :epic_iid, type: Integer, desc: 'The internal ID of an epic', documentation: { example: 5 }
         end
-        get path do
+        get path, urgency: :low do
           authorize_can_read!
 
           present epic, epic_options.merge(include_subscribed: true)
@@ -316,7 +316,7 @@ module API
           :parent_id, :remove_labels, :start_date_fixed, :start_date_is_fixed, :state_event, :title,
           :start_date, :end_date
       end
-      put ':id/(-/)epics/:epic_iid' do
+      put ':id/(-/)epics/:epic_iid', urgency: :low do
         authorize_can_admin_epic!
 
         # Setting updated_at is allowed only for admins and owners
@@ -329,7 +329,7 @@ module API
         update_params[:start_date_fixed] ||= update_params.delete(:start_date) if update_params.key?(:start_date)
         update_params[:due_date_fixed] ||= update_params.delete(:end_date) if update_params.key?(:end_date)
 
-        result = ::Epics::UpdateService.new(
+        result = ::WorkItems::LegacyEpics::UpdateService.new(
           group: user_group,
           current_user: current_user,
           params: update_params

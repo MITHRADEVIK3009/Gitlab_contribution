@@ -1,7 +1,7 @@
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import ProjectToolCoverageIndicator from 'ee/security_inventory/components/project_tool_coverage_indicator.vue';
 import { SCANNER_POPOVER_GROUPS, SCANNER_TYPES } from 'ee/security_inventory/constants';
-import ToolCoverageDetails from 'ee/security_inventory/components/tool_coverage_details.vue';
+import ProjectToolCoverageDetails from 'ee/security_inventory/components/project_tool_coverage_details.vue';
 import { subgroupsAndProjects } from 'ee_jest/security_inventory/mock_data';
 
 describe('ProjectToolCoverageIndicator', () => {
@@ -9,21 +9,22 @@ describe('ProjectToolCoverageIndicator', () => {
 
   const mockProject = subgroupsAndProjects.data.group.projects.nodes[0];
   const projectName = mockProject.name;
+  const { webUrl } = mockProject;
 
   const createComponent = ({ props = {} } = {}) => {
     wrapper = shallowMountExtended(ProjectToolCoverageIndicator, {
       propsData: {
         item: {
-          ...props,
           ...mockProject,
           analyzerStatuses: props.analyzerStatuses || mockProject.analyzerStatuses,
+          ...props,
         },
       },
     });
   };
 
   const findPopover = (key) => wrapper.findByTestId(`popover-${key}-${projectName}`);
-  const findToolCoverageDetails = () => wrapper.findComponent(ToolCoverageDetails);
+  const findProjectToolCoverageDetails = () => wrapper.findComponent(ProjectToolCoverageDetails);
   const findBadge = (key) => wrapper.findByTestId(`badge-${key}-${projectName}`);
 
   const scanners = Object.entries(SCANNER_POPOVER_GROUPS).map(([key, scannerTypes]) => ({
@@ -53,7 +54,7 @@ describe('ProjectToolCoverageIndicator', () => {
 
     it('renders tool coverage details component in popovers', () => {
       createComponent();
-      expect(findToolCoverageDetails().exists()).toBe(true);
+      expect(findProjectToolCoverageDetails().exists()).toBe(true);
     });
   });
 
@@ -122,9 +123,35 @@ describe('ProjectToolCoverageIndicator', () => {
       createComponent({
         props: { analyzerStatuses: testScanners },
       });
-      expect(findToolCoverageDetails().props('isProject')).toBe(true);
+      expect(findProjectToolCoverageDetails().props('webUrl')).toBe(webUrl);
+      expect(findProjectToolCoverageDetails().props('securityScanner')).toStrictEqual([
+        { analyzerType: 'DEPENDENCY_SCANNING' },
+      ]);
     });
   });
+
+  describe.each`
+    analyzer                             | propKey                                  | enabled  | expectedVariant | expectedClass
+    ${'SECRET_PUSH_PROTECTION'}          | ${'secretPushProtectionEnabled'}         | ${true}  | ${'success'}    | ${'gl-border-transparent'}
+    ${'SECRET_PUSH_PROTECTION'}          | ${'secretPushProtectionEnabled'}         | ${false} | ${'muted'}      | ${'gl-border-dashed'}
+    ${'CONTAINER_SCANNING_FOR_REGISTRY'} | ${'containerScanningForRegistryEnabled'} | ${true}  | ${'success'}    | ${'gl-border-transparent'}
+    ${'CONTAINER_SCANNING_FOR_REGISTRY'} | ${'containerScanningForRegistryEnabled'} | ${false} | ${'muted'}      | ${'gl-border-dashed'}
+  `(
+    '$analyzer badge rendering',
+    ({ analyzer, propKey, enabled, expectedVariant, expectedClass }) => {
+      it(`renders ${expectedVariant} variant when ${propKey} is ${enabled}`, () => {
+        const analyzerStatuses = enabled ? [{ analyzerType: analyzer, status: 'SUCCESS' }] : [];
+        createComponent({ props: { [propKey]: enabled, analyzerStatuses } });
+
+        const groupKey = Object.keys(SCANNER_POPOVER_GROUPS).find((k) =>
+          SCANNER_POPOVER_GROUPS[k].includes(analyzer),
+        );
+
+        expect(findBadge(groupKey).props('variant')).toBe(expectedVariant);
+        expect(findBadge(groupKey).classes()).toContain(expectedClass);
+      });
+    },
+  );
 
   describe('getRelevantScannerData method', () => {
     it('returns existing statuses when available', () => {
@@ -162,6 +189,26 @@ describe('ProjectToolCoverageIndicator', () => {
         { analyzerType: 'SAST', status: 'SUCCESS' },
         { analyzerType: 'DAST' },
       ]);
+    });
+
+    describe.each`
+      analyzer                             | propKey                                  | enabled  | expectedStatus
+      ${'SECRET_PUSH_PROTECTION'}          | ${'secretPushProtectionEnabled'}         | ${true}  | ${'SUCCESS'}
+      ${'SECRET_PUSH_PROTECTION'}          | ${'secretPushProtectionEnabled'}         | ${false} | ${'DEFAULT'}
+      ${'CONTAINER_SCANNING_FOR_REGISTRY'} | ${'containerScanningForRegistryEnabled'} | ${true}  | ${'SUCCESS'}
+      ${'CONTAINER_SCANNING_FOR_REGISTRY'} | ${'containerScanningForRegistryEnabled'} | ${false} | ${'DEFAULT'}
+    `('$analyzer', ({ analyzer, propKey, enabled, expectedStatus }) => {
+      it(`returns status ${expectedStatus} when ${propKey} is ${enabled}`, () => {
+        createComponent({
+          props: {
+            [propKey]: enabled,
+            analyzerStatuses: [],
+          },
+        });
+
+        const result = wrapper.vm.getRelevantScannerData([analyzer]);
+        expect(result).toEqual([{ analyzerType: analyzer, status: expectedStatus }]);
+      });
     });
   });
 });

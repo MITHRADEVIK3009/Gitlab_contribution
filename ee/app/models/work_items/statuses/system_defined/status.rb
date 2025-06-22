@@ -8,8 +8,8 @@ module WorkItems
         include ActiveModel::Attributes
         include ActiveRecord::FixedItemsModel::Model
         include GlobalID::Identification
-        include WorkItems::Statuses::SharedConstants
         include WorkItems::Statuses::Status
+        include ::WorkItems::ConfigurableStatus
 
         ITEMS = [
           {
@@ -77,16 +77,20 @@ module WorkItems
           lifecycle.has_status_id?(id)
         end
 
-        def icon_name
-          CATEGORY_ICONS[category]
+        def converted_status_in_namespace(namespace)
+          return self if namespace.converted_statuses.blank?
+
+          namespace.converted_statuses.find do |s|
+            s.converted_from_system_defined_status_identifier == id
+          end
+        end
+
+        def description
+          nil
         end
 
         def matches_name?(other_name)
           name.casecmp(other_name) == 0
-        end
-
-        def state
-          CATEGORIES_STATE.find { |state, categories| state if categories.include?(category.to_sym) }&.first
         end
       end
     end

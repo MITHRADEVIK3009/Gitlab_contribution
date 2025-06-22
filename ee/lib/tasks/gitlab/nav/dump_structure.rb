@@ -15,6 +15,7 @@ module Tasks
             # Turn features on that impact the list of items rendered
             can_view_pipeline_editor: true,
             learn_gitlab_enabled: true,
+            show_get_started_menu: true,
             show_discover_group_security: true,
             show_discover_project_security: true,
             show_security_dashboard: true,
@@ -50,7 +51,7 @@ module Tasks
             **@context_defaults
           ))
           panels << Sidebars::Organizations::Panel.new(Sidebars::Context.new(
-            container: Organizations::Organization.first,
+            container: @user.organizations.first,
             **@context_defaults
           ))
           panels << Sidebars::Admin::Panel.new(Sidebars::Context.new(
@@ -59,7 +60,7 @@ module Tasks
           ))
           panels << Sidebars::Explore::Panel.new(Sidebars::Context.new(
             container: nil,
-            current_organization: Organizations::Organization.first,
+            current_organization: @user.organizations.first,
             **@context_defaults
           ))
 

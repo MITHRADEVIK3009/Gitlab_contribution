@@ -74,11 +74,11 @@ RSpec.describe MergeRequests::ApprovalRule, type: :model, feature_category: :cod
   describe 'associations' do
     # Multiple groups associations
     it { is_expected.to have_many(:approval_rules_groups) }
-    it { is_expected.to have_many(:groups).through(:approval_rules_groups) }
+    it { is_expected.to have_many(:source_groups).through(:approval_rules_groups) }
 
     # Single group associations
     it { is_expected.to have_one(:approval_rules_group).inverse_of(:approval_rule) }
-    it { is_expected.to have_one(:group).through(:approval_rules_group) }
+    it { is_expected.to have_one(:source_group).through(:approval_rules_group) }
 
     # Multiple projects associations
     it { is_expected.to have_many(:approval_rules_projects) }
@@ -280,6 +280,12 @@ RSpec.describe MergeRequests::ApprovalRule, type: :model, feature_category: :cod
     end
   end
 
+  describe '#groups' do
+    it 'returns the same result as approver_groups' do
+      expect(rule.groups).to eq(rule.approver_groups)
+    end
+  end
+
   describe '#source_rule' do
     it 'returns nil' do
       expect(rule.source_rule).to be_nil
@@ -307,6 +313,18 @@ RSpec.describe MergeRequests::ApprovalRule, type: :model, feature_category: :cod
   describe '#report_type' do
     it 'is nil' do
       expect(rule.report_type).to be_nil
+    end
+  end
+
+  it_behaves_like '#editable_by_user?' do
+    let(:merge_request) { create(:merge_request, :unique_branches, source_project: project, target_project: project) }
+    let(:approval_rule) { create(:merge_requests_approval_rule, merge_request: merge_request, project_id: project.id) }
+    let(:any_approver_rule) do
+      build(:merge_requests_approval_rule, rule_type: :any_approver, merge_request: merge_request)
+    end
+
+    let(:code_owner_rule) do
+      build(:merge_requests_approval_rule, rule_type: :code_owner, merge_request: merge_request)
     end
   end
 end

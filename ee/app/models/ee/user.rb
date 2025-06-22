@@ -59,6 +59,7 @@ module EE
         :onboarding_status_initial_registration_type, :onboarding_status_initial_registration_type=,
         :onboarding_status_glm_content, :onboarding_status_glm_content=,
         :onboarding_status_glm_source, :onboarding_status_glm_source=,
+        :onboarding_status_version, :onboarding_status_version=,
         :onboarding_status_joining_project, :onboarding_status_joining_project=, :onboarding_status_role, :onboarding_status_role=, :onboarding_status_role_name,
         :enterprise_group, :enterprise_group=,
         :enterprise_group_id, :enterprise_group_id=, :enterprise_group_associated_at, :enterprise_group_associated_at=,
@@ -113,6 +114,7 @@ module EE
 
       has_many :group_scim_identities, class_name: 'GroupScimIdentity'
       has_many :instance_scim_identities, -> { where(group_id: nil) }, class_name: 'ScimIdentity'
+      has_many :scim_group_memberships, -> { where(group_id: nil) }, class_name: 'Authn::ScimGroupMembership'
 
       has_many :board_preferences, class_name: 'BoardUserPreference', inverse_of: :user
 
@@ -148,10 +150,14 @@ module EE
       has_many :country_access_logs, class_name: 'Users::CountryAccessLog', inverse_of: :user
 
       has_one :pipl_user, class_name: 'ComplianceManagement::PiplUser'
+
       has_one :user_admin_role, class_name: 'Authz::UserAdminRole'
       has_one :admin_role, through: :user_admin_role
 
-      has_many :user_member_roles, class_name: 'Users::UserMemberRole'
+      # TODO: remove as part of https://gitlab.com/groups/gitlab-org/-/epics/17390
+      has_one :user_member_role, class_name: 'Users::UserMemberRole'
+      has_one :member_role, class_name: 'MemberRole', through: :user_member_role
+
       has_many :user_group_member_roles, inverse_of: :user, class_name: 'Authz::UserGroupMemberRole'
 
       has_many :ai_conversation_threads, class_name: 'Ai::Conversation::Thread', foreign_key: :user_id
@@ -244,22 +250,6 @@ module EE
       def find_by_smartcard_identity(certificate_subject, certificate_issuer)
         joins(:smartcard_identities)
           .find_by(smartcard_identities: { subject: certificate_subject, issuer: certificate_issuer })
-      end
-
-      # Limits the users to those who have an identity that belongs to
-      # the given SAML Provider
-      def limit_to_saml_provider(saml_provider_id)
-        if saml_provider_id
-          group_id = SamlProvider.select(:group_id).find(saml_provider_id).group_id
-          saml_users = joins(:identities).where(identities: { saml_provider_id: saml_provider_id })
-          service_accounts =
-            service_account.joins(:user_detail).where(user_detail: { provisioned_by_group_id: group_id })
-
-          union = ::Gitlab::SQL::Union.new([saml_users, service_accounts]).to_sql
-          ::User.from("(#{union}) #{::User.table_name}")
-        else
-          all
-        end
       end
 
       def billable

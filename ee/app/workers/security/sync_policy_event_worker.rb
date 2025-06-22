@@ -80,7 +80,7 @@ module Security
 
     def sync_rules_for_group(configuration, group, event)
       delay = 0
-      group.all_project_ids.each_batch do |projects|
+      group.all_project_ids_with_csp_in_batches do |projects|
         projects.each do |project|
           sync_rules_for_project(configuration, project, event, delay)
         end
@@ -131,7 +131,7 @@ module Security
     def sync_project_policy(project, security_policy_id, event)
       Security::SyncProjectPolicyWorker.perform_async(
         project.id, security_policy_id, {},
-        { event: { event_type: event.class.name, data: event.data } }
+        { event: { event_type: event.class.name, data: event.data } }.deep_stringify_keys
       )
     end
   end

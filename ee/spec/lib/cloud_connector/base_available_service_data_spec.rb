@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe CloudConnector::BaseAvailableServiceData, feature_category: :cloud_connector do
+RSpec.describe CloudConnector::BaseAvailableServiceData, feature_category: :plan_provisioning do
   let(:namespace) { active_gitlab_purchase.namespace }
   let(:service_name) { :my_service }
   let_it_be(:cut_off_date) { 1.day.ago }
@@ -32,68 +32,6 @@ RSpec.describe CloudConnector::BaseAvailableServiceData, feature_category: :clou
       let_it_be(:cut_off_date) { 1.day.from_now }
 
       it { is_expected.to be true }
-    end
-  end
-
-  describe '#add_on_purchases' do
-    context 'when namespace is passed' do
-      subject(:add_on_purchases) { service_data.add_on_purchases(namespace) }
-
-      it 'requests active add-on purchases for add-on names and namespace' do
-        expect(GitlabSubscriptions::AddOnPurchase).to(
-          receive(:for_active_add_ons).with(['code_suggestions'], resource: namespace)
-        ).and_return([active_gitlab_purchase])
-
-        expect(add_on_purchases).to match_array([active_gitlab_purchase])
-      end
-    end
-
-    context 'when namespace is not passed' do
-      subject(:add_on_purchases) { service_data.add_on_purchases }
-
-      it 'requests active add-on purchases for add-on names and no namespace' do
-        expect(GitlabSubscriptions::AddOnPurchase).to(
-          receive(:for_active_add_ons).with(['code_suggestions'], resource: nil)
-        ).and_return([active_gitlab_purchase])
-
-        expect(add_on_purchases).to match_array([active_gitlab_purchase])
-      end
-    end
-
-    context 'when cloud_connector_new_purchase_lookup feature is disabled' do
-      subject(:add_on_purchases) { service_data.add_on_purchases(namespace) }
-
-      before do
-        stub_feature_flags(cloud_connector_new_purchase_lookup: false)
-      end
-
-      context 'when the add_on is purchased and active for a namespace' do
-        it { is_expected.to match_array([active_gitlab_purchase]) }
-      end
-
-      context 'when the add_on is purchased and active for a parent namespace' do
-        let(:namespace) { create(:group, parent: active_gitlab_purchase.namespace) }
-
-        it { is_expected.to match_array([active_gitlab_purchase]) }
-
-        context 'when provided add-on name is code_suggestions' do
-          let_it_be(:purchased_add_ons) { %w[code_suggestions] }
-
-          it { is_expected.to match_array([active_gitlab_purchase]) }
-        end
-      end
-
-      context 'when the add_on is purchased but expired' do
-        let(:namespace) { expired_gitlab_purchase.namespace }
-
-        it { is_expected.to match_array([]) }
-      end
-
-      context 'when the add_on purchase has no namespace' do
-        let(:namespace) { nil }
-
-        it { is_expected.to match_array([active_gitlab_purchase]) }
-      end
     end
   end
 

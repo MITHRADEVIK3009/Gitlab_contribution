@@ -49,11 +49,12 @@ module API
           end
 
           def start_workflow_params(workflow_id)
+            oauth_token = params[:use_service_account] ? composite_identity_token : gitlab_oauth_token
             {
               goal: params[:goal],
               workflow_definition: params[:workflow_definition],
               workflow_id: workflow_id,
-              workflow_oauth_token: gitlab_oauth_token.plaintext_token,
+              workflow_oauth_token: oauth_token.plaintext_token,
               workflow_service_token: duo_workflow_token[:token],
               use_service_account: params[:use_service_account]
             }
@@ -62,7 +63,8 @@ module API
           def gitlab_oauth_token
             gitlab_oauth_token_result = ::Ai::DuoWorkflows::CreateOauthAccessTokenService.new(
               current_user: current_user,
-              organization: ::Current.organization
+              organization: ::Current.organization,
+              workflow_definition: params[:workflow_definition]
             ).execute
 
             if gitlab_oauth_token_result[:status] == :error
@@ -70,6 +72,15 @@ module API
             end
 
             gitlab_oauth_token_result[:oauth_access_token]
+          end
+
+          def composite_identity_token
+            composite_oauth_token_result = ::Ai::DuoWorkflows::CreateCompositeOauthAccessTokenService.new(
+              current_user: current_user,
+              organization: ::Current.organization
+            ).execute
+
+            composite_oauth_token_result[:oauth_access_token]
           end
 
           def duo_workflow_token
@@ -111,6 +122,8 @@ module API
             optional :use_service_account, type: Boolean,
               desc: 'Optional parameter to start the workflow CI pipeline using a service account.',
               documentation: { example: true }
+            optional :image, type: String, desc: 'Container image to use for running the workflow in CI pipeline.',
+              documentation: { example: 'registry.gitlab.com/gitlab-org/duo-workflow/custom-image:latest' }
           end
         end
 
@@ -169,6 +182,31 @@ module API
 
                 present access, with: Grape::Presenters::Presenter
               end
+            end
+
+            get :ws do
+              forbidden! if Feature.disabled?(:duo_workflow_workhorse, current_user)
+
+              authorize_feature_flag!
+
+              require_gitlab_workhorse!
+
+              status :ok
+              content_type Gitlab::Workhorse::INTERNAL_API_CONTENT_TYPE
+
+              push_feature_flags
+
+              headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
+                'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token
+              )
+
+              {
+                DuoWorkflow: {
+                  Headers: headers,
+                  ServiceURI: Gitlab::DuoWorkflow::Client.url,
+                  Secure: Gitlab::DuoWorkflow::Client.secure?
+                }
+              }
             end
 
             namespace :workflows do

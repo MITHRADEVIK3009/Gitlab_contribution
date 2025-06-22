@@ -10,11 +10,16 @@ export const UNBLOCK_RULES_TEXT = s__(
   'ScanResultPolicy|Make approval rules optional using execution policies',
 );
 
+export const NAME = 'name';
+export const PATTERN = 'pattern';
+export const SOURCE = 'source';
+export const TARGET = 'target';
+
 export const ROLES = 'roles';
 export const GROUPS = 'groups';
 export const ACCOUNTS = 'accounts';
 export const TOKENS = 'tokens';
-export const SOURCE_BRANCH_PATTERNS = 'source_branch_patterns';
+export const SOURCE_BRANCH_PATTERNS = 'branches';
 
 export const EXCEPTIONS_FULL_OPTIONS_MAP = {
   [ROLES]: {

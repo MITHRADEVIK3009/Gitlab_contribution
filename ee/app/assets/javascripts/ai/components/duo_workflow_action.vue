@@ -11,6 +11,12 @@ export default {
   components: {
     GlButton,
   },
+  inject: {
+    currentRef: {
+      default: null,
+      type: String,
+    },
+  },
   props: {
     projectId: {
       type: Number,
@@ -43,9 +49,18 @@ export default {
       type: String,
       required: true,
     },
+    promptValidatorRegex: {
+      type: RegExp,
+      required: false,
+      default: null,
+    },
   },
   methods: {
     startWorkflow() {
+      if (this.promptValidatorRegex && !this.promptValidatorRegex.test(this.goal)) {
+        this.$emit('prompt-validation-error', this.goal);
+        return;
+      }
       const requestData = {
         project_id: this.projectId,
         start_workflow: true,
@@ -54,9 +69,15 @@ export default {
         agent_privileges: this.agentPrivileges,
       };
 
+      if (this.currentRef) {
+        requestData.source_branch = this.currentRef;
+      }
+
       axios
         .post(this.duoWorkflowInvokePath, requestData)
         .then(({ data }) => {
+          this.$emit('agent-flow-started', data);
+
           createAlert({
             message: __(`Workflow started successfully`),
             captureError: true,

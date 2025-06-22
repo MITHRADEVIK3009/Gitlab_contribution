@@ -188,6 +188,18 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
         it { is_expected.to match(hash_including({ licensed_user_count: seats.to_s })) }
       end
     end
+
+    describe 'Seat control' do
+      it { is_expected.to match(hash_including({ seat_control: ApplicationSetting::SEAT_CONTROL_OFF.to_s })) }
+
+      context 'when the feature is not available' do
+        before do
+          stub_licensed_features(seat_control: false)
+        end
+
+        it { is_expected.to match(hash_including({ seat_control: '' })) }
+      end
+    end
   end
 
   describe '.git_abuse_rate_limit_data', feature_category: :insider_threat do
@@ -373,10 +385,18 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
         selector = 'input[type="text"][name="application_setting[zoekt_lost_node_threshold]"]' \
           "[value=\"#{Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD}\"]"
         expect(result[7]).to have_selector(selector)
-        expect(result[8]).to have_selector('label', text: _('Retry interval for failed namespaces'))
+        expect(result[8]).to have_selector('label', text: _('Indexing timeout per project'))
+        selector = 'input[type="text"][name="application_setting[zoekt_indexing_timeout]"]' \
+          "[value=\"#{Search::Zoekt::Settings::DEFAULT_INDEXING_TIMEOUT}\"]"
+        expect(result[9]).to have_selector(selector)
+        expect(result[10]).to have_selector('label', text: _('Maximum number of files per project to be indexed'))
+        selector = 'input[type="number"][name="application_setting[zoekt_maximum_files]"]' \
+          "[value=\"#{Search::Zoekt::Settings::DEFAULT_MAXIMUM_FILES}\"]"
+        expect(result[11]).to have_selector(selector)
+        expect(result[12]).to have_selector('label', text: _('Retry interval for failed namespaces'))
         selector = 'input[type="text"][name="application_setting[zoekt_rollout_retry_interval]"]' \
           "[value=\"#{Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL}\"]"
-        expect(result[9]).to have_selector(selector)
+        expect(result[13]).to have_selector(selector)
       end
     end
 

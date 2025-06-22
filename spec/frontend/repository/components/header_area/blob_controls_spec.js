@@ -5,6 +5,7 @@ import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
+import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import { logError } from '~/lib/logger';
 import { visitUrl } from '~/lib/utils/url_utility';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -41,6 +42,9 @@ jest.mock('~/lib/utils/common_utils', () => ({
   isLoggedIn: jest.fn().mockReturnValue(true),
 }));
 jest.mock('~/sentry/sentry_browser_wrapper');
+jest.mock('~/behaviors/shortcuts/shortcuts_toggle', () => ({
+  shouldDisableShortcuts: () => false,
+}));
 
 describe('Blob controls component', () => {
   let router;
@@ -110,6 +114,9 @@ describe('Blob controls component', () => {
         glFeatures,
         currentRef: refMock,
       },
+      directives: {
+        GlTooltip: createMockDirective('gl-tooltip'),
+      },
       propsData: {
         projectPath,
         projectIdAsNumber: 1,
@@ -166,6 +173,16 @@ describe('Blob controls component', () => {
 
     it('does not render on mobile layout', () => {
       expect(findFindButton().classes()).toContain('gl-hidden', 'sm:gl-inline-flex');
+    });
+
+    it('correctly formats tooltip', () => {
+      const tooltip = getBinding(findFindButton().element, 'gl-tooltip');
+
+      expect(findFindButton().attributes('aria-keyshortcuts')).toBe('t');
+      expect(findFindButton().attributes('title')).toBe(
+        'Go to find file <kbd class="flat gl-ml-1" aria-hidden="true">t</kbd>',
+      );
+      expect(tooltip).toBeDefined();
     });
 
     it('triggers a `focusSearchFile` shortcut when the findFile button is clicked', () => {
@@ -236,9 +253,17 @@ describe('Blob controls component', () => {
   });
 
   describe('WebIdeLink component', () => {
-    it('renders the WebIdeLink component with the correct props', () => {
+    it('renders the WebIdeLink component with the correct props', async () => {
+      const blobOverwriteResolver = overrideBlobControlsResolver({
+        simpleViewer: {
+          ...blobControlsDataMock.repository.blobs.nodes[0].simpleViewer,
+          fileType: 'text',
+        },
+      });
+      await createComponent({
+        blobControlsResolver: blobOverwriteResolver,
+      });
       expect(findWebIdeLink().props()).toMatchObject({
-        showEditButton: false,
         editUrl: 'https://edit/blob/path/file.js',
         webIdeUrl: 'https://ide/blob/path/file.js',
         needsToFork: false,
@@ -249,42 +274,37 @@ describe('Blob controls component', () => {
         isGitpodEnabledForInstance: true,
         isGitpodEnabledForUser: true,
         disabled: false,
+        customTooltipText: '',
       });
     });
 
-    it('disables the WebIdeLink component when file is LFS', async () => {
-      const blobOverwriteResolver = overrideBlobControlsResolver({
-        storedExternally: true,
-        externalStorage: 'lfs',
+    describe('when project query has errors', () => {
+      it('disables the WebIdeLink component with appropriate tooltip', async () => {
+        await createComponent({ blobControlsResolver: blobControlsErrorResolver });
+
+        expect(findWebIdeLink().props('disabled')).toBe(true);
+        expect(findWebIdeLink().props('customTooltipText')).toBe(
+          'An error occurred while loading file controls. Refresh the page.',
+        );
       });
-      await createComponent({
-        blobControlsResolver: blobOverwriteResolver,
-      });
-      expect(findWebIdeLink().props('disabled')).toBe(true);
     });
 
-    it('does not render WebIdeLink component if file is archived', async () => {
-      const blobOverwriteResolver = overrideBlobControlsResolver({
-        ...blobControlsDataMock.repository.blobs.nodes[0],
-        archived: true,
-      });
-      await createComponent({
-        blobControlsResolver: blobOverwriteResolver,
-      });
+    describe.each`
+      description           | overrides                                                                | expectedTooltip
+      ${'file is archived'} | ${{ ...blobControlsDataMock.repository.blobs.nodes[0], archived: true }} | ${'You cannot edit files in archived projects'}
+      ${'file is LFS'}      | ${{ storedExternally: true, externalStorage: 'lfs' }}                    | ${'You cannot edit files stored in LFS'}
+    `('when $description', ({ overrides, expectedTooltip }) => {
+      it('disables the WebIdeLink component with appropriate tooltip', async () => {
+        const customBlobControlsResolver = (() => {
+          return overrideBlobControlsResolver(overrides);
+        })();
+        await createComponent({
+          blobControlsResolver: customBlobControlsResolver,
+        });
 
-      expect(findWebIdeLink().exists()).toBe(false);
-    });
-
-    it('does not render WebIdeLink component if file is not editable', async () => {
-      const blobOverwriteResolver = overrideBlobControlsResolver({
-        ...blobControlsDataMock.repository.blobs.nodes[0],
-        editBlobPath: '',
+        expect(findWebIdeLink().props('disabled')).toBe(true);
+        expect(findWebIdeLink().props('customTooltipText')).toBe(expectedTooltip);
       });
-      await createComponent({
-        blobControlsResolver: blobOverwriteResolver,
-      });
-
-      expect(findWebIdeLink().exists()).toBe(false);
     });
 
     describe('when can modify blob', () => {
@@ -423,7 +443,7 @@ describe('Blob controls component', () => {
         await createComponent(resolverParam);
 
         expect(createAlert).toHaveBeenCalledWith({
-          message: 'An error occurred while loading the blob controls.',
+          message: 'An error occurred while loading file controls. Refresh the page.',
         });
         expect(logError).toHaveBeenCalledWith(loggedError, mockError);
         expect(Sentry.captureException).toHaveBeenCalledWith(mockError);

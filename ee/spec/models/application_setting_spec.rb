@@ -140,7 +140,8 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         zoekt_rollout_batch_size: 32,
         zoekt_rollout_retry_interval: Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL,
         zoekt_lost_node_threshold: Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD,
-        zoekt_search_enabled: false
+        zoekt_search_enabled: false,
+        enforce_pipl_compliance: true
       )
     end
   end
@@ -165,6 +166,10 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.to allow_value(nil).for(:custom_project_templates_group_id) }
 
       it { is_expected.not_to allow_value(nil).for(:observability_backend_ssl_verification_enabled) }
+    end
+
+    describe 'security_and_compliance_setting jsonb_column`s atrributes', feature_category: :compliance_management do
+      it { is_expected.to allow_values([true, false]).for(:enforce_pipl_compliance) }
     end
 
     describe 'elasticsearch', feature_category: :global_search do
@@ -894,7 +899,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
-    describe 'instance_level_ai_beta_features_enabled', feature_category: :cloud_connector do
+    describe 'instance_level_ai_beta_features_enabled', feature_category: :plan_provisioning do
       it { is_expected.to allow_values([true, false]).for(:instance_level_ai_beta_features_enabled) }
       it { is_expected.not_to allow_value(nil).for(:instance_level_ai_beta_features_enabled) }
     end
@@ -942,23 +947,53 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
+    describe 'zoekt_indexing_timeout' do
+      where(:zoekt_indexing_timeout, :is_valid) do
+        '1m'    | true
+        '2h'    | true
+        '30d'   | true
+        '1.5h'  | false
+        '0'     | false
+        '00'    | false
+        '30D'   | false
+        '5x'    | false
+        '5mm'   | false
+        '5md'   | false
+        '0m'    | false
+        '01d'   | false
+        '5'     | false
+        'm'     | false
+        '1m '   | false
+        ' 1m'   | false
+      end
+
+      with_them do
+        specify do
+          setting.zoekt_indexing_timeout = zoekt_indexing_timeout
+
+          expect(setting.valid?).to eq(is_valid)
+        end
+      end
+    end
+
     describe 'zoekt_rollout_retry_interval' do
       where(:zoekt_rollout_retry_interval, :is_valid) do
-        '1m'  | true
-        '2h'  | true
-        '30d' | true
-        '0'   | true
-        '00'  | false
-        '30D' | false
-        '5x'  | false
-        '5mm' | false
-        '5md' | false
-        '0m'  | false
-        '01d' | false
-        '5'   | false
-        'm'   | false
-        '1m ' | false
-        ' 1m' | false
+        '1m'    | true
+        '2h'    | true
+        '30d'   | true
+        '0'     | true
+        '1.5h'  | false
+        '00'    | false
+        '30D'   | false
+        '5x'    | false
+        '5mm'   | false
+        '5md'   | false
+        '0m'    | false
+        '01d'   | false
+        '5'     | false
+        'm'     | false
+        '1m '   | false
+        ' 1m'   | false
       end
 
       with_them do

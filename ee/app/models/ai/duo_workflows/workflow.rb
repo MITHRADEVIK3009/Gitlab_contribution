@@ -5,6 +5,7 @@ module Ai
     class Workflow < ::ApplicationRecord
       include FromUnion
       include EachBatch
+      include Sortable
 
       self.table_name = :duo_workflows_workflows
 
@@ -18,6 +19,7 @@ module Ai
 
       validates :status, presence: true
       validates :goal, length: { maximum: 16_384 }
+      validates :image, length: { maximum: 2048 }, allow_blank: true
 
       validate :only_known_agent_priviliges
       validate :only_known_pre_approved_agent_privileges
@@ -26,9 +28,7 @@ module Ai
       scope :for_user_with_id!, ->(user_id, id) { find_by!(user_id: user_id, id: id) }
       scope :for_user, ->(user_id) { where(user_id: user_id) }
       scope :for_project, ->(project) { where(project: project) }
-      scope :with_stale_running, ->(time) {
-        with_status(:running).where(updated_at: ...time).order(updated_at: :asc, id: :asc)
-      }
+      scope :stale_since, ->(time) { where(updated_at: ...time).order(updated_at: :asc, id: :asc) }
 
       scope :with_workflow_definition, ->(definition) { where(workflow_definition: definition) }
       class AgentPrivileges

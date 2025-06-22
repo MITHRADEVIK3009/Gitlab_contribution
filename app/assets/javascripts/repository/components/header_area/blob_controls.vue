@@ -11,12 +11,7 @@ import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import initSourcegraph from '~/sourcegraph';
 import Shortcuts from '~/behaviors/shortcuts/shortcuts';
 import { shouldDisableShortcuts } from '~/behaviors/shortcuts/shortcuts_toggle';
-import { shortcircuitPermalinkButton } from '~/blob/utils';
-import {
-  keysFor,
-  START_SEARCH_PROJECT_FILE,
-  PROJECT_FILES_COPY_FILE_PERMALINK,
-} from '~/behaviors/shortcuts/keybindings';
+import { keysFor, START_SEARCH_PROJECT_FILE } from '~/behaviors/shortcuts/keybindings';
 import { sanitize } from '~/lib/dompurify';
 import { InternalEvents } from '~/tracking';
 import { FIND_FILE_BUTTON_CLICK, BLAME_BUTTON_CLICK } from '~/tracking/constants';
@@ -40,9 +35,9 @@ export default {
   i18n: {
     findFile: __('Find file'),
     blame: __('Blame'),
-    permalink: __('Permalink'),
-    permalinkTooltip: __('Go to permalink'),
-    errorMessage: __('An error occurred while loading the blob controls.'),
+    errorMessage: __('An error occurred while loading file controls. Refresh the page.'),
+    archivedProjectTooltip: __('You cannot edit files in archived projects'),
+    lfsFileTooltip: __('You cannot edit files stored in LFS'),
   },
   buttonClassList: 'sm:gl-w-auto gl-w-full sm:gl-mt-0 gl-mt-3',
   components: {
@@ -169,38 +164,18 @@ export default {
           this.blobInfo.simpleViewer?.fileType !== EMPTY_FILE)
       );
     },
-    rawPath() {
-      return this.blobInfo.externalStorageUrl || this.blobInfo.rawPath;
-    },
     shortcuts() {
-      const findFileKey = keysFor(START_SEARCH_PROJECT_FILE)[0];
-      const permalinkKey = keysFor(PROJECT_FILES_COPY_FILE_PERMALINK)[0];
-
       return {
-        findFile: findFileKey,
-        permalink: permalinkKey,
+        findFile: keysFor(START_SEARCH_PROJECT_FILE)[0],
       };
-    },
-    findFileShortcutKey() {
-      return this.shortcuts.findFile;
     },
     findFileTooltip() {
       if (shouldDisableShortcuts()) return null;
 
       const { description } = START_SEARCH_PROJECT_FILE;
-      return this.formatTooltipWithShortcut(description, this.shortcuts.findFile);
-    },
-    permalinkShortcutKey() {
-      return this.shortcuts.permalink;
-    },
-    permalinkTooltip() {
-      if (shouldDisableShortcuts()) return null;
+      const shortcutKey = this.shortcuts.findFile;
 
-      const description = this.$options.i18n.permalinkTooltip;
-      return this.formatTooltipWithShortcut(description, this.shortcuts.permalink);
-    },
-    showWebIdeLink() {
-      return !this.blobInfo.archived && this.blobInfo.editBlobPath;
+      return this.formatTooltipWithShortcut(description, shortcutKey);
     },
     shouldShowSingleFileEditorForkSuggestion() {
       return showSingleFileEditorForkSuggestion(
@@ -216,21 +191,43 @@ export default {
         this.blobInfo.canModifyBlobWithWebIde,
       );
     },
+    isWebIdeDisabled() {
+      return Object.values(this.webIdeDisabledReasons).some(
+        ({ condition }) => condition() === true,
+      );
+    },
+    webIdeDisabledTooltip() {
+      const disabledReason = Object.values(this.webIdeDisabledReasons).find((reason) =>
+        reason.condition(),
+      );
+
+      return disabledReason?.message ?? '';
+    },
+    webIdeDisabledReasons() {
+      return {
+        queryErrors: {
+          condition: () => this.hasProjectQueryErrors,
+          message: this.$options.i18n.errorMessage,
+        },
+        archived: {
+          condition: () => this.blobInfo.archived,
+          message: this.$options.i18n.archivedProjectTooltip,
+        },
+        lfs: {
+          condition: () => this.isUsingLfs,
+          message: this.$options.i18n.lfsFileTooltip,
+        },
+      };
+    },
   },
   watch: {
     blobInfo() {
       initSourcegraph();
-      this.$nextTick(() => {
-        this.initShortcuts();
-      });
     },
   },
   methods: {
     formatTooltipWithShortcut(description, key) {
       return sanitize(`${description} <kbd class="flat gl-ml-1" aria-hidden=true>${key}</kbd>`);
-    },
-    initShortcuts() {
-      shortcircuitPermalinkButton();
     },
     handleFindFile() {
       this.trackEvent(FIND_FILE_BUTTON_CLICK);
@@ -277,7 +274,8 @@ export default {
     />
     <gl-button
       v-gl-tooltip.html="findFileTooltip"
-      :aria-keyshortcuts="findFileShortcutKey"
+      :title="findFileTooltip"
+      :aria-keyshortcuts="shortcuts.findFile"
       data-testid="find"
       :class="[$options.buttonClassList, 'gl-hidden sm:gl-inline-flex']"
       @click="handleFindFile"
@@ -296,9 +294,8 @@ export default {
     </gl-button>
 
     <web-ide-link
-      v-if="showWebIdeLink && !hasProjectQueryErrors"
-      :show-edit-button="!isBinaryFileType"
       class="!gl-m-0"
+      :show-edit-button="!isBinaryFileType"
       :edit-url="blobInfo.editBlobPath"
       :web-ide-url="blobInfo.ideEditPath"
       :needs-to-fork="shouldShowSingleFileEditorForkSuggestion"
@@ -314,7 +311,8 @@ export default {
       :user-profile-enable-gitpod-path="currentUser && currentUser.profileEnableGitpodPath"
       is-blob
       disable-fork-modal
-      :disabled="isUsingLfs"
+      :disabled="isWebIdeDisabled"
+      :custom-tooltip-text="webIdeDisabledTooltip"
       @edit="onEdit"
     />
     <fork-suggestion-modal

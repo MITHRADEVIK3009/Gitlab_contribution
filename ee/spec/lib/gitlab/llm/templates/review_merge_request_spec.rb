@@ -101,40 +101,23 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
       expect(user_prompt).to include('This is updated content')
     end
 
-    context 'when duo_code_review_full_file feature flag is enabled' do
-      it 'includes the original file content introduction text' do
-        expect(user_prompt).to include("You will also be provided with the original content of modified files " \
-          "(before changes). Newly added files are not included as their full content is already in the diffs.")
-      end
-
-      it 'includes content for modified files' do
-        expect(user_prompt).to include('<full_file filename="UPDATED.md">')
-        expect(user_prompt).to include('<full_file filename="OTHER.md">')
-        expect(user_prompt).to include(files_content['UPDATED.md'])
-        expect(user_prompt).to include(files_content['OTHER.md'])
-      end
-
-      it 'formats file contents correctly' do
-        expected_format = files_content.map do |path, content|
-          %(<full_file filename="#{path}">\n#{content}\n</full_file>)
-        end.join("\n\n")
-        expect(user_prompt).to include(expected_format)
-      end
+    it 'includes the original file content introduction text' do
+      expect(user_prompt).to include("You will also be provided with the original content of modified files " \
+        "(before changes). Newly added files are not included as their full content is already in the diffs.")
     end
 
-    context 'when duo_code_review_full_file feature flag is disabled' do
-      before do
-        stub_feature_flags(duo_code_review_full_file: false)
-      end
+    it 'includes content for modified files' do
+      expect(user_prompt).to include('<full_file filename="UPDATED.md">')
+      expect(user_prompt).to include('<full_file filename="OTHER.md">')
+      expect(user_prompt).to include(files_content['UPDATED.md'])
+      expect(user_prompt).to include(files_content['OTHER.md'])
+    end
 
-      it 'does not include the full file content introduction text' do
-        expect(user_prompt).not_to include("You will also be provided with the original content of the file(s)")
-      end
-
-      it 'does not include full content for the files' do
-        expect(user_prompt).not_to include('<full_file filename="UPDATED.md">')
-        expect(user_prompt).not_to include('<full_file filename="OTHER.md">')
-      end
+    it 'formats file contents correctly' do
+      expected_format = files_content.map do |path, content|
+        %(<full_file filename="#{path}">\n#{content}\n</full_file>)
+      end.join("\n\n")
+      expect(user_prompt).to include(expected_format)
     end
   end
 
@@ -196,7 +179,8 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
           mr_description: mr_description,
           diff_lines: expected_diff_lines,
           full_file_intro: expected_full_file_intro,
-          full_content_section: expected_full_content_section
+          full_content_section: expected_full_content_section,
+          custom_instructions_section: ""
         })
       end
     end
@@ -207,17 +191,6 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
       let(:files_content) { {} }
       let(:expected_full_file_intro) { '' }
       let(:expected_full_content_section) { '' }
-
-      it_behaves_like 'builds prompt inputs'
-    end
-
-    context 'when duo_code_review_full_file feature flag disabled' do
-      let(:expected_full_file_intro) { '' }
-      let(:expected_full_content_section) { '' }
-
-      before do
-        stub_feature_flags(duo_code_review_full_file: false)
-      end
 
       it_behaves_like 'builds prompt inputs'
     end
@@ -284,6 +257,101 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
       end
 
       it_behaves_like 'builds prompt inputs'
+    end
+
+    context 'with custom instructions' do
+      let(:custom_instructions) do
+        [
+          {
+            name: 'Ruby Style Guide',
+            instructions: 'Follow Ruby style conventions and best practices',
+            glob_pattern: '*.rb'
+          },
+          {
+            name: 'Markdown Standards',
+            instructions: 'Check for proper markdown formatting and structure',
+            glob_pattern: '*.md'
+          },
+          {
+            name: 'Security Review',
+            instructions: 'Focus on security vulnerabilities and data validation',
+            glob_pattern: '*.rb'
+          }
+        ]
+      end
+
+      subject(:prompt_inputs) do
+        described_class.new(
+          mr_title: mr_title,
+          mr_description: mr_description,
+          diffs_and_paths: diffs_and_paths,
+          files_content: files_content,
+          user: user,
+          custom_instructions: custom_instructions
+        ).to_prompt_inputs
+      end
+
+      it 'formats custom instructions section correctly' do
+        expect(prompt_inputs[:custom_instructions_section]).to eq <<~SECTION
+          Custom Review Instructions:
+          <custom_instructions>
+          You must also apply the following custom review instructions. Each instruction specifies which files it applies to:
+
+          For files matching "*.rb" (Ruby Style Guide):
+          Follow Ruby style conventions and best practices
+
+          For files matching "*.md" (Markdown Standards):
+          Check for proper markdown formatting and structure
+
+          For files matching "*.rb" (Security Review):
+          Focus on security vulnerabilities and data validation
+
+          IMPORTANT: Only apply each custom instruction to files that match its specified pattern. If a file doesn't match any custom instruction pattern, only apply the standard review criteria.
+          </custom_instructions>
+        SECTION
+      end
+
+      context 'when multiple patterns exist for same instruction group' do
+        let(:custom_instructions) do
+          [
+            {
+              name: 'General Code Review',
+              instructions: 'Review for code quality and best practices',
+              glob_pattern: '*.rb'
+            },
+            {
+              name: 'General Code Review',
+              instructions: 'Check for performance optimizations and memory leaks',
+              glob_pattern: '**/*.rb'
+            }
+          ]
+        end
+
+        it 'treats each instruction individually even with same name' do
+          expect(prompt_inputs[:custom_instructions_section]).to eq <<~SECTION
+            Custom Review Instructions:
+            <custom_instructions>
+            You must also apply the following custom review instructions. Each instruction specifies which files it applies to:
+
+            For files matching "*.rb" (General Code Review):
+            Review for code quality and best practices
+
+            For files matching "**/*.rb" (General Code Review):
+            Check for performance optimizations and memory leaks
+
+            IMPORTANT: Only apply each custom instruction to files that match its specified pattern. If a file doesn't match any custom instruction pattern, only apply the standard review criteria.
+            </custom_instructions>
+          SECTION
+        end
+      end
+
+      context 'when custom instructions is empty' do
+        let(:custom_instructions) { [] }
+
+        it 'returns empty string for custom instructions section' do
+          expect(prompt_inputs[:custom_instructions_section]).to eq("")
+        end
+      end
     end
   end
 end

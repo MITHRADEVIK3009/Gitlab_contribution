@@ -44,6 +44,9 @@ export default {
     inviteWithCustomRoleEnabled: {
       default: false,
     },
+    groupName: {
+      default: '',
+    },
   },
   inheritAttrs: false,
   props: {
@@ -108,6 +111,11 @@ export default {
       required: false,
       default: false,
     },
+    hasErrorDuringInvite: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   apollo: {
     memberRoles: {
@@ -168,6 +176,10 @@ export default {
       return undefined;
     },
     showOverageModal() {
+      if (this.hasErrorDuringInvite) {
+        return false;
+      }
+
       return (
         this.willIncreaseOverage && this.overageMembersModalAvailable && !this.actualFeedbackMessage
       );
@@ -183,7 +195,7 @@ export default {
     modalInfo() {
       if (this.totalUserCount) {
         const infoText = overageModalInfoText(this.subscriptionSeats);
-        const infoWarning = overageModalInfoWarning(this.totalUserCount, this.name);
+        const infoWarning = overageModalInfoWarning(this.totalUserCount, this.groupName);
 
         return `${infoText} ${infoWarning}`;
       }

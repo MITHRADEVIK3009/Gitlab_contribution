@@ -4000,71 +4000,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#namespace_work_items_enabled?' do
-    let_it_be(:root_group) { create(:group) }
-    let_it_be(:sub_group) { create(:group, parent: root_group) }
-    let_it_be(:current_user) { create(:user) }
-    let(:group) { sub_group }
-
-    subject { group.namespace_work_items_enabled? }
-
-    context 'when all feature flags are enabled' do
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when namespace_level_work_items is disabled and work_item_epics is enabled at the root group' do
-      before do
-        stub_feature_flags(work_item_epics: root_group, namespace_level_work_items: false)
-      end
-
-      context 'when epics are available' do
-        before do
-          stub_licensed_features(epics: true)
-        end
-
-        context 'for a sub group' do
-          it { is_expected.to eq(true) }
-        end
-
-        context 'for the root group' do
-          let(:group) { root_group }
-
-          it { is_expected.to eq(true) }
-        end
-
-        context 'for group outside the hierarchy' do
-          let(:group) { create(:group) }
-
-          it { is_expected.to eq(false) }
-        end
-      end
-
-      context 'when epics are not available' do
-        before do
-          stub_licensed_features(epics: false)
-        end
-
-        it { is_expected.to eq(false) }
-      end
-    end
-
-    context 'when namespace_level_work_items is enabled and work_item_epics is disabled' do
-      before do
-        stub_feature_flags(work_item_epics: false, namespace_level_work_items: true)
-      end
-
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when namespace_level_work_items and work_item_epics feature flags are disabled' do
-      before do
-        stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
-      end
-
-      it { is_expected.to eq(false) }
-    end
-  end
-
   describe '#share_with_group_lock' do
     let_it_be_with_refind(:group) { create(:group) }
     let(:settings) { group.namespace_settings }
@@ -4103,38 +4038,19 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   end
 
   describe '#work_item_epics_enabled?' do
-    let_it_be(:root_group) { create(:group) }
-    let_it_be(:group) { create(:group, parent: root_group) }
-    let_it_be(:user) { create(:user) }
+    let_it_be(:group) { build(:group) }
 
     subject { group.work_item_epics_enabled? }
 
-    before do
-      stub_feature_flags(work_item_epics: root_group)
-      stub_licensed_features(epics: true)
-    end
+    context 'when license is available' do
+      before do
+        stub_licensed_features(epics: true)
+      end
 
-    context 'when all conditions are met' do
       it { is_expected.to be true }
     end
 
-    context 'when work_item_epics feature flag is disabled' do
-      before do
-        stub_feature_flags(work_item_epics: false)
-      end
-
-      it { is_expected.to be false }
-    end
-
-    context 'when work_item_epics enabled for the sub group' do
-      before do
-        stub_feature_flags(work_item_epics: group)
-      end
-
-      it { is_expected.to be false }
-    end
-
-    context 'when epics is not a licensed feature' do
+    context 'when license is unavailable' do
       before do
         stub_licensed_features(epics: false)
       end
@@ -4228,7 +4144,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     subject(:can_manage_extensions_marketplace_for_enterprise_users?) { group.can_manage_extensions_marketplace_for_enterprise_users? }
 
-    where(:group, :licensed_feature_available, :feature_flags_enabled, :expected) do
+    where(:group, :licensed_feature_available, :settings_enabled, :expected) do
       ref(:root_group)  | true  | true  | true
       ref(:child_group) | true  | true  | false
       ref(:root_group)  | false | true  | false
@@ -4237,7 +4153,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     with_them do
       before do
-        allow(::WebIde::ExtensionMarketplace).to receive(:feature_enabled_for_any_user?).and_return(feature_flags_enabled)
+        allow(::WebIde::ExtensionMarketplace).to receive(:feature_enabled_from_application_settings?).and_return(settings_enabled)
         stub_licensed_features(disable_extensions_marketplace_for_enterprise_users: licensed_feature_available)
       end
 
@@ -4304,7 +4220,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     with_them do
       before do
         group.update!(enterprise_users_extensions_marketplace_enabled: value)
-        allow(::WebIde::ExtensionMarketplace).to receive(:feature_enabled_for_any_user?).and_return(true)
+        allow(::WebIde::ExtensionMarketplace).to receive(:feature_enabled_from_application_settings?).and_return(true)
         stub_licensed_features(disable_extensions_marketplace_for_enterprise_users: licensed_feature_available)
       end
 

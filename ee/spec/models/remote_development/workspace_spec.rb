@@ -58,6 +58,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
 
     context "for has_one" do
       it { is_expected.to have_one(:agentk_state) }
+      it { is_expected.to have_one(:workspace_token) }
     end
 
     context "for belongs_to" do
@@ -168,11 +169,11 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
         context "when desired_state changes to Running" do
           it "triggers the event" do
             expect(workspace).to receive(:track_started_workspace)
-            workspace.update!(desired_state: "Running")
+            workspace.update!(desired_state: states_module::RUNNING)
           end
 
           it "triggers internal event with new label on new record" do
-            expect { workspace.update!(desired_state: "Running") }
+            expect { workspace.update!(desired_state: states_module::RUNNING) }
               .to trigger_internal_events("track_started_workspaces")
               .with(user: user, project: project, additional_properties: {
                 label: "new"
@@ -182,7 +183,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
 
           it "triggers internal event with existing label on existing record" do
             workspace.save!(desired_state: "Stopped")
-            expect { workspace.update!(desired_state: "Running") }
+            expect { workspace.update!(desired_state: states_module::RUNNING) }
               .to trigger_internal_events("track_started_workspaces")
               .with(user: user, project: project, additional_properties: {
                 label: "existing"
@@ -193,7 +194,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
 
         context "when desired_state changes to a value other than Running" do
           it "does not trigger the event and metric" do
-            expect { workspace.update!(desired_state: "Stopped") }
+            expect { workspace.update!(desired_state: states_module::STOPPED) }
               .to not_trigger_internal_events("track_started_workspaces")
               .and not_increment_usage_metrics('counts.count_total_workspaces_started')
           end
@@ -739,22 +740,6 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
   end
 
   describe "methods" do
-    describe "#desired_state_running?" do
-      let(:desired_state) { states_module::RUNNING }
-
-      it "returns true if desired state is terminated" do
-        expect(workspace.desired_state_running?).to be true
-      end
-    end
-
-    describe "#desired_state_terminated?" do
-      let(:desired_state) { states_module::TERMINATED }
-
-      it "returns true if desired state is terminated" do
-        expect(workspace.desired_state_terminated?).to be true
-      end
-    end
-
     describe "#url" do
       before do
         workspace.send(:set_workspaces_agent_config_version)

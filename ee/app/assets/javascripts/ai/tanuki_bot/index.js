@@ -31,7 +31,7 @@ export const initTanukiBotChatDrawer = () => {
 
   return new Vue({
     el,
-    store,
+    store: store(),
     apolloProvider,
     render(createElement) {
       return createElement(TanukiBotChatApp, {

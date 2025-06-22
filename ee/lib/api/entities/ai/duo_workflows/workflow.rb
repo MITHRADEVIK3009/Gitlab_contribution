@@ -14,6 +14,7 @@ module API
           expose :workflow_definition
           expose :status_name, as: :status
           expose :allow_agent_to_request_user
+          expose :image
 
           def agent_privileges_names
             object.agent_privileges.map do |privilege|
@@ -29,6 +30,10 @@ module API
 
           expose :workload do |_, opts|
             opts[:workload]
+          end
+
+          expose :mcp_enabled do |workflow|
+            workflow.project.root_ancestor.duo_workflow_mcp_enabled
           end
         end
       end

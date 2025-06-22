@@ -7,10 +7,13 @@ module Gitlab
         class ReviewMergeRequest < Base
           extend ::Gitlab::Utils::Override
           include Gitlab::Utils::StrongMemoize
+          include Gitlab::InternalEventsTracking
 
           DRAFT_NOTES_COUNT_LIMIT = 50
           PRIORITY_THRESHOLD = 3
+          LINE_MATCH_THRESHOLD = 3
           UNIT_PRIMITIVE = 'review_merge_request'
+          CUSTOM_INSTRUCTIONS_FILE_PATH = '.gitlab/duo/mr-review-instructions.yaml'
           COMMENT_METRICS = %i[
             total_comments
             p1_comments
@@ -18,6 +21,7 @@ module Gitlab
             p3_comments
             comments_with_valid_path
             comments_with_valid_line
+            comments_line_matched_by_content
             created_draft_notes
           ].freeze
 
@@ -61,6 +65,8 @@ module Gitlab
             update_review_state('review_started')
 
             if merge_request.ai_reviewable_diff_files.blank?
+              log_duo_code_review_internal_event('find_nothing_to_review_duo_code_review_on_mr')
+
               update_progress_note(self.class.nothing_to_review_msg)
             else
               perform_review
@@ -68,6 +74,8 @@ module Gitlab
 
           rescue StandardError => error
             Gitlab::ErrorTracking.track_exception(error, unit_primitive: UNIT_PRIMITIVE)
+
+            log_duo_code_review_internal_event('encounter_duo_code_review_error_during_review')
 
             update_progress_note(self.class.error_msg, with_todo: true) if progress_note.present?
 
@@ -82,19 +90,31 @@ module Gitlab
             @prompt_inputs
           end
 
+          # required for model switching
+          override :root_namespace
+          def root_namespace
+            merge_request.target_project.root_ancestor
+          end
+
           private
 
           attr_reader :progress_note
 
           override :prompt_version
           def prompt_version
-            version = '1.0.0' # Claude 3.7 Sonnet
-
-            if Feature.enabled?(:duo_code_review_claude_4_0_rollout, user)
-              version = '1.1.0' # Claude 4.0 Sonnet
+            # For specific customers, we want to use Claude 3.5 Sonnet for Duo Code Reviews
+            # It uses the `use_claude_code_completion` feature flag because
+            # it is tied to the usage of Claude models for AI features, so it is apt to use it here
+            # as well. This check can be removed once we have enabled model switching.
+            if Feature.enabled?(:use_claude_code_completion, root_namespace)
+              '0.9.0' # Claude 3.5 Sonnet
+            elsif duo_code_review_custom_instructions_enabled?
+              '1.2.0' # Claude 4.0 Sonnet with custom instructions
+            elsif Feature.enabled?(:duo_code_review_claude_4_0_rollout, user)
+              '1.1.0' # Claude 4.0 Sonnet
+            else
+              '1.0.0' # Claude 3.7 Sonnet
             end
-
-            version
           end
 
           def user
@@ -109,6 +129,8 @@ module Gitlab
             diff_files = merge_request.ai_reviewable_diff_files
 
             if diff_files.blank?
+              log_duo_code_review_internal_event('find_nothing_to_review_duo_code_review_on_mr')
+
               update_progress_note(self.class.nothing_to_review_msg)
 
               return
@@ -120,6 +142,8 @@ module Gitlab
 
             if @draft_notes_by_priority.empty?
               update_progress_note(review_summary, with_todo: true)
+
+              log_duo_code_review_internal_event('find_no_issues_duo_code_review_after_review')
             else
               publish_draft_notes
             end
@@ -135,18 +159,18 @@ module Gitlab
               diffs_and_paths[diff_file.new_path] = diff_file.raw_diff
               # Skip newly added files and deleted files since their full content is already in the diff
               next if diff_file.new_file? || diff_file.deleted_file?
-              next unless include_file_content?
 
               content = diff_file.old_blob&.data
               files_content[diff_file.new_path] = content if content.present?
             end
 
             response = process_review_with_retry(diffs_and_paths, files_content)
-            return if note_not_required?(response)
+            if note_not_required?(response)
+              log_duo_code_review_internal_event('encounter_duo_code_review_error_during_review')
+              return
+            end
 
-            # TODO: move the file to ::Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::ResponseBodyParser
-            parsed_body = ::Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::ResponseBodyParser
-              .new(response.response_body)
+            parsed_body = ResponseBodyParser.new(response.response_body)
             comments = parsed_body.comments
             @review_description = parsed_body.review_description
 
@@ -190,25 +214,25 @@ module Gitlab
             review_response_for_prompt_inputs
           end
 
-          def include_file_content?
-            Feature.enabled?(:duo_code_review_full_file, user)
-          end
-          strong_memoize_attr :include_file_content?
-
           def duo_code_review_logging_enabled?
             Feature.enabled?(:duo_code_review_response_logging, user)
           end
           strong_memoize_attr :duo_code_review_logging_enabled?
 
+          def duo_code_review_custom_instructions_enabled?
+            Feature.enabled?(:duo_code_review_custom_instructions, user)
+          end
+          strong_memoize_attr :duo_code_review_custom_instructions_enabled?
+
           def process_comments(comments, diff_file, diff_refs)
             comments.each do |comment|
-              line = match_comment_to_diff_line(comment, diff_file.diff_lines)
+              diff_line = match_comment_to_diff_line(comment, diff_file.diff_lines)
 
-              next unless line.present?
+              next unless diff_line.present?
 
               @comment_metrics[:comments_with_valid_line] += 1
 
-              draft_note_params = build_draft_note_params(comment.content, diff_file, line, diff_refs)
+              draft_note_params = build_draft_note_params(comment.content, diff_file, diff_line, diff_refs)
               next unless draft_note_params.present?
 
               @draft_notes_by_priority << [comment.priority, draft_note_params]
@@ -216,10 +240,62 @@ module Gitlab
           end
 
           def match_comment_to_diff_line(comment, diff_lines)
+            diff_line = find_line_by_line_numbers(comment, diff_lines)
+            from_lines = comment.from&.lines(chomp: true)
+
+            # We only want to match if we have enough context
+            if from_lines.present? && from_lines.count >= LINE_MATCH_THRESHOLD
+              # We can skip the full search if the diff_line already matches the first context line
+              return diff_line if diff_line&.text(prefix: false) == from_lines.first
+
+              return find_line_by_content(from_lines, diff_lines) || diff_line
+            end
+
+            diff_line
+          end
+
+          def find_line_by_content(from_lines, diff_lines)
+            # We need to ignore removed lines as the match needs to be consecutive lines.
+            # Also, removed line cannot have code suggestions so we don't want to match it to removed lines.
+            actual_diff_lines = diff_lines.reject(&:removed?)
+            found_line = nil
+
+            # We look for the matching lines by iterating through diff_lines and comparing entire sequences of lines
+            # from <from> lines.
+            actual_diff_lines.each_with_index do |start_line, start_index|
+              # If we don't have enough lines left to match, we should skip the rest of the lines and exit early.
+              break if start_index + from_lines.count > actual_diff_lines.count
+              next unless start_line.text(prefix: false) == from_lines.first
+
+              # Try to match the entire sequence
+              sequence_matches = true
+
+              from_lines.each_with_index do |from_line, from_index|
+                actual_line = actual_diff_lines[start_index + from_index]
+
+                # If any line doesn't match, the sequence fails
+                unless actual_line.text(prefix: false) == from_line
+                  sequence_matches = false
+                  break
+                end
+              end
+
+              next unless sequence_matches
+
+              # If we found a matching sequence
+              @comment_metrics[:comments_line_matched_by_content] += 1
+              found_line = start_line
+              break
+            end
+
+            # Return the found line or nil if no match
+            found_line
+          end
+
+          def find_line_by_line_numbers(comment, diff_lines)
             # NOTE: LLM may return invalid line numbers sometimes so we should double check the existence of the line.
             #   Also, LLM sometimes sets old_line to the same value as new_line when it should be empty
             #   for some unknown reason. We should fallback to new_line to find a match as much as possible.
-            #
 
             # First try to match both old_line and new_line for precision
             exact_match = diff_lines.find do |line|
@@ -239,14 +315,6 @@ module Gitlab
             }
           end
 
-          def ai_client
-            @ai_client ||= ::Gitlab::Llm::Anthropic::Client.new(
-              user,
-              unit_primitive: UNIT_PRIMITIVE,
-              tracking_context: tracking_context
-            )
-          end
-
           def review_bot
             Users::Internal.duo_code_review_bot
           end
@@ -263,8 +331,61 @@ module Gitlab
               mr_description: merge_request.description,
               diffs_and_paths: diffs_and_paths,
               files_content: files_content,
+              custom_instructions: load_custom_instructions(diffs_and_paths.keys),
               user: user
             ).to_prompt_inputs
+          end
+
+          def load_custom_instructions(file_paths)
+            return [] unless duo_code_review_custom_instructions_enabled?
+
+            all_instructions = load_project_custom_instructions
+            return [] if all_instructions.blank?
+
+            # Select instructions whose glob patterns match any of the diff files
+            matching_instructions = all_instructions.select do |instruction|
+              file_paths.any? { |path| File.fnmatch?(instruction[:glob_pattern], path) }
+            end.uniq
+
+            if duo_code_review_logging_enabled?
+              Gitlab::AppLogger.info(
+                message: "Custom instructions applied for Duo Code Review",
+                event: "duo_code_review_custom_instructions_applied",
+                unit_primitive: UNIT_PRIMITIVE,
+                merge_request_id: merge_request&.id,
+                matching_instructions_count: matching_instructions.count
+              )
+            end
+
+            matching_instructions
+          end
+
+          def load_project_custom_instructions
+            blob = merge_request.project.repository.blob_at(
+              merge_request.target_branch_sha,
+              CUSTOM_INSTRUCTIONS_FILE_PATH
+            )
+
+            return [] unless blob
+
+            yaml_content = YAML.safe_load(blob.data)
+            return [] unless yaml_content&.dig('instructions')
+
+            yaml_content['instructions'].flat_map do |group|
+              Array(group['fileFilters']).map do |pattern|
+                {
+                  name: group['name'],
+                  instructions: group['instructions'],
+                  glob_pattern: pattern
+                }.with_indifferent_access
+              end
+            end
+          rescue StandardError => e
+            Gitlab::ErrorTracking.track_exception(e,
+              project_id: merge_request.project.id,
+              merge_request_id: merge_request.id
+            )
+            []
           end
 
           def review_response_for_prompt_inputs
@@ -279,28 +400,33 @@ module Gitlab
           end
 
           def summary_response_for(draft_notes)
-            summary_prompt = Gitlab::Llm::Templates::SummarizeReview.new(draft_notes).to_prompt
+            action_name = :summarize_review
+            message_attributes = {
+              request_id: SecureRandom.uuid,
+              content: action_name.to_s.humanize,
+              role: ::Gitlab::Llm::AiMessage::ROLE_USER,
+              ai_action: action_name,
+              user: user,
+              context: ::Gitlab::Llm::AiMessageContext.new(resource: resource)
+            }
+            summary_prompt_message = ::Gitlab::Llm::AiMessage.for(action: action_name).new(message_attributes)
+            summarize_review = Gitlab::Llm::AiGateway::Completions::SummarizeReview.new(
+              summary_prompt_message,
+              nil,
+              { draft_notes: draft_notes }
+            )
 
-            response = ai_client.messages_complete(**summary_prompt)
-
-            ::Gitlab::Llm::Anthropic::ResponseModifiers::ReviewMergeRequest.new(response)
+            summarize_review.execute
           end
 
           def log_comment_metrics
             return unless duo_code_review_logging_enabled?
 
             Gitlab::AppLogger.info(
-              message: "LLM response comments metrics",
-              event: "review_merge_request_llm_response_comments",
-              unit_primitive: UNIT_PRIMITIVE,
-              merge_request_id: merge_request&.id,
-              total_comments: @comment_metrics[:total_comments],
-              p1_comments: @comment_metrics[:p1_comments],
-              p2_comments: @comment_metrics[:p2_comments],
-              p3_comments: @comment_metrics[:p3_comments],
-              comments_with_valid_path: @comment_metrics[:comments_with_valid_path],
-              comments_with_valid_line: @comment_metrics[:comments_with_valid_line],
-              created_draft_notes: @comment_metrics[:created_draft_notes]
+              { message: "LLM response comments metrics",
+                event: "review_merge_request_llm_response_comments",
+                unit_primitive: UNIT_PRIMITIVE,
+                merge_request_id: merge_request&.id }.merge(@comment_metrics)
             )
           end
 
@@ -367,11 +493,14 @@ module Gitlab
 
           def summary_note(draft_notes)
             response = summary_response_for(draft_notes)
+            ai_message = response[:ai_message]
 
-            if response.errors.any? || response.response_body.blank?
+            if ai_message.blank? || ai_message.errors.any? || ai_message.content.blank?
+              log_duo_code_review_internal_event('encounter_duo_code_review_error_during_review')
+
               self.class.error_msg
             else
-              response.response_body
+              ai_message.content
             end
           end
 
@@ -403,14 +532,21 @@ module Gitlab
             if draft_notes.empty?
               update_progress_note(review_summary, with_todo: true)
 
+              log_duo_code_review_internal_event('find_no_issues_duo_code_review_after_review')
+
               return
             end
 
-            DraftNote.bulk_insert!(draft_notes, batch_size: 20)
+            DraftNote.bulk_insert_and_keep_commits!(draft_notes, batch_size: 20)
 
             @comment_metrics[:created_draft_notes] = draft_notes.count
 
             update_progress_note(summary_note(draft_notes))
+
+            log_duo_code_review_internal_event(
+              'post_comment_duo_code_review_on_diff',
+              additional_properties: { value: draft_notes.size }
+            )
 
             # We set `executing_user` as the user who executed the duo code
             # review action as we only want to publish duo code review bot's review
@@ -430,6 +566,15 @@ module Gitlab
 
           def update_review_state(state)
             update_review_state_service.execute(merge_request, state)
+          end
+
+          def log_duo_code_review_internal_event(event_name, **additional_properties)
+            track_internal_event(
+              event_name,
+              user: user,
+              project: merge_request.project,
+              **additional_properties
+            )
           end
 
           def todo_service

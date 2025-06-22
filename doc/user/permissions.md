@@ -123,11 +123,17 @@ Group permissions for [GitLab Duo](gitlab_duo/_index.md):
 
 | Action                                                                                                    | Non-member | Guest | Planner | Reporter | Developer | Maintainer | Owner | Notes |
 | --------------------------------------------------------------------------------------------------------- | :--------: | :---: | :-----: | :------: | :-------: | :--------: | :---: | ----- |
-| Use Duo features                                                                                          |            |       |         |    ✓     |     ✓     |     ✓      |   ✓   | Requires [user being assigned a seat to gain access to a Duo add-on](../subscriptions/subscription-add-ons.md#assign-gitlab-duo-seats). |
+| Use Duo features                                                                                          |            |       |         |    ✓     |     ✓     |     ✓      |   ✓   | Requirements differ depending on if the user has GitLab Duo Core, Pro, or Enterprise. <sup>1</sup> |
 | Configure [Duo feature availability](gitlab_duo/turn_on_off.md#for-a-group-or-subgroup)                      |            |       |         |          |           |     ✓      |   ✓   |       |
 | Configure [GitLab Duo Self Hosted](../administration/gitlab_duo_self_hosted/configure_duo_features.md)            |            |       |         |          |           |            |   ✓   |       |
 | Enable [beta and experimental features](gitlab_duo/turn_on_off.md#turn-on-beta-and-experimental-features) |            |       |         |          |           |            |   ✓   |       |
 | Purchase [Duo seats](../subscriptions/subscription-add-ons.md#purchase-additional-gitlab-duo-seats)       |            |       |         |          |           |            |   ✓   |       |
+
+**Footnotes**
+
+1. If the user has GitLab Duo Pro or Enterprise, the
+   [user must be assigned a seat to gain access to that Duo add-on](../subscriptions/subscription-add-ons.md#assign-gitlab-duo-seats). If the user has GitLab Duo Core, there are
+   no other requirements.
 
 ### Groups group permissions
 
@@ -154,6 +160,7 @@ Group permissions for [group features](group/_index.md):
 | Configure project templates                                                                 |       |         |          |           |            |   ✓   |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Configure [SAML SSO](group/saml_sso/_index.md)                                              |       |         |          |           |            |   ✓   | Does not apply to subgroups                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Disable notification emails                                                                 |       |         |          |           |            |   ✓   |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Import [project](project/settings/import_export.md)                                         |       |         |          |           |      ✓     |   ✓   |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ### Project planning group permissions
 
@@ -305,9 +312,9 @@ Project permissions for [application security](application_security/secure_your_
 [GitLab CI/CD](../ci/_index.md) permissions for some roles can be modified by these settings:
 
 - [Public pipelines](../ci/pipelines/settings.md#change-which-users-can-view-your-pipelines):
-  When set to public, gives access to certain CI/CD features to *Guest* project members.
+  When set to public, gives access to certain CI/CD features to Guest project members.
 - [Pipeline visibility](../ci/pipelines/settings.md#change-pipeline-visibility-for-non-project-members-in-public-projects):
-  When set to **Everyone with Access**, gives access to certain CI/CD "view" features to *non-project* members.
+  When set to **Everyone with Access**, gives access to certain CI/CD "view" features to non-project members.
 
 Project Owners can perform any listed action, and can delete pipelines:
 
@@ -487,12 +494,18 @@ Project permissions for [wikis](project/wiki/_index.md):
 
 Project permissions for [container registry](packages/_index.md):
 
-| Action                                    | Guest | Planner | Reporter | Developer | Maintainer | Owner | Notes |
-| ----------------------------------------- | :---: | :-----: | :------: | :-------: | :--------: | :---: | ----- |
-| Pull an image from the container registry |   ✓   |    ✓    |    ✓     |     ✓     |     ✓      |   ✓   | The ability to view the container registry and pull images is controlled by the [container registry's visibility permissions](packages/container_registry/_index.md#container-registry-visibility-permissions). |
-| Push an image to the container registry   |       |         |          |     ✓     |     ✓      |   ✓   |       |
-| Delete a container registry image         |       |         |          |     ✓     |     ✓      |   ✓   |       |
-| Manage cleanup policies                   |       |         |          |           |     ✓      |   ✓   |       |
+| Action                                                                                          | Guest | Planner | Reporter | Developer | Maintainer | Owner | Notes |
+|-------------------------------------------------------------------------------------------------|:-----:|:-------:|:--------:|:---------:|:----------:|:-----:|-------|
+| Pull an image from the container registry <sup>1</sup>                                          |   ✓   |    ✓    |    ✓     |     ✓     |     ✓      |   ✓   |       |
+| Push an image to the container registry                                                         |       |         |          |     ✓     |     ✓      |   ✓   |       |
+| Delete a container registry image                                                               |       |         |          |     ✓     |     ✓      |   ✓   |       |
+| Manage cleanup policies                                                                         |       |         |          |           |     ✓      |   ✓   |       |
+| Create [tag protection](packages/container_registry/protected_container_tags.md) rule           |       |         |          |           |     ✓      |   ✓   |       |
+| Create [immutable tag protection](packages/container_registry/immutable_container_tags.md) rule |       |         |          |           |            |   ✓   |       |
+
+**Footnotes**:
+
+1. Viewing the container registry and pulling images is controlled by [container registry visibility permissions](packages/container_registry/_index.md#container-registry-visibility-permissions).
 
 Project permissions for [package registry](packages/_index.md):
 

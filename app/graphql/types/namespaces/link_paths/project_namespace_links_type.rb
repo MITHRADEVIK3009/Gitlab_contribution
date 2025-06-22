@@ -29,6 +29,10 @@ module Types
           ::ProjectPresenter.new(project).contribution_guide_path
         end
 
+        def new_work_item_email_address
+          object.new_work_item_email_address(current_user)
+        end
+
         private
 
         def project

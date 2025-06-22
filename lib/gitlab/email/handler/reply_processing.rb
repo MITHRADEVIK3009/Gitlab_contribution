@@ -17,11 +17,22 @@ module Gitlab
 
           @project
         end
+
+        def namespace
+          return @namespace if instance_variable_defined?(:@namespace)
+
+          if namespace_id
+            @namespace = Namespace.find_by_id(namespace_id)
+            @namespace = nil unless valid_namespace_slug?(@namespace)
+          end
+
+          @namespace
+        end
         # rubocop:enable Gitlab/ModuleWithInstanceVariables
 
         private
 
-        attr_reader :project_id, :project_slug, :project_path, :incoming_email_token
+        attr_reader :project_id, :project_slug, :project_path, :incoming_email_token, :namespace_slug, :namespace_id
 
         def author
           raise NotImplementedError
@@ -79,7 +90,7 @@ module Gitlab
             raise ProjectNotFound unless author.can?(:read_project, project)
           end
 
-          raise UserNotAuthorizedError unless author.can?(permission, try(:noteable) || project)
+          raise UserNotAuthorizedError unless author.can?(permission, try(:noteable) || project || namespace)
         end
 
         def verify_record!(record:, invalid_exception:, record_name:)
@@ -99,6 +110,12 @@ module Gitlab
           return false unless found_project
 
           project_slug == found_project.full_path_slug
+        end
+
+        def valid_namespace_slug?(found_namespace)
+          return false unless found_namespace
+
+          namespace_slug == found_namespace.full_path_slug
         end
 
         def strip_quick_actions(content)

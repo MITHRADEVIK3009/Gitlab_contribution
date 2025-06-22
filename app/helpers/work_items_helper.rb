@@ -30,13 +30,7 @@ module WorkItemsHelper
         resource_parent.is_a?(Project) ? resource_parent.namespace.full_path : resource_parent.full_path,
       group_id: group&.id,
       has_issue_date_filter_feature: has_issue_date_filter_feature?(resource_parent, current_user).to_s,
-      time_tracking_limit_to_hours: Gitlab::CurrentSettings.time_tracking_limit_to_hours.to_s,
-      initial_email:
-        resource_parent.is_a?(Project) ? resource_parent.new_issuable_address(current_user, 'issue') : nil,
-      reset_path:
-      resource_parent.is_a?(Project) ? new_issuable_address_project_path(resource_parent, issuable_type: 'issue') : nil,
-      can_create_issue:
-        resource_parent.is_a?(Project) ? can?(current_user, :create_issue, resource_parent).to_s : false
+      time_tracking_limit_to_hours: Gitlab::CurrentSettings.time_tracking_limit_to_hours.to_s
     }
   end
 

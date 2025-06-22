@@ -627,6 +627,7 @@ class User < ApplicationRecord
 
     login.include?('@') ? iwhere(email: login) : iwhere(username: login)
   end
+  scope :by_incoming_email_token, ->(token) { where(incoming_email_token: token) }
   scope :by_user_email, ->(emails) { iwhere(email: Array(emails)) }
   scope :by_emails, ->(emails) { joins(:emails).where(emails: { email: Array(emails).map(&:downcase) }) }
   scope :by_detumbled_emails, ->(detumbled_emails) do
@@ -1058,6 +1059,10 @@ class User < ApplicationRecord
 
     def find_by_username!(username)
       by_username(username).take!
+    end
+
+    def find_by_incoming_email_token(token)
+      by_incoming_email_token(token).take
     end
 
     # Returns a user for the given SSH key. Deploy keys are excluded.

@@ -40,10 +40,7 @@ RSpec.describe WorkItemsHelper, feature_category: :team_planning do
             default_branch: project.default_branch_or_main,
             initial_sort: current_user&.user_preference&.issues_sort,
             is_signed_in: current_user.present?.to_s,
-            time_tracking_limit_to_hours: "false",
-            initial_email: project.new_issuable_address(current_user, 'issue'),
-            reset_path: new_issuable_address_project_path(project, issuable_type: 'issue'),
-            can_create_issue: 'true'
+            time_tracking_limit_to_hours: "false"
           }
         )
       end

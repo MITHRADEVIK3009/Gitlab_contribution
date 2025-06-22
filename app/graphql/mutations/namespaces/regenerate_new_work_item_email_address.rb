@@ -39,3 +39,5 @@ module Mutations
     end
   end
 end
+
+Mutations::Namespaces::RegenerateNewWorkItemEmailAddress.prepend_mod

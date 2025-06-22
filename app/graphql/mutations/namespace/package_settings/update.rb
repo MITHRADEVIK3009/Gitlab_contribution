@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Mutations
-  module Namespace
+  module Namespaces
     module PackageSettings
       class Update < Mutations::BaseMutation
         graphql_name 'UpdateNamespacePackageSettings'
@@ -135,4 +135,4 @@ module Mutations
   end
 end
 
-Mutations::Namespace::PackageSettings::Update.prepend_mod
+Mutations::Namespaces::PackageSettings::Update.prepend_mod

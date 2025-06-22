@@ -19,12 +19,45 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
   end
 
   describe 'validations' do
+    it { is_expected.to validate_presence_of(:index_base_url) }
+    it { is_expected.to validate_presence_of(:search_base_url) }
+    it { is_expected.to validate_presence_of(:uuid) }
+    it { is_expected.to validate_presence_of(:last_seen_at) }
+    it { is_expected.to validate_presence_of(:indexed_bytes) }
+    it { is_expected.to validate_presence_of(:used_bytes) }
+    it { is_expected.to validate_presence_of(:total_bytes) }
+    it { is_expected.to validate_presence_of(:usable_storage_bytes) }
+    it { is_expected.to validate_presence_of(:schema_version) }
+    it { is_expected.to validate_uniqueness_of(:uuid).case_insensitive }
+
     describe 'metadata JSON schema validation' do
       it 'allows null values in version field' do
         node = build(:zoekt_node)
         node.metadata['version'] = nil
 
         expect(node).to be_valid
+      end
+    end
+
+    describe 'valid_services' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:services, :is_valid) do
+        []        | false
+        nil       | false
+        [:foo]    | false
+        [0, :foo] | false
+        [0, 10]   | false
+        [0]       | true
+        [0, 1]    | true
+      end
+
+      with_them do
+        it 'validates services array' do
+          node = build(:zoekt_node, services: services)
+
+          expect(node.valid?).to eq(is_valid)
+        end
       end
     end
   end
@@ -254,6 +287,19 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
         expect(described_class.order_by_unclaimed_space.to_a).to eq([node3, node2])
       end
     end
+
+    describe '.with_service' do
+      let_it_be(:node1) { create(:zoekt_node, services: [described_class::SERVICES[:zoekt]]) }
+      let_it_be(:node2) { create(:zoekt_node, services: [described_class::SERVICES[:knowledge_graph]]) }
+      let_it_be(:node3) do
+        create(:zoekt_node, services: [described_class::SERVICES[:zoekt], described_class::SERVICES[:knowledge_graph]])
+      end
+
+      it "returns nodes which contain the service in the list of services" do
+        expect(described_class.with_service(:zoekt).to_a).to match_array([node, node1, node3])
+        expect(described_class.with_service(:knowledge_graph).to_a).to match_array([node2, node3])
+      end
+    end
   end
 
   describe '.find_or_initialize_by_task_request', :freeze_time do
@@ -339,6 +385,14 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
 
       it 'sets version in metadata' do
         expect(tasked_node.metadata['version']).to eq('1.2.3')
+      end
+    end
+
+    context 'when node.schema_version is present' do
+      let(:params) { base_params.merge('node.schema_version' => 2525) }
+
+      it 'sets schema_version' do
+        expect(tasked_node.schema_version).to eq(2525)
       end
     end
   end

@@ -21,14 +21,9 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       visit new_trial_path
 
       fill_in_company_information
-
-      submit_company_information_form
-
-      expect_to_be_on_namespace_selection
-
       fill_in_trial_selection_form
 
-      submit_trial_selection_form
+      submit_trial_form
 
       expect_to_be_on_gitlab_duo_page
     end
@@ -43,14 +38,9 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
         visit new_trial_path(namespace_id: group.id, **glm_params)
 
         fill_in_company_information
-
-        submit_company_information_form(extra_params: glm_params)
-
-        expect_to_be_on_namespace_selection
-
         fill_in_trial_selection_form(from: group.name)
 
-        submit_trial_selection_form(extra_params: glm_params)
+        submit_trial_form(glm: glm_params)
 
         expect_to_be_on_gitlab_duo_page
       end
@@ -64,14 +54,9 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
         visit new_trial_path(glm_content: 'discover-group-security')
 
         fill_in_company_information
-
-        submit_company_information_form(extra_params: { glm_content: 'discover-group-security' })
-
-        expect_to_be_on_namespace_selection
-
         fill_in_trial_selection_form
 
-        submit_trial_selection_form(extra_params: { glm_content: 'discover-group-security' })
+        submit_trial_form(glm: { glm_content: 'discover-group-security' })
 
         expect_to_be_on_group_security_dashboard
       end
@@ -86,19 +71,14 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       visit new_trial_path
 
       fill_in_company_information
-
-      submit_company_information_form
-
-      expect_to_be_on_namespace_selection
-
-      select_from_listbox 'Create group', from: 'Select a group'
+      select_create_from_listbox 'Create group', from: 'Select a group'
       wait_for_requests
 
       # success
       group_name = 'gitlab1'
       fill_in_trial_selection_form_for_new_group
 
-      submit_new_group_trial_selection_form(extra_params: new_group_attrs(path: group_name))
+      submit_new_group_trial_form(extra_params: new_group_attrs(path: group_name))
 
       expect_to_be_on_gitlab_duo_page(path: group_name)
     end
@@ -112,12 +92,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       visit new_trial_path
 
       fill_in_company_information
-
-      submit_company_information_form
-
-      expect_to_be_on_namespace_selection
-
-      select_from_listbox 'Create group', from: 'Select a group'
+      select_create_from_listbox 'Create group', from: 'Select a group'
       wait_for_requests
 
       # namespace invalid check
@@ -125,13 +100,14 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
 
       click_button 'Activate my trial'
 
-      expect_to_have_namespace_creation_errors
+      expect_to_be_on_group_creation_with_selection
+      expect_to_have_group_creation_errors
 
       # success when choosing a valid name instead
       group_name = 'valid'
       fill_in_trial_selection_form_for_new_group(name: group_name)
 
-      submit_new_group_trial_selection_form(extra_params: new_group_attrs(path: group_name, name: group_name))
+      submit_new_group_trial_form(extra_params: new_group_attrs(path: group_name, name: group_name))
 
       expect_to_be_on_gitlab_duo_page(path: group_name, name: group_name)
     end
@@ -146,20 +122,15 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       visit new_trial_path
 
       fill_in_company_information
-
-      # lead failure
-      submit_company_information_form(lead_result: lead_failure)
-
-      expect_to_be_on_lead_form_with_errors
-
-      # success
-      submit_company_information_form
-
-      expect_to_be_on_namespace_selection
-
       fill_in_trial_selection_form
 
-      submit_trial_selection_form
+      # lead failure
+      submit_trial_form(lead_result: lead_failure)
+
+      expect_to_be_on_form_with_trial_submission_error
+
+      # success
+      resubmit_full_request
 
       expect_to_be_on_gitlab_duo_page
     end
@@ -174,25 +145,58 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       visit new_trial_path
 
       fill_in_company_information
-
-      submit_company_information_form
-
-      expect_to_be_on_namespace_selection
-
       fill_in_trial_selection_form
 
       # trial failure
-      submit_trial_selection_form(result: trial_failure)
+      submit_trial_form(trial_result: trial_failure)
 
-      expect_to_be_on_namespace_selection_with_errors
+      expect_to_be_on_form_with_trial_submission_error
 
       # success
-      fill_in_trial_selection_form(from: group.name)
-
-      submit_trial_selection_form
+      resubmit_trial_request
 
       expect_to_be_on_gitlab_duo_page
     end
+  end
+
+  def expect_to_be_on_group_creation_with_selection
+    within_testid('trial-form') do
+      expect(page).to have_content('Your trial will be applied to this group')
+      expect(page).to have_content('New group name')
+    end
+  end
+
+  def expect_to_have_group_creation_errors(group_name: '_invalid group name_', error_message: 'Group URL can')
+    wait_for_all_requests
+
+    within_testid('trial-form') do
+      expect(page.find_field('new_group_name').value).to eq(group_name)
+      expect(page).to have_content(error_message)
+    end
+  end
+
+  def submit_trial_form(
+    lead_result: ServiceResponse.success,
+    trial_result: ServiceResponse.success,
+    extra_params: {},
+    glm: {}
+  )
+    # lead
+    expect_lead_submission(lead_result, glm: glm)
+
+    # trial
+    if lead_result.success? # rubocop:disable RSpec/AvoidConditionalStatements -- Not a concern for the cop's reasons
+      stub_apply_trial(
+        namespace_id: group.id,
+        result: trial_result,
+        extra_params: extra_params.merge(existing_group_attrs).merge(glm)
+      )
+      stub_duo_landing_page_data
+    end
+
+    click_button 'Activate my trial'
+
+    wait_for_requests
   end
 
   def fill_in_trial_selection_form_for_new_group(name: 'gitlab')

@@ -22,11 +22,7 @@ export default {
 
 <template>
   <div id="tool-coverage" class="gl-cursor-pointer">
-    <group-tool-coverage-indicator v-if="isSubGroup(item)" />
-    <project-tool-coverage-indicator
-      v-else
-      :security-scanners="item.securityScanners"
-      :project-name="item.name"
-    />
+    <group-tool-coverage-indicator v-if="isSubGroup(item)" :item="item" />
+    <project-tool-coverage-indicator v-else :item="item" />
   </div>
 </template>

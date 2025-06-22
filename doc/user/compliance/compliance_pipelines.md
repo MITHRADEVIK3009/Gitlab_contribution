@@ -66,11 +66,11 @@ To migrate an existing compliance framework to use the pipeline execution policy
 
 1. On the left sidebar, select **Search or go to** and find your group.
 1. Select **Secure > Compliance center**.
-1. [Edit](compliance_frameworks.md#create-edit-or-delete-a-compliance-framework) the existing compliance framework.
+1. [Edit](compliance_frameworks/_index.md#create-edit-or-delete-a-compliance-framework) the existing compliance framework.
 1. In the banner than appears, select **Migrate pipeline to a policy** to create a new policy in the security policies.
 1. Edit the compliance framework again to remove the compliance pipeline.
 
-For more information, see [Security policy project](../application_security/policies/_index.md#security-policy-project).
+For more information, see [Security policy project](../application_security/policies/security_policy_projects.md).
 
 If you receive a `Pipeline execution policy error: Job names must be unique` error during the migration, see the
 [relevant troubleshooting information](#error-job-names-must-be-unique).
@@ -88,7 +88,7 @@ Therefore, communicate with project users about compliance pipeline configuratio
 
 ### Multiple compliance frameworks
 
-You can [apply to a single project](compliance_frameworks.md#apply-a-compliance-framework-to-a-project) multiple compliance frameworks with compliance pipelines configured.
+You can [apply to a single project](compliance_frameworks/_index.md#apply-a-compliance-framework-to-a-project) multiple compliance frameworks with compliance pipelines configured.
 In this case, only the first compliance framework applied to a project has its compliance pipeline included in the project pipeline.
 
 To ensure that the correct compliance pipeline is included in a project:
@@ -125,7 +125,7 @@ The user running the pipeline in the labeled project must at least have the Repo
 When used to enforce scan execution, this feature has some overlap with
 [scan execution policies](../application_security/policies/scan_execution_policies.md). We have not
 [unified the user experience for these two features](https://gitlab.com/groups/gitlab-org/-/epics/7312). For details on
-the similarities and differences between these features, see [Enforce scan execution](../application_security/_index.md#enforce-scan-execution).
+the similarities and differences between these features, see [Scan execution policy compared to compliance framework](../application_security/detect/security_configuration.md#scan-execution-policy-compared-to-compliance-framework).
 
 ### Example configuration
 

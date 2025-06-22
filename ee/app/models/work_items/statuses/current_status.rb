@@ -21,7 +21,11 @@ module WorkItems
       validate :validate_custom_status_allowed_for_lifecycle
 
       def status
-        custom_status || system_defined_status
+        return custom_status if custom_status.present?
+
+        system_defined_status&.converted_status_in_namespace(
+          work_item.namespace.root_ancestor
+        )
       end
 
       def status=(new_status)

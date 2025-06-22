@@ -95,7 +95,7 @@ export const TOKEN_TYPES = {
   REPLICATION_STATUS: 'replication_status',
 };
 
-export const FILTERED_SEARCH_TOKEN_DEFINITIONS = [
+export const FILTERED_SEARCH_TOKENS = [
   {
     title: s__('Geo|Replication status'),
     type: TOKEN_TYPES.REPLICATION_STATUS,
@@ -103,5 +103,31 @@ export const FILTERED_SEARCH_TOKEN_DEFINITIONS = [
     token: GlFilteredSearchToken,
     operators: OPERATORS_IS,
     unique: true,
+    options: REPLICATION_STATUS_STATES_ARRAY,
+  },
+];
+
+export const BULK_ACTIONS = [
+  {
+    id: 'geo-bulk-action-resync',
+    action: ACTION_TYPES.RESYNC_ALL,
+    text: s__('Geo|Resync all'),
+    modal: {
+      title: s__('Geo|Resync all %{type}'),
+      description: s__(
+        'Geo|This will resync all %{type}. It may take some time to complete. Are you sure you want to continue?',
+      ),
+    },
+  },
+  {
+    id: 'geo-bulk-action-reverify',
+    action: ACTION_TYPES.REVERIFY_ALL,
+    text: s__('Geo|Reverify all'),
+    modal: {
+      title: s__('Geo|Reverify all %{type}'),
+      description: s__(
+        'Geo|This will reverify all %{type}. It may take some time to complete. Are you sure you want to continue?',
+      ),
+    },
   },
 ];

@@ -24,34 +24,30 @@ export default {
     <div class="gl-mb-5 gl-flex gl-flex-col" data-testid="sync-status">
       <span class="gl-mb-3 gl-text-sm">{{ translations.syncStatus }}</span>
       <geo-site-progress-bar
-        v-if="item.syncValues"
         :title="
           /* eslint-disable @gitlab/vue-no-new-non-primitive-in-template */
           sprintf(translations.progressBarSyncTitle, {
-            component: item.component,
+            titlePlural: item.titlePlural,
           }) /* eslint-enable @gitlab/vue-no-new-non-primitive-in-template */
         "
-        :target="`mobile-sync-progress-${item.component}`"
+        :target="`mobile-sync-progress-${item.namePlural}`"
         :values="item.syncValues"
       />
-      <span v-else class="gl-text-sm gl-text-subtle">{{ translations.nA }}</span>
     </div>
     <div class="gl-flex gl-flex-col" data-testid="verification-status">
       <span class="gl-mb-3 gl-text-sm">{{ translations.verifStatus }}</span>
       <geo-site-progress-bar
-        v-if="item.verificationValues"
         :title="
           /* eslint-disable @gitlab/vue-no-new-non-primitive-in-template */
           sprintf(translations.progressBarVerifTitle, {
-            component: item.component,
+            titlePlural: item.titlePlural,
           }) /* eslint-enable @gitlab/vue-no-new-non-primitive-in-template */
         "
-        :target="`mobile-verification-progress-${item.component}`"
+        :target="`mobile-verification-progress-${item.namePlural}`"
         :values="item.verificationValues"
         :success-label="translations.verified"
         :unavailable-label="translations.nothingToVerify"
       />
-      <span v-else class="gl-text-sm gl-text-subtle">{{ translations.nA }}</span>
     </div>
   </div>
 </template>

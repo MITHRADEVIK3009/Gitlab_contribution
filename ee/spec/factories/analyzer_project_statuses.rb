@@ -7,12 +7,13 @@ FactoryBot.define do
     status { :success }
     analyzer_type { :sast }
     last_call { Time.current }
+    archived { false }
 
     after(:build) do |status, _|
       status.traversal_ids = status.project&.namespace&.traversal_ids
     end
 
-    Enums::Security.analyzer_types.each_key do |type|
+    Enums::Security.extended_analyzer_types.each_key do |type|
       trait type do
         analyzer_type { type }
       end

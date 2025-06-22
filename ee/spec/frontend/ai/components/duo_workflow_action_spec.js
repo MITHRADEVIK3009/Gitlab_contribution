@@ -14,6 +14,7 @@ describe('DuoWorkflowAction component', () => {
   const duoWorkflowInvokePath = `/api/v4/projects/${projectId}/duo_workflows`;
   const pipelineId = 987;
   const pipelinePath = `/project/${projectId}/pipelines/${pipelineId}`;
+  const currentRef = 'feature-branch';
 
   const mockPipelineData = {
     pipeline: {
@@ -28,17 +29,18 @@ describe('DuoWorkflowAction component', () => {
     hoverMessage: 'Convert Jenkins to GitLab CI/CD using Duo',
     goal: 'Jenkinsfile',
     workflowDefinition: 'convert_to_gitlab_ci',
-    agentPrivileges: [1, 2, 3, 4, 5],
+    agentPrivileges: [1, 2, 5],
+    duoWorkflowInvokePath,
   };
 
-  const createComponent = (props = {}) => {
+  const createComponent = (props = {}, provide = {}) => {
     wrapper = shallowMount(DuoWorkflowAction, {
       propsData: {
         ...defaultProps,
         ...props,
       },
       provide: {
-        duoWorkflowInvokePath,
+        ...provide,
       },
     });
   };
@@ -76,6 +78,35 @@ describe('DuoWorkflowAction component', () => {
       createComponent();
     });
 
+    describe('when the goal fails to match the promptValidatorRegex', () => {
+      const invalidGoal = 'InvalidPath';
+
+      beforeEach(() => {
+        createComponent({ goal: invalidGoal, promptValidatorRegex: /.*[Jj]enkinsfile.*/ });
+        findButton().vm.$emit('click');
+      });
+
+      it('emits prompt-validation-error', () => {
+        expect(wrapper.emitted('prompt-validation-error')).toEqual([[invalidGoal]]);
+        expect(axios.post).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the goal matches the promptVaidatorRegex', () => {
+      const validGoal = 'Jenkinsfile';
+
+      beforeEach(() => {
+        axios.post.mockResolvedValue({ data: mockPipelineData });
+        createComponent({ goal: validGoal, promptValidatorRegex: /.*[Jj]enkinsfile.*/ });
+        findButton().vm.$emit('click');
+      });
+
+      it('does not emit prompt-validation-error when goal matches regex', () => {
+        expect(wrapper.emitted('prompt-validation-error')).toBeUndefined();
+        expect(axios.post).toHaveBeenCalled();
+      });
+    });
+
     it('makes API call with correct data when button is clicked', async () => {
       axios.post.mockResolvedValue({ data: mockPipelineData });
 
@@ -85,15 +116,26 @@ describe('DuoWorkflowAction component', () => {
       expect(axios.post).toHaveBeenCalledWith(duoWorkflowInvokePath, expectedRequestData);
     });
 
+    it('includes source_branch when currentRef is provided', async () => {
+      createComponent({}, { currentRef });
+      axios.post.mockResolvedValue({ data: mockPipelineData });
+
+      findButton().vm.$emit('click');
+      await waitForPromises();
+
+      expect(axios.post).toHaveBeenCalledWith(duoWorkflowInvokePath, {
+        ...expectedRequestData,
+        source_branch: currentRef,
+      });
+    });
+
     describe('when request succeeds', () => {
       beforeEach(() => {
         axios.post.mockResolvedValue({ data: mockPipelineData });
+        findButton().vm.$emit('click');
       });
 
-      it('shows success alert with pipeline link', async () => {
-        findButton().vm.$emit('click');
-        await waitForPromises();
-
+      it('shows success alert with pipeline link', () => {
         expect(createAlert).toHaveBeenCalledWith(
           expect.objectContaining({
             variant: 'success',
@@ -103,6 +145,10 @@ describe('DuoWorkflowAction component', () => {
           }),
         );
       });
+
+      it('emits agent-flow-started event', () => {
+        expect(wrapper.emitted('agent-flow-started')).toEqual([[mockPipelineData]]);
+      });
     });
 
     describe('when request fails', () => {
@@ -110,17 +156,19 @@ describe('DuoWorkflowAction component', () => {
 
       beforeEach(() => {
         axios.post.mockRejectedValue(error);
+        findButton().vm.$emit('click');
       });
 
-      it('shows error alert', async () => {
-        findButton().vm.$emit('click');
-        await waitForPromises();
-
+      it('shows error alert', () => {
         expect(createAlert).toHaveBeenCalledWith({
           message: 'Error occurred when starting the workflow',
           captureError: true,
           error,
         });
+      });
+
+      it('does not emits agent-flow-started event', () => {
+        expect(wrapper.emitted('agent-flow-started')).toBeUndefined();
       });
     });
   });

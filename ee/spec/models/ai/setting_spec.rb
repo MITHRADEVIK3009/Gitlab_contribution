@@ -23,19 +23,74 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
         expect(setting).to be_valid
       end
 
+      context 'when ai_gateway_url is a private IP or internal hostname' do
+        before do
+          allow(Rails.env).to receive_messages(development?: false, test?: false)
+          allow(Gitlab::CurrentSettings).to receive_messages(outbound_local_requests_whitelist: [],
+            deny_all_requests_except_allowed?: true)
+        end
+
+        it 'rejects private IP addresses' do
+          setting.ai_gateway_url = 'http://169.254.169.254'
+          expect { setting.valid? }.to change { setting.errors[:ai_gateway_url] }.from([])
+          expect(setting.errors[:ai_gateway_url].first).to match(/allow list|denied/i)
+        end
+
+        it 'rejects AWS internal hostnames' do
+          setting.ai_gateway_url = 'http://ip-172-31-1-1.ec2.internal'
+          expect { setting.valid? }.to change { setting.errors[:ai_gateway_url] }.from([])
+          expect(setting.errors[:ai_gateway_url].first).to match(/allow list|denied/i)
+        end
+
+        it 'shows the actual error message from UrlBlocker' do
+          setting.ai_gateway_url = 'http://10.0.0.1'
+          setting.valid?
+
+          error_message = setting.errors[:ai_gateway_url].first
+          expect(error_message).to be_present
+          expect(error_message).to include(/denied|blocked|not allowed/i)
+        end
+      end
+
+      context 'when ai_gateway_url is permit' do
+        before do
+          allow(Rails.env).to receive_messages(development?: false, test?: false)
+          allow(Gitlab::CurrentSettings).to receive_messages(deny_all_requests_except_allowed?: true,
+            outbound_local_requests_whitelist: ['ip-172-31-1-1.ec2.internal', '10.0.0.1'])
+        end
+
+        it 'allows permit AWS internal hostnames' do
+          setting.ai_gateway_url = 'http://ip-172-31-1-1.ec2.internal'
+          expect(setting).to be_valid
+          expect(setting.errors[:ai_gateway_url]).to be_empty
+        end
+
+        it 'allows permit private IPs' do
+          setting.ai_gateway_url = 'http://10.0.0.1'
+          expect(setting).to be_valid
+          expect(setting.errors[:ai_gateway_url]).to be_empty
+        end
+
+        it 'still blocks non-permit URLs' do
+          setting.ai_gateway_url = 'http://192.168.1.1'
+          expect(setting).not_to be_valid
+          expect(setting.errors[:ai_gateway_url].first).to match(/allow list|denied/i)
+        end
+      end
+
       it 'is invalid with a blocked URL' do
         allow(Gitlab::HTTP_V2::UrlBlocker).to receive(:validate!)
           .and_raise(Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError.new("URL is blocked"))
 
         setting.ai_gateway_url = 'https://blocked-url.com'
         expect(setting).not_to be_valid
-        expect(setting.errors[:ai_gateway_url]).to include("is not allowed: URL is blocked")
+        expect(setting.errors[:ai_gateway_url]).to include("URL is blocked")
       end
 
       it 'is invalid with a malformed URL' do
         setting.ai_gateway_url = 'not-a-url'
         expect(setting).not_to be_valid
-        expect(setting.errors[:ai_gateway_url]).to include("is not allowed: Only allowed schemes are http, https")
+        expect(setting.errors[:ai_gateway_url]).to include("Only allowed schemes are http, https")
       end
 
       context 'when test env' do
@@ -99,12 +154,12 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
       end
     end
 
-    context 'when validating the duo_nano_features_enabled value' do
+    context 'when validating the duo_core_features_enabled value' do
       describe 'new record' do
         it 'returns nil as the default value' do
           setting = described_class.new
 
-          expect(setting.duo_nano_features_enabled).to be_nil
+          expect(setting.duo_core_features_enabled).to be_nil
         end
       end
 
@@ -112,29 +167,19 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
         it 'accepts only boolean values for the update' do
           setting = create(:ai_settings)
 
-          setting.update!(duo_nano_features_enabled: true)
+          setting.update!(duo_core_features_enabled: true)
           expect(setting).to be_valid
 
-          setting.update!(duo_nano_features_enabled: false)
+          setting.update!(duo_core_features_enabled: false)
           expect(setting).to be_valid
 
-          setting.duo_nano_features_enabled = nil
+          setting.duo_core_features_enabled = nil
           expect(setting).to be_invalid
         end
       end
     end
 
     it { is_expected.to validate_length_of(:amazon_q_role_arn).is_at_most(2048).allow_nil }
-  end
-
-  describe 'Alias attributes' do
-    subject(:setting) { described_class.instance }
-
-    describe '#duo_core_features_enabled' do
-      it 'returns the value of duo_nano_features_enabled' do
-        expect(setting.duo_core_features_enabled).to eq(setting.duo_nano_features_enabled)
-      end
-    end
   end
 
   describe 'after_commit' do
@@ -145,25 +190,25 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
         it 'triggers the todo creation' do
           expect(GitlabSubscriptions::SelfManaged::DuoCoreTodoNotificationWorker).to receive(:perform_in).with(7.days)
 
-          setting.update!(duo_nano_features_enabled: true)
+          setting.update!(duo_core_features_enabled: true)
         end
 
         context 'when duo core features are disabled' do
           it 'does not trigger the todo creation for nil update' do
             expect(GitlabSubscriptions::SelfManaged::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
 
-            setting.update!(duo_nano_features_enabled: false)
+            setting.update!(duo_core_features_enabled: false)
           end
 
           context 'when changed from true to false' do
             before do
-              setting.update!(duo_nano_features_enabled: true)
+              setting.update!(duo_core_features_enabled: true)
             end
 
             it 'does not trigger the todo creation' do
               expect(GitlabSubscriptions::SelfManaged::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
 
-              setting.update!(duo_nano_features_enabled: false)
+              setting.update!(duo_core_features_enabled: false)
             end
           end
         end
@@ -176,7 +221,7 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
           it 'does not trigger the todo creation' do
             expect(GitlabSubscriptions::SelfManaged::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
 
-            setting.update!(duo_nano_features_enabled: true)
+            setting.update!(duo_core_features_enabled: true)
           end
         end
 
@@ -193,7 +238,7 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
         it 'does not trigger the todo creation' do
           expect(GitlabSubscriptions::SelfManaged::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
 
-          create(:ai_settings, duo_nano_features_enabled: true)
+          create(:ai_settings, duo_core_features_enabled: true)
         end
       end
     end
@@ -217,22 +262,6 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
     it 'updates defaults enabled_instance_verbose_ai_logs default' do
       stub_feature_flags(expanded_ai_logging: true)
       expect(described_class.instance.enabled_instance_verbose_ai_logs).to be true
-    end
-  end
-
-  describe "#duo_core_features_enabled?" do
-    subject(:settings) { described_class.new(duo_nano_features_enabled: duo_nano_features_enabled) }
-
-    context 'with truthy duo_nano_features_enabled' do
-      let(:duo_nano_features_enabled) { true }
-
-      it { expect(settings).to be_duo_core_features_enabled }
-    end
-
-    context 'with falsy duo_nano_features_enabled' do
-      let(:duo_nano_features_enabled) { false }
-
-      it { expect(settings).not_to be_duo_core_features_enabled }
     end
   end
 

@@ -96,7 +96,8 @@ module EE
         :global_search_wiki_enabled,
         :global_search_epics_enabled,
         :global_search_limited_indexing_enabled,
-        :elastic_migration_worker_enabled
+        :elastic_migration_worker_enabled,
+        :enforce_pipl_compliance
       ].tap do |settings|
         settings.concat(identity_verification_attributes)
         settings.concat(enable_promotion_management_attributes)
@@ -231,7 +232,8 @@ module EE
         form_data[:role_promotion_requests_path] = admin_role_promotion_requests_path
       end
 
-      form_data[:seat_control] = @application_setting[:seat_control].to_s if License.feature_available?(:seat_control)
+      seat_control = License.feature_available?(:seat_control) ? @application_setting[:seat_control] : ''
+      form_data[:seat_control] = seat_control.to_s
 
       form_data
     end

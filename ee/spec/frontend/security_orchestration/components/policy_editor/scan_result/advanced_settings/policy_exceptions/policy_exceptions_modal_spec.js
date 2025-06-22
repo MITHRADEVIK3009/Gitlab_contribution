@@ -1,27 +1,30 @@
-import { shallowMount } from '@vue/test-utils';
-import { GlButton, GlModal } from '@gitlab/ui';
-import PolicyExceptionsModal from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/policy_exceptions_modal.vue';
-import RolesSelector from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/roles_selector.vue';
-import GroupsSelector from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/groups_selector.vue';
-import TokensSelector from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/tokens_selector.vue';
+import { GlModal } from '@gitlab/ui';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { stubComponent, RENDER_ALL_SLOTS_TEMPLATE } from 'helpers/stub_component';
 import BranchPatternSelector from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/branch_pattern_selector.vue';
-import { EXCEPTION_OPTIONS } from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/constants';
+import PolicyExceptionsModal from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/policy_exceptions_modal.vue';
+import PolicyExceptionsSelector from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/policy_exceptions_selector.vue';
+import { SOURCE_BRANCH_PATTERNS } from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/constants';
+import { mockBranchPatterns } from 'ee_jest/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/mocks';
 
 describe('PolicyExceptionsModal', () => {
   let wrapper;
 
   const createComponent = ({ propsData = {} } = {}) => {
-    wrapper = shallowMount(PolicyExceptionsModal, {
+    wrapper = shallowMountExtended(PolicyExceptionsModal, {
       propsData,
+      stubs: {
+        GlModal: stubComponent(GlModal, {
+          template: RENDER_ALL_SLOTS_TEMPLATE,
+        }),
+      },
     });
   };
 
   const findModal = () => wrapper.findComponent(GlModal);
-  const findTabButtons = () => wrapper.findAllComponents(GlButton);
-  const findRolesSelector = () => wrapper.findComponent(RolesSelector);
-  const findGroupsSelector = () => wrapper.findComponent(GroupsSelector);
-  const findTokensSelector = () => wrapper.findComponent(TokensSelector);
   const findBranchPatternSelector = () => wrapper.findComponent(BranchPatternSelector);
+  const findPolicyExceptionsSelector = () => wrapper.findComponent(PolicyExceptionsSelector);
+  const findSaveButton = () => wrapper.findByTestId('save-button');
 
   beforeEach(() => {
     createComponent();
@@ -33,45 +36,48 @@ describe('PolicyExceptionsModal', () => {
 
       expect(modal.exists()).toBe(true);
       expect(modal.props('title')).toBe(PolicyExceptionsModal.i18n.modalTitle);
-      expect(modal.props('actionCancel').text).toBe('Cancel');
-      expect(modal.props('actionPrimary').text).toBe('Add exception(s)');
       expect(modal.props('size')).toBe('md');
       expect(modal.props('modalId')).toBe('deny-allow-list-modal');
-    });
 
-    it('renders all tab buttons', () => {
-      const buttons = findTabButtons();
-
-      expect(buttons).toHaveLength(EXCEPTION_OPTIONS.length);
-
-      EXCEPTION_OPTIONS.forEach((option, index) => {
-        expect(buttons.at(index).text()).toBe(option.value);
-      });
-    });
-
-    it('selects ROLES tab by default', () => {
-      expect(findRolesSelector().exists()).toBe(true);
-      expect(findGroupsSelector().exists()).toBe(false);
-      expect(findTokensSelector().exists()).toBe(false);
-      expect(findBranchPatternSelector().exists()).toBe(false);
+      expect(findPolicyExceptionsSelector().exists()).toBe(true);
     });
   });
 
-  describe('tab selection', () => {
-    it.each`
-      index | componentName
-      ${0}  | ${'RolesSelector'}
-      ${1}  | ${'GroupsSelector'}
-      ${2}  | ${'TokensSelector'}
-      ${3}  | ${'BranchPatternSelector'}
-    `('shows the correct component when %s tab is selected', async ({ index, componentName }) => {
-      await findTabButtons().at(index).vm.$emit('click');
+  describe('branch patterns', () => {
+    it('renders branch pattern selector', () => {
+      createComponent({
+        propsData: {
+          exceptions: {
+            branches: mockBranchPatterns,
+          },
+          selectedTab: SOURCE_BRANCH_PATTERNS,
+        },
+      });
 
-      expect(findTabButtons().at(index).classes()).not.toContain('!gl-text-current');
-      expect(findRolesSelector().exists()).toBe(componentName === 'RolesSelector');
-      expect(findGroupsSelector().exists()).toBe(componentName === 'GroupsSelector');
-      expect(findTokensSelector().exists()).toBe(componentName === 'TokensSelector');
-      expect(findBranchPatternSelector().exists()).toBe(componentName === 'BranchPatternSelector');
+      expect(findBranchPatternSelector().exists()).toBe(true);
+      expect(findBranchPatternSelector().props('branches')).toEqual(mockBranchPatterns);
+    });
+
+    it('saves selected branch patterns', async () => {
+      createComponent({
+        propsData: {
+          selectedTab: SOURCE_BRANCH_PATTERNS,
+        },
+      });
+
+      await findBranchPatternSelector().vm.$emit('set-branches', mockBranchPatterns);
+
+      expect(wrapper.emitted('changed')).toBeUndefined();
+
+      await findSaveButton().vm.$emit('click');
+
+      expect(wrapper.emitted('changed')).toEqual([
+        [
+          {
+            branches: mockBranchPatterns,
+          },
+        ],
+      ]);
     });
   });
 });

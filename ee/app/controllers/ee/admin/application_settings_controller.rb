@@ -29,7 +29,7 @@ module EE
         before_action :check_microsoft_group_sync_available, only: [:update_microsoft_application]
         before_action :find_or_initialize_microsoft_application, only: [:general, :update_microsoft_application]
 
-        before_action :verify_namespace_plan_check_enabled, only: [:namespace_storage]
+        before_action :verify_subscriptions_available!, only: [:namespace_storage]
 
         feature_category :plan_provisioning, [:seat_link_payload]
         feature_category :source_code_management, [:templates]
@@ -50,12 +50,11 @@ module EE
         end
 
         def elasticsearch_reindexing_state
-          human_states = ::Search::Elastic::ReindexingTask::HUMAN_STATES
-          human_state_colors = ::Search::Elastic::ReindexingTask::HUMAN_STATE_COLORS
           normalized_status = @last_elasticsearch_reindexing_task&.state || 'initial'
+          state_data = ::Search::Elastic::ReindexingTask::HUMAN_STATES[normalized_status]
 
-          @elasticsearch_reindexing_human_state = human_states[normalized_status]
-          @elasticsearch_reindexing_human_state_color = human_state_colors[normalized_status]
+          @elasticsearch_reindexing_human_state = state_data[:message]
+          @elasticsearch_reindexing_human_state_color = state_data[:color]
         end
 
         def elasticsearch_warn_if_not_using_aliases
@@ -215,7 +214,7 @@ module EE
           defaults[:default_branch_protection_defaults] << :code_owner_approval_required
         end
 
-        if CloudConnector::AvailableServices.find_by_name(:code_suggestions)&.purchased?
+        if ::GitlabSubscriptions::AddOnPurchase.find_for_unit_primitive(:complete_code, :instance).any?
           attrs << :disabled_direct_code_suggestions
         end
 
@@ -243,6 +242,10 @@ module EE
       end
 
       private
+
+      def verify_subscriptions_available!
+        render_404 unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+      end
 
       override :valid_setting_panels
       def valid_setting_panels

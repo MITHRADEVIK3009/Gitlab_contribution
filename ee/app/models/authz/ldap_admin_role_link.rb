@@ -24,6 +24,8 @@ module Authz
     validates :member_role, :provider, presence: true
     validates :provider, :cn, :filter, length: { maximum: 255 }
 
+    validate :provider_is_valid, if: -> { provider.present? }
+
     with_options if: :cn do
       validates :cn, uniqueness: { scope: [:provider] }
       validates :cn, presence: true
@@ -66,12 +68,24 @@ module Authz
       )
     end
 
-    def self.mark_syncs_as_failed(error_message)
-      update_all(
+    def self.mark_syncs_as_failed(error_message, sync_started_at: nil)
+      attrs = {
         sync_status: :failed,
         sync_ended_at: DateTime.current,
         sync_error: error_message.truncate(MAX_ERROR_LENGTH)
-      )
+      }
+
+      attrs[:sync_started_at] = sync_started_at if sync_started_at
+
+      update_all(attrs)
+    end
+
+    private
+
+    def provider_is_valid
+      return if Gitlab::Auth::Ldap::Config.valid_provider?(provider)
+
+      errors.add(:provider, 'is invalid')
     end
   end
 end

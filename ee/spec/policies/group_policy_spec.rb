@@ -219,6 +219,41 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     it { is_expected.to be_disallowed(:read_custom_field, :admin_custom_field) }
   end
 
+  context 'when work item statuses are available' do
+    before do
+      stub_licensed_features(work_item_status: true)
+    end
+
+    context 'when user is a guest' do
+      let(:current_user) { guest }
+
+      it { is_expected.to be_allowed(:read_lifecycle, :read_work_item_status) }
+      it { is_expected.to be_disallowed(:admin_work_item_lifecycle) }
+    end
+
+    context 'when user is a maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:read_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
+    end
+
+    context 'when user is logged out' do
+      let(:current_user) { nil }
+
+      it { is_expected.to be_disallowed(:read_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
+    end
+  end
+
+  context 'when work item statuses are not available' do
+    let(:current_user) { guest }
+
+    before do
+      stub_licensed_features(work_item_status: false)
+    end
+
+    it { is_expected.to be_disallowed(:read_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
+  end
+
   context 'when cluster deployments is available' do
     let(:current_user) { maintainer }
 
@@ -1886,6 +1921,31 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
         it { is_expected.to be_disallowed(policy) }
       end
+    end
+  end
+
+  describe ':read_vulnerability_statistics' do
+    let(:policy) { :read_vulnerability_statistics }
+
+    where(:role, :admin_mode, :allowed) do
+      :guest      | nil   | false
+      :planner    | nil   | false
+      :reporter   | nil   | false
+      :developer  | nil   | true
+      :maintainer | nil   | true
+      :owner      | nil   | true
+      :admin      | true  | true
+      :admin      | false | false
+    end
+
+    with_them do
+      let(:current_user) { public_send(role) }
+
+      before do
+        enable_admin_mode!(current_user) if admin_mode
+      end
+
+      it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
     end
   end
 
@@ -3769,89 +3829,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
-  describe 'access_duo_core_features' do
-    let_it_be(:current_user) { create(:user) }
-
-    context 'when on GitLab.com', :saas do
-      before do
-        stub_ee_application_setting(should_check_namespace_plan: true)
-      end
-
-      subject { described_class.new(current_user, group) }
-
-      context 'with a group with Duo Core enabled' do
-        before do
-          group.namespace_settings.reload.update!(duo_core_features_enabled: true)
-        end
-
-        context 'with duo core addon' do
-          include_context 'with duo core addon'
-
-          context 'when the group is not yet persisted' do
-            subject { described_class.new(admin, build(:group)) }
-
-            it { is_expected.to be_disallowed(:access_duo_core_features) }
-          end
-
-          context 'when user is a guest' do
-            before do
-              group.add_guest(current_user)
-            end
-
-            it { is_expected.to be_disallowed(:access_duo_core_features) }
-          end
-
-          context 'when user is a member of the group' do
-            where(:access_level) { %i[reporter developer maintainer owner] }
-
-            with_them do
-              before do
-                group.add_member(current_user, access_level)
-              end
-
-              it { is_expected.to be_allowed(:access_duo_core_features) }
-            end
-          end
-
-          context 'when user is a member of a subgroup' do
-            let(:subgroup) { create(:group, :private, parent: group) }
-
-            subject { described_class.new(current_user, subgroup) }
-
-            before do
-              subgroup.add_reporter(current_user)
-            end
-
-            it { is_expected.to be_allowed(:access_duo_core_features) }
-          end
-        end
-
-        ['with duo pro addon', 'with duo enterprise addon'].each do |context|
-          context context do
-            include_context context
-
-            it { is_expected.to be_disallowed(:access_duo_core_features) }
-          end
-        end
-      end
-
-      context 'with a group with Duo Core disabled' do
-        before do
-          group.namespace_settings.reload.update!(duo_core_features_enabled: false)
-          group.add_member(current_user, :owner)
-        end
-
-        ['with duo core addon', 'with duo pro addon', 'with duo enterprise addon'].each do |context|
-          context context do
-            include_context context
-
-            it { is_expected.to be_disallowed(:access_duo_core_features) }
-          end
-        end
-      end
-    end
-  end
-
   describe ':read_saml_user' do
     let_it_be(:user) { non_group_member }
     let_it_be(:subgroup) { create(:group, :private, parent: group) }
@@ -4014,7 +3991,10 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     context 'for a member role with admin_vulnerability true' do
       let(:member_role_abilities) { { read_vulnerability: true, admin_vulnerability: true } }
-      let(:allowed_abilities) { [:read_group_security_dashboard, :read_vulnerability, :admin_vulnerability] }
+      let(:licensed_features) { { security_inventory: true } }
+      let(:allowed_abilities) do
+        [:read_group_security_dashboard, :read_security_inventory, :read_vulnerability, :admin_vulnerability]
+      end
 
       it_behaves_like 'custom roles abilities'
     end
@@ -4837,6 +4817,125 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       with_them do
         it { is_expected.to enabled_for_user }
+      end
+    end
+  end
+
+  describe 'admin_duo_workflow' do
+    let(:policy) { :admin_duo_workflow }
+
+    context 'when the feature flag is disabled' do
+      before do
+        stub_feature_flags(duo_workflow: false)
+      end
+
+      where(:role) do
+        %i[guest planner reporter developer maintainer owner]
+      end
+
+      with_them do
+        let(:current_user) { public_send(role) }
+
+        it { is_expected.to be_disallowed(policy) }
+      end
+    end
+
+    context 'when the feature flag is enabled' do
+      context 'when duo_features is not enabled for the group' do
+        before do
+          group.namespace_settings.update!(duo_features_enabled: false)
+        end
+
+        where(:role) do
+          %i[guest planner reporter developer maintainer owner]
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          it { is_expected.to be_disallowed(policy) }
+        end
+      end
+
+      context 'when duo_features is enabled for the group' do
+        before do
+          group.namespace_settings.update!(duo_features_enabled: true)
+
+          allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :duo_workflow).and_return(true)
+        end
+
+        context 'when stage check says workflow is available' do
+          where(:role, :allowed) do
+            :guest      | false
+            :planner    | false
+            :reporter   | false
+            :developer  | false
+            :maintainer | false
+            :owner      | true
+          end
+
+          with_them do
+            let(:current_user) { public_send(role) }
+
+            it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+          end
+        end
+
+        context 'when stage check says workflow is not available' do
+          before do
+            allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :duo_workflow).and_return(false)
+          end
+
+          where(:role) do
+            %i[guest planner reporter developer maintainer owner]
+          end
+
+          with_them do
+            let(:current_user) { public_send(role) }
+
+            it { is_expected.to be_disallowed(policy) }
+          end
+        end
+      end
+    end
+  end
+
+  describe 'security inventory' do
+    context 'when security inventory is available' do
+      before do
+        stub_licensed_features(security_inventory: true)
+      end
+
+      context 'when user is developer' do
+        let(:current_user) { developer }
+
+        it { is_expected.to be_allowed(:read_security_inventory) }
+
+        context 'when the security_inventory_dashboard feature flag is disabled' do
+          before do
+            stub_feature_flags(security_inventory_dashboard: false)
+          end
+
+          it { is_expected.to be_disallowed(:read_security_inventory) }
+        end
+      end
+
+      context 'when user is reporter' do
+        let(:current_user) { reporter }
+
+        it { is_expected.to be_disallowed(:read_security_inventory) }
+      end
+    end
+
+    context 'when security inventory is not available' do
+      before do
+        stub_licensed_features(security_inventory: false)
+      end
+
+      context 'when user is developer' do
+        let(:current_user) { developer }
+
+        it { is_expected.to be_disallowed(:read_security_inventory) }
       end
     end
   end

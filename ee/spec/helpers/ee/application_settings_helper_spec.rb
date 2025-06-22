@@ -188,6 +188,18 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
         it { is_expected.to match(hash_including({ licensed_user_count: seats.to_s })) }
       end
     end
+
+    describe 'Seat control' do
+      it { is_expected.to match(hash_including({ seat_control: ApplicationSetting::SEAT_CONTROL_OFF.to_s })) }
+
+      context 'when the feature is not available' do
+        before do
+          stub_licensed_features(seat_control: false)
+        end
+
+        it { is_expected.to match(hash_including({ seat_control: '' })) }
+      end
+    end
   end
 
   describe '.git_abuse_rate_limit_data', feature_category: :insider_threat do
@@ -263,15 +275,16 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
       it 'returns correctly checked checkboxes' do
         helper.gitlab_ui_form_for(application_setting, url: search_admin_application_settings_path) do |form|
           result = helper.global_search_settings_checkboxes(form)
-          expect(result[0]).not_to have_checked_field('Restrict global search to authenticated users only', with: 1)
-          expect(result[1]).to have_checked_field('Show issues in global search results', with: 1)
-          expect(result[2]).not_to have_checked_field('Show merge requests in global search results', with: 1)
-          expect(result[3]).to have_checked_field('Show snippets in global search results', with: 1)
-          expect(result[4]).not_to have_checked_field('Show users in global search results', with: 1)
-          expect(result[5]).to have_checked_field('Show code in global search results', with: 1)
-          expect(result[6]).not_to have_checked_field('Show commits in global search results', with: 1)
-          expect(result[7]).to have_checked_field('Show epics in global search results', with: 1)
-          expect(result[8]).to have_checked_field('Show wikis in global search results', with: 1)
+          expect(result[0]).to have_checked_field('Allow unauthenticated users to use search', with: 1)
+          expect(result[1]).not_to have_checked_field('Restrict global search to authenticated users only', with: 1)
+          expect(result[2]).to have_checked_field('Show issues in global search results', with: 1)
+          expect(result[3]).not_to have_checked_field('Show merge requests in global search results', with: 1)
+          expect(result[4]).to have_checked_field('Show snippets in global search results', with: 1)
+          expect(result[5]).not_to have_checked_field('Show users in global search results', with: 1)
+          expect(result[6]).to have_checked_field('Show code in global search results', with: 1)
+          expect(result[7]).not_to have_checked_field('Show commits in global search results', with: 1)
+          expect(result[8]).to have_checked_field('Show epics in global search results', with: 1)
+          expect(result[9]).to have_checked_field('Show wikis in global search results', with: 1)
         end
       end
     end
@@ -290,11 +303,12 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
       it 'returns correctly checked checkboxes' do
         helper.gitlab_ui_form_for(application_setting, url: search_admin_application_settings_path) do |form|
           result = helper.global_search_settings_checkboxes(form)
-          expect(result[0]).to have_checked_field('Restrict global search to authenticated users only', with: 1)
-          expect(result[1]).to have_checked_field('Show issues in global search results', with: 1)
-          expect(result[2]).not_to have_checked_field('Show merge requests in global search results', with: 1)
-          expect(result[3]).to have_checked_field('Show snippets in global search results', with: 1)
-          expect(result[4]).not_to have_checked_field('Show users in global search results', with: 1)
+          expect(result[0]).to have_checked_field('Allow unauthenticated users to use search', with: 1)
+          expect(result[1]).to have_checked_field('Restrict global search to authenticated users only', with: 1)
+          expect(result[2]).to have_checked_field('Show issues in global search results', with: 1)
+          expect(result[3]).not_to have_checked_field('Show merge requests in global search results', with: 1)
+          expect(result[4]).to have_checked_field('Show snippets in global search results', with: 1)
+          expect(result[5]).not_to have_checked_field('Show users in global search results', with: 1)
         end
       end
     end
@@ -371,10 +385,18 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
         selector = 'input[type="text"][name="application_setting[zoekt_lost_node_threshold]"]' \
           "[value=\"#{Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD}\"]"
         expect(result[7]).to have_selector(selector)
-        expect(result[8]).to have_selector('label', text: _('Retry interval for failed namespaces'))
+        expect(result[8]).to have_selector('label', text: _('Indexing timeout per project'))
+        selector = 'input[type="text"][name="application_setting[zoekt_indexing_timeout]"]' \
+          "[value=\"#{Search::Zoekt::Settings::DEFAULT_INDEXING_TIMEOUT}\"]"
+        expect(result[9]).to have_selector(selector)
+        expect(result[10]).to have_selector('label', text: _('Maximum number of files per project to be indexed'))
+        selector = 'input[type="number"][name="application_setting[zoekt_maximum_files]"]' \
+          "[value=\"#{Search::Zoekt::Settings::DEFAULT_MAXIMUM_FILES}\"]"
+        expect(result[11]).to have_selector(selector)
+        expect(result[12]).to have_selector('label', text: _('Retry interval for failed namespaces'))
         selector = 'input[type="text"][name="application_setting[zoekt_rollout_retry_interval]"]' \
           "[value=\"#{Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL}\"]"
-        expect(result[9]).to have_selector(selector)
+        expect(result[13]).to have_selector(selector)
       end
     end
 

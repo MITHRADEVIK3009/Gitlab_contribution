@@ -335,133 +335,87 @@ describe('StatisticsSeatsCard', () => {
   });
 
   describe('limited access modal', () => {
-    describe('when limitedAccessModal FF is on', () => {
-      beforeEach(() => {
-        gon.features = { limitedAccessModal: true };
-      });
-
-      describe.each([
-        null,
-        { limitedAccessReason: null },
-        { limitedAccessReason: 'INVALID_REASON' },
-      ])('with userActionAccess = %s', (userActionAccess) => {
-        beforeEach(async () => {
-          subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
-            data: {
-              subscription: {
-                canAddSeats: false,
-                canRenew: true,
-                communityPlan: false,
-                canAddDuoProSeats: true,
-              },
-              userActionAccess,
-            },
-          });
-          createComponent();
-
-          await waitForPromises();
-        });
-
-        it('does not render the `Add more seats` button', () => {
-          expect(findPurchaseButton().exists()).toBe(false);
-        });
-
-        it('does not render the modal', () => {
-          expect(findLimitedAccessModal().exists()).toBe(false);
-        });
-      });
-
-      describe.each`
-        canAddSeats | limitedAccessReason
-        ${false}    | ${'MANAGED_BY_RESELLER'}
-        ${false}    | ${'RAMP_SUBSCRIPTION'}
-      `(
-        'when canAddSeats=$canAddSeats and limitedAccessReason=$limitedAccessReason',
-        ({ canAddSeats, limitedAccessReason }) => {
-          beforeEach(async () => {
-            subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
-              data: {
-                subscription: {
-                  canAddSeats,
-                  canRenew: true,
-                  communityPlan: false,
-                  canAddDuoProSeats: true,
-                },
-                userActionAccess: { limitedAccessReason },
-              },
-            });
-            createComponent();
-            await waitForPromises();
-
-            findPurchaseButton().vm.$emit('click');
-
-            await nextTick();
-          });
-
-          it('shows modal', () => {
-            expect(findLimitedAccessModal().isVisible()).toBe(true);
-          });
-
-          it('sends correct props', () => {
-            expect(findLimitedAccessModal().props('limitedAccessReason')).toBe(limitedAccessReason);
-          });
-
-          it('does not navigate to URL', () => {
-            expect(visitUrl).not.toHaveBeenCalled();
-          });
-
-          it('does not show the `Explore plans` button', () => {
-            expect(findExplorePlansButton().exists()).toBe(false);
-          });
-        },
-      );
-
-      describe.each`
-        canAddSeats | limitedAccessReason
-        ${true}     | ${'MANAGED_BY_RESELLER'}
-        ${true}     | ${'RAMP_SUBSCRIPTION'}
-      `(
-        'when canAddSeats=$canAddSeats and limitedAccessReason=$limitedAccessReason',
-        ({ canAddSeats, limitedAccessReason }) => {
-          beforeEach(async () => {
-            subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
-              data: {
-                subscription: {
-                  canAddSeats,
-                  canRenew: true,
-                  communityPlan: false,
-                  canAddDuoProSeats: true,
-                },
-                userActionAccess: { limitedAccessReason },
-              },
-            });
-            createComponent();
-            await waitForPromises();
-
-            findPurchaseButton().vm.$emit('click');
-            await nextTick();
-          });
-
-          it('does not show modal', () => {
-            expect(findLimitedAccessModal().exists()).toBe(false);
-          });
-
-          it('navigates to URL', () => {
-            expect(visitUrl).toHaveBeenCalledWith(purchaseButtonLink);
-          });
-
-          it('does not show the `Explore plans` button', () => {
-            expect(findExplorePlansButton().exists()).toBe(false);
-          });
-        },
-      );
-    });
-
-    describe('when limitedAccessModal FF is off', () => {
+    describe('when subscription is limited for INVALID_REASON', () => {
       beforeEach(async () => {
-        gon.features = { limitedAccessModal: false };
+        subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
+          data: {
+            subscription: {
+              canAddSeats: false,
+              canRenew: true,
+              communityPlan: false,
+              canAddDuoProSeats: true,
+            },
+            userActionAccess: { limitedAccessReason: 'INVALID_REASON' },
+          },
+        });
         createComponent();
 
+        await waitForPromises();
+      });
+
+      it('does not render the `Add more seats` button', () => {
+        expect(findPurchaseButton().exists()).toBe(false);
+      });
+
+      it('does not render the modal', () => {
+        expect(findLimitedAccessModal().exists()).toBe(false);
+      });
+    });
+  });
+
+  describe('when subscription is managed by reseller', () => {
+    describe('when user cannot add seats', () => {
+      beforeEach(async () => {
+        subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
+          data: {
+            subscription: {
+              canAddSeats: false,
+              canRenew: true,
+              communityPlan: false,
+              canAddDuoProSeats: true,
+            },
+            userActionAccess: { limitedAccessReason: 'MANAGED_BY_RESELLER' },
+          },
+        });
+        createComponent();
+        await waitForPromises();
+
+        findPurchaseButton().vm.$emit('click');
+
+        await nextTick();
+      });
+
+      it('shows modal', () => {
+        expect(findLimitedAccessModal().isVisible()).toBe(true);
+      });
+
+      it('sends correct props', () => {
+        expect(findLimitedAccessModal().props('limitedAccessReason')).toBe('MANAGED_BY_RESELLER');
+      });
+
+      it('does not navigate to URL', () => {
+        expect(visitUrl).not.toHaveBeenCalled();
+      });
+
+      it('does not show the `Explore plans` button', () => {
+        expect(findExplorePlansButton().exists()).toBe(false);
+      });
+    });
+
+    describe('when user can add seats', () => {
+      beforeEach(async () => {
+        subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
+          data: {
+            subscription: {
+              canAddSeats: true,
+              canRenew: true,
+              communityPlan: false,
+              canAddDuoProSeats: true,
+            },
+            userActionAccess: { limitedAccessReason: 'MANAGED_BY_RESELLER' },
+          },
+        });
+        createComponent();
         await waitForPromises();
 
         findPurchaseButton().vm.$emit('click');
@@ -473,7 +427,11 @@ describe('StatisticsSeatsCard', () => {
       });
 
       it('navigates to URL', () => {
-        expect(visitUrl).toHaveBeenCalledWith('https://gitlab.com/purchase-more-seats');
+        expect(visitUrl).toHaveBeenCalledWith(purchaseButtonLink);
+      });
+
+      it('does not show the `Explore plans` button', () => {
+        expect(findExplorePlansButton().exists()).toBe(false);
       });
     });
   });

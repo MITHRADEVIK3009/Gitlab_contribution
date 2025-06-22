@@ -1,5 +1,6 @@
 <script>
 import { GlCard, GlButton, GlIcon } from '@gitlab/ui';
+import { InternalEvents } from '~/tracking';
 
 export default {
   name: 'GetFamiliar',
@@ -7,6 +8,12 @@ export default {
     GlCard,
     GlButton,
     GlIcon,
+  },
+  mixins: [InternalEvents.mixin()],
+  methods: {
+    trackTryWalkthroughClick() {
+      this.trackEvent('click_duo_try_walkthrough_in_get_started');
+    },
   },
 };
 </script>
@@ -75,7 +82,10 @@ export default {
           <gl-button
             data-testid="walkthrough-link"
             category="tertiary"
-            href="https://gitlab.navattic.com/gitlab-premium-with-duo"
+            target="_blank"
+            href="https://gitlab.navattic.com/gitlab-with-duo-get-started-page"
+            :aria-label="s__('LearnGitLab|Try the walkthrough in a new tab')"
+            @click="trackTryWalkthroughClick"
           >
             {{ s__('LearnGitLab|Try walkthrough') }}
             <gl-icon name="external-link" class="gl-ml-2" />

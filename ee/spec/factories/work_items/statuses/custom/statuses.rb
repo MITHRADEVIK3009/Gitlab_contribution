@@ -8,21 +8,31 @@ FactoryBot.define do
     open
 
     trait :open do
-      name { 'Custom to do' }
+      name { FFaker::Name.unique.name }
       color { '#737278' }
       category { :to_do }
+      converted_from_system_defined_status_identifier { 1 }
     end
 
     trait :closed do
-      name { 'Custom done' }
+      name { FFaker::Name.unique.name }
       color { '#108548' }
       category { :done }
+      converted_from_system_defined_status_identifier { 3 }
     end
 
     trait :duplicate do
-      name { 'Custom duplicate' }
+      name { FFaker::Name.unique.name }
       color { '#DD2B0E' }
       category { :cancelled }
+      converted_from_system_defined_status_identifier { 5 }
+    end
+
+    trait :without_mapping do
+      name { FFaker::Name.unique.name }
+      color { '#737278' }
+      category { :to_do }
+      converted_from_system_defined_status_identifier { nil }
     end
   end
 end

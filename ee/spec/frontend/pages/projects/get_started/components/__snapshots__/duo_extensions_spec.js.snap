@@ -18,9 +18,12 @@ exports[`DuoExtensions component renders correctly 1`] = `
     buttontextclasses=""
     category="secondary"
     class="gl-mr-3 gl-mt-3"
-    href="/help/editor_extensions/visual_studio_code/_index.md"
+    data-testid="vs_code-extension-link"
+    href="/help/editor_extensions/visual_studio_code/setup.md"
     icon=""
     size="medium"
+    tag="button"
+    type="button"
     variant="default"
   >
     VS Code
@@ -29,9 +32,12 @@ exports[`DuoExtensions component renders correctly 1`] = `
     buttontextclasses=""
     category="secondary"
     class="gl-mr-3 gl-mt-3"
-    href="/help/editor_extensions/jetbrains_ide/_index.md"
+    data-testid="jetbrains-extension-link"
+    href="/help/editor_extensions/jetbrains_ide/setup.md"
     icon=""
     size="medium"
+    tag="button"
+    type="button"
     variant="default"
   >
     Jetbrains
@@ -40,9 +46,12 @@ exports[`DuoExtensions component renders correctly 1`] = `
     buttontextclasses=""
     category="secondary"
     class="gl-mr-3 gl-mt-3"
-    href="/help/editor_extensions/visual_studio/_index.md"
+    data-testid="visual_studio-extension-link"
+    href="/help/editor_extensions/visual_studio/setup.md"
     icon=""
     size="medium"
+    tag="button"
+    type="button"
     variant="default"
   >
     Visual Studio
@@ -51,9 +60,12 @@ exports[`DuoExtensions component renders correctly 1`] = `
     buttontextclasses=""
     category="secondary"
     class="gl-mr-3 gl-mt-3"
-    href="/help/editor_extensions/eclipse/_index.md"
+    data-testid="eclipse-extension-link"
+    href="/help/editor_extensions/eclipse/setup.md"
     icon=""
     size="medium"
+    tag="button"
+    type="button"
     variant="default"
   >
     Eclipse
@@ -62,9 +74,12 @@ exports[`DuoExtensions component renders correctly 1`] = `
     buttontextclasses=""
     category="secondary"
     class="gl-mr-3 gl-mt-3"
-    href="/help/editor_extensions/neovim/_index.md"
+    data-testid="neovim-extension-link"
+    href="/help/editor_extensions/neovim/setup.md"
     icon=""
     size="medium"
+    tag="button"
+    type="button"
     variant="default"
   >
     Neovim
@@ -73,9 +88,12 @@ exports[`DuoExtensions component renders correctly 1`] = `
     buttontextclasses=""
     category="secondary"
     class="gl-mr-3 gl-mt-3"
+    data-testid="gitlab_cli-extension-link"
     href="/help/editor_extensions/gitlab_cli/_index.md"
     icon=""
     size="medium"
+    tag="button"
+    type="button"
     variant="default"
   >
     GitLab CLI

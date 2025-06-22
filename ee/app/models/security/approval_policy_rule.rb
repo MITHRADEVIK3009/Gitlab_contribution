@@ -10,6 +10,7 @@ module Security
     enum :type, { scan_finding: 0, license_finding: 1, any_merge_request: 2 }, prefix: true
 
     belongs_to :security_policy, class_name: 'Security::Policy', inverse_of: :approval_policy_rules
+    belongs_to :security_policy_management_project, class_name: 'Project'
 
     has_many :approval_policy_rule_project_links, class_name: 'Security::ApprovalPolicyRuleProjectLink'
     has_many :projects, through: :approval_policy_rule_project_links
@@ -40,6 +41,53 @@ module Security
 
     def license_types
       typed_content['license_types']
+    end
+
+    def policy_applies_to_target_branch?(target_branch, default_branch)
+      branches, branch_type = content.values_at("branches", "branch_type")
+
+      return branches_apply_to_target_branch?(target_branch, branches) if branches
+
+      branch_type_applies_to_target_branch?(target_branch, branch_type, default_branch)
+    end
+
+    def branches_exempted_by_policy?(source_branch, target_branch)
+      return false unless Feature.enabled?(:approval_policy_branch_exceptions, security_policy_management_project)
+
+      branch_exceptions = typed_content['branch_exceptions']
+      return false if branch_exceptions.blank?
+
+      branch_exceptions.any? do |branch_exception|
+        source_branch_exception = branch_exception['source']
+        target_branch_exception = branch_exception['target']
+
+        branch_matches_exception?(source_branch, source_branch_exception) &&
+          branch_matches_exception?(target_branch, target_branch_exception)
+      end
+    end
+
+    private
+
+    def branches_apply_to_target_branch?(target_branch, branches)
+      return true if branches == []
+
+      branches.any? do |pattern|
+        RefMatcher.new(pattern).matches?(target_branch)
+      end
+    end
+
+    def branch_type_applies_to_target_branch?(target_branch, branch_type, default_branch)
+      return true unless branch_type == 'default'
+
+      target_branch == default_branch
+    end
+
+    def branch_matches_exception?(branch, exception)
+      if exception['name'].present?
+        branch == exception['name']
+      elsif exception['pattern'].present?
+        RefMatcher.new(exception['pattern']).matches?(branch)
+      end
     end
   end
 end

@@ -1738,6 +1738,32 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
               "property '/approval_policy/0/rules/0' is missing required keys: branches")
           end
         end
+
+        context "with branch_exceptions" do
+          before do
+            rule[:branch_exceptions] = [
+              { 'source' => { 'pattern' => 'feat*' }, 'target' => { 'pattern' => 'ma*' } }
+            ]
+          end
+
+          specify { expect(errors).to be_empty }
+
+          context "with invalid branch_exceptions" do
+            before do
+              rule[:branch_exceptions] = [
+                { 'source' => 'feature', 'target' => 'main' }
+              ]
+            end
+
+            specify do
+              expect(errors).to contain_exactly(
+                "property '/approval_policy/0/rules/0/branch_exceptions/0' is not of type: string",
+                "property '/approval_policy/0/rules/0/branch_exceptions/0/source' is not of type: object",
+                "property '/approval_policy/0/rules/0/branch_exceptions/0/target' is not of type: object"
+              )
+            end
+          end
+        end
       end
 
       context "with scan_finding type" do
@@ -2636,6 +2662,67 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     it_behaves_like 'captures git errors', :last_commit_for_path
   end
 
+  describe '#latest_commit_before_configured_at' do
+    let_it_be(:repository) { security_policy_management_project.repository }
+    let_it_be(:default_branch) { security_policy_management_project.default_branch_or_main }
+    let_it_be(:commit_before) { create(:commit, committed_date: 20.seconds.ago) }
+    let_it_be(:commit_after) { create(:commit, committed_date: 10.seconds.from_now) }
+    let_it_be(:configured_at) { Time.current }
+
+    subject(:latest_commit) { security_orchestration_policy_configuration.latest_commit_before_configured_at }
+
+    context 'when configured_at is set' do
+      before do
+        security_orchestration_policy_configuration.update!(configured_at: configured_at)
+      end
+
+      context 'when a commit exists before configured_at' do
+        before do
+          allow(repository).to receive(:commits)
+            .with(default_branch, before: configured_at, limit: 1)
+            .and_return([commit_before])
+        end
+
+        it 'returns the latest commit before configured_at' do
+          expect(latest_commit).to eq(commit_before)
+        end
+
+        it 'memoizes the result' do
+          expect(repository).to receive(:commits).once.and_return([commit_before])
+
+          security_orchestration_policy_configuration.latest_commit_before_configured_at
+          security_orchestration_policy_configuration.latest_commit_before_configured_at
+        end
+      end
+
+      context 'when no commit exists before configured_at' do
+        before do
+          allow(repository).to receive(:commits)
+            .with(default_branch, before: configured_at, limit: 1)
+            .and_return([])
+        end
+
+        it { is_expected.to be_nil }
+      end
+    end
+
+    context 'when configured_at is nil' do
+      before do
+        security_orchestration_policy_configuration.update!(configured_at: nil)
+      end
+
+      it 'returns nil' do
+        expect(latest_commit).to be_nil
+      end
+    end
+
+    it_behaves_like 'captures git errors', :commits do
+      before do
+        security_orchestration_policy_configuration.update!(configured_at: configured_at)
+      end
+    end
+  end
+
   describe '#delete_all_schedules' do
     let(:rule_schedule) { create(:security_orchestration_policy_rule_schedule, security_orchestration_policy_configuration: security_orchestration_policy_configuration) }
 
@@ -2875,6 +2962,41 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
         policies.each do |policy|
           expect(policy[:type]).to be_present
           expect(policy[:type]).to be_a(String)
+        end
+      end
+    end
+
+    context "without policies" do
+      let(:policy_yaml) { nil }
+
+      it { is_expected.to be_empty }
+    end
+
+    context 'with experiments' do
+      let(:policy_yaml) do
+        build(:orchestration_policy_yaml,
+          experiments: { pipeline_execution_schedule_policy: { enabled: true } },
+          pipeline_execution_schedule_policy: [build(:pipeline_execution_schedule_policy)]
+        )
+      end
+
+      it 'has the correct type for each policy' do
+        policies.each do |policy|
+          expect(policy[:type]).to be_present
+          expect(policy[:type]).to be_a(String)
+        end
+      end
+
+      context 'and pipeline_execution_schedule_policy is not enabled' do
+        let(:policy_yaml) do
+          build(:orchestration_policy_yaml,
+            experiments: { pipeline_execution_schedule_policy: { enabled: false } },
+            pipeline_execution_schedule_policy: [build(:pipeline_execution_schedule_policy)]
+          )
+        end
+
+        it 'is empty' do
+          expect(policies).to be_empty
         end
       end
     end
@@ -3495,6 +3617,40 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     end
   end
 
+  describe '#first_configuration_for_the_management_project?' do
+    let_it_be(:management_project_1) { create(:project) }
+    let_it_be(:management_project_2) { create(:project) }
+
+    let!(:first_config_for_project_1) do
+      create(:security_orchestration_policy_configuration,
+        security_policy_management_project: management_project_1,
+        created_at: 1.day.ago)
+    end
+
+    let!(:second_config_for_project_1) do
+      create(:security_orchestration_policy_configuration,
+        security_policy_management_project: management_project_1,
+        created_at: Time.current)
+    end
+
+    let!(:config_other_project) do
+      create(:security_orchestration_policy_configuration,
+        security_policy_management_project: management_project_2)
+    end
+
+    it 'returns true if it is the first configuration for the project' do
+      expect(first_config_for_project_1.first_configuration_for_the_management_project?).to be true
+    end
+
+    it 'returns false if there is an older configuration for the same project' do
+      expect(second_config_for_project_1.first_configuration_for_the_management_project?).to be false
+    end
+
+    it 'returns true for a configuration that is the only configuration for its own project' do
+      expect(config_other_project.first_configuration_for_the_management_project?).to be true
+    end
+  end
+
   describe '#active_pipeline_execution_policies' do
     let(:policy_yaml) { fixture_file('security_orchestration.yml', dir: 'ee') }
 
@@ -3861,7 +4017,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     let_it_be(:project) { create(:project) }
 
     context 'when configuration is at namespace-level' do
-      let_it_be(:configuration) do
+      let_it_be_with_refind(:configuration) do
         create(:security_orchestration_policy_configuration, namespace: namespace, project: nil)
       end
 
@@ -3880,6 +4036,30 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           .and_call_original
 
         configuration.all_project_ids
+      end
+
+      context 'when group is a CSP' do
+        include Security::PolicyCspHelpers
+
+        let_it_be(:other_project) { create(:project) }
+
+        before do
+          stub_csp_group(namespace)
+        end
+
+        it 'returns all project IDs in the instance' do
+          expect(configuration.all_project_ids).to match_array(Project.pluck_primary_key)
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'returns all project IDs under the namespace' do
+            expect(configuration.all_project_ids).to match_array([project1.id, project2.id, project3.id])
+          end
+        end
       end
     end
 
@@ -3902,22 +4082,22 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     let_it_be(:nested_subgroup) { create(:group, parent: direct_subgroup) }
     let_it_be(:direct_subgroup_project) { create(:project, group: direct_subgroup) }
 
-    let_it_be(:configuration_top_level_group) do
+    let_it_be_with_refind(:configuration_top_level_group) do
       create(:security_orchestration_policy_configuration, :namespace, namespace: top_level_group,
         security_policy_management_project: security_policy_management_project)
     end
 
-    let_it_be(:configuration_direct_subgroup) do
+    let_it_be_with_refind(:configuration_direct_subgroup) do
       create(:security_orchestration_policy_configuration, :namespace, namespace: direct_subgroup,
         security_policy_management_project: security_policy_management_project)
     end
 
-    let_it_be(:configuration_nested_subgroup) do
+    let_it_be_with_refind(:configuration_nested_subgroup) do
       create(:security_orchestration_policy_configuration, :namespace, namespace: nested_subgroup,
         security_policy_management_project: security_policy_management_project)
     end
 
-    let_it_be(:configuration_project) do
+    let_it_be_with_refind(:configuration_project) do
       create(:security_orchestration_policy_configuration, project: direct_subgroup_project,
         security_policy_management_project: security_policy_management_project)
     end
@@ -3928,6 +4108,28 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       it 'returns project and ancestor configuration ids and excludes nested_subgroup configuration' do
         expect(self_and_ancestor_configuration_ids)
           .to contain_exactly(configuration_project.id, configuration_direct_subgroup.id, configuration_top_level_group.id)
+      end
+
+      context 'with a CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns project and ancestor configurations including the CSP configuration' do
+          expect(self_and_ancestor_configuration_ids)
+            .to contain_exactly(configuration_project.id, configuration_direct_subgroup.id,
+              configuration_top_level_group.id, csp_security_orchestration_policy_configuration.id)
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'returns original set of configurations' do
+            expect(self_and_ancestor_configuration_ids)
+              .to contain_exactly(configuration_project.id, configuration_direct_subgroup.id,
+                configuration_top_level_group.id)
+          end
+        end
       end
     end
 
@@ -3948,6 +4150,27 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
         expect(self_and_ancestor_configuration_ids)
           .to contain_exactly(configuration_direct_subgroup.id, configuration_top_level_group.id)
       end
+
+      context 'with a CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns direct_subgroup and top-level group configuration ids' do
+          expect(self_and_ancestor_configuration_ids)
+            .to contain_exactly(configuration_direct_subgroup.id, configuration_top_level_group.id,
+              csp_security_orchestration_policy_configuration.id)
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'returns original set of configurations' do
+            expect(self_and_ancestor_configuration_ids)
+              .to contain_exactly(configuration_direct_subgroup.id, configuration_top_level_group.id)
+          end
+        end
+      end
     end
 
     context 'with top-level group configuration' do
@@ -3956,6 +4179,200 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       it 'returns top-level group configuration id' do
         expect(self_and_ancestor_configuration_ids).to contain_exactly(configuration_top_level_group.id)
       end
+
+      context 'with a CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns top-level group configuration id including the CSP configuration' do
+          expect(self_and_ancestor_configuration_ids).to contain_exactly(configuration_top_level_group.id,
+            csp_security_orchestration_policy_configuration.id)
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'returns original set of configurations' do
+            expect(self_and_ancestor_configuration_ids).to contain_exactly(configuration_top_level_group.id)
+          end
+        end
+      end
+    end
+  end
+
+  describe 'JSON Schema Integrity' do
+    # Utility method to load and parse a JSON schema file
+    def load_schema(file_path)
+      schema = File.read(file_path)
+      resolve_refs(::Gitlab::Json.parse(schema))
+    end
+
+    # Utility method to extract a specific section from the main schema based on a path
+    def extract_schema_section(schema, path)
+      return schema if path.blank?
+
+      schema.dig(*path)
+    end
+
+    # Utility method to resolve $ref references in the main schema
+    def resolve_refs(schema, root_schema = nil)
+      root_schema ||= schema
+
+      case schema
+      when Hash
+        if schema.key?('$ref')
+          ref_path = schema['$ref'].sub('#/', '').split('/')
+          ref_value = ref_path.reduce(root_schema) { |s, key| s[key] }
+
+          # Merge the resolved reference with the original schema (excluding $ref)
+          # We resolve references in the merged result to handle nested references
+          ref_schema = schema.reject { |k, _| k == '$ref' }
+          resolve_refs(ref_schema.merge(resolve_refs(ref_value, root_schema)), root_schema)
+        else
+          # Process each key-value pair in the hash
+          schema.transform_values { |value| resolve_refs(value, root_schema) }
+        end
+      when Array
+        # Process each element in the array
+        schema.map { |item| resolve_refs(item, root_schema) }
+      else
+        # Return primitive values as-is
+        schema
+      end
+    end
+
+    # List of all partial schema files
+    let(:partial_schema_files) do
+      [
+        'approval_policies_send_bot_message_action.json',
+        'approval_policy_content.json',
+        'approval_policy_rule_content.json',
+        'pipeline_execution_policy_content.json',
+        'pipeline_execution_schedule_policy_content.json',
+        'scan_execution_policy_content.json',
+        'scan_execution_policy_rule_content.json',
+        'security_policy_experiments.json',
+        'security_policy_scope.json',
+        'vulnerability_management_policy_content.json',
+        'vulnerability_management_policy_rule_content.json'
+      ]
+    end
+
+    # Main schema loaded as a Ruby hash
+    let(:main_schema) { load_schema(main_schema_path) }
+    # Main schema path
+    let(:main_schema_path) { Rails.root.join("ee/app/validators/json_schemas/security_orchestration_policy.json") }
+
+    describe 'schema versions' do
+      it 'ensures all partial schema files use the same schema version as the main schema' do
+        main_schema_version = main_schema['$schema']
+
+        partial_schema_files.each do |file|
+          file_path = Rails.root.join('ee', 'app', 'validators', 'json_schemas', file)
+          partial_schema = load_schema(file_path)
+          expect(partial_schema['$schema']).to eq(main_schema_version),
+            "Schema version mismatch in #{file}. Expected #{main_schema_version}, got #{partial_schema['$schema']}"
+        end
+      end
+    end
+
+    # Shared example for testing schema integrity
+    shared_examples 'schema integrity test' do |partial_schema_file, main_paths, partial_paths = [], compared_fields = []|
+      it "ensures #{partial_schema_file} matches the corresponding section in the main schema" do
+        partial_schema_path = Rails.root.join('ee', 'app', 'validators', 'json_schemas', partial_schema_file)
+        partial_schema = load_schema(partial_schema_path)
+        partial_section = extract_schema_section(partial_schema, partial_paths)
+
+        # Extract the corresponding section from the main schema
+        main_section = extract_schema_section(main_schema, main_paths)
+
+        ignored_fields = %w[$schema description]
+
+        partial_section_to_compare = partial_section.except(*ignored_fields)
+        main_section_to_compare = main_section.except(*ignored_fields)
+
+        if compared_fields.present?
+          partial_section_to_compare = partial_section_to_compare.slice(*compared_fields)
+          main_section_to_compare = main_section_to_compare.slice(*compared_fields)
+        end
+
+        expect(partial_section_to_compare).not_to be_empty, "Partial schema section should not be empty"
+        expect(main_section_to_compare).not_to be_empty, "Main schema section should not be empty"
+
+        # Compare the two schemas
+        expect(partial_section_to_compare).to eq(main_section_to_compare)
+      end
+    end
+
+    describe 'approval_policy_content.json' do
+      it_behaves_like 'schema integrity test',
+        'approval_policy_content.json',
+        %w[properties approval_policy items properties],
+        %w[properties],
+        %w[fallback_behavior policy_tuning actions approval_settings]
+    end
+
+    describe 'approval_policy_rule_content.json' do
+      it_behaves_like 'schema integrity test',
+        'approval_policy_rule_content.json',
+        %w[properties approval_policy items properties rules items properties],
+        %w[properties]
+    end
+
+    describe 'pipeline_execution_policy_content.json' do
+      it_behaves_like 'schema integrity test',
+        'pipeline_execution_policy_content.json',
+        %w[properties pipeline_execution_policy items properties],
+        %w[properties],
+        %w[content pipeline_config_strategy suffix skip_ci variables_override]
+    end
+
+    describe 'pipeline_execution_schedule_policy_content.json' do
+      it_behaves_like 'schema integrity test',
+        'pipeline_execution_schedule_policy_content.json',
+        %w[properties pipeline_execution_schedule_policy items properties],
+        %w[properties],
+        %w[schedules content]
+    end
+
+    describe 'scan_execution_policy_content.json' do
+      it_behaves_like 'schema integrity test',
+        'scan_execution_policy_content.json',
+        %w[properties scan_execution_policy items properties],
+        %w[properties],
+        %w[actions skip_ci]
+    end
+
+    describe 'scan_execution_policy_rule_content.json' do
+      it_behaves_like 'schema integrity test',
+        'scan_execution_policy_rule_content.json',
+        %w[properties scan_execution_policy items properties rules items]
+    end
+
+    describe 'security_policy_experiments.json' do
+      it_behaves_like 'schema integrity test',
+        'security_policy_experiments.json',
+        %w[properties experiments]
+    end
+
+    describe 'security_policy_scope.json' do
+      it_behaves_like 'schema integrity test',
+        'security_policy_scope.json',
+        ['$defs', 'policy_scope']
+    end
+
+    describe 'vulnerability_management_policy_content.json' do
+      it_behaves_like 'schema integrity test',
+        'vulnerability_management_policy_content.json',
+        %w[properties vulnerability_management_policy items properties actions],
+        %w[properties actions]
+    end
+
+    describe 'vulnerability_management_policy_rule_content.json' do
+      it_behaves_like 'schema integrity test',
+        'vulnerability_management_policy_rule_content.json',
+        %w[properties vulnerability_management_policy items properties rules items]
     end
   end
 end

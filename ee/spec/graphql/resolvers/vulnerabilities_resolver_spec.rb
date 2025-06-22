@@ -8,6 +8,10 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
   describe '#resolve' do
     subject(:resolved) { resolve(described_class, obj: vulnerable, args: params, ctx: { current_user: current_user, **extra_context }) }
 
+    before do
+      stub_licensed_features(security_dashboard: true)
+    end
+
     let_it_be(:group) { create(:group) }
     let_it_be_with_reload(:project) { create(:project, namespace: group) }
     let_it_be(:user) { create(:user, security_dashboard_projects: [project]) }
@@ -29,6 +33,16 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
     let(:params) { {} }
     let(:extra_context) { {} }
     let(:vulnerable) { project }
+
+    context 'when security_dashboard feature is disabled' do
+      before do
+        stub_licensed_features(security_dashboard: false)
+      end
+
+      it 'returns an empty collection' do
+        expect(subject).to be_empty
+      end
+    end
 
     shared_examples_for "a resolver with proper association preloading" do
       it "preloads necessary associations" do
@@ -266,7 +280,7 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
         end
       end
 
-      context 'when filtering vulnerabilities with owasp_top_10_2021', :elastic_clean do
+      context 'when filtering vulnerabilities with owasp_top_10_2021', :elastic do
         let(:params) { { owasp_top_ten_2021: ['A1:2021-Broken Access Control'] } }
         let(:error_msg) { "Feature is not supported for InstanceSecurityDashboard" }
 
@@ -353,27 +367,21 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
     end
 
     context 'when owasp_top_10 is given' do
-      let(:params) { { owasp_top_ten: ['A1:2017-Injection', 'A1:2021-Broken Access Control'] } }
+      let(:params) { { owasp_top_ten: ['A1:2017-Injection'] } }
 
       let_it_be(:vuln_read_with_owasp_top_10_first) do
         create(:vulnerability_read, :with_owasp_top_10,
           owasp_top_10: 'A1:2017-Injection', severity: :high, project: project)
       end
 
-      let_it_be(:vuln_read_with_owasp_top_10_second) do
-        create(:vulnerability_read, :with_owasp_top_10,
-          owasp_top_10: 'A1:2021-Broken Access Control', severity: :low, project: project)
-      end
-
       let_it_be(:vuln_read) { create(:vulnerability_read, severity: :medium) }
 
       it 'only returns vulnerabilities with owasp_top_10' do
-        is_expected.to contain_exactly(vuln_read_with_owasp_top_10_first.vulnerability,
-          vuln_read_with_owasp_top_10_second.vulnerability)
+        is_expected.to contain_exactly(vuln_read_with_owasp_top_10_first.vulnerability)
       end
     end
 
-    context 'when filtering vulnerabilities with owasp_top_10_2021', :elastic_clean do
+    context 'when filtering vulnerabilities with owasp_top_10_2021', :elastic do
       let(:params) do
         { owasp_top_ten_2021: ['A1:2021-Broken Access Control'] }
       end
@@ -448,6 +456,10 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
             resolve(described_class, obj: vulnerable, args: params, ctx: { current_user: current_user }).to_a
           end.not_to exceed_query_limit(control)
         end
+
+        context 'when owasp_top_ten_2021 includes "none" and other values' do
+          it_behaves_like 'validates owasp_top_ten_2021 filter', :params
+        end
       end
     end
 
@@ -466,7 +478,7 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
 
       let(:params) { { identifier_name: identifier_name } }
 
-      shared_examples_for 'when elasticsearch is available', :elastic_clean do
+      shared_examples_for 'when elasticsearch is available', :elastic do
         before do
           stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
 
@@ -598,10 +610,73 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
         it_behaves_like "a resolver with proper association preloading"
       end
     end
+
+    describe "ElasticSearch pagination", :elastic do
+      let_it_be(:vulnerabilities_with_owasp) do
+        [
+          { severity: :low, cve: 'CVE-2024-1234' },
+          { severity: :medium, cve: 'CVE-2024-5678' },
+          { severity: :high, cve: 'CVE-2024-9012' },
+          { severity: :critical, cve: 'CVE-2024-3456' }
+        ].map do |attrs|
+          create(:vulnerability, :with_findings, project: project, severity: attrs[:severity])
+            .tap { |v| v.vulnerability_read.update!(identifier_names: [attrs[:cve], 'A01:2021-Broken Access Control']) }
+        end
+      end
+
+      let_it_be(:vulnerability_1) { vulnerabilities_with_owasp[0] }
+      let_it_be(:vulnerability_2) { vulnerabilities_with_owasp[1] }
+      let_it_be(:vulnerability_3) { vulnerabilities_with_owasp[2] }
+      let_it_be(:vulnerability_4) { vulnerabilities_with_owasp[3] }
+
+      before do
+        stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+
+        Elastic::ProcessBookkeepingService.track!(
+          *vulnerabilities_with_owasp.map(&:vulnerability_read)
+        )
+        ensure_elasticsearch_index!
+
+        allow(current_user).to receive(:can?).with(:access_advanced_vulnerability_management, vulnerable).and_return(true)
+      end
+
+      shared_examples 'elasticsearch pagination behavior' do |sort_order = nil|
+        it "returns vulnerabilities in #{sort_order || 'default'} order after the cursor" do
+          expect(resolved).to be_a(Search::Elastic::Relation)
+          expect(resolved.after(severity, reference_vulnerability.id).first(2)).to eq(expected_vulnerabilities)
+        end
+      end
+
+      context 'when sorting with pagination using after and first' do
+        context 'with ascending sort and pagination' do
+          let(:params) { { owasp_top_ten_2021: ['A01:2021-Broken Access Control'], sort: :severity_asc } }
+          let(:severity) { Enums::Vulnerability::SEVERITY_LEVELS[:low] }
+          let(:reference_vulnerability) { vulnerability_1 }
+          let(:expected_vulnerabilities) { [vulnerability_2, vulnerability_3] }
+          let(:extra_context) { { current_arguments: { first: 2, after: Base64.urlsafe_encode64([severity, reference_vulnerability.id].to_json) } } }
+
+          it_behaves_like 'elasticsearch pagination behavior', 'ascending severity'
+        end
+
+        context 'with descending sort and pagination' do
+          let(:params) { { owasp_top_ten_2021: ['A01:2021-Broken Access Control'], sort: :severity_desc } }
+          let(:severity) { Enums::Vulnerability::SEVERITY_LEVELS[:critical] }
+          let(:reference_vulnerability) { vulnerability_4 }
+          let(:expected_vulnerabilities) { [vulnerability_3, vulnerability_2] }
+          let(:extra_context) { { current_arguments: { first: 2, after: Base64.urlsafe_encode64([severity, reference_vulnerability.id].to_json) } } }
+
+          it_behaves_like 'elasticsearch pagination behavior', 'descending severity'
+        end
+      end
+    end
   end
 
   describe 'event tracking' do
     subject(:service_action) { resolve(described_class, obj: vulnerable, ctx: { current_user: user }) }
+
+    before do
+      stub_licensed_features(security_dashboard: true)
+    end
 
     let_it_be(:group) { create(:group) }
     let_it_be_with_reload(:proj) { create(:project, namespace: group) }
@@ -609,30 +684,52 @@ RSpec.describe Resolvers::VulnerabilitiesResolver, feature_category: :vulnerabil
 
     let(:event) { 'called_vulnerability_api' }
     let(:category) { described_class.name }
-    let(:additional_properties) { { label: 'graphql' } }
 
-    describe 'at the Project level' do
-      it_behaves_like 'internal event tracking' do
-        let(:project) { proj }
-        let(:namespace) { group }
-        let(:vulnerable) { proj }
+    shared_examples 'tracks events at different levels' do |use_elasticsearch|
+      let(:additional_properties) { { label: 'graphql', value: use_elasticsearch ? 1 : 0 } }
+
+      before do
+        if use_elasticsearch
+          allow_next_instance_of(described_class) do |instance|
+            allow(instance).to receive(:use_elasticsearch?).and_return(true)
+          end
+        end
+      end
+
+      context 'for Project level' do
+        it_behaves_like 'internal event tracking' do
+          let(:project) { proj }
+          let(:namespace) { group }
+          let(:vulnerable) { proj }
+        end
+      end
+
+      context 'for Group level' do
+        it_behaves_like 'internal event tracking' do
+          let(:project) { nil }
+          let(:namespace) { group }
+          let(:vulnerable) { group }
+        end
+      end
+
+      # Elasticsearch is not supported on InstanceSecurityDashboard.
+      unless use_elasticsearch
+        context 'for Instance level' do
+          it_behaves_like 'internal event tracking' do
+            let(:project) { nil }
+            let(:namespace) { nil }
+            let(:vulnerable) { InstanceSecurityDashboard.new(user, project_ids: [proj.id]) }
+          end
+        end
       end
     end
 
-    describe 'at the Group level' do
-      it_behaves_like 'internal event tracking' do
-        let(:project) { nil }
-        let(:namespace) { group }
-        let(:vulnerable) { group }
-      end
+    context 'when using postgres' do
+      it_behaves_like 'tracks events at different levels', false
     end
 
-    describe 'at the Instance level' do
-      it_behaves_like 'internal event tracking' do
-        let(:project) { nil }
-        let(:namespace) { nil }
-        let(:vulnerable) { InstanceSecurityDashboard.new(user, project_ids: [proj.id]) }
-      end
+    context 'when using elasticsearch' do
+      it_behaves_like 'tracks events at different levels', true
     end
   end
 end

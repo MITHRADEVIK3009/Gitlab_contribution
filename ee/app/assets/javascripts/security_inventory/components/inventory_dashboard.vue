@@ -1,12 +1,11 @@
 <script>
-import { GlBreadcrumb, GlButton } from '@gitlab/ui';
+import { GlButton } from '@gitlab/ui';
 import { debounce } from 'lodash';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import {
   getLocationHash,
-  PATH_SEPARATOR,
   queryToObject,
   setUrlParams,
   updateHistory,
@@ -26,7 +25,7 @@ export default {
   components: {
     SubgroupSidebar,
     LocalStorageSync,
-    GlBreadcrumb,
+    RecursiveBreadcrumbs: () => import('./recursive_breadcrumbs.vue'),
     GlButton,
     EmptyState,
     SecurityInventoryTable,
@@ -35,7 +34,7 @@ export default {
   inject: ['groupFullPath', 'newProjectPath'],
   i18n: {
     errorFetchingChildren: s__(
-      'SecurityInventory||An error occurred while fetching subgroups and projects. Please try again.',
+      'SecurityInventory|An error occurred while fetching subgroups and projects. Please try again.',
     ),
     loadMore: s__('SecurityInventory|Load more'),
   },
@@ -127,20 +126,6 @@ export default {
     },
     showEmptyState() {
       return !this.isLoading && !this.hasChildren;
-    },
-    crumbs() {
-      const pathParts = this.activeFullPath.split(PATH_SEPARATOR);
-      let cumulativePath = '';
-
-      return pathParts.map((path) => {
-        cumulativePath = cumulativePath ? `${cumulativePath}${PATH_SEPARATOR}${path}` : path;
-        return {
-          text: path,
-          to: {
-            hash: `#${cumulativePath}`,
-          },
-        };
-      });
     },
   },
   created() {
@@ -297,7 +282,13 @@ export default {
     <div
       class="gl-flex gl-w-full gl-border-b-1 gl-border-t-1 gl-border-gray-100 gl-bg-subtle gl-border-b-solid gl-border-t-solid"
     >
-      <gl-button icon="sidebar" icon-only class="gl-m-3" @click="toggleSidebar()" />
+      <gl-button
+        icon="sidebar"
+        icon-only
+        class="gl-m-3"
+        :aria-label="sidebarVisible ? __('Collapse sidebar') : __('Expand sidebar')"
+        @click="toggleSidebar()"
+      />
       <inventory-dashboard-filtered-search-bar
         class="gl-flex-auto gl-items-center"
         :initial-filters="filters"
@@ -313,7 +304,7 @@ export default {
     <div class="gl-flex">
       <subgroup-sidebar v-if="sidebarVisible" :active-full-path="activeFullPath" />
       <div class="gl-w-auto gl-grow" :class="{ 'gl-pl-5': sidebarVisible }">
-        <gl-breadcrumb :items="crumbs" :auto-resize="true" size="md" class="gl-my-5" />
+        <recursive-breadcrumbs :group-full-path="groupFullPath" :current-path="activeFullPath" />
         <empty-state v-if="showEmptyState" />
         <security-inventory-table
           v-else

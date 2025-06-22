@@ -30,6 +30,9 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_many(:work_items_colors) }
   it { is_expected.to have_many(:audit_events_streaming_group_namespace_filters).class_name('AuditEvents::Group::NamespaceFilter') }
   it { is_expected.to have_many(:audit_events_streaming_instance_namespace_filters).class_name('AuditEvents::Instance::NamespaceFilter') }
+  it { is_expected.to have_many(:custom_lifecycles).class_name('WorkItems::Statuses::Custom::Lifecycle') }
+  it { is_expected.to have_one(:ai_settings).class_name('Ai::NamespaceSetting') }
+  it { is_expected.to have_many(:custom_statuses).class_name('WorkItems::Statuses::Custom::Status') }
 
   it { is_expected.to delegate_method(:trial?).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:trial_ends_on).to(:gitlab_subscription) }
@@ -47,6 +50,11 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to delegate_method(:lock_duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:duo_availability).to(:namespace_settings) }
   it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
+  it { is_expected.to delegate_method(:allow_enterprise_bypass_placeholder_confirmation).to(:namespace_settings).allow_nil }
+  it { is_expected.to delegate_method(:allow_enterprise_bypass_placeholder_confirmation=).to(:namespace_settings).with_arguments(:args) }
+  it { is_expected.to delegate_method(:duo_workflow_mcp_enabled).to(:ai_settings).allow_nil }
+  it { is_expected.to delegate_method(:duo_workflow_mcp_enabled=).to(:ai_settings).with_arguments(:args).allow_nil }
+  it { is_expected.to accept_nested_attributes_for(:ai_settings).update_only(true) }
 
   shared_examples 'plan helper' do |namespace_plan|
     let(:namespace) { create(:namespace_with_plan, plan: "#{plan_name}_plan") }
@@ -471,7 +479,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       before do
         group.namespace_settings.update!(
-          duo_nano_features_enabled: duo_core_features_enabled
+          duo_core_features_enabled: duo_core_features_enabled
         )
       end
 
@@ -2144,15 +2152,182 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#designated_as_csp?' do
+    include Security::PolicyCspHelpers
+
+    subject { group.designated_as_csp? }
+
+    let(:group) { create(:group) }
+
+    it { is_expected.to be(false) }
+
+    context 'when the group is designated as a CSP group' do
+      before do
+        stub_csp_group(group)
+      end
+
+      it { is_expected.to be(true) }
+
+      context 'when feature flag "security_policies_csp" is disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it { is_expected.to be(false) }
+      end
+    end
+  end
+
+  describe '#all_projects_with_csp_in_batches' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:subgroup) { create(:group, parent: group) }
+    let_it_be(:group_project) { create(:project, group: group) }
+    let_it_be(:subgroup_project) { create(:project, group: subgroup) }
+    let_it_be(:other_project) { create(:project) }
+    let_it_be(:archived_project) { create(:project, :archived, group: group) }
+    let_it_be(:project_marked_for_deletion) { create(:project, group: group, marked_for_deletion_at: Time.zone.now) }
+
+    def yielded_projects(group, **args)
+      results = []
+      group.all_projects_with_csp_in_batches(**args) { |projects| results += projects }
+
+      results
+    end
+
+    it 'yields all projects' do
+      expect(yielded_projects(group))
+        .to contain_exactly(group_project, subgroup_project, archived_project, project_marked_for_deletion)
+    end
+
+    context 'with only_active: true' do
+      it 'yields only active projects' do
+        expect(yielded_projects(group, only_active: true)).to contain_exactly(group_project, subgroup_project)
+      end
+    end
+
+    context 'when used for a CSP group' do
+      include_context 'with csp group configuration'
+
+      it 'yields all projects' do
+        expect(yielded_projects(csp_group))
+          .to contain_exactly(group_project, subgroup_project, other_project, csp_policy_project,
+            archived_project, project_marked_for_deletion)
+      end
+
+      context 'with only_active: true' do
+        it 'yields only active projects' do
+          expect(yielded_projects(csp_group, only_active: true))
+            .to contain_exactly(group_project, subgroup_project, other_project, csp_policy_project)
+        end
+      end
+
+      context 'with feature flag "security_policies_csp" disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it 'yields only the group projects' do
+          expect(yielded_projects(csp_group)).to contain_exactly(csp_policy_project)
+        end
+      end
+    end
+  end
+
+  describe '#all_project_ids_with_csp_in_batches' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:subgroup) { create(:group, parent: group) }
+    let_it_be(:group_project) { create(:project, group: group) }
+    let_it_be(:subgroup_project) { create(:project, group: subgroup) }
+    let_it_be(:other_project) { create(:project) }
+
+    def yielded_projects(group)
+      results = []
+      group.all_project_ids_with_csp_in_batches { |projects| results += projects }
+
+      results
+    end
+
+    it 'yields projects' do
+      expect(yielded_projects(group)).to contain_exactly(group_project, subgroup_project)
+    end
+
+    context 'when used for a CSP group' do
+      include_context 'with csp group configuration'
+
+      it 'yields projects' do
+        expect(yielded_projects(csp_group))
+          .to contain_exactly(group_project, subgroup_project, other_project, csp_policy_project)
+      end
+
+      context 'with feature flag "security_policies_csp" disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it 'yields only the group projects' do
+          expect(yielded_projects(csp_group)).to contain_exactly(csp_policy_project)
+        end
+      end
+    end
+  end
+
+  describe '#self_ancestor_ids_with_csp' do
+    subject { subgroup.self_and_ancestor_ids_with_csp }
+
+    let_it_be(:group) { create(:group) }
+    let_it_be_with_refind(:subgroup) { create(:group, parent: group) }
+    let_it_be(:sub_subgroup) { create(:group, parent: subgroup) }
+
+    it { is_expected.to match([subgroup.id, group.id]) }
+
+    context 'with a CSP group' do
+      include_context 'with csp group configuration'
+
+      it { is_expected.to match([subgroup.id, group.id, csp_group.id]) }
+
+      context 'with feature flag "security_policies_csp" disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it { is_expected.to match([subgroup.id, group.id]) }
+      end
+    end
+  end
+
+  describe '#ancestor_ids_with_csp' do
+    subject { subgroup.ancestor_ids_with_csp }
+
+    let_it_be(:group) { create(:group) }
+    let_it_be_with_refind(:subgroup) { create(:group, parent: group) }
+    let_it_be(:sub_subgroup) { create(:group, parent: subgroup) }
+
+    it { is_expected.to contain_exactly(group.id) }
+
+    context 'with a CSP group' do
+      include_context 'with csp group configuration'
+
+      it { is_expected.to match([group.id, csp_group.id]) }
+
+      context 'with feature flag "security_policies_csp" disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it { is_expected.to contain_exactly(group.id) }
+      end
+    end
+  end
+
   describe '#all_security_orchestration_policy_configurations' do
-    subject { child_group_2.all_security_orchestration_policy_configurations }
+    subject(:configurations) { child_group_2.all_security_orchestration_policy_configurations }
 
-    let!(:parent_group) { create(:group) }
-    let!(:child_group) { create(:group, parent: parent_group) }
-    let!(:child_group_2) { create(:group, parent: child_group) }
+    let_it_be(:parent_group) { create(:group) }
+    let_it_be(:child_group) { create(:group, parent: parent_group) }
+    let_it_be_with_refind(:child_group_2) { create(:group, parent: child_group) }
 
-    let!(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
-    let!(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
+    let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
+    let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
 
     context 'when configuration is invalid' do
       before do
@@ -2162,7 +2337,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
 
       it 'returns empty list' do
-        expect(subject).to be_empty
+        expect(configurations).to be_empty
       end
 
       context 'when including invalid configurations' do
@@ -2174,37 +2349,66 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
     context 'when configuration is valid' do
       before do
-        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 3) do |configuration|
           allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
         end
       end
 
       it 'returns security policy configurations for all valid parent groups' do
-        expect(subject).to match_array(
+        expect(configurations).to match_array(
           [
             parent_security_orchestration_policy_configuration,
             child_security_orchestration_policy_configuration
           ]
         )
       end
+
+      context 'with a designated CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns security policy configurations including the CSP configuration' do
+          expect(configurations).to match_array(
+            [
+              csp_security_orchestration_policy_configuration,
+              parent_security_orchestration_policy_configuration,
+              child_security_orchestration_policy_configuration
+            ]
+          )
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'does not include the CSP configuration' do
+            expect(configurations).to match_array(
+              [
+                parent_security_orchestration_policy_configuration,
+                child_security_orchestration_policy_configuration
+              ]
+            )
+          end
+        end
+      end
     end
   end
 
   describe '#all_inherited_security_orchestration_policy_configurations' do
-    subject { child_group_2.all_inherited_security_orchestration_policy_configurations }
+    subject(:configurations) { child_group_2.all_inherited_security_orchestration_policy_configurations }
 
     let_it_be(:parent_group) { create(:group) }
     let_it_be(:child_group) { create(:group, parent: parent_group) }
-    let_it_be(:child_group_2) { create(:group, parent: child_group) }
+    let_it_be_with_refind(:child_group_2) { create(:group, parent: child_group) }
 
     let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
     let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
 
     context 'when there is no configuration for group ancestors' do
-      subject { parent_group.all_inherited_security_orchestration_policy_configurations }
+      subject(:configurations) { parent_group.all_inherited_security_orchestration_policy_configurations }
 
       it 'returns empty list' do
-        expect(subject).to be_empty
+        expect(configurations).to be_empty
       end
     end
 
@@ -2216,23 +2420,50 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
 
       it 'returns empty list' do
-        expect(subject).to be_empty
+        expect(configurations).to be_empty
       end
     end
 
     context 'when configuration is valid' do
       before do
-        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 3) do |configuration|
           allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
         end
       end
 
       it 'returns security policy configurations for all valid parent groups' do
-        expect(subject).to match_array(
+        expect(configurations).to match_array(
           [
             parent_security_orchestration_policy_configuration
           ]
         )
+      end
+
+      context 'with a designated CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns security policy configurations including the CSP configuration' do
+          expect(configurations).to match_array(
+            [
+              csp_security_orchestration_policy_configuration,
+              parent_security_orchestration_policy_configuration
+            ]
+          )
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'does not include the CSP configuration' do
+            expect(configurations).to match_array(
+              [
+                parent_security_orchestration_policy_configuration
+              ]
+            )
+          end
+        end
       end
     end
   end
@@ -2615,7 +2846,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    context 'when namespace_settings has duo_nano_features disabled' do
+    context 'when namespace_settings has duo_core_features disabled' do
       before do
         group.namespace_settings.update!(
           duo_core_features_enabled: false
@@ -2631,7 +2862,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    context 'when namespace_settings has duo_nano_features as null' do
+    context 'when namespace_settings has duo_core_features as null' do
       before do
         group.namespace_settings.update!(
           duo_core_features_enabled: nil
@@ -2644,6 +2875,47 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         it 'checks the namespace_settings of root_namespace' do
           expect(sub_group.duo_core_features_enabled?).to eq(false)
         end
+      end
+    end
+  end
+
+  describe '#lifecycles' do
+    context 'with system-defined lifecycles' do
+      let_it_be(:system_defined_lifecycles_names) do
+        ::WorkItems::Statuses::SystemDefined::Lifecycle.all.map(&:name)
+      end
+
+      it 'returns system-defined lifecycles' do
+        expect(namespace.lifecycles.map(&:name)).to eq(system_defined_lifecycles_names)
+      end
+    end
+
+    context 'with custom lifecycles' do
+      let!(:custom_lifecycle) { create(:work_item_custom_lifecycle, namespace: namespace) }
+
+      it 'returns custom lifecycles' do
+        expect(namespace.lifecycles).to contain_exactly(custom_lifecycle)
+      end
+    end
+  end
+
+  describe '#statuses' do
+    context 'with system-defined statuses' do
+      let_it_be(:system_defined_statuses_names) do
+        ::WorkItems::Statuses::SystemDefined::Status.all.map(&:name)
+      end
+
+      it 'returns system-defined statuses' do
+        expect(namespace.statuses.map(&:name)).to eq(system_defined_statuses_names)
+      end
+    end
+
+    context 'with custom statuses' do
+      let!(:custom_status_1) { create(:work_item_custom_status, namespace: namespace) }
+      let!(:custom_status_2) { create(:work_item_custom_status, :closed, namespace: namespace) }
+
+      it 'returns custom statuses' do
+        expect(namespace.statuses).to contain_exactly(custom_status_1, custom_status_2)
       end
     end
   end

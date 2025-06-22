@@ -9,7 +9,7 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
     create(:gitlab_subscription_add_on, :duo_enterprise)
   end
 
-  context 'when creating lead, group and applying trial is successful' do
+  context 'when creating group, lead and applying trial is successful' do
     it 'fills out form, testing validations, submits and lands on the duo page' do
       sign_in(user)
 
@@ -17,35 +17,32 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
 
       fill_in_company_information
 
-      submit_company_information_form
-
-      expect_to_be_on_namespace_creation
-
       click_button 'Activate my trial'
 
-      # required field check
-      expect(page).to have_native_text_validation_message('new_group_name')
+      within_testid('trial-form') do
+        expect(page).to have_content('You must enter a new group name.')
+      end
 
       # namespace invalid check
       fill_in_trial_form_for_new_group(name: '_invalid group name_')
 
       click_button 'Activate my trial'
 
-      expect_to_be_on_namespace_creation
-      expect_to_have_namespace_creation_errors
+      expect_to_be_on_group_creation
+      expect_to_have_group_creation_errors
 
       # namespace filled out with blank spaces
       fill_in_trial_form_for_new_group(name: '  ')
 
       click_button 'Activate my trial'
 
-      expect_to_be_on_namespace_creation
-      expect_to_have_namespace_creation_errors(group_name: '  ', error_message: "Name can't be blank")
+      expect_to_be_on_group_creation
+      expect_to_have_group_creation_errors(group_name: '  ', error_message: "Name can't be blank")
 
       # success
       fill_in_trial_form_for_new_group
 
-      submit_new_group_trial_selection_form(extra_params: new_group_attrs)
+      submit_new_group_trial_form(extra_params: new_group_attrs)
 
       expect_to_be_on_gitlab_duo_page
     end
@@ -57,62 +54,11 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
         visit new_trial_path(glm_content: 'discover-group-security')
 
         fill_in_company_information
-
-        submit_company_information_form(extra_params: { glm_content: 'discover-group-security' })
-
-        expect_to_be_on_namespace_creation
-
         fill_in_trial_form_for_new_group
 
-        submit_new_group_trial_selection_form(
-          extra_params: { glm_content: 'discover-group-security', **new_group_attrs }
-        )
+        submit_new_group_trial_form(glm: { glm_content: 'discover-group-security' }, extra_params: new_group_attrs)
 
         expect_to_be_on_group_security_dashboard(group_for_path: Group.last)
-      end
-    end
-
-    context 'when source of the trial initiation is about.gitlab.com' do
-      it 'fills out form without the company question, submits and lands on the duo page' do
-        glm_source = 'about.gitlab.com'
-
-        sign_in(user)
-
-        visit new_trial_path(glm_source: glm_source)
-
-        fill_in_company_information
-
-        submit_company_information_form(extra_params: { glm_source: glm_source })
-
-        expect_to_be_on_namespace_creation_without_company_question
-
-        fill_in_trial_form_for_new_group
-
-        submit_new_group_trial_selection_form(extra_params: { glm_source: glm_source, **new_group_attrs })
-
-        expect_to_be_on_gitlab_duo_page
-      end
-    end
-
-    context 'when source of the trial initiation is not a gitlab domain' do
-      it 'fills out form, submits and lands on the duo page' do
-        glm_source = '_some_other_source_'
-
-        sign_in(user)
-
-        visit new_trial_path(glm_source: glm_source)
-
-        fill_in_company_information
-
-        submit_company_information_form(extra_params: { glm_source: glm_source })
-
-        expect_to_be_on_namespace_creation
-
-        fill_in_trial_form_for_new_group
-
-        submit_new_group_trial_selection_form(extra_params: { glm_source: glm_source, **new_group_attrs })
-
-        expect_to_be_on_gitlab_duo_page
       end
     end
   end
@@ -125,20 +71,16 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
       visit new_trial_path
 
       fill_in_company_information
-
-      # lead failure
-      submit_company_information_form(lead_result: lead_failure)
-
-      expect_to_be_on_lead_form_with_errors
-
-      # success
-      submit_company_information_form
-
-      expect_to_be_on_namespace_creation
-
       fill_in_trial_form_for_new_group
 
-      submit_new_group_trial_selection_form(extra_params: new_group_attrs)
+      # lead failure
+      submit_new_group_trial_form(lead_result: lead_failure, extra_params: new_group_attrs)
+
+      expect_to_be_on_form_with_trial_submission_error
+
+      # success
+      stub_cdot_namespace_eligible_trials
+      resubmit_full_request
 
       expect_to_be_on_gitlab_duo_page
     end
@@ -151,22 +93,18 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
       visit new_trial_path
 
       fill_in_company_information
-
-      submit_company_information_form
-
-      expect_to_be_on_namespace_creation
-
       fill_in_trial_form_for_new_group
 
       # trial failure
-      stub_cdot_namespace_eligible_trials # maybe we can do this cleaner, perhaps in metadata?
+      stub_cdot_namespace_eligible_trials
 
-      submit_new_group_trial_selection_form(result: trial_failure, extra_params: new_group_attrs)
+      submit_new_group_trial_form(trial_result: trial_failure, extra_params: new_group_attrs)
 
-      expect_to_be_on_namespace_selection_with_errors
+      expect_to_be_on_form_with_trial_submission_error # TODO: clean this up
+      # Fail again here to ensure form stays same and also readonly
 
       # success
-      submit_new_group_trial_selection_form(extra_params: new_group_attrs)
+      resubmit_trial_request(extra_params: new_group_attrs)
 
       expect_to_be_on_gitlab_duo_page
     end
@@ -181,11 +119,6 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
       visit new_trial_path
 
       fill_in_company_information
-
-      submit_company_information_form
-
-      expect_to_be_on_namespace_creation
-
       fill_in_trial_form_for_new_group
 
       click_button 'Activate my trial'
@@ -194,13 +127,46 @@ RSpec.describe 'Trial lead submission, group and trial creation', :with_current_
     end
   end
 
-  def expect_to_be_on_namespace_creation
-    expect(page).to have_content('New group name')
-    expect(page).not_to have_content('This trial is for')
+  def expect_to_be_on_group_creation
+    within_testid('trial-form') do
+      expect(page).to have_content('New group name')
+      expect(page).not_to have_content('Your trial will be applied to this group')
+    end
   end
 
-  def expect_to_be_on_namespace_creation_without_company_question
-    expect(page).to have_content('New group name')
-    expect(page).not_to have_content('This trial is for')
+  def expect_to_have_group_creation_errors(group_name: '_invalid group name_', error_message: 'Group URL can')
+    wait_for_all_requests
+
+    within_testid('trial-form') do
+      expect(page).not_to have_content('Your trial will be applied to this group')
+      expect(page.find_field('new_group_name').value).to eq(group_name)
+      expect(page).to have_content(error_message)
+    end
+  end
+
+  def resubmit_full_request(
+    lead_result: ServiceResponse.success,
+    trial_result: ServiceResponse.success,
+    glm: {}
+  )
+    # lead
+    expect_lead_submission(lead_result, glm: glm)
+
+    # trial
+    if lead_result.success? # rubocop:disable RSpec/AvoidConditionalStatements -- Not a concern for the cop's reasons
+      stub_apply_trial(result: trial_result, extra_params: new_group_attrs)
+      stub_duo_landing_page_data
+    end
+
+    click_button 'Resubmit request'
+
+    wait_for_requests
+  end
+
+  def resubmit_trial_request(result: ServiceResponse.success, extra_params: {})
+    stub_apply_trial(result: result, extra_params: extra_params)
+    stub_duo_landing_page_data
+
+    click_button 'Resubmit request'
   end
 end

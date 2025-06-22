@@ -18,6 +18,9 @@ module EE
             optional :amazon_q_auto_review_enabled, type: ::Grape::API::Boolean, desc: 'Enable Amazon Q auto review for merge request'
             optional :experiment_features_enabled, type: ::Grape::API::Boolean, desc: 'Enable experiment features for this group'
             optional :model_prompt_cache_enabled, type: ::Grape::API::Boolean, desc: 'Enable model prompt cache for this group'
+            optional :ai_settings_attributes, type: Hash, desc: 'AI-related settings' do
+              optional :duo_workflow_mcp_enabled, type: ::Grape::API::Boolean, desc: 'Enable MCP support for Duo Workflow'
+            end
             all_or_none_of :ldap_cn, :ldap_access
           end
 
@@ -61,6 +64,9 @@ module EE
             optional :lock_duo_features_enabled,
               type: ::Grape::API::Boolean,
               desc: "Indicates if the GitLab Duo features enabled setting is enforced for all subgroups"
+            optional :web_based_commit_signing_enabled,
+              type: ::Grape::API::Boolean,
+              desc: 'Enable web based commit signing for this group'
           end
 
           params :optional_projects_params_ee do

@@ -51,7 +51,7 @@ module VirtualRegistryHelper
   def edit_upstream_template_data(maven_upstream)
     {
       upstream: maven_upstream_attributes(maven_upstream),
-      registryPath: group_virtual_registries_maven_registry_path(maven_upstream.group, maven_upstream.registry),
+      registriesPath: group_virtual_registries_path(maven_upstream.group),
       upstreamPath: group_virtual_registries_maven_upstream_path(maven_upstream.group, maven_upstream)
     }.to_json
   end
@@ -67,5 +67,17 @@ module VirtualRegistryHelper
       username: maven_upstream.username,
       cacheValidityHours: maven_upstream.cache_validity_hours
     }
+  end
+
+  def maven_upstream_data(upstream)
+    {
+      upstream: {
+        id: upstream.id,
+        name: upstream.name,
+        url: upstream.url,
+        description: upstream.description,
+        cacheEntriesCount: upstream.cache_entries.size
+      }
+    }.to_json
   end
 end

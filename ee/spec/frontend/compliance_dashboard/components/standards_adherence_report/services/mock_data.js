@@ -1,8 +1,8 @@
 export const createMockGroupComplianceRequirementsStatusesData = () => ({
   data: {
-    group: {
+    container: {
       id: 'gid://gitlab/Group/123',
-      projectComplianceRequirementsStatus: {
+      complianceRequirementStatuses: {
         nodes: [
           {
             id: 'gid://gitlab/ProjectComplianceRequirementStatus/1',
@@ -42,6 +42,7 @@ export const createMockGroupComplianceRequirementsStatusesData = () => ({
                       name: 'Documentation Control',
                       controlType: 'PROCESS',
                       externalUrl: 'https://example.com/compliance/docs',
+                      externalControlName: '',
                     },
                   },
                   {
@@ -52,6 +53,7 @@ export const createMockGroupComplianceRequirementsStatusesData = () => ({
                       name: 'Security Review',
                       controlType: 'TECHNICAL',
                       externalUrl: 'https://example.com/compliance/security',
+                      externalControlName: '',
                     },
                   },
                 ],
@@ -92,6 +94,7 @@ export const createMockGroupComplianceRequirementsStatusesData = () => ({
                       name: 'Two-Factor Authentication',
                       controlType: 'TECHNICAL',
                       externalUrl: 'https://example.com/compliance/2fa',
+                      externalControlName: '',
                     },
                   },
                 ],
@@ -136,6 +139,7 @@ export const createMockGroupComplianceRequirementsStatusesData = () => ({
                       name: 'Data Encryption',
                       controlType: 'TECHNICAL',
                       externalUrl: 'https://example.com/compliance/encryption',
+                      externalControlName: '',
                     },
                   },
                   {
@@ -146,6 +150,7 @@ export const createMockGroupComplianceRequirementsStatusesData = () => ({
                       name: 'Audit Trail',
                       controlType: 'PROCESS',
                       externalUrl: 'https://example.com/compliance/audit',
+                      externalControlName: '',
                     },
                   },
                 ],
@@ -156,7 +161,7 @@ export const createMockGroupComplianceRequirementsStatusesData = () => ({
         pageInfo: {
           startCursor: 'eyJpZCI6IjEifQ==',
           endCursor: 'eyJpZCI6IjMifQ==',
-          hasNextPage: true,
+          hasNextPage: false,
           hasPreviousPage: true,
         },
       },

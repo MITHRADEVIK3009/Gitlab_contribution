@@ -6,22 +6,21 @@ module RemoteDevelopment
       class MainComponentUpdater
         include CreateConstants
         include Files
+        include RemoteDevelopmentConstants
 
         # @param [Hash] context
         # @return [Hash]
         def self.update(context)
           context => {
-            processed_devfile: Hash => processed_devfile,
+            processed_devfile: {
+              components: Array => components
+            },
             tools_dir: String => tools_dir,
             vscode_extension_marketplace_metadata: Hash => vscode_extension_marketplace_metadata
           }
 
-          processed_devfile => {
-            components: Array => components
-          }
-
           # NOTE: We will always have exactly one main_component found, because we have already
-          #       validated this in devfile_validator.rb
+          #       validated this in devfile processing
           main_component = components.find do |component|
             # NOTE: We can't use pattern matching here, because constants can't be used in pattern matching.
             #       Otherwise, we could do this all in a single pattern match.
@@ -29,14 +28,6 @@ module RemoteDevelopment
           end
 
           main_component_container = main_component.fetch(:container)
-
-          # TODO: When user-defined postStart commands are supported, add validation in previous devfile validation
-          #       steps of the ".../workspace_operations/create" ROP chain.
-          #       See: https://gitlab.com/gitlab-org/gitlab/-/issues/505988
-          add_poststart_commands(
-            processed_devfile: processed_devfile,
-            main_component: main_component
-          )
 
           update_env_vars(
             main_component_container: main_component_container,
@@ -74,11 +65,11 @@ module RemoteDevelopment
               value: tools_dir
             },
             {
-              name: "GL_EDITOR_LOG_LEVEL",
+              name: "GL_VSCODE_LOG_LEVEL",
               value: "info"
             },
             {
-              name: "GL_EDITOR_PORT",
+              name: "GL_VSCODE_PORT",
               value: editor_port.to_s
             },
             {
@@ -86,7 +77,7 @@ module RemoteDevelopment
               value: ssh_port.to_s
             },
             {
-              name: "GL_EDITOR_ENABLE_MARKETPLACE",
+              name: "GL_VSCODE_ENABLE_MARKETPLACE",
               value: enable_marketplace.to_s
             }
           )
@@ -118,61 +109,6 @@ module RemoteDevelopment
           nil
         end
 
-        # @param [Hash] processed_devfile
-        # @param [Hash] main_component
-        # @return [void]
-        def self.add_poststart_commands(processed_devfile:, main_component:)
-          processed_devfile => {
-            commands: Array => commands,
-            events: {
-              postStart: Array => poststart_events
-            }
-          }
-
-          main_component => { name: String => main_component_name }
-
-          # Add the start_sshd event
-          start_sshd_command_id = "gl-start-sshd-command"
-          commands << {
-            id: start_sshd_command_id,
-            exec: {
-              commandLine: MAIN_COMPONENT_UPDATER_START_SSHD_SCRIPT,
-              component: main_component_name
-            }
-          }
-          poststart_events << start_sshd_command_id
-
-          # Add the init_tools event
-          init_tools_command_id = "gl-init-tools-command"
-          commands << {
-            id: init_tools_command_id,
-            exec: {
-              commandLine: MAIN_COMPONENT_UPDATER_INIT_TOOLS_SCRIPT,
-              component: main_component_name
-            }
-          }
-          poststart_events << init_tools_command_id
-
-          # Add the sleep_until_container_is_running event
-          sleep_until_container_is_running_command_id = "gl-sleep-until-container-is-running-command"
-          sleep_until_container_is_running_script =
-            format(
-              MAIN_COMPONENT_UPDATER_SLEEP_UNTIL_CONTAINER_IS_RUNNING_SCRIPT,
-              workspace_reconciled_actual_state_file_path: WORKSPACE_RECONCILED_ACTUAL_STATE_FILE_PATH
-            )
-
-          commands << {
-            id: sleep_until_container_is_running_command_id,
-            exec: {
-              commandLine: sleep_until_container_is_running_script,
-              component: main_component_name
-            }
-          }
-          poststart_events << sleep_until_container_is_running_command_id
-
-          nil
-        end
-
         # @param [Hash] main_component_container
         # @return [void]
         def self.override_command_and_args(main_component_container:)
@@ -186,7 +122,7 @@ module RemoteDevelopment
           nil
         end
 
-        private_class_method :update_env_vars, :update_endpoints, :add_poststart_commands, :override_command_and_args
+        private_class_method :update_env_vars, :update_endpoints, :override_command_and_args
       end
     end
   end

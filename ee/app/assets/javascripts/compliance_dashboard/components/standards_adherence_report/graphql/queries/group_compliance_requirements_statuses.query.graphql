@@ -5,15 +5,17 @@ query groupComplianceRequirementsStatuses(
   $before: String
   $after: String
   $filters: GroupProjectRequirementComplianceStatusInput
+  $orderBy: ProjectComplianceRequirementStatusOrderBy
 ) {
-  group(fullPath: $fullPath) {
+  container: group(fullPath: $fullPath) {
     id
-    projectComplianceRequirementsStatus(
+    complianceRequirementStatuses: projectComplianceRequirementsStatus(
       first: $first
       last: $last
       before: $before
       after: $after
       filters: $filters
+      orderBy: $orderBy
     ) {
       nodes {
         id
@@ -50,6 +52,7 @@ query groupComplianceRequirementsStatuses(
                 name
                 controlType
                 externalUrl
+                externalControlName
               }
             }
           }

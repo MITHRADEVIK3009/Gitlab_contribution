@@ -17,8 +17,6 @@ class GeoNodeStatus < ApplicationRecord
 
   sha_attribute :storage_configuration_digest
 
-  alias_attribute :repositories_count, :project_repositories_count
-
   attribute_method_suffix '_timestamp', '_timestamp='
 
   alias_attribute :last_successful_status_check, :last_successful_status_check_at
@@ -29,24 +27,24 @@ class GeoNodeStatus < ApplicationRecord
 
   def self.status_fields_for(replicable_class)
     {
-      "#{replicable_class.replicable_name_plural}_count".to_sym => "Number of #{replicable_class.replicable_title_plural} on the primary",
-      "#{replicable_class.replicable_name_plural}_checksum_total_count".to_sym => "Number of #{replicable_class.replicable_title_plural} available to checksum on primary",
-      "#{replicable_class.replicable_name_plural}_checksummed_count".to_sym => "Number of #{replicable_class.replicable_title_plural} checksummed on the primary",
-      "#{replicable_class.replicable_name_plural}_checksum_failed_count".to_sym => "Number of #{replicable_class.replicable_title_plural} failed to checksum on primary",
-      "#{replicable_class.replicable_name_plural}_synced_count".to_sym => "Number of #{replicable_class.replicable_title_plural} in the registry",
-      "#{replicable_class.replicable_name_plural}_failed_count".to_sym => "Number of #{replicable_class.replicable_title_plural} failed on secondary",
-      "#{replicable_class.replicable_name_plural}_registry_count".to_sym => "Number of #{replicable_class.replicable_title_plural} synced to sync on secondary",
-      "#{replicable_class.replicable_name_plural}_verification_total_count".to_sym => "Number of #{replicable_class.replicable_title_plural} available to verify on secondary",
-      "#{replicable_class.replicable_name_plural}_verified_count".to_sym => "Number of #{replicable_class.replicable_title_plural} verified on the secondary",
-      "#{replicable_class.replicable_name_plural}_verification_failed_count".to_sym => "Number of #{replicable_class.replicable_title_plural} failed to verify on secondary"
+      "#{replicable_class.replicable_name_plural}_count": "Number of #{replicable_class.replicable_title_plural} on the primary",
+      "#{replicable_class.replicable_name_plural}_checksum_total_count": "Number of #{replicable_class.replicable_title_plural} available to checksum on primary",
+      "#{replicable_class.replicable_name_plural}_checksummed_count": "Number of #{replicable_class.replicable_title_plural} checksummed on the primary",
+      "#{replicable_class.replicable_name_plural}_checksum_failed_count": "Number of #{replicable_class.replicable_title_plural} failed to checksum on primary",
+      "#{replicable_class.replicable_name_plural}_synced_count": "Number of #{replicable_class.replicable_title_plural} in the registry",
+      "#{replicable_class.replicable_name_plural}_failed_count": "Number of #{replicable_class.replicable_title_plural} failed on secondary",
+      "#{replicable_class.replicable_name_plural}_registry_count": "Number of #{replicable_class.replicable_title_plural} synced to sync on secondary",
+      "#{replicable_class.replicable_name_plural}_verification_total_count": "Number of #{replicable_class.replicable_title_plural} available to verify on secondary",
+      "#{replicable_class.replicable_name_plural}_verified_count": "Number of #{replicable_class.replicable_title_plural} verified on the secondary",
+      "#{replicable_class.replicable_name_plural}_verification_failed_count": "Number of #{replicable_class.replicable_title_plural} failed to verify on secondary"
     }
   end
 
   # Why are disabled classes included? See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/38959#note_402656534
   def self.replicator_class_status_fields
-    Gitlab::Geo::REPLICATOR_CLASSES.map do |replicable_class|
+    Gitlab::Geo::REPLICATOR_CLASSES.flat_map do |replicable_class|
       status_fields_for(replicable_class).keys
-    end.flatten.map(&:to_s)
+    end.map(&:to_s)
   end
 
   def self.usage_data_fields
@@ -109,6 +107,8 @@ class GeoNodeStatus < ApplicationRecord
   end
 
   alternative_status_store_accessor RESOURCE_STATUS_FIELDS
+  alias_method :repositories_count, :project_repositories_count
+  alias_method :repositories_count=, :project_repositories_count=
 
   def self.current_node_status(timeout: nil)
     current_node = Gitlab::Geo.current_node

@@ -173,11 +173,7 @@ export default {
       </template>
 
       <template #cell(status)="{ item }">
-        <runner-status-cell :runner="item">
-          <template #runner-job-status-badge="{ runner }">
-            <slot name="runner-job-status-badge" :runner="runner"></slot>
-          </template>
-        </runner-status-cell>
+        <runner-status-cell :runner="item" />
       </template>
 
       <template #head(summary)="{ label }">
@@ -213,8 +209,8 @@ export default {
       </template>
     </gl-table-lite>
 
-    <template v-if="!runners.length && loading">
+    <div v-if="!runners.length && loading" class="gl-mx-5 gl-mt-5">
       <gl-skeleton-loader v-for="i in 4" :key="i" />
-    </template>
+    </div>
   </div>
 </template>

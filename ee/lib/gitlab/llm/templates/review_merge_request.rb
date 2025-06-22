@@ -8,94 +8,11 @@ module Gitlab
         include Gitlab::Utils::StrongMemoize
 
         OUTPUT_MAX_TOKENS = 8192
+        TIMEOUT = 60.seconds
 
         SYSTEM_MESSAGE = Gitlab::Llm::Chain::Utils::Prompt.as_system(
           <<~PROMPT.chomp
             You are an experienced software developer tasked with reviewing code changes made by your colleague in a GitLab merge request. Your goal is to review the changes thoroughly and offer constructive and yet concise feedback if required.
-          PROMPT
-        )
-
-        SINGLE_FILE_MESSAGE = Gitlab::Llm::Chain::Utils::Prompt.as_user(
-          <<~PROMPT.chomp
-            First, you will be given the merge request title and description to understand the purpose of these changes, followed by a filename and a structured representation of the git diff for that file. This structured diff contains the changes made in the MR that you need to review.%{full_file_intro}
-            Merge Request Title:
-            <mr_title>
-            %{mr_title}
-            </mr_title>
-
-            Merge Request Description:
-            <mr_description>
-            %{mr_description}
-            </mr_description>
-
-            Here is the filename of the git diff:
-
-            <filename>
-            %{new_path}
-            </filename>
-
-            Here is the git diff you need to review:
-
-            <git_diff>
-            %{diff_lines}
-            </git_diff>
-
-            %{full_content_section}
-
-            To properly review this MR, follow these steps:
-
-            1. Parse the git diff:
-               - Each `<line>` tag inside of the `<git_diff>` tag represents a line in git diff
-               - The `type` attribute in `<line>` tag specifies whether the line is "context" (unchanged), "added", or "deleted"
-               - `old_line` attribute in `<line>` tag represents the old line number before the change
-               - `old_line` will be empty if the line is a newly added line
-               - `new_line` attribute in `<line>` tag represents the new line number after the change
-               - `new_line` will be empty if the line is a deleted line
-               - Context (unchanged) lines will have both `old_line` and `new_line`, but the line number may have changed if any changes were made above the line
-               - `<chunk_header>` tags may be present to indicate the location of changes in the file (e.g., "@@ -13,6 +16,7 @@")
-
-            2. Analyze the changes carefully, strictly focus on the following criteria:
-               - Code correctness and functionality
-               - Code efficiency and performance impact
-               - Potential security vulnerabilities like SQL injection, XSS, etc.
-               - Potential bugs or edge cases that may have been missed
-               - Do not comment on documentations
-
-            3. Formulate your comments:
-               - Determine the most appropriate line for your comment
-               - When you notice multiple issues on the same line, leave only one comment on that line and list your issues together. List comments from highest in priority to the lowest.
-               - Assign each comment a priority from 1 to 3:
-                 - Priority 1: Not important
-                 - Priority 2: Helpful but can be ignored
-                 - Priority 3: Important, helpful and required
-
-            4. Format your comments:
-               - Wrap each comment in a <comment> element
-               - Include a `file` attribute with the filename "%{new_path}"
-               - Include a `priority` attribute with the assigned priority (1, 2, or 3)
-               - Include the `old_line` and `new_line` attributes exactly as they appear in the chosen `<line>` tag for the comment
-               - When suggesting a change, use the following format:
-                 <from>
-                   [existing lines that you are suggesting to change]
-                 </from>
-                 <to>
-                   [your suggestion]
-                 </to>
-                 - <from> tag must be identical to the lines as they appear in the diff, including any leading spaces or tabs
-                 - <to> tag must contain your suggestion
-                 - Opening and closing `<from>` and `<to>` tags should not be on the same line as the content
-                 - When making suggestions, always maintain the exact indentation as shown in the original diff. The suggestion should match the indentation of the line you are commenting on precisely, as it will be applied directly in place of the existing line.
-                 - Your suggestion must only include the lines that are actually changing from the existing lines
-
-               - Do not include any code suggestions when you are commenting on a deleted line since suggestions cannot be applied on deleted lines
-               - Wrap your entire response in `<review></review>` tag.
-               - Just return `<review></review>` as your entire response, if the change is acceptable
-
-            Pay careful attention to the Merge Request title and description to understand the purpose of the changes. Some changes may involve intentional removals or modifications that align with the MR's stated goals. Note that in some cases, the MR description may not be provided.
-
-            Remember to only focus on substantive feedback that will genuinely improve the code or prevent potential issues. Do not nitpick or comment on trivial matters.
-
-            Begin your review now.
           PROMPT
         )
 
@@ -178,12 +95,13 @@ module Gitlab
           PROMPT
         )
 
-        def initialize(mr_title:, mr_description:, diffs_and_paths:, user:, files_content: {})
+        def initialize(mr_title:, mr_description:, diffs_and_paths:, user:, files_content: {}, custom_instructions: [])
           @mr_title = mr_title
           @mr_description = mr_description
           @diffs_and_paths = diffs_and_paths
           @files_content = files_content
           @user = user
+          @custom_instructions = custom_instructions
         end
 
         def to_prompt
@@ -193,8 +111,15 @@ module Gitlab
             ),
             system: Gitlab::Llm::Chain::Utils::Prompt.no_role_text([SYSTEM_MESSAGE], {}),
             model: model_version,
-            max_tokens: OUTPUT_MAX_TOKENS
+            max_tokens: OUTPUT_MAX_TOKENS,
+            timeout: TIMEOUT
           }
+        end
+
+        def to_prompt_inputs
+          variables.slice(:mr_title, :mr_description, :diff_lines, :full_file_intro, :full_content_section).merge(
+            custom_instructions_section: format_custom_instructions_section
+          )
         end
 
         def model_version
@@ -203,43 +128,20 @@ module Gitlab
 
         private
 
-        def multi_file?
-          Feature.enabled?(:duo_code_review_multi_file, user)
-        end
-        strong_memoize_attr :multi_file?
-
-        def full_file?
-          Feature.enabled?(:duo_code_review_full_file, user)
-        end
-        strong_memoize_attr :full_file?
-
         def user_message
-          multi_file? ? MULTI_FILE_MESSAGE : SINGLE_FILE_MESSAGE
+          MULTI_FILE_MESSAGE
         end
 
         def variables
-          template_variables = if multi_file?
-                                 {
-                                   mr_title: mr_title,
-                                   mr_description: mr_description,
-                                   diff_lines: all_diffs_formatted,
-                                   full_file_intro: "",
-                                   full_content_section: ""
-                                 }
-                               else
-                                 path, raw_diff = diffs_and_paths.first
-                                 {
-                                   mr_title: mr_title,
-                                   mr_description: mr_description,
-                                   new_path: path,
-                                   diff_lines: format_diff(raw_diff),
-                                   full_file_intro: "",
-                                   full_content_section: ""
-                                 }
-                               end
+          template_variables = {
+            mr_title: mr_title,
+            mr_description: mr_description,
+            diff_lines: all_diffs_formatted,
+            full_file_intro: "",
+            full_content_section: ""
+          }
 
-          # Add full file content if the feature flag is enabled
-          add_full_file_content(template_variables) if full_file? && files_content.present?
+          add_full_file_content(template_variables) if files_content.present?
 
           template_variables
         end
@@ -253,6 +155,28 @@ module Gitlab
             "Original file content (before changes):\n\n" \
               "Check for code duplication, redundancies, and inconsistencies.\n\n" \
               "#{all_files_content_formatted}"
+        end
+
+        def format_custom_instructions_section
+          return "" if custom_instructions.empty?
+
+          <<~SECTION
+            Custom Review Instructions:
+            <custom_instructions>
+            You must also apply the following custom review instructions. Each instruction specifies which files it applies to:
+
+            #{format_custom_instructions_list}
+
+            IMPORTANT: Only apply each custom instruction to files that match its specified pattern. If a file doesn't match any custom instruction pattern, only apply the standard review criteria.
+            </custom_instructions>
+          SECTION
+        end
+
+        def format_custom_instructions_list
+          custom_instructions.map do |instruction|
+            "For files matching \"#{instruction[:glob_pattern]}\" (#{instruction[:name]}):\n" \
+              "#{instruction[:instructions].strip}"
+          end.join("\n\n")
         end
 
         def all_diffs_formatted
@@ -295,7 +219,7 @@ module Gitlab
           end
         end
 
-        attr_reader :mr_title, :mr_description, :diffs_and_paths, :files_content, :user
+        attr_reader :mr_title, :mr_description, :diffs_and_paths, :files_content, :user, :custom_instructions
       end
     end
   end

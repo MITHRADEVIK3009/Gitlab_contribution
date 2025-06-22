@@ -62,61 +62,196 @@ RSpec.describe Ai::ModelSelection::NamespaceFeatureSetting, feature_category: :"
     end
   end
 
-  describe '.find_by_feature' do
-    let(:feature_name) { "duo_chat" }
-    let(:offered_model_ref) { "claude-3-7-sonnet-20250219" }
+  it_behaves_like 'model selection feature setting', scope_class_name: 'Group'
 
-    subject(:ai_feature_setting) do
-      create(:ai_namespace_feature_setting,
-        namespace: group,
-        feature: feature_name,
-        offered_model_ref: offered_model_ref)
-    end
+  describe ".non_default" do
+    subject { described_class.non_default }
 
-    before do
-      ai_feature_setting
-    end
+    context 'without default settings' do
+      let!(:feature_settings) do
+        [
+          create(:ai_namespace_feature_setting, namespace: group),
+          create(:ai_namespace_feature_setting, feature: :duo_chat, offered_model_ref: nil, namespace: group),
+          create(:ai_namespace_feature_setting, feature: :duo_chat_explain_code, offered_model_ref: "",
+            namespace: group)
+        ]
+      end
 
-    context 'when namespace is nil' do
-      it 'returns nil' do
-        result = described_class.find_by_feature(nil, feature_name)
-        expect(result).to be_nil
+      it 'returns only features settings with non-default models' do
+        expect(described_class.non_default).to contain_exactly(feature_settings[0])
       end
     end
 
-    context 'when namespace is not a root namespace' do
-      let(:subgroup) { create(:group, parent: group) }
+    context 'with default settings' do
+      it { is_expected.to be_empty }
+    end
+  end
 
-      it 'returns nil' do
-        result = described_class.find_by_feature(subgroup, feature_name)
-        expect(result).to be_nil
+  describe '.any_non_default_for_duo_chat?' do
+    let(:namespace) { create(:group) }
+
+    subject { described_class.any_non_default_for_duo_chat?(namespace.id) }
+
+    context 'when there are no duo chat feature settings' do
+      it { is_expected.to be(false) }
+    end
+
+    context 'when there are duo chat feature settings but all are default or non-duochat settings' do
+      before do
+        create(:ai_namespace_feature_setting, feature: :duo_chat, offered_model_ref: nil, namespace: namespace)
+        create(:ai_namespace_feature_setting, feature: :duo_chat_explain_code, offered_model_ref: "",
+          namespace: namespace)
+        create(:ai_namespace_feature_setting, feature: :code_completions, offered_model_ref: 'claude_sonnet_3_7',
+          namespace: namespace)
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when there are non-default duo chat feature settings' do
+      before do
+        create(
+          :ai_namespace_feature_setting,
+          feature: :duo_chat,
+          offered_model_ref: 'claude-3-7-sonnet-20250219',
+          namespace: namespace
+        )
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when there are non-default settings for both duo chat and other features' do
+      before do
+        create(
+          :ai_namespace_feature_setting,
+          feature: :duo_chat,
+          offered_model_ref: 'claude-3-7-sonnet-20250219',
+          namespace: namespace
+        )
+
+        create(
+          :ai_namespace_feature_setting,
+          feature: :code_completions,
+          offered_model_ref: 'claude_sonnet_3_7',
+          namespace: namespace
+        )
+      end
+
+      it { is_expected.to be(true) }
+    end
+  end
+
+  describe '.with_non_default_code_completions' do
+    let_it_be(:namespaces) { create_list(:group, 3) }
+    let_it_be(:namespace0_id) { namespaces[0].id }
+    let_it_be(:namespace1_id) { namespaces[1].id }
+    let_it_be(:namespace2_id) { namespaces[2].id }
+
+    let_it_be(:feature_setting1) do
+      create(
+        :ai_namespace_feature_setting,
+        feature: :duo_chat,
+        offered_model_ref: 'claude-3-7-sonnet-20250219',
+        namespace_id: namespace0_id
+      )
+    end
+
+    let_it_be(:feature_setting2) do
+      create(
+        :ai_namespace_feature_setting,
+        feature: :code_completions,
+        offered_model_ref: 'claude_sonnet_3_7',
+        namespace_id: namespace1_id
+      )
+    end
+
+    let_it_be(:feature_setting3) do
+      create(
+        :ai_namespace_feature_setting,
+        feature: :duo_chat,
+        offered_model_ref: 'claude-3-7-sonnet-20250219',
+        namespace_id: namespace1_id
+      )
+    end
+
+    let_it_be(:feature_setting4) do
+      create(
+        :ai_namespace_feature_setting,
+        feature: :code_completions,
+        offered_model_ref: '',
+        namespace_id: namespace2_id
+      )
+    end
+
+    subject(:result) do
+      described_class.with_non_default_code_completions(namespace_ids)
+    end
+
+    context 'when one of the namespaces has a model selected for code completion' do
+      let(:namespace_ids) { [namespace0_id, namespace1_id] }
+
+      it 'returns only the records with non-default code completion settings' do
+        expect(result).to contain_exactly(feature_setting2)
       end
     end
 
-    it 'returns existing setting when one exists for the feature' do
-      result = described_class.find_by_feature(group, feature_name)
-      expect(result).to eq(ai_feature_setting)
+    context 'when none of the records that has a model selected for code completion' do
+      let(:namespace_ids) { [namespace0_id] }
+
+      it 'returns an empty array' do
+        expect(result).to be_empty
+      end
     end
 
-    it 'returns nil when no setting exists for the feature' do
-      non_existent_feature = 'code_generations'
-      result = described_class.find_by_feature(group, non_existent_feature)
-      expect(result).to be_nil
+    context 'when a namespace has the default model selected' do
+      let(:namespace_ids) { [namespace2_id] }
+
+      it 'returns an empty array' do
+        expect(result).to be_empty
+      end
     end
 
-    context 'when the feature is not enabled' do
-      let(:ff_enabled) { false }
+    context 'when mixing default and non-default model selections' do
+      let(:namespace_ids) { [namespace1_id, namespace2_id] }
 
-      subject(:ai_feature_setting) { build(:ai_namespace_feature_setting) }
-
-      it 'returns nil' do
-        result = described_class.find_by_feature(group, feature_name)
-        expect(result).to be_nil
+      it 'returns only the records with non-default code completion settings' do
+        expect(result).to contain_exactly(feature_setting2)
       end
     end
   end
 
-  it_behaves_like 'model selection feature setting', scope_class_name: 'Group'
+  describe '#set_to_gitlab_default?' do
+    context 'when offered_model_ref is nil' do
+      subject(:ai_feature_setting) do
+        build(:ai_namespace_feature_setting, offered_model_ref: nil, namespace: group)
+      end
+
+      it 'returns true' do
+        expect(ai_feature_setting.set_to_gitlab_default?).to be(true)
+      end
+    end
+
+    context 'when offered_model_ref is an empty string' do
+      subject(:ai_feature_setting) do
+        build(:ai_namespace_feature_setting, offered_model_ref: '', namespace: group)
+      end
+
+      it 'returns true' do
+        expect(ai_feature_setting.set_to_gitlab_default?).to be(true)
+      end
+    end
+
+    context 'when offered_model_ref has a value' do
+      subject(:ai_feature_setting) do
+        build(:ai_namespace_feature_setting, offered_model_ref: 'claude_sonnet_3_7', namespace: group)
+      end
+
+      it 'returns false' do
+        expect(ai_feature_setting.set_to_gitlab_default?).to be(false)
+      end
+    end
+  end
 
   describe 'validations' do
     include_context 'with model selection definitions'

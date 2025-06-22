@@ -140,9 +140,7 @@ module EE
       end
 
       condition(:security_scans_api_enabled, scope: :subject) do
-        # We check the service name to determine if the backend is globally available
-        # We use free_access? to check that the backend is globally availabile
-        security_scans_service.free_access? &&
+        ::Gitlab::Saas.feature_available?(:security_scans_api) &&
           @subject.licensed_feature_available?(:security_scans_api)
       end
 
@@ -262,7 +260,7 @@ module EE
 
       MemberRole.all_customizable_project_permissions.each do |ability|
         desc "Custom role on project that enables #{ability.to_s.tr('_', ' ')}"
-        condition("custom_role_enables_#{ability}".to_sym) do
+        condition(:"custom_role_enables_#{ability}") do
           custom_role_ability(@user, @subject).allowed?(ability)
         end
       end
@@ -391,13 +389,7 @@ module EE
         Ability.allowed?(@user, :access_duo_chat)
       end
 
-      condition(:duo_core_available_for_user, scope: :user) do
-        @user.any_root_namespace_with_duo_core_add_on?
-      end
-
       condition(:duo_features_enabled, scope: :subject) { @subject.duo_features_enabled }
-
-      condition(:duo_core_features_enabled, scope: :subject) { @subject.namespace.duo_core_features_enabled? }
 
       rule { visual_review_bot }.policy do
         prevent_all
@@ -457,6 +449,8 @@ module EE
         enable :enable_continuous_vulnerability_scans
         enable :read_project_security_exclusions
         enable :read_security_settings
+        enable :read_vulnerability_statistics
+        enable :read_secret_detection_validity_checks_status
       end
 
       rule { can?(:push_code) }.policy do
@@ -535,6 +529,8 @@ module EE
 
       rule { custom_role_enables_admin_security_testing }.policy do
         enable :admin_security_testing
+        enable :configure_secret_detection_validity_checks
+        enable :read_secret_detection_validity_checks_status
       end
 
       rule { security_dashboard_enabled & can?(:admin_security_testing) }.policy do
@@ -554,6 +550,11 @@ module EE
         enable :read_secret_push_protection_info
         enable :enable_secret_push_protection
         enable :read_project_security_exclusions
+      end
+
+      rule { ~validity_checks_available }.policy do
+        prevent :read_secret_detection_validity_checks_status
+        prevent :configure_secret_detection_validity_checks
       end
 
       rule { container_scanning_for_registry_available & can?(:admin_security_testing) }.policy do
@@ -623,6 +624,7 @@ module EE
         enable :read_vulnerability_feedback
         enable :read_vulnerability_scanner
         enable :read_vulnerability_representation_information
+        enable :read_vulnerability_statistics
       end
 
       condition(:resolve_vulnerability_allowed) do
@@ -694,7 +696,7 @@ module EE
         enable :manage_project_security_exclusions
         enable :read_project_security_exclusions
         enable :manage_security_settings
-        enable :read_vulnerability_statistics
+        enable :configure_secret_detection_validity_checks
       end
 
       rule { ~runner_performance_insights_available }.prevent :read_runner_usage
@@ -1149,13 +1151,15 @@ module EE
         ::Gitlab::Llm::StageCheck.available?(@subject, :agentic_chat)
       end
 
-      rule { can?(:access_duo_chat) & duo_agentic_chat_enabled & agentic_chat_allowed }.policy do
+      condition(:model_pinned_for_duo_chat) do
+        ::Feature.enabled?(:ai_model_switching, @subject.root_ancestor) && Ai::ModelSelection::NamespaceFeatureSetting.any_non_default_for_duo_chat?(@subject.root_ancestor.id)
+      end
+
+      rule { can?(:access_duo_chat) & duo_agentic_chat_enabled & agentic_chat_allowed & ~model_pinned_for_duo_chat }.policy do
         enable :access_duo_agentic_chat
       end
 
       rule { can?(:read_project) & duo_features_enabled }.enable :access_duo_features
-
-      rule { can?(:read_project) & duo_core_features_enabled & duo_core_available_for_user }.enable :access_duo_core_features
 
       desc "Project has saved replies support"
       condition(:supports_saved_replies) do
@@ -1176,6 +1180,10 @@ module EE
 
       rule { secret_push_protection_available & can?(:maintainer_access) }.policy do
         enable :enable_secret_push_protection
+      end
+
+      condition(:validity_checks_available) do
+        ::Feature.enabled?(:validity_checks, @subject)
       end
 
       condition(:container_scanning_for_registry_available) do
@@ -1277,10 +1285,6 @@ module EE
       return false if ::Gitlab::CurrentSettings.personal_access_tokens_disabled?
 
       super
-    end
-
-    def security_scans_service
-      CloudConnector::AvailableServices.find_by_name(:sast)
     end
 
     def in_group?

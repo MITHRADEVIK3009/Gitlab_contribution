@@ -18,6 +18,32 @@ export const subgroupsAndProjects = {
             avatarUrl: '/avatar.png',
             webUrl: 'http://gdk.test:3000/groups/flightjs/test-subgroup',
             updatedAt: '2025-01-01T09:55:10Z',
+            analyzerStatuses: [
+              {
+                __typename: 'AnalyzerGroupStatusType',
+                success: 0,
+                failure: 1,
+                notConfigured: 3,
+                analyzerType: 'SAST',
+                updatedAt: '2025-01-01T10:29:48Z',
+              },
+              {
+                __typename: 'AnalyzerGroupStatusType',
+                success: 0,
+                failure: 1,
+                notConfigured: 3,
+                analyzerType: 'SAST_ADVANCED',
+                updatedAt: '2025-01-01T10:29:48Z',
+              },
+              {
+                __typename: 'AnalyzerGroupStatusType',
+                success: 1,
+                failure: 0,
+                notConfigured: 3,
+                analyzerType: 'SAST_IAC',
+                updatedAt: '2025-01-01T10:29:48Z',
+              },
+            ],
             vulnerabilityNamespaceStatistic: {
               critical: 10,
               high: 10,
@@ -25,6 +51,7 @@ export const subgroupsAndProjects = {
               info: 10,
               medium: 20,
               unknown: 20,
+              updatedAt: '2025-01-01T00:00:00Z',
             },
           },
         ],
@@ -44,6 +71,8 @@ export const subgroupsAndProjects = {
             avatarUrl: null,
             webUrl: 'http://gdk.test:3000/flightjs/security-reports-example',
             updatedAt: '2025-01-01T09:55:10Z',
+            secretPushProtectionEnabled: false,
+            containerScanningForRegistryEnabled: false,
             vulnerabilityStatistic: {
               critical: 10,
               high: 5,
@@ -51,11 +80,17 @@ export const subgroupsAndProjects = {
               info: 0,
               medium: 48,
               unknown: 7,
+              updatedAt: '2025-01-01T00:00:00Z',
             },
-            securityScanners: {
-              enabled: ['SAST', 'SAST_ADVANCED'],
-              pipelineRun: ['SAST'],
-            },
+            analyzerStatuses: [
+              {
+                status: 'SUCCESS',
+                analyzerType: 'SAST',
+                lastCall: '2025-01-01T00:00:00Z',
+                buildId: 'gid://git/path/123',
+                updatedAt: '2025-01-01T00:00:00Z',
+              },
+            ],
           },
           {
             __typename: 'Project',
@@ -66,6 +101,8 @@ export const subgroupsAndProjects = {
             avatarUrl: null,
             webUrl: 'http://gdk.test:3000/flightjs/Flight',
             updatedAt: '2025-01-01T09:55:10Z',
+            secretPushProtectionEnabled: false,
+            containerScanningForRegistryEnabled: false,
             vulnerabilityStatistic: {
               critical: 10,
               high: 0,
@@ -73,11 +110,24 @@ export const subgroupsAndProjects = {
               info: 0,
               medium: 0,
               unknown: 0,
+              updatedAt: '2025-01-01T00:00:00Z',
             },
-            securityScanners: {
-              enabled: ['SAST', 'SAST_ADVANCED'],
-              pipelineRun: [],
-            },
+            analyzerStatuses: [
+              {
+                status: 'FAILED',
+                analyzerType: 'SAST',
+                lastCall: '2025-01-01T10:20:14Z',
+                buildId: 'gid://git/path/123',
+                updatedAt: '2025-01-01T00:00:00Z',
+              },
+              {
+                status: 'FAILED',
+                analyzerType: 'SAST_ADVANCED',
+                lastCall: '2025-01-01T10:20:14Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+                buildId: 'gid://git/path/123',
+              },
+            ],
           },
         ],
         pageInfo: {
@@ -145,5 +195,31 @@ export const groupWithSubgroups = {
         },
       },
     },
+  },
+};
+
+export const groupWithoutSubgroups = {
+  data: {
+    group: {
+      id: 'gid://gitlab/Group/4',
+      name: 'B group',
+      fullPath: 'b-group',
+      avatarUrl: 'b_group_avatar.png',
+      descendantGroups: {
+        edges: [],
+        pageInfo: {
+          hasNextPage: false,
+          endCursor: 'END_CURSOR',
+        },
+      },
+    },
+  },
+};
+
+export const mockGroupAvatarAndParent = {
+  name: 'group',
+  avatarUrl: 'path/to/avatar',
+  parent: {
+    fullPath: 'path/to',
   },
 };

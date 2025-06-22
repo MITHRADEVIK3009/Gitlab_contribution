@@ -58,10 +58,6 @@ RSpec.describe Issues::CloseService, feature_category: :team_planning do
         group.add_developer(current_user)
       end
 
-      before do
-        stub_feature_flags(work_item_epics: true)
-      end
-
       it_behaves_like 'syncs all data from an epic to a work item'
 
       it 'syncs the state to the epic' do
@@ -97,7 +93,6 @@ RSpec.describe Issues::CloseService, feature_category: :team_planning do
         before do
           epic.close!
           epic.update!(closed_by: create(:user), closed_at: Time.current - 1.day)
-          stub_feature_flags(work_item_epics: true)
         end
 
         it 'does not error and syncs closed_at and closed_by' do
@@ -112,7 +107,6 @@ RSpec.describe Issues::CloseService, feature_category: :team_planning do
 
       context 'when closing the epic fails due an other error' do
         before do
-          stub_feature_flags(work_item_epics: true)
           allow_next_found_instance_of(Epic) do |epic|
             allow(epic).to receive(:close!).and_raise(ActiveRecord::RecordInvalid.new)
           end
@@ -145,6 +139,69 @@ RSpec.describe Issues::CloseService, feature_category: :team_planning do
           execute
 
           expect(work_item.reload.state).to eq('closed')
+        end
+      end
+    end
+
+    context "for current_status" do
+      let_it_be(:current_user) { create(:user) }
+      let_it_be(:group) { create(:group) }
+      let_it_be_with_reload(:work_item) { create(:work_item, :task, namespace: group) }
+
+      let(:closed_status) { build(:work_item_system_defined_status, :done) }
+      let(:duplicated_status) { build(:work_item_system_defined_status, :duplicate) }
+      let(:status_update_service) { instance_double(::WorkItems::Widgets::Statuses::UpdateService) }
+
+      subject(:execute) do
+        described_class.new(container: group, current_user: current_user).execute(work_item, status: status)
+      end
+
+      before_all do
+        group.add_developer(current_user)
+      end
+
+      context "when status is present" do
+        let(:status) { closed_status }
+
+        it "calls the status update service" do
+          expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+            .with(work_item, current_user, closed_status)
+            .and_return(status_update_service)
+          expect(status_update_service).to receive(:execute)
+
+          execute
+        end
+      end
+
+      context "when the status is nil" do
+        let(:status) { nil }
+
+        context "when the issues is not duplicated" do
+          it "calls the status update service" do
+            expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+              .with(work_item, current_user, closed_status)
+              .and_return(status_update_service)
+            expect(status_update_service).to receive(:execute)
+
+            execute
+          end
+        end
+
+        context "when the issue is duplicated" do
+          let(:duplicated_work_item) { create(:work_item, :task, namespace: group) }
+
+          before do
+            work_item.update!(duplicated_to_id: duplicated_work_item.id)
+          end
+
+          it "calls the status update service" do
+            expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+              .with(work_item, current_user, duplicated_status)
+              .and_return(status_update_service)
+            expect(status_update_service).to receive(:execute)
+
+            execute
+          end
         end
       end
     end

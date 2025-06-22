@@ -94,7 +94,7 @@ describe('Board card component', () => {
     issue = {
       title: 'Testing',
       id: 1,
-      iid: 1,
+      iid: '1',
       confidential: false,
       labels: [list.label],
       assignees: [],
@@ -104,6 +104,7 @@ describe('Board card component', () => {
       blocked: true,
       blockedByCount: 2,
       healthStatus: 'onTrack',
+      type: 'issue',
     };
   });
 
@@ -223,6 +224,28 @@ describe('Board card component', () => {
       });
 
       expect(findIssueStatusBadge().exists()).toBe(true);
+    });
+
+    it('does not render status badge is the status list name and status name are same', () => {
+      list = {
+        id: 301,
+        position: 2,
+        title: 'To do',
+        listType: 'status',
+        status: mockWorkItemStatus,
+      };
+
+      createComponent({
+        workItemStatusFeatureFlagEnabled: true,
+        props: {
+          item: {
+            ...issue,
+            status: mockWorkItemStatus,
+          },
+        },
+      });
+
+      expect(findIssueStatusBadge().exists()).toBe(false);
     });
   });
 

@@ -485,6 +485,8 @@ module EE
 
       delegate :security_policy_management_project, to: :security_orchestration_policy_configuration, allow_nil: true
 
+      delegate :secret_push_protection_enabled, to: :security_setting, allow_nil: true
+
       validates :repository_size_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0, allow_nil: true }
       validates :max_pages_size,
@@ -567,6 +569,12 @@ module EE
 
         ::Feature.enabled?(:project_work_item_epics, self, type: :beta)
       end
+
+      def has_linked_configurations?
+        assoc = association(:security_policy_management_project_linked_configurations)
+
+        assoc.loaded? ? assoc.target.any? : assoc.scope.exists?
+      end
     end
 
     def self.cascading_with_parent_namespace(attribute)
@@ -577,7 +585,7 @@ module EE
       define_method("#{attribute}?") do |inherit_group_setting: false|
         if attribute == :only_allow_merge_if_pipeline_succeeds &&
             licensed_feature_available?(:security_orchestration_policies) &&
-            security_policy_management_project_linked_configurations.exists?
+            has_linked_configurations?
           return false
         end
 
@@ -1275,8 +1283,13 @@ module EE
       ci_cd_settings.auto_rollback_enabled?
     end
 
+    # Only Top-Level Groups can be designated as CSP
+    def designated_as_csp?
+      false
+    end
+
     def affected_by_security_policy_management_project?(management_project)
-      all_parent_groups = group&.self_and_ancestor_ids
+      all_parent_groups = security_orchestration_policy_configuration_parent_group_ids
       policies = ::Security::OrchestrationPolicyConfiguration
         .for_management_project(management_project)
         .for_project(id)
@@ -1292,7 +1305,7 @@ module EE
     end
 
     def all_security_orchestration_policy_configurations(include_invalid: false)
-      all_parent_groups = group&.self_and_ancestor_ids
+      all_parent_groups = security_orchestration_policy_configuration_parent_group_ids
       return [] if all_parent_groups.blank? && !security_orchestration_policy_configuration&.policy_configuration_valid? && !include_invalid
       return Array.wrap(security_orchestration_policy_configuration) if all_parent_groups.blank?
 
@@ -1308,7 +1321,7 @@ module EE
     end
 
     def all_inherited_security_orchestration_policy_configurations(include_invalid: false)
-      all_parent_groups = group&.self_and_ancestor_ids
+      all_parent_groups = security_orchestration_policy_configuration_parent_group_ids
       return [] if all_parent_groups.blank?
 
       security_policies = ::Security::OrchestrationPolicyConfiguration.for_namespace(all_parent_groups)
@@ -1485,7 +1498,18 @@ module EE
     end
     strong_memoize_attr :vulnerability_archival_enabled?
 
+    def container_scanning_for_registry_enabled
+      security_setting&.container_scanning_for_registry_enabled?
+    end
+
+    def has_container_registry_immutable_tag_rules?
+      container_registry_protection_tag_rules.immutable.exists?
+    end
+    strong_memoize_attr :has_container_registry_immutable_tag_rules?
+
     private
+
+    delegate :csp_enabled?, to: ::Security::PolicySetting
 
     def path_locks_changed_epoch_cache_key
       "project:#{id}:path_locks_changed_epoch"
@@ -1510,6 +1534,13 @@ module EE
       return configurations if include_invalid
 
       configurations.select { |configuration| configuration&.policy_configuration_valid? }
+    end
+
+    def security_orchestration_policy_configuration_parent_group_ids
+      # Even if project has no group, the CSP group should be returned if enabled
+      return [::Security::PolicySetting.instance.csp_namespace_id] if !group && csp_enabled?(group)
+
+      group&.self_and_ancestor_ids_with_csp
     end
 
     def ci_minutes_project_usage

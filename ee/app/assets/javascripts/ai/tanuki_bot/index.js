@@ -27,11 +27,11 @@ export const initTanukiBotChatDrawer = () => {
     });
   }
 
-  const { userId, resourceId, projectId, chatTitle } = el.dataset;
+  const { userId, resourceId, projectId, chatTitle, rootNamespaceId } = el.dataset;
 
   return new Vue({
     el,
-    store,
+    store: store(),
     apolloProvider,
     render(createElement) {
       return createElement(TanukiBotChatApp, {
@@ -40,6 +40,7 @@ export const initTanukiBotChatDrawer = () => {
           resourceId,
           projectId,
           chatTitle,
+          rootNamespaceId,
         },
       });
     },

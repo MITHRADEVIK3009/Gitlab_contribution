@@ -199,6 +199,7 @@ module GitlabSubscriptions
       review_merge_request
       board_status_lists
       disable_invite_members
+      self_hosted_models
     ].freeze
 
     ULTIMATE_FEATURES = %i[
@@ -215,6 +216,7 @@ module GitlabSubscriptions
       external_status_checks
       combined_project_analytics_dashboards
       compliance_pipeline_configuration
+      container_registry_immutable_tag_rules
       container_scanning
       credentials_inventory
       custom_roles
@@ -261,6 +263,7 @@ module GitlabSubscriptions
       required_ci_templates
       requirements
       runner_maintenance_note
+      runner_maintenance_note_for_namespace
       runner_performance_insights
       runner_performance_insights_for_namespace
       runner_upgrade_management

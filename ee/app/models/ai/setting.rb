@@ -6,14 +6,16 @@ module Ai
 
     include SingletonRecord
 
+    ignore_column :duo_nano_features_enabled, remove_with: '18.3', remove_after: '2025-07-15'
+
     validates :ai_gateway_url, length: { maximum: 2048 }, allow_nil: true
     validates :amazon_q_role_arn, length: { maximum: 2048 }, allow_nil: true
 
     validate :validate_ai_gateway_url
 
-    validates :duo_nano_features_enabled,
+    validates :duo_core_features_enabled,
       inclusion: { in: [true, false] },
-      if: :will_save_change_to_duo_nano_features_enabled?
+      if: :will_save_change_to_duo_core_features_enabled?
 
     belongs_to :amazon_q_oauth_application, class_name: 'Doorkeeper::Application', optional: true
     belongs_to :amazon_q_service_account_user, class_name: 'User', optional: true
@@ -21,9 +23,7 @@ module Ai
     belongs_to :duo_workflow_oauth_application, class_name: 'Doorkeeper::Application', optional: true
     belongs_to :duo_workflow_service_account_user, class_name: 'User', optional: true
 
-    alias_attribute :duo_core_features_enabled, :duo_nano_features_enabled
-
-    after_commit :trigger_todo_creation, on: :update, if: :saved_change_to_duo_nano_features_enabled?
+    after_commit :trigger_todo_creation, on: :update, if: :saved_change_to_duo_core_features_enabled?
 
     def self.defaults
       {
@@ -38,11 +38,6 @@ module Ai
 
     def self.duo_core_features_enabled?
       !!instance.duo_core_features_enabled
-    end
-
-    # Define duo_core_features_enabled as an alias to duo_nano_features_enabled till we renamed the column
-    def duo_core_features_enabled?
-      duo_nano_features_enabled?
     end
 
     private
@@ -68,7 +63,7 @@ module Ai
           outbound_local_requests_allowlist: Gitlab::CurrentSettings.outbound_local_requests_whitelist # rubocop:disable Naming/InclusiveLanguage -- existing setting
         )
       rescue Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError => e
-        errors.add(:ai_gateway_url, "is not allowed: #{e.message}")
+        errors.add(:ai_gateway_url, e.message)
       end
     end
 

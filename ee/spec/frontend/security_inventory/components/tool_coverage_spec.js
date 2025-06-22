@@ -41,7 +41,13 @@ describe('ToolCoverageCell', () => {
     wrapper = createComponent({ item: mockProject });
 
     const indicator = findProjectToolCoverageIndicator();
-    expect(indicator.props('securityScanners')).toBe(mockProject.securityScanners);
-    expect(indicator.props('projectName')).toBe(mockProject.name);
+    expect(indicator.props('item')).toBe(mockProject);
+  });
+
+  it('passes the correct props to GroupToolCoverageIndicator', () => {
+    wrapper = createComponent({ item: mockGroup });
+
+    const indicator = findGroupToolCoverageIndicator();
+    expect(indicator.props('item')).toBe(mockGroup);
   });
 });

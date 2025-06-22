@@ -4,8 +4,7 @@ import {
   MOCK_UNSORTED_REPLICABLE_TYPES,
   MOCK_SORTED_REPLICABLE_TYPES,
   MOCK_SITES,
-  MOCK_PRIMARY_VERIFICATION_INFO,
-  MOCK_SECONDARY_VERIFICATION_INFO,
+  MOCK_VERIFICATION_INFO,
   MOCK_SECONDARY_SYNC_INFO,
   MOCK_FILTER_SITES,
   MOCK_PRIMARY_SITE,
@@ -38,17 +37,17 @@ describe('GeoSites Store Getters', () => {
     });
 
     describe('on primary site', () => {
-      it('returns only replicable types that have checksum data', () => {
+      it('returns values based on whether verification is enabled', () => {
         expect(getters.verificationInfo(state, mockGetters)(MOCK_PRIMARY_SITE.id)).toStrictEqual(
-          MOCK_PRIMARY_VERIFICATION_INFO,
+          MOCK_VERIFICATION_INFO,
         );
       });
     });
 
     describe('on secondary site', () => {
-      it('returns only replicable types that have verification data', () => {
+      it('returns values based on whether verification is enabled', () => {
         expect(getters.verificationInfo(state, mockGetters)(MOCK_SECONDARY_SITE.id)).toStrictEqual(
-          MOCK_SECONDARY_VERIFICATION_INFO,
+          MOCK_VERIFICATION_INFO,
         );
       });
     });
@@ -63,7 +62,7 @@ describe('GeoSites Store Getters', () => {
       state.sites = MOCK_SITES;
     });
 
-    it('returns the sites sync information', () => {
+    it('returns values based on whether replication is enabled', () => {
       expect(getters.syncInfo(state, mockGetters)(MOCK_SECONDARY_SITE.id)).toStrictEqual(
         MOCK_SECONDARY_SYNC_INFO,
       );
@@ -148,16 +147,16 @@ describe('GeoSites Store Getters', () => {
 
   describe('replicationCountsByDataTypeForSite', () => {
     const mockDataType1 = { dataType: 'type_1', dataTypeTitle: 'Type 1' };
-    const mockDataType2 = { data_type: 'type_2', dataTypeTitle: 'Type 2' };
+    const mockDataType2 = { dataType: 'type_2', dataTypeTitle: 'Type 2' };
     const mockValues = { total: 100, success: 100 };
 
     it.each`
       description                                   | syncInfo                                                                                      | verificationInfo                                                                              | expectedResponse
-      ${'with no data'}                             | ${() => []}                                                                                   | ${() => []}                                                                                   | ${[{ title: mockDataType1.dataTypeTitle, sync: [], verification: [] }, { title: mockDataType2.dataTypeTitle, sync: [], verification: [] }]}
-      ${'with only one dataType sync data'}         | ${() => [{ ...mockDataType1, values: mockValues }]}                                           | ${() => []}                                                                                   | ${[{ title: mockDataType1.dataTypeTitle, sync: [mockValues], verification: [] }, { title: mockDataType2.dataTypeTitle, sync: [], verification: [] }]}
-      ${'with only one dataType verification data'} | ${() => []}                                                                                   | ${() => [{ ...mockDataType1, values: mockValues }]}                                           | ${[{ title: mockDataType1.dataTypeTitle, sync: [], verification: [mockValues] }, { title: mockDataType2.dataTypeTitle, sync: [], verification: [] }]}
-      ${'with only one dataType all data'}          | ${() => [{ ...mockDataType1, values: mockValues }]}                                           | ${() => [{ ...mockDataType1, values: mockValues }]}                                           | ${[{ title: mockDataType1.dataTypeTitle, sync: [mockValues], verification: [mockValues] }, { title: mockDataType2.dataTypeTitle, sync: [], verification: [] }]}
-      ${'with both dataTypes and all data'}         | ${() => [{ ...mockDataType1, values: mockValues }, { ...mockDataType2, values: mockValues }]} | ${() => [{ ...mockDataType1, values: mockValues }, { ...mockDataType2, values: mockValues }]} | ${[{ title: mockDataType1.dataTypeTitle, sync: [mockValues], verification: [mockValues] }, { title: mockDataType2.dataTypeTitle, sync: [mockValues], verification: [mockValues] }]}
+      ${'with no data'}                             | ${() => []}                                                                                   | ${() => []}                                                                                   | ${[{ dataType: mockDataType1.dataType, dataTypeTitle: mockDataType1.dataTypeTitle, sync: [], verification: [] }, { dataType: mockDataType2.dataType, dataTypeTitle: mockDataType2.dataTypeTitle, sync: [], verification: [] }]}
+      ${'with only one dataType sync data'}         | ${() => [{ ...mockDataType1, values: mockValues }]}                                           | ${() => []}                                                                                   | ${[{ dataType: mockDataType1.dataType, dataTypeTitle: mockDataType1.dataTypeTitle, sync: [mockValues], verification: [] }, { dataType: mockDataType2.dataType, dataTypeTitle: mockDataType2.dataTypeTitle, sync: [], verification: [] }]}
+      ${'with only one dataType verification data'} | ${() => []}                                                                                   | ${() => [{ ...mockDataType1, values: mockValues }]}                                           | ${[{ dataType: mockDataType1.dataType, dataTypeTitle: mockDataType1.dataTypeTitle, sync: [], verification: [mockValues] }, { dataType: mockDataType2.dataType, dataTypeTitle: mockDataType2.dataTypeTitle, sync: [], verification: [] }]}
+      ${'with only one dataType all data'}          | ${() => [{ ...mockDataType1, values: mockValues }]}                                           | ${() => [{ ...mockDataType1, values: mockValues }]}                                           | ${[{ dataType: mockDataType1.dataType, dataTypeTitle: mockDataType1.dataTypeTitle, sync: [mockValues], verification: [mockValues] }, { dataType: mockDataType2.dataType, dataTypeTitle: mockDataType2.dataTypeTitle, sync: [], verification: [] }]}
+      ${'with both dataTypes and all data'}         | ${() => [{ ...mockDataType1, values: mockValues }, { ...mockDataType2, values: mockValues }]} | ${() => [{ ...mockDataType1, values: mockValues }, { ...mockDataType2, values: mockValues }]} | ${[{ dataType: mockDataType1.dataType, dataTypeTitle: mockDataType1.dataTypeTitle, sync: [mockValues], verification: [mockValues] }, { dataType: mockDataType2.dataType, dataTypeTitle: mockDataType2.dataTypeTitle, sync: [mockValues], verification: [mockValues] }]}
     `(
       '$description returns the correct response',
       ({ syncInfo, verificationInfo, expectedResponse }) => {

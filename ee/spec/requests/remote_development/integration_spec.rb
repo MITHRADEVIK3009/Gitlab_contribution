@@ -72,6 +72,19 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
     ]
   end
 
+  let(:user_defined_commands) do
+    [
+      {
+        id: "user-defined-command",
+        exec: {
+          component: "tooling-container",
+          commandLine: "echo 'user-defined postStart command'",
+          hotReloadCapable: false
+        }
+      }
+    ]
+  end
+
   let(:namespace_agents_config_query) do
     <<~GRAPHQL
       query {
@@ -140,9 +153,9 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       { key: "GIT_CONFIG_VALUE_0", type: :environment, value: git_credential_store_script_file_path },
       { key: "GIT_CONFIG_VALUE_1", type: :environment, value: "Workspaces User" },
       { key: "GIT_CONFIG_VALUE_2", type: :environment, value: "workspaces-user@example.org" },
-      { key: "GL_EDITOR_EXTENSIONS_GALLERY_ITEM_URL", type: :environment, value: "https://open-vsx.org/vscode/item" },
-      { key: "GL_EDITOR_EXTENSIONS_GALLERY_RESOURCE_URL_TEMPLATE", type: :environment, value: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{versionRaw}/{path}" },
-      { key: "GL_EDITOR_EXTENSIONS_GALLERY_SERVICE_URL", type: :environment, value: "https://open-vsx.org/vscode/gallery" },
+      { key: "GL_VSCODE_EXTENSION_MARKETPLACE_ITEM_URL", type: :environment, value: "https://open-vsx.org/vscode/item" },
+      { key: "GL_VSCODE_EXTENSION_MARKETPLACE_RESOURCE_URL_TEMPLATE", type: :environment, value: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{versionRaw}/{path}" },
+      { key: "GL_VSCODE_EXTENSION_MARKETPLACE_SERVICE_URL", type: :environment, value: "https://open-vsx.org/vscode/gallery" },
       { key: "GL_WORKSPACE_DOMAIN_TEMPLATE", type: :environment, value: "${PORT}-workspace-#{agent.id}-#{user.id}-#{random_string}.#{dns_zone}" },
       { key: "GITLAB_WORKFLOW_INSTANCE_URL", type: :environment, value: Gitlab::Routing.url_helpers.root_url },
       { key: "GITLAB_WORKFLOW_TOKEN_FILE", type: :environment, value: token_file_path }
@@ -301,7 +314,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
 
     # noinspection RailsParamDefResolve -- RubyMine is incorrectly detecting this as ActiveRecord #select method
     # noinspection RubyArgCount -- RubyMine is incorrectly detecting this as an unused block argument
-    actual_user_provided_vars = all_actual_vars.select(&:user_provided)
+    actual_user_provided_vars = all_actual_vars.select(&:user_provided).sort_by(&:key)
 
     all_actual_vars = all_actual_vars.map { |v| { key: v.key, type: types.invert[v.variable_type], value: v.value } }
                                      .sort_by { |v| v[:key] }
@@ -445,7 +458,8 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
           dns_zone: dns_zone,
           namespace_path: workspace_project_namespace.full_path,
           project_name: workspace_project_name,
-          image_pull_secrets: image_pull_secrets
+          image_pull_secrets: image_pull_secrets,
+          user_defined_commands: user_defined_commands
         )
 
       # SIMULATE RECONCILE RESPONSE TO AGENTK SENDING NEW WORKSPACE

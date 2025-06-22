@@ -1,10 +1,20 @@
-import namespaceWorkItemTypesQueryResponse from 'test_fixtures/graphql/work_items/group_namespace_work_item_types.query.graphql.json';
 import { setNewWorkItemCache } from '~/work_items/graphql/cache_utils';
 import { WIDGET_TYPE_STATUS } from '~/work_items/constants';
 import waitForPromises from 'helpers/wait_for_promises';
 import { apolloProvider } from '~/graphql_shared/issuable_client';
+import { namespaceWorkItemTypesQueryResponse } from 'jest/work_items/mock_data';
 
 describe('work items graphql cache utils', () => {
+  const originalFeatures = window.gon.features;
+
+  beforeEach(() => {
+    window.gon.features = {};
+  });
+
+  afterAll(() => {
+    window.gon.features = originalFeatures;
+  });
+
   describe('setNewWorkItemCache', () => {
     it('retrieves defaultOpenStatus for status widget', async () => {
       const mockWriteQuery = jest.fn();
@@ -20,13 +30,13 @@ describe('work items graphql cache utils', () => {
         return item.type === WIDGET_TYPE_STATUS;
       });
 
-      await setNewWorkItemCache(
-        'gitlab-org/gitlab',
-        taskWidgetDefinitions,
-        'TASK',
-        'gid://gitlab/WorkItems::Type/5',
-        'issue-type-task',
-      );
+      await setNewWorkItemCache({
+        fullPath: 'gitlab-org/gitlab',
+        widgetDefinitions: taskWidgetDefinitions,
+        workItemType: 'TASK',
+        workItemTypeId: 'gid://gitlab/WorkItems::Type/5',
+        workItemTypeIconName: 'issue-type-task',
+      });
 
       await waitForPromises();
 

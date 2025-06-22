@@ -19,6 +19,7 @@ module EE
       condition(:iterations_available, scope: :subject) { @subject.feature_available?(:iterations) }
       condition(:subepics_available, scope: :subject) { @subject.feature_available?(:subepics) }
       condition(:custom_fields_available, scope: :subject) { @subject.feature_available?(:custom_fields) }
+      condition(:work_item_statuses_available, scope: :subject) { @subject.feature_available?(:work_item_status) }
       condition(:external_audit_events_available, scope: :subject) do
         @subject.feature_available?(:external_audit_events)
       end
@@ -85,6 +86,11 @@ module EE
 
       condition(:security_dashboard_enabled, scope: :subject) do
         @subject.feature_available?(:security_dashboard)
+      end
+
+      condition(:security_inventory_available, scope: :subject) do
+        @subject.licensed_feature_available?(:security_inventory) &&
+          ::Feature.enabled?(:security_inventory_dashboard, @subject.root_ancestor, type: :wip)
       end
 
       condition(:prevent_group_forking_available, scope: :subject) do
@@ -226,7 +232,7 @@ module EE
 
       MemberRole.all_customizable_group_permissions.each do |ability|
         desc "Custom role on group that enables #{ability.to_s.tr('_', ' ')}"
-        condition("custom_role_enables_#{ability}".to_sym) do
+        condition(:"custom_role_enables_#{ability}") do
           custom_role_ability(@user, @subject).allowed?(ability)
         end
       end
@@ -289,13 +295,7 @@ module EE
         Ability.allowed?(@user, :access_duo_chat)
       end
 
-      condition(:duo_core_available_for_user, scope: :user) do
-        @user.any_root_namespace_with_duo_core_add_on?
-      end
-
       condition(:duo_features_enabled, scope: :subject) { @subject.namespace_settings&.duo_features_enabled }
-
-      condition(:duo_core_features_enabled, scope: :subject) { @subject.duo_core_features_enabled? }
 
       condition(:runner_performance_insights_available, scope: :subject) do
         @subject.licensed_feature_available?(:runner_performance_insights_for_namespace)
@@ -354,7 +354,6 @@ module EE
         enable :read_runner_usage
         enable :admin_push_rules
         enable :admin_security_testing
-        enable :read_vulnerability_statistics
       end
 
       rule { (admin | maintainer) & group_analytics_dashboards_available & ~has_parent }.policy do
@@ -512,6 +511,18 @@ module EE
         enable :admin_custom_field
       end
 
+      rule { can?(:read_work_item) & work_item_statuses_available }.policy do
+        enable :read_lifecycle
+      end
+
+      rule { can?(:read_work_item) & work_item_statuses_available }.policy do
+        enable :read_work_item_status
+      end
+
+      rule { maintainer & work_item_statuses_available }.policy do
+        enable :admin_work_item_lifecycle
+      end
+
       rule { ~can?(:read_cross_project) }.policy do
         prevent :read_group_contribution_analytics
         prevent :read_epic
@@ -574,6 +585,8 @@ module EE
         enable :create_wiki
         enable :admin_merge_request
         enable :read_group_audit_events
+        enable :read_vulnerability_statistics
+        enable :read_security_inventory
       end
 
       rule { security_orchestration_policies_enabled & can?(:developer_access) }.policy do
@@ -611,6 +624,8 @@ module EE
         enable :admin_vulnerability
       end
 
+      rule { ~security_inventory_available }.prevent :read_security_inventory
+
       rule { custom_role_enables_read_dependency }.policy do
         enable :read_dependency
       end
@@ -621,6 +636,7 @@ module EE
 
       rule { custom_role_enables_admin_vulnerability }.policy do
         enable :admin_vulnerability
+        enable :read_security_inventory
       end
 
       rule { custom_role_enables_admin_security_testing }.policy do
@@ -761,6 +777,7 @@ module EE
         enable :read_group_security_dashboard
         enable :create_vulnerability_export
         enable :read_security_resource
+        enable :read_vulnerability_statistics
       end
 
       rule { can?(:read_security_resource) & resolve_vulnerability_allowed }.policy do
@@ -777,7 +794,6 @@ module EE
 
       rule { can?(:admin_vulnerability) }.policy do
         enable :read_vulnerability
-        enable :read_vulnerability_statistics
       end
 
       rule { can?(:read_dependency) }.policy do
@@ -923,8 +939,6 @@ module EE
 
       rule { can?(:read_group) & duo_features_enabled }.enable :access_duo_features
 
-      rule { can?(:read_group) & duo_core_features_enabled & duo_core_available_for_user }.enable :access_duo_core_features
-
       rule { can?(:admin_group_member) & sso_enforced }.policy do
         enable :read_saml_user
       end
@@ -994,6 +1008,20 @@ module EE
 
       rule { ~admin & disable_invite_members_for_group }.policy do
         prevent :invite_group_members
+      end
+
+      condition(:duo_workflow_enabled, scope: :user) do
+        ::Feature.enabled?(:duo_workflow, @user)
+      end
+
+      with_scope :subject
+      condition(:duo_workflow_available) do
+        @subject.duo_features_enabled &&
+          ::Gitlab::Llm::StageCheck.available?(@subject, :duo_workflow)
+      end
+
+      rule { duo_workflow_enabled & duo_workflow_available & can?(:admin_group) }.policy do
+        enable :admin_duo_workflow
       end
 
       rule { duo_workflow_token & ~duo_features_enabled }.prevent_all

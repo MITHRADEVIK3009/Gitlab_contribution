@@ -65,7 +65,7 @@ module Security
 
       def analyzer_groups_from_build(build)
         report_artifacts = build_reports(build)
-        existing_group_types = report_artifacts & Enums::Security.analyzer_types.keys
+        existing_group_types = report_artifacts & Enums::Security.extended_analyzer_types.keys
         normalize_sast_analyzers(build, existing_group_types)
       end
 
@@ -91,7 +91,7 @@ module Security
           traversal_ids: traversal_ids,
           analyzer_type: type,
           status: BUILD_TO_ANALYZER_STATUS[build.status] || :not_configured,
-          last_call: build.started_at,
+          last_call: build.started_at || build.created_at,
           archived: project.archived,
           build_id: build.id
         }
@@ -106,7 +106,7 @@ module Security
           end
 
           AnalyzerProjectStatus.by_projects(project).without_types(processed_types)
-                               .update_all(status: :not_configured)
+            .update_all(status: :not_configured, updated_at: Time.zone.now)
         end
       end
 
@@ -123,7 +123,7 @@ module Security
       end
 
       def update_ancestors(status_diff)
-        AncestorsUpdateService.execute(status_diff)
+        Security::AnalyzerNamespaceStatuses::AncestorsUpdateService.execute(status_diff)
       end
     end
   end

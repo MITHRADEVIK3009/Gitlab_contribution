@@ -18,6 +18,14 @@ module EE
       DUO_CORE_RELEASE_DATE = Date.new(2025, 5, 15)
       EXPLORE_DUO_CORE_BANNER = 'explore_duo_core_banner'
 
+      override :render_product_usage_data_collection_changes
+      def render_product_usage_data_collection_changes(current_user)
+        # Do not show the product usage data banner if the license is offline
+        return if ::License.current&.offline_cloud_license?
+
+        super
+      end
+
       override :render_dashboard_ultimate_trial
       def render_dashboard_ultimate_trial(user)
         return unless show_ultimate_trial?(user, ULTIMATE_TRIAL) &&
@@ -41,7 +49,7 @@ module EE
         ::Gitlab::Saas.feature_available?(:pipl_compliance) &&
           !user_dismissed?(PIPL_COMPLIANCE_ALERT) &&
           ::ComplianceManagement::Pipl.user_subject_to_pipl?(current_user) &&
-          ::Feature.enabled?(:enforce_pipl_compliance, current_user) &&
+          ::Gitlab::CurrentSettings.enforce_pipl_compliance? &&
           current_user.pipl_user.initial_email_sent_at.present?
       end
 

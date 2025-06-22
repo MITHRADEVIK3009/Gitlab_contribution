@@ -72,9 +72,11 @@ module Resolvers
       def preloads
         {
           name: [:component],
+          version: [:component_version],
           component_version: [:component_version],
           packager: [:source],
-          location: [:source]
+          location: [:source],
+          vulnerabilities: [:vulnerabilities]
         }
       end
 

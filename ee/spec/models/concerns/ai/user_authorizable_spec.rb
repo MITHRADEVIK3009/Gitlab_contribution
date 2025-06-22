@@ -7,7 +7,7 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
 
   describe '#allowed_to_use' do
     let(:ai_feature) { :my_feature }
-    let(:duo_nano_features_enabled) { true }
+    let(:duo_core_features_enabled) { true }
     let(:service_name) { ai_feature }
     let(:maturity) { :ga }
     let(:free_access) { true }
@@ -83,18 +83,16 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
         end
 
         let(:expected_allowed) { true }
-        let(:expected_namespace_ids) { [enterprise_gitlab_purchase.namespace_id] }
+        let(:expected_namespace_ids) { Array(enterprise_gitlab_purchase.namespace_id) }
         let(:expected_enablement_type) { 'duo_enterprise' }
 
         let(:service) { CloudConnector::BaseAvailableServiceData.new(service_name, nil, %w[duo_enterprise]) }
 
         before do
-          allow(service).to receive_messages(
-            free_access?: free_access,
-            add_on_purchases: GitlabSubscriptions::AddOnPurchase
-          )
+          allow(service).to receive_messages(free_access?: free_access)
 
-          enterprise_gitlab_purchase.namespace.add_owner(user)
+          enterprise_gitlab_purchase.update!(namespace: namespace)
+          namespace&.add_owner(user)
 
           create(
             :gitlab_subscription_user_add_on_assignment,
@@ -151,8 +149,8 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
             it { is_expected.to eq expected_response }
           end
 
-          context 'when duo_nano_features_enabled is false' do
-            let(:duo_nano_features_enabled) { false }
+          context 'when duo_core_features_enabled is false' do
+            let(:duo_core_features_enabled) { false }
 
             it { is_expected.to eq expected_response }
           end
@@ -186,18 +184,19 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
     end
 
     context 'when on Gitlab.com instance', :saas do
-      let(:allowed_by_namespace_ids) { [active_gitlab_purchase.namespace.id] }
+      let(:namespace) { active_gitlab_purchase.namespace }
+      let(:allowed_by_namespace_ids) { [namespace.id] }
 
       before do
-        active_gitlab_purchase.namespace.add_owner(user)
+        namespace.add_owner(user)
       end
 
       include_examples 'checking assigned seats' do
         let(:feature_flag_blocks_access) { true }
 
         before do
-          active_gitlab_purchase.namespace.namespace_settings.update!(
-            duo_nano_features_enabled: duo_nano_features_enabled
+          namespace.namespace_settings.update!(
+            duo_core_features_enabled: duo_core_features_enabled
           )
         end
       end
@@ -292,6 +291,8 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
     context 'when on Self managed instance' do
       using RSpec::Parameterized::TableSyntax
 
+      let(:namespace) { nil }
+
       let_it_be_with_reload(:active_gitlab_purchase) do
         create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: gitlab_add_on)
       end
@@ -305,7 +306,7 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
           # returns nil in SM instances if add-on
           # purchases are associated with namespaces
           active_gitlab_purchase.update!(namespace: nil)
-          ::Ai::Setting.instance.update!(duo_nano_features_enabled: duo_nano_features_enabled)
+          ::Ai::Setting.instance.update!(duo_core_features_enabled: duo_core_features_enabled)
         end
       end
 
@@ -862,73 +863,6 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
       expected_cache_key = 'user-123-code-suggestions-add-on-cache'
 
       expect(formatted_cache_key).to eq(expected_cache_key)
-    end
-  end
-
-  describe '#any_root_namespace_with_duo_core_add_on?', :saas do
-    let_it_be(:user) { create(:user) }
-    let_it_be(:root_group) { create(:group) }
-    let_it_be(:sub_group) { create(:group, parent: root_group) }
-    let_it_be(:root_project) { create(:project, group: root_group) }
-    let_it_be(:sub_group_project) { create(:project, group: sub_group) }
-    let_it_be(:duo_core_add_on) { create(:gitlab_subscription_add_on, :duo_core) }
-
-    subject { user.any_root_namespace_with_duo_core_add_on? }
-
-    context 'with a group without Duo Core add-on' do
-      before_all do
-        root_group.add_developer(user)
-      end
-
-      it { is_expected.to eq(false) }
-    end
-
-    context 'with a group with expired Duo Core add-on' do
-      let_it_be(:expired_duo_core_purchase) do
-        create(:gitlab_subscription_add_on_purchase, :expired, add_on: duo_core_add_on, namespace: root_group)
-      end
-
-      before_all do
-        root_group.add_developer(user)
-      end
-
-      it { is_expected.to eq(false) }
-    end
-
-    context 'with a top-level namespace with Duo Core add-on' do
-      let_it_be(:active_duo_core_purchase) do
-        create(:gitlab_subscription_add_on_purchase, add_on: duo_core_add_on, namespace: root_group)
-      end
-
-      before_all do
-        root_group.add_developer(user)
-      end
-
-      it { is_expected.to eq(true) }
-
-      context 'when the user is a member of a project' do
-        before_all do
-          root_project.add_developer(user)
-        end
-
-        it { is_expected.to eq(true) }
-      end
-
-      context 'with a sub-group' do
-        before_all do
-          sub_group.add_developer(user)
-        end
-
-        it { is_expected.to eq(true) }
-
-        context 'when the user is a member of a project' do
-          before_all do
-            sub_group_project.add_developer(user)
-          end
-
-          it { is_expected.to eq(true) }
-        end
-      end
     end
   end
 end

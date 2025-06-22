@@ -7,18 +7,18 @@ RSpec.describe 'Updating an epic tree', feature_category: :portfolio_management 
 
   let_it_be(:private_group) { create(:group, :private) }
   let_it_be(:private_project) { create(:project, :private, group: private_group) }
-  let(:group) { create(:group) }
-  let(:current_user) { create(:user) }
-  let(:project) { create(:project, group: group) }
-  let(:base_epic) { create(:epic, group: group) }
-  let(:epic1) { create(:epic, group: group, parent: base_epic, relative_position: 10) }
-  let(:epic2) { create(:epic, group: group, parent: base_epic, relative_position: 20) }
-  let(:issue1) { create(:issue, project: project) }
-  let(:issue2) { create(:issue, project: project) }
-  let(:private_issue) { create(:issue, project: private_project) }
-  let(:epic_issue1) { create(:epic_issue, epic: base_epic, issue: issue1, relative_position: 10) }
-  let(:epic_issue2) { create(:epic_issue, epic: base_epic, issue: issue2, relative_position: 20) }
-  let(:epic_issue3) { create(:epic_issue, epic: base_epic, issue: private_issue, relative_position: 30) }
+  let_it_be(:group) { create(:group) }
+  let_it_be(:current_user) { create(:user) }
+  let_it_be(:project) { create(:project, group: group) }
+  let_it_be(:base_epic) { create(:epic, group: group) }
+  let_it_be(:epic1) { create(:epic, group: group, parent: base_epic, relative_position: 10) }
+  let_it_be(:epic2) { create(:epic, group: group, parent: base_epic, relative_position: 20) }
+  let_it_be(:issue1) { create(:issue, project: project) }
+  let_it_be(:issue2) { create(:issue, project: project) }
+  let_it_be(:private_issue) { create(:issue, project: private_project) }
+  let_it_be(:epic_issue1) { create(:epic_issue, epic: base_epic, issue: issue1, relative_position: 10) }
+  let_it_be_with_refind(:epic_issue2) { create(:epic_issue, epic: base_epic, issue: issue2, relative_position: 20) }
+  let_it_be(:epic_issue3) { create(:epic_issue, epic: base_epic, issue: private_issue, relative_position: 30) }
 
   let(:mutation) do
     graphql_mutation(:epic_tree_reorder, variables)
@@ -121,11 +121,8 @@ RSpec.describe 'Updating an epic tree', feature_category: :portfolio_management 
 
           context 'when a new_parent_id is provided' do
             let(:new_parent_id) { GitlabSchema.id_from_object(base_epic).to_s }
-
-            before do
-              other_epic = create(:epic, group: group)
-              epic2.update!(parent: other_epic)
-            end
+            let_it_be(:other_epic) { create(:epic, group: group) }
+            let_it_be(:epic2) { create(:epic, group: group, parent: other_epic, relative_position: 20) }
 
             it 'updates the epics relative positions and updates the parent' do
               post_graphql_mutation(mutation, current_user: current_user)
@@ -222,11 +219,14 @@ RSpec.describe 'Updating an epic tree', feature_category: :portfolio_management 
         end
 
         context 'when a new_parent_id is provided' do
-          let(:new_parent_id) { GitlabSchema.id_from_object(base_epic).to_s }
+          let_it_be(:new_parent_id) { GitlabSchema.id_from_object(base_epic).to_s }
+          let_it_be(:other_epic) { create(:epic, group: group) }
 
           before do
-            other_epic = create(:epic, group: group)
-            epic_issue2.update!(epic: other_epic)
+            epic_issue2.work_item_parent_link.update_attribute(:work_item_parent, other_epic.work_item)
+            epic_issue2.update_attribute(:epic, other_epic)
+            epic_issue2.work_item_parent_link.update!(relative_position: 20)
+            epic_issue2.update!(relative_position: 20)
           end
 
           it "updates the epic's relative positions and parent" do
@@ -245,12 +245,14 @@ RSpec.describe 'Updating an epic tree', feature_category: :portfolio_management 
       end
 
       context 'when moving an issue fails due to the parents of the relative position object and the moving object mismatching' do
-        let(:epic_issue2) { create(:epic_issue, relative_position: 20, issue: create(:issue, project: private_project)) }
+        let_it_be(:private_issue) { create(:issue, project: private_project) }
+        let_it_be(:private_epic) { create(:epic, group: private_group) }
+        let_it_be(:private_epic_issue) { create(:epic_issue, epic: private_epic, issue: private_issue, relative_position: 20) }
 
         before do
           group.add_guest(current_user)
           private_group.add_guest(current_user)
-          variables[:moved][:id] = GitlabSchema.id_from_object(epic_issue2).to_s
+          variables[:moved][:id] = GitlabSchema.id_from_object(private_epic_issue).to_s
           variables[:moved][:adjacent_reference_id] = GitlabSchema.id_from_object(epic_issue1).to_s
         end
 

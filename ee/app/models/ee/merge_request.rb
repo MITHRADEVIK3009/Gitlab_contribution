@@ -223,7 +223,7 @@ module EE
         super.preload(
           :blocking_merge_requests, :scan_result_policy_reads_through_violations,
           :scan_result_policy_reads_through_approval_rules,
-          :approval_rules, :running_scan_result_policy_violations,
+          :approval_rules, :running_scan_result_policy_violations, :requested_changes,
           target_project: [
             :regular_or_any_approver_approval_rules,
             :protected_branches,
@@ -441,7 +441,12 @@ module EE
 
     override :use_merge_base_pipeline_for_comparison?
     def use_merge_base_pipeline_for_comparison?(service_class)
-      !!USES_MERGE_BASE_PIPELINE_FOR_COMPARISON[service_class]&.call(project)
+      proc = USES_MERGE_BASE_PIPELINE_FOR_COMPARISON[service_class]
+      if proc
+        proc.call(project)
+      else
+        super
+      end
     end
 
     def synchronize_approval_rules_from_target_project
@@ -452,7 +457,7 @@ module EE
 
       project_rules.find_each do |project_rule|
         project_rule.apply_report_approver_rules_to(self) do |rule_attributes|
-          rule_attributes[:approvals_required] = 0 if feature_enabled
+          rule_attributes[:approvals_required] = 0 if feature_enabled && project_rule.from_scan_result_policy?
         end
       end
     end
@@ -550,15 +555,13 @@ module EE
     end
 
     def latest_comparison_pipeline_with_sbom_reports
-      find_merge_base_pipeline_with_sbom_report || find_base_pipeline_with_sbom_report
+      target_shas = [diff_head_pipeline&.target_sha, diff_base_sha, diff_start_sha]
+      find_target_branch_pipeline_by_sha_in_order_of_preference(target_shas, :has_sbom_reports?)
     end
 
     def latest_scan_finding_comparison_pipeline
-      find_common_ancestor_pipeline_with_security_reports || find_diff_start_pipeline_with_security_reports
-    end
-
-    def find_pipeline_with_dependency_scanning_reports(pipelines)
-      find_pipeline_with_reports(pipelines, :has_dependency_scanning_reports?)
+      target_shas = [diff_head_pipeline&.target_sha, diff_base_sha, diff_start_sha]
+      find_target_branch_pipeline_by_sha_in_order_of_preference(target_shas, :has_security_reports?)
     end
 
     def diff_head_pipeline?(pipeline)
@@ -610,7 +613,7 @@ module EE
     def comparison_base_pipeline(service_class)
       return super unless security_comparision?(service_class)
 
-      find_common_ancestor_pipeline_with_security_reports
+      latest_scan_finding_comparison_pipeline
     end
 
     def blocking_merge_requests_feature_available?
@@ -683,61 +686,17 @@ module EE
       service_class == ::Ci::CompareSecurityReportsService
     end
 
-    def find_common_ancestor_pipeline_with_security_reports
-      find_merge_base_pipeline_with_security_reports || find_base_pipeline_with_security_reports
-    end
+    def find_target_branch_pipeline_by_sha_in_order_of_preference(shas, predicate)
+      pipelines = shas
+        .compact
+        .lazy
+        .flat_map do |sha|
+          target_branch_pipelines_for(sha: sha)
+            .order(id: :desc)
+            .limit(MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON)
+        end
 
-    def find_merge_base_pipeline_with_security_reports
-      find_pipeline_with_reports(
-        last_merge_base_pipelines(limit: MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON),
-        :has_security_reports?)
-    end
-
-    def find_base_pipeline_with_security_reports
-      find_pipeline_with_reports(
-        last_base_pipelines(limit: MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON),
-        :has_security_reports?)
-    end
-
-    def find_merge_base_pipeline_with_sbom_report
-      find_pipeline_with_reports(
-        last_merge_base_pipelines(limit: MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON),
-        :has_sbom_reports?)
-    end
-
-    def find_base_pipeline_with_sbom_report
-      find_pipeline_with_reports(
-        last_base_pipelines(limit: MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON),
-        :has_sbom_reports?)
-    end
-
-    def find_diff_start_pipeline_with_security_reports
-      find_pipeline_with_reports(
-        last_diff_start_pipelines(limit: MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON),
-        :has_security_reports?
-      )
-    end
-
-    def find_pipeline_with_reports(pipelines, report_method)
-      pipelines.find do |pipeline|
-        pipeline.self_and_project_descendants.any?(&report_method)
-      end
-    end
-
-    def last_merge_base_pipelines(limit:)
-      merge_base_pipelines.order(id: :desc).limit(limit)
-    end
-
-    def last_base_pipelines(limit:)
-      base_pipelines.order(id: :desc).limit(limit)
-    end
-
-    def diff_start_pipelines
-      target_branch_pipelines_for(sha: diff_start_sha)
-    end
-
-    def last_diff_start_pipelines(limit:)
-      diff_start_pipelines.order(id: :desc).limit(limit)
+      pipelines.find { |pipeline| pipeline.self_and_project_descendants.any?(&predicate) }
     end
 
     def has_approved_license_check?

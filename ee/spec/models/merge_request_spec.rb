@@ -795,14 +795,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
                 )
               end
 
-              context 'when the feature flag `static_licenses` is disabled' do
-                before do
-                  stub_feature_flags(static_licenses: false)
-                end
-
-                it { is_expected.to be_truthy }
-              end
-
               it { is_expected.to be_truthy }
             end
 
@@ -1383,20 +1375,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
           let(:mit) { build(:software_license, :mit) }
           let!(:license_2) { create(:software_license_policy, project: project, software_license: mit, software_license_spdx_identifier: mit.spdx_identifier) }
 
-          context 'when the feature flag `static_licenses` is disabled' do
-            before do
-              stub_feature_flags(static_licenses: false)
-            end
-
-            it 'returns key with license information' do
-              expect_any_instance_of(Ci::CompareLicenseScanningReportsService)
-                .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
-
-              expect(subject[:key].last).to include("software_license_policies/query-")
-              expect(subject[:data]['existing_licenses'].last.dig('classification', 'approval_status')).to eq('unclassified')
-            end
-          end
-
           it 'returns key with license information' do
             expect_any_instance_of(Ci::CompareLicenseScanningReportsService)
               .to receive(:execute).with(base_pipeline, head_pipeline).and_call_original
@@ -1757,7 +1735,19 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     context 'when service class is different' do
       let(:service_class) { ::Ci::GenerateCoverageReportsService }
 
-      it { is_expected.to eq(false) }
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(use_merge_base_for_all_report_comparisons: false)
+      end
+
+      context 'when service class is different' do
+        let(:service_class) { ::Ci::GenerateCoverageReportsService }
+
+        it { is_expected.to eq(false) }
+      end
     end
   end
 
@@ -2104,6 +2094,47 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       expect do
         subject.update!(reviewers: [reviewer1, reviewer2, reviewer3])
       end.to raise_error(ActiveRecord::RecordInvalid)
+    end
+  end
+
+  describe '#synchronize_approval_rules_from_target_project' do
+    let_it_be_with_reload(:merge_request) { create(:ee_merge_request, target_project: project, source_project: project) }
+    let_it_be(:code_coverage_project_approval_rule) do
+      create(:approval_project_rule, :code_coverage, project: project, approvals_required: 2)
+    end
+
+    let_it_be(:license_scanning_project_approval_rule) do
+      create(:approval_project_rule, :license_scanning, project: project, approvals_required: 2)
+    end
+
+    let_it_be(:scan_finding_project_approval_rule) do
+      create(:approval_project_rule, :scan_finding, project: project, approvals_required: 2)
+    end
+
+    let_it_be(:any_merge_request_project_approval_rule) do
+      create(:approval_project_rule, :any_merge_request, project: project, approvals_required: 2)
+    end
+
+    subject { merge_request.synchronize_approval_rules_from_target_project }
+
+    it 'resets security rules approvals but keeps code_coverage rule approvals' do
+      subject
+
+      expect(merge_request.approval_rules.map { |rule| [rule.report_type, rule.approvals_required] })
+        .to match_array([['license_scanning', 0], ['code_coverage', 2], ['scan_finding', 0], ['any_merge_request', 0]])
+    end
+
+    context 'with feature flag policy_mergability_check false' do
+      before do
+        stub_feature_flags(policy_mergability_check: false)
+      end
+
+      it 'does not reset any approval rules' do
+        subject
+
+        expect(merge_request.approval_rules.map { |rule| [rule.report_type, rule.approvals_required] })
+          .to match_array([['license_scanning', 2], ['code_coverage', 2], ['scan_finding', 2], ['any_merge_request', 2]])
+      end
     end
   end
 
@@ -2551,21 +2582,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
     subject(:pipeline) { merge_request.comparison_base_pipeline(service_class) }
 
-    context 'when the service class is not `Ci::CompareSecurityReportsService`' do
-      let(:service_class) { ::Ci::CompareCodequalityReportsService }
-
-      before do
-        allow(merge_request).to receive_messages(merge_base_pipeline: nil, base_pipeline: nil)
-      end
-
-      it 'follows the normal execution order' do
-        pipeline
-
-        expect(merge_request).to have_received(:merge_base_pipeline)
-        expect(merge_request).to have_received(:base_pipeline)
-      end
-    end
-
     context 'when the service class is `Ci::CompareSecurityReportsService`' do
       let(:service_class) { ::Ci::CompareSecurityReportsService }
 
@@ -2681,6 +2697,62 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
           it 'returns the latest base pipeline with security reports' do
             expect(pipeline).to eq(old_base_pipeline)
+          end
+        end
+      end
+
+      context 'when there is no base pipeline' do
+        let_it_be(:old_start_pipeline) do
+          create(:ci_pipeline,
+            :success,
+            project: project,
+            ref: merge_request.target_branch,
+            sha: merge_request.diff_start_sha
+          )
+        end
+
+        let_it_be(:most_recent_start_pipeline) do
+          create(:ci_pipeline,
+            :success,
+            project: project,
+            ref: merge_request.target_branch,
+            sha: merge_request.diff_start_sha
+          )
+        end
+
+        context 'when all pipelines have security reports' do
+          before do
+            build_1 = build(:ci_build,
+              :sast_report,
+              pipeline: old_start_pipeline,
+              project: project)
+
+            build_2 = build(:ci_build,
+              :sast_report,
+              pipeline: most_recent_start_pipeline,
+              project: project)
+
+            old_start_pipeline.builds << build_1
+            most_recent_start_pipeline.builds << build_2
+          end
+
+          it 'returns the most recent diff start pipeline' do
+            expect(pipeline).to eq(most_recent_start_pipeline)
+          end
+        end
+
+        context 'when the most recent pipeline does not have security reports' do
+          before do
+            build = build(:ci_build,
+              :sast_report,
+              pipeline: old_start_pipeline,
+              project: project)
+
+            old_start_pipeline.builds << build
+          end
+
+          it 'returns the latest start pipeline with security reports' do
+            expect(pipeline).to eq(old_start_pipeline)
           end
         end
       end
@@ -3061,37 +3133,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       it 'returns nil' do
         expect(pipeline).to be_nil
       end
-    end
-  end
-
-  describe '#find_pipeline_with_dependency_scanning_reports' do
-    let_it_be(:merge_request) { create(:merge_request) }
-    let_it_be(:pipeline_with_ds) { create(:ee_ci_pipeline, :with_dependency_scanning_feature_branch) }
-    let_it_be(:pipeline_without_ds) { create(:ee_ci_pipeline) }
-
-    it 'returns the pipeline with dependency_scanning reports' do
-      pipelines = [pipeline_without_ds, pipeline_with_ds]
-
-      result = merge_request.find_pipeline_with_dependency_scanning_reports(pipelines)
-
-      expect(result).to eq(pipeline_with_ds)
-    end
-
-    it 'returns nil if no pipeline has dependency_scanning reports' do
-      pipelines = [pipeline_without_ds]
-
-      result = merge_request.find_pipeline_with_dependency_scanning_reports(pipelines)
-
-      expect(result).to be_nil
-    end
-
-    it 'returns the first pipeline with dependency_scanning reports if multiple exist' do
-      another_pipeline_with_ds = create(:ee_ci_pipeline, :with_dependency_scanning_feature_branch)
-      pipelines = [pipeline_without_ds, pipeline_with_ds, another_pipeline_with_ds]
-
-      result = merge_request.find_pipeline_with_dependency_scanning_reports(pipelines)
-
-      expect(result).to eq(pipeline_with_ds)
     end
   end
 

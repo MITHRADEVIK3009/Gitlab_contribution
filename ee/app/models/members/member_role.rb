@@ -14,6 +14,7 @@ class MemberRole < Authz::BaseRole # rubocop:disable Gitlab/NamespacedClass
   has_many :saml_group_links
   has_many :group_group_links
   has_many :project_group_links
+  has_many :ldap_admin_role_links, class_name: 'Authz::LdapAdminRoleLink'
   has_many :users, -> { distinct }, through: :members
   has_many :user_member_roles, class_name: 'Users::UserMemberRole'
   belongs_to :namespace
@@ -72,6 +73,10 @@ class MemberRole < Authz::BaseRole # rubocop:disable Gitlab/NamespacedClass
       .select('COUNT(DISTINCT members.user_id) AS users_count')
   end
 
+  scope :with_ldap_admin_role_links, -> do
+    includes(:ldap_admin_role_links)
+  end
+
   jsonb_accessor :permissions, Gitlab::CustomRoles::Definition.all.keys.index_with(:boolean)
 
   self.filter_attributes = [] # There are no secrets stored in this model, prevent filtering of attributes
@@ -115,7 +120,6 @@ class MemberRole < Authz::BaseRole # rubocop:disable Gitlab/NamespacedClass
     # This always returns true for self-managed instances.
     # This is only used on SaaS to optimize preloading of custom roles.
     def should_query_custom_roles?(namespace)
-      return true unless Feature.enabled?(:skip_custom_roles_queries, namespace)
       return true unless GitlabSubscriptions::SubscriptionHelper.gitlab_com_subscription?
 
       Rails.cache.fetch(member_role_exists_cache_key(namespace)) do
@@ -124,7 +128,6 @@ class MemberRole < Authz::BaseRole # rubocop:disable Gitlab/NamespacedClass
     end
 
     def expire_member_role_exists_cache!(namespace)
-      return unless Feature.enabled?(:skip_custom_roles_queries, namespace)
       return unless GitlabSubscriptions::SubscriptionHelper.gitlab_com_subscription?
 
       Rails.cache.delete(member_role_exists_cache_key(namespace))

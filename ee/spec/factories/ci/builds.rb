@@ -230,5 +230,28 @@ FactoryBot.define do
         build.job_artifacts << build(:ee_ci_job_artifact, :corrupted_cyclonedx, job: build)
       end
     end
+
+    trait :execution_policy_job do
+      options do
+        {
+          execution_policy_job: true,
+          execution_policy_name: 'My policy'
+        }
+      end
+    end
+
+    trait :execution_policy_job_with_variables_override do
+      execution_policy_job
+
+      transient do
+        variables_override_exceptions { ['TEST_VAR'] }
+      end
+
+      after(:build) do |build, evaluator|
+        build.options.merge!(
+          execution_policy_variables_override: { allowed: false, exceptions: evaluator.variables_override_exceptions }
+        )
+      end
+    end
   end
 end

@@ -1,6 +1,6 @@
 <script>
 import { nextTick } from 'vue';
-import { GlAlert, GlLoadingIcon, GlKeysetPagination } from '@gitlab/ui';
+import { GlAlert, GlLink, GlSprintf, GlLoadingIcon, GlKeysetPagination } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import PageSizeSelector from '~/vue_shared/components/page_size_selector.vue';
 
@@ -12,10 +12,14 @@ import GroupedTable from './components/grouped_table/grouped_table.vue';
 import FiltersBar from './components/filters_bar/filters_bar.vue';
 import { GroupedLoader } from './services/grouped_loader';
 
+const GROUP_PAGE_LIMIT = 20;
+
 export default {
   name: 'ComplianceStandardsAdherenceTableV2',
   components: {
     GlAlert,
+    GlLink,
+    GlSprintf,
     GlLoadingIcon,
     GlKeysetPagination,
 
@@ -25,6 +29,11 @@ export default {
     GroupedTable,
   },
   props: {
+    projectPath: {
+      type: String,
+      required: false,
+      default: null,
+    },
     groupPath: {
       type: String,
       required: false,
@@ -51,16 +60,31 @@ export default {
     hasItems() {
       return this.items.data.some((item) => item.children.length > 0);
     },
+    filtersAndGroupBy() {
+      return { ...this.filters, groupBy: this.groupBy };
+    },
   },
   watch: {
     filters(newFilters) {
       this.groupedLoader.setFilters(newFilters);
+    },
+    groupBy(newGroupBy) {
+      this.perPage = GROUP_PAGE_LIMIT;
+      this.groupedLoader.setGroupBy(newGroupBy);
+      this.items = {
+        data: [],
+        pageInfo: {},
+      };
+    },
+    filtersAndGroupBy() {
       this.loadFirstPage();
     },
   },
   mounted() {
+    const mode = this.projectPath ? 'project' : 'group';
     this.groupedLoader = new GroupedLoader({
-      fullPath: this.groupPath,
+      mode,
+      fullPath: this.projectPath || this.groupPath,
       apollo: this.$apollo,
     });
     this.loadFirstPage();
@@ -95,7 +119,7 @@ export default {
     },
 
     loadFirstPage() {
-      return this.invokeLoader();
+      this.invokeLoader();
     },
     onPageSizeChange(perPage) {
       this.perPage = perPage;
@@ -112,6 +136,9 @@ export default {
   i18n: {
     errorMessage: s__('AdherenceReport|There was an error loading adherence report.'),
     emptyReport: s__('AdherenceReport|No statuses found.'),
+    emptyReportHelp: s__(
+      'AdherenceReport|To show a status here, you must %{linkStart}create a compliance framework with requirements and controls%{linkEnd} and apply it to projects in this group. New frameworks can take a few minutes to appear.',
+    ),
   },
 };
 </script>
@@ -126,7 +153,8 @@ export default {
       :group-path="groupPath"
       :filters.sync="filters"
       :group-by.sync="groupBy"
-      with-projects
+      :with-projects="!projectPath"
+      with-group-by
       @load="isInitiallyLoading = false"
     />
     <template v-if="isInitiallyLoading">
@@ -135,7 +163,7 @@ export default {
     <div v-else>
       <gl-loading-icon v-if="isLoading" size="md" class="gl-m-5" />
       <template v-else-if="hasItems">
-        <grouped-table :items="items.data" @row-selected="onRowSelected" />
+        <grouped-table :items="items.data" :group-by="groupBy" @row-selected="onRowSelected" />
         <div v-if="items.pageInfo" class="gl-justify-between md:gl-flex">
           <div class="gl-hidden gl-grow gl-basis-0 md:gl-flex"></div>
           <div class="gl-float-leftmd:gl-flex gl-grow gl-basis-0 gl-justify-center">
@@ -146,7 +174,7 @@ export default {
               @next="loadNextPage"
             />
           </div>
-          <div class="gl-float-right gl-grow gl-basis-0 gl-justify-end md:gl-flex">
+          <div v-if="!groupBy" class="gl-float-right gl-grow gl-basis-0 gl-justify-end md:gl-flex">
             <page-size-selector :value="perPage" @input="onPageSizeChange" />
           </div>
         </div>
@@ -154,6 +182,18 @@ export default {
       <template v-else>
         <div class="gl-my-5 gl-text-center">
           {{ $options.i18n.emptyReport }}
+        </div>
+        <div class="gl-my-5 gl-text-center">
+          <gl-sprintf :message="$options.i18n.emptyReportHelp">
+            <template #link="{ content }">
+              <gl-link
+                href="/user/compliance/compliance_frameworks/_index"
+                anchor="requirements"
+                target="_blank"
+                >{{ content }}</gl-link
+              >
+            </template>
+          </gl-sprintf>
         </div>
       </template>
     </div>

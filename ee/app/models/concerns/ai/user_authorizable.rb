@@ -78,11 +78,6 @@ module Ai
       end
       # rubocop: enable Database/AvoidUsingPluckWithoutLimit -- limited to a single user's groups
 
-      def any_root_namespace_with_duo_core_add_on?
-        # Duo Core doesn't use seats, so this checks if the user is a member of a root namespace with the add-on
-        GitlabSubscriptions::AddOnPurchase.for_duo_core.for_user(self).active.any?
-      end
-
       def any_group_with_ai_available?
         Rails.cache.fetch(
           ['users', id, GROUP_WITH_AI_ENABLED_CACHE_KEY],
@@ -128,7 +123,12 @@ module Ai
       private
 
       def check_add_on_purchases(service)
-        purchases = service.add_on_purchases.assigned_to_user(self)
+        # NOTE: We are passing `nil` as the resource to avoid filtering by namespace.
+        # This is _not_ a good use of this API, and we should separate filtering by namespace
+        # from filtering by user seat assignments. While this works, it will actually join
+        # all add-on purchases in all tenant namespaces, which is not ideal.
+        purchases = GitlabSubscriptions::AddOnPurchase.for_active_add_ons(service.add_on_names, nil)
+                                                      .assigned_to_user(self)
         return unless purchases.any?
 
         Response.new(
@@ -153,7 +153,7 @@ module Ai
             enablement_type: duo_core_add_on_purchase.normalized_add_on_name,
             authorized_by_duo_core: true
           )
-        elsif !saas? && ::Ai::Setting.instance.duo_nano_features_enabled?
+        elsif !saas? && ::Ai::Setting.instance.duo_core_features_enabled?
           Response.new(
             allowed?: true,
             namespace_ids: [],

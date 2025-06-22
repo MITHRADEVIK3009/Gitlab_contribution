@@ -724,139 +724,83 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ProjectControlComplian
     end
   end
 
-  describe '.update_requirement_status_count' do
+  describe '.control_coverage_statistics' do
     let_it_be(:namespace) { create(:group) }
-    let_it_be(:project) { create(:project, group: namespace) }
+    let_it_be(:project1) { create(:project, namespace: namespace) }
+    let_it_be(:project2) { create(:project, namespace: namespace) }
     let_it_be(:compliance_framework) { create(:compliance_framework, namespace: namespace) }
-    let_it_be(:requirement) do
-      create(:compliance_requirement, framework: compliance_framework, namespace: namespace)
+    let_it_be(:requirement) { create(:compliance_requirement, framework: compliance_framework, namespace: namespace) }
+    let_it_be(:control1) { create(:compliance_requirements_control, compliance_requirement: requirement) }
+    let_it_be(:control2) { create(:compliance_requirements_control, :external, compliance_requirement: requirement) }
+
+    context 'when there are no control statuses' do
+      it 'returns an empty hash' do
+        result = described_class.control_coverage_statistics([project1.id, project2.id])
+
+        expect(result).to eq({})
+      end
     end
 
-    let_it_be(:control) { create(:compliance_requirements_control, compliance_requirement: requirement) }
-    let_it_be(:requirement_status) do
-      create(:project_requirement_compliance_status, project: project, compliance_requirement: requirement,
-        pass_count: 2,
-        fail_count: 1,
-        pending_count: 1
-      )
-    end
-
-    context 'when a new control status is created' do
-      let(:status) { :pass }
-
-      subject(:status_creator) do
+    context 'when there are control statuses' do
+      let_it_be(:pass_status1) do
         create(:project_control_compliance_status,
-          project: project,
+          project: project1,
+          compliance_requirements_control: control1,
           compliance_requirement: requirement,
-          compliance_requirements_control: control,
-          status: status
+          status: :pass
         )
       end
 
-      context 'when requirement status exists' do
-        context 'when the status is pass' do
-          let(:status) { :pass }
-
-          it 'updates the requirement status count' do
-            expect { status_creator }.to change { requirement_status.reload.pass_count }.from(2).to(3)
-              .and not_change { requirement_status.fail_count }.from(1)
-                     .and not_change { requirement_status.reload.pending_count }.from(1)
-          end
-        end
-
-        context 'when the status is fail' do
-          let(:status) { :fail }
-
-          it 'updates the requirement status count' do
-            expect { status_creator }.to change { requirement_status.reload.fail_count }.from(1).to(2)
-              .and not_change { requirement_status.pass_count }
-              .and not_change { requirement_status.reload.pending_count }
-          end
-        end
-
-        context 'when the status is pending' do
-          let(:status) { :pending }
-
-          it 'updates the requirement status count' do
-            expect { status_creator }.to change { requirement_status.reload.pending_count }.from(1).to(2)
-              .and not_change { requirement_status.fail_count }
-              .and not_change { requirement_status.reload.pass_count }
-          end
-        end
+      let_it_be(:fail_status) do
+        create(:project_control_compliance_status,
+          project: project1,
+          compliance_requirements_control: control2,
+          compliance_requirement: requirement,
+          status: :fail
+        )
       end
 
-      context 'when requirement status does not exist' do
-        before do
-          ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus.delete_all
-        end
-
-        it 'creates a new requirement status' do
-          expect { status_creator }
-            .to change {
-                  ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus.count
-                }.from(0).to(1)
-
-          expect(ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus.last.attributes)
-            .to include(
-              "project_id" => project.id,
-              "compliance_requirement_id" => requirement.id,
-              "compliance_framework_id" => compliance_framework.id,
-              "pass_count" => 1,
-              "fail_count" => 0,
-              "pending_count" => 0
-            )
-        end
-      end
-    end
-
-    context 'when a control status is updated' do
-      using RSpec::Parameterized::TableSyntax
-
-      context 'when old and new status are different' do
-        where(:old_status, :new_status, :unchanged_status) do
-          :fail | :pass | :pending
-          :pass | :fail | :pending
-          :pending | :pass | :fail
-          :pending | :fail | :pass
-        end
-
-        with_them do
-          let!(:control_status) do
-            create(:project_control_compliance_status,
-              project: project,
-              compliance_requirement: requirement,
-              compliance_requirements_control: control,
-              status: old_status
-            )
-          end
-
-          it 'updates the requirement status counts' do
-            expect { control_status.update!(status: new_status) }
-              .to change { requirement_status.reload.send(:"#{old_status}_count") }.by(-1)
-                .and change { requirement_status.reload.send(:"#{new_status}_count") }.by(1)
-                .and not_change { requirement_status.reload.send(:"#{unchanged_status}_count") }
-          end
-        end
+      let_it_be(:pending_status) do
+        create(:project_control_compliance_status,
+          project: project2,
+          compliance_requirements_control: control1,
+          compliance_requirement: requirement,
+          status: :pending
+        )
       end
 
-      context 'when old and new status are the same' do
-        let!(:control_status) do
-          create(:project_control_compliance_status,
-            project: project,
-            compliance_requirement: requirement,
-            compliance_requirements_control: control
-          )
-        end
+      let_it_be(:pass_status2) do
+        create(:project_control_compliance_status,
+          project: project2,
+          compliance_requirements_control: control2,
+          compliance_requirement: requirement,
+          status: :pass
+        )
+      end
 
-        it 'does not change any of the requirement status counts', :aggregate_failures do
-          expect(ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus)
-            .not_to receive(:find_or_create_project_and_requirement)
+      it 'returns correct counts grouped by status' do
+        result = described_class.control_coverage_statistics([project1.id, project2.id])
 
-          expect { control_status.update!(status: control_status.status) }
-            .to not_change { requirement_status.reload.pass_count }
-            .and not_change { requirement_status.fail_count }
-            .and not_change { requirement_status.reload.pending_count }
-        end
+        expect(result).to eq({
+          'pass' => 2,
+          'fail' => 1,
+          'pending' => 1
+        })
+      end
+
+      it 'only includes statuses for specified projects' do
+        result = described_class.control_coverage_statistics([project1.id])
+
+        expect(result).to eq({
+          'pass' => 1,
+          'fail' => 1
+        })
+      end
+
+      it 'returns empty hash when given non-existent project ids' do
+        result = described_class.control_coverage_statistics([non_existing_record_id])
+
+        expect(result).to eq({})
       end
     end
   end

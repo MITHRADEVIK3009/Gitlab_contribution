@@ -131,6 +131,7 @@ module Security
       with_scan.where(arel_table[:partition_number].eq(Security::Scan.arel_table[:findings_partition_number]))
     end
     scope :deduplicated, -> { where(deduplicated: true) }
+    scope :latest_scan, -> { joins(:scan).where('security_scans.latest = true') }
     scope :grouped_by_scan_type, -> { joins(:scan).group('security_scans.scan_type') }
     scope :left_joins_vulnerability_finding, -> { left_joins(:vulnerability_finding) }
     scope :false_positives, -> do
@@ -199,7 +200,7 @@ module Security
 
     # Following alias attributes as used by `Vulnerabilities::FindingEntity`
     alias_attribute :raw_metadata, :finding_data
-    alias_attribute :report_type, :scan_type
+    alias_method :report_type, :scan_type
 
     def dismissal_feedback
       feedbacks.find(&:for_dismissal?)
@@ -217,6 +218,12 @@ module Security
       return vulnerability.state if vulnerability
 
       dismissal_feedback ? 'dismissed' : 'detected'
+    end
+
+    def severity
+      return vulnerability.severity if severity_overrides.present?
+
+      super
     end
 
     # Symbolizing the hash keys is important as Grape entity

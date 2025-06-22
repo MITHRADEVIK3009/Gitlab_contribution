@@ -3203,15 +3203,16 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             project_level_compliance_dashboard: true }
         end
 
-        let(:allowed_abilities) do
+        # shared in SaaS and non-SaaS scenarios
+        let(:abilities) do
           [
             :access_security_and_compliance,
             :read_security_configuration,
-            :access_security_scans_api,
             :read_on_demand_dast_scan,
             :create_on_demand_dast_scan,
             :edit_on_demand_dast_scan,
             :enable_secret_push_protection,
+            :configure_secret_detection_validity_checks,
             :read_project_security_dashboard,
             :read_project_security_exclusions,
             :read_coverage_fuzzing,
@@ -3224,18 +3225,26 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             :read_merge_request,
             :download_code,
             :read_project_runners,
-            :read_secret_push_protection_info
+            :read_secret_push_protection_info,
+            :read_secret_detection_validity_checks_status
           ]
         end
+
+        let(:allowed_abilities) { abilities }
 
         before do
           # Ensure merge requests are enabled for the project
           project.project_feature.update!(merge_requests_access_level: ProjectFeature::ENABLED)
-          allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:sast).and_return(
-            instance_double(CloudConnector::BaseAvailableServiceData, free_access?: true))
         end
 
         it_behaves_like 'custom roles abilities'
+
+        context 'when on SaaS', :saas do
+          #  access_security_scans_api is only available on SaaS while in beta
+          let(:allowed_abilities) { abilities + [:access_security_scans_api] }
+
+          it_behaves_like 'custom roles abilities'
+        end
       end
     end
 
@@ -4272,81 +4281,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    describe 'access_duo_core_features' do
-      let_it_be(:current_user) { create(:user) }
-      let_it_be_with_reload(:project) { create(:project, :public, group: group) }
-
-      subject { described_class.new(current_user, project) }
-
-      context 'when on GitLab.com', :saas do
-        before do
-          stub_ee_application_setting(should_check_namespace_plan: true)
-        end
-
-        context 'with a project in a group with Duo Core enabled' do
-          before do
-            group.namespace_settings.reload.update!(duo_core_features_enabled: true)
-          end
-
-          context 'with duo core addon' do
-            include_context 'with duo core addon'
-
-            context 'when user is a guest' do
-              before do
-                group.add_guest(current_user)
-              end
-
-              it { is_expected.to be_disallowed(:access_duo_core_features) }
-            end
-
-            context 'when user is a member of the project' do
-              where(:access_level) { %i[reporter developer maintainer owner] }
-
-              with_them do
-                before do
-                  project.add_member(current_user, access_level)
-                end
-
-                it { is_expected.to be_allowed(:access_duo_core_features) }
-              end
-            end
-
-            context 'when user is a member of a project in a subgroup' do
-              before do
-                project = create(:project, group: create(:group, parent: group))
-                project.add_reporter(current_user)
-              end
-
-              it { is_expected.to be_allowed(:access_duo_core_features) }
-            end
-          end
-
-          ['with duo pro addon', 'with duo enterprise addon'].each do |context|
-            context context do
-              include_context context
-
-              it { is_expected.to be_disallowed(:access_duo_core_features) }
-            end
-          end
-        end
-
-        context 'with a project in a group with Duo Core disabled' do
-          before do
-            group.namespace_settings.reload.update!(duo_core_features_enabled: false)
-            project.add_member(current_user, :owner)
-          end
-
-          ['with duo core addon', 'with duo pro addon', 'with duo enterprise addon'].each do |context|
-            context context do
-              include_context context
-
-              it { is_expected.to be_disallowed(:access_duo_core_features) }
-            end
-          end
-        end
-      end
-    end
-
     describe 'access to project for duo workflow' do
       let_it_be_with_reload(:project) { public_project }
 
@@ -4607,6 +4541,25 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
+    describe 'configure_secret_detection_validity_checks' do
+      where(:current_user, :feature_available, :match_expected_result) do
+        ref(:owner)      | true  | be_allowed(:configure_secret_detection_validity_checks)
+        ref(:maintainer) | true  | be_allowed(:configure_secret_detection_validity_checks)
+        ref(:developer)  | true  | be_disallowed(:configure_secret_detection_validity_checks)
+        ref(:owner)      | false | be_disallowed(:configure_secret_detection_validity_checks)
+        ref(:maintainer) | false | be_disallowed(:configure_secret_detection_validity_checks)
+        ref(:developer)  | false | be_disallowed(:configure_secret_detection_validity_checks)
+      end
+
+      with_them do
+        before do
+          stub_feature_flags(validity_checks: feature_available)
+        end
+
+        it { is_expected.to match_expected_result }
+      end
+    end
+
     describe 'duo_workflow' do
       let(:project) { public_project_in_group }
 
@@ -4818,45 +4771,77 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
+    describe 'read_vulnerability_statistics' do
+      let(:policy) { :read_vulnerability_statistics }
+
+      where(:role, :allowed) do
+        :guest      | false
+        :planner    | false
+        :reporter   | false
+        :developer  | true
+        :maintainer | true
+        :auditor    | false
+        :owner      | true
+        :admin      | true
+      end
+
+      with_them do
+        let(:current_user) { public_send(role) }
+
+        before do
+          enable_admin_mode!(current_user) if role == :admin
+        end
+
+        it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+      end
+    end
+
     describe 'access_security_scans_api' do
-      context 'when feature is disabled' do
+      context 'when on SaaS', :saas do
+        context 'when feature is disabled' do
+          let(:current_user) { owner }
+
+          before do
+            stub_licensed_features(security_scans_api: false)
+          end
+
+          it 'is not allowed' do
+            is_expected.to be_disallowed(:access_security_scans_api)
+          end
+        end
+
+        context 'when feature is enabled' do
+          where(:current_user, :allowed) do
+            ref(:owner)      | true
+            ref(:maintainer) | true
+            ref(:developer)  | true
+            ref(:guest)      | false
+            ref(:planner)    | false
+            ref(:reporter)   | false
+            ref(:non_member) | false
+          end
+
+          with_them do
+            before do
+              stub_licensed_features(security_scans_api: true)
+            end
+
+            it { is_expected.to(allowed ? be_allowed(:access_security_scans_api) : be_disallowed(:access_security_scans_api)) }
+          end
+        end
+      end
+
+      context 'when on Self-Managed' do
+        # access_security_scans_api is only available on SaaS while in beta
         let(:current_user) { owner }
 
         before do
-          stub_licensed_features(security_scans_api: false)
+          # enable feature explicitly to show that it is still not available because of SaaS check
+          stub_licensed_features(security_scans_api: true)
         end
 
         it 'is not allowed' do
           is_expected.to be_disallowed(:access_security_scans_api)
-        end
-      end
-
-      context 'when feature is enabled' do
-        where(:free_access, :current_user, :allowed) do
-          true  | ref(:owner)      | true
-          true  | ref(:maintainer) | true
-          true  | ref(:developer)  | true
-          true  | ref(:guest)      | false
-          true  | ref(:planner)    | false
-          true  | ref(:reporter)   | false
-          true  | ref(:non_member) | false
-          false | ref(:owner)      | false
-          false | ref(:maintainer) | false
-          false | ref(:developer)  | false
-          false | ref(:guest)      | false
-          false | ref(:planner)    | false
-          false | ref(:reporter)   | false
-          false | ref(:non_member) | false
-        end
-
-        with_them do
-          before do
-            stub_licensed_features(security_scans_api: true)
-            allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(:sast).and_return(
-              instance_double(CloudConnector::BaseAvailableServiceData, free_access?: free_access))
-          end
-
-          it { is_expected.to(allowed ? be_allowed(:access_security_scans_api) : be_disallowed(:access_security_scans_api)) }
         end
       end
     end
@@ -5128,13 +5113,25 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     subject { described_class.new(current_user, project) }
 
     context 'for all environments' do
-      where(:can_access_duo_chat, :duo_agentic_chat_enabled, :agentic_chat_allowed, :duo_agentic_chat_matcher) do
-        true  | true  | true  | be_allowed(:access_duo_agentic_chat)
-        true  | true  | false | be_disallowed(:access_duo_agentic_chat)
-        true  | false | false | be_disallowed(:access_duo_agentic_chat)
-        false | false | false | be_disallowed(:access_duo_agentic_chat)
-        false | false | true  | be_disallowed(:access_duo_agentic_chat)
-        false | true  | true  | be_disallowed(:access_duo_agentic_chat)
+      where(
+        :can_access_duo_chat,
+        :duo_agentic_chat_enabled,
+        :agentic_chat_allowed,
+        :has_pinned_duo_chat_model,
+        :duo_agentic_chat_matcher
+      ) do
+        true  | true  | true  | false | be_allowed(:access_duo_agentic_chat)
+        true  | true  | false | false | be_disallowed(:access_duo_agentic_chat)
+        true  | false | false | false | be_disallowed(:access_duo_agentic_chat)
+        false | false | false | false | be_disallowed(:access_duo_agentic_chat)
+        false | false | true  | false | be_disallowed(:access_duo_agentic_chat)
+        false | true  | true  | false | be_disallowed(:access_duo_agentic_chat)
+        true  | true  | true  | true | be_disallowed(:access_duo_agentic_chat)
+        true  | true  | false | true | be_disallowed(:access_duo_agentic_chat)
+        true  | false | false | true | be_disallowed(:access_duo_agentic_chat)
+        false | false | false | true | be_disallowed(:access_duo_agentic_chat)
+        false | false | true  | true | be_disallowed(:access_duo_agentic_chat)
+        false | true  | true  | true | be_disallowed(:access_duo_agentic_chat)
       end
 
       with_them do
@@ -5143,6 +5140,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           allow(subject).to receive(:allowed?).with(:access_duo_chat).and_return(can_access_duo_chat)
           stub_feature_flags(duo_agentic_chat: duo_agentic_chat_enabled)
           allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :agentic_chat).and_return(agentic_chat_allowed)
+          allow(Ai::ModelSelection::NamespaceFeatureSetting).to receive(:any_non_default_for_duo_chat?).and_return(has_pinned_duo_chat_model)
         end
 
         it { is_expected.to duo_agentic_chat_matcher }

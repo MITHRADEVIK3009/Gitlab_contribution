@@ -135,6 +135,19 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
               )
               expect(service_result[:status]).to be(:success)
             end
+
+            context "when state and status params are both present" do
+              before do
+                opts[:state_event] = "close"
+              end
+
+              it 'returns an error' do
+                expect { service_result }.not_to change { WorkItems::Statuses::CurrentStatus.count }
+                expect(service_result[:status]).to eq(:error)
+                expect(service_result[:message])
+                  .to eq('State event and status widget cannot be changed at the same time')
+              end
+            end
           end
 
           context "without status widget params" do
@@ -262,11 +275,8 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
     end
 
     let_it_be(:parent_link_issue) do
-      create(:parent_link, work_item_parent: parent, work_item: other_child_issue, relative_position: 600)
-    end
-
-    let_it_be(:epic_issue) do
-      create(:epic_issue, epic: parent.synced_epic, issue: other_child_issue, relative_position: 600)
+      create(:parent_link, :with_epic_issue, work_item_parent: parent, work_item: other_child_issue,
+        relative_position: 600)
     end
 
     let(:epic) { Epic.last }
@@ -296,7 +306,6 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
 
     before do
       stub_licensed_features(epics: true, subepics: true, epic_colors: true)
-      stub_feature_flags(work_item_epics: true)
     end
 
     subject(:service_result) { service.execute }

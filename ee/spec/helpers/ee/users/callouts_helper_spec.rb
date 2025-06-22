@@ -185,7 +185,7 @@ RSpec.describe EE::Users::CalloutsHelper do
 
       context 'when enforce_pipl_compliance is disabled' do
         before do
-          stub_feature_flags(enforce_pipl_compliance: false)
+          stub_ee_application_setting(enforce_pipl_compliance: false)
         end
 
         it 'does not show the alert' do
@@ -463,6 +463,43 @@ RSpec.describe EE::Users::CalloutsHelper do
         end
 
         it { is_expected.to be expected_result }
+      end
+    end
+  end
+
+  describe '#render_product_usage_data_collection_changes', :do_not_mock_admin_mode_setting do
+    let_it_be(:admin) { create(:user, :admin) }
+    let_it_be(:license) { create(:license) }
+    let(:current_user) { admin }
+
+    subject(:render_callout) { helper.render_product_usage_data_collection_changes(current_user) }
+
+    before do
+      allow(License).to receive(:current).and_return(license)
+      allow(admin).to receive(:can_admin_all_resources?).and_return(true)
+      allow(helper).to receive(:user_dismissed?)
+        .with(::Users::CalloutsHelper::PRODUCT_USAGE_DATA_COLLECTION_CHANGES).and_return(false)
+    end
+
+    context 'when license is an offline cloud license' do
+      before do
+        allow(license).to receive(:offline_cloud_license?).and_return(true)
+      end
+
+      it 'does not render the callout' do
+        expect(helper).not_to receive(:render)
+        render_callout
+      end
+    end
+
+    context 'when license is not an offline cloud license' do
+      before do
+        allow(license).to receive(:offline_cloud_license?).and_return(false)
+      end
+
+      it 'renders the callout' do
+        expect(helper).to receive(:render).with('shared/product_usage_data_collection_changes_callout')
+        render_callout
       end
     end
   end

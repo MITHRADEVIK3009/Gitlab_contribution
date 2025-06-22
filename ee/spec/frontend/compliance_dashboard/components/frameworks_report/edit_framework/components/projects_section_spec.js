@@ -5,6 +5,7 @@ import { GlTable } from '@gitlab/ui';
 import Pagination from 'ee/compliance_dashboard/components/shared/pagination.vue';
 import Filters from 'ee/compliance_dashboard/components/shared/filters.vue';
 
+import EditSection from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/components/edit_section.vue';
 import ProjectsSection from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/components/projects_section.vue';
 import VisibilityIconButton from '~/vue_shared/components/visibility_icon_button.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
@@ -24,6 +25,7 @@ Vue.use(VueApollo);
 describe('Projects section', () => {
   let wrapper;
   let apolloProvider;
+  let queryMock;
 
   const framework = createFramework({ id: 1, projects: 3 });
   const projects = framework.projects.nodes;
@@ -100,6 +102,7 @@ describe('Projects section', () => {
       },
     };
 
+    queryMock = resolverMock;
     const requestHandlers = [
       [complianceFrameworksGroupProjects, resolverMock],
       [getComplianceFrameworkQuery, jest.fn().mockResolvedValue(frameworksResponse)],
@@ -108,6 +111,8 @@ describe('Projects section', () => {
     return createMockApollo(requestHandlers);
   };
 
+  const expandSection = () =>
+    wrapper.findComponent(EditSection).find('[role="button"]').trigger('click');
   const findTable = () => wrapper.findComponent(GlTable);
   const findTableRow = (idx) => findTable().findAll('tbody > tr').at(idx);
   const findTableRowData = (idx) => findTableRow(idx).findAll('td');
@@ -122,6 +127,7 @@ describe('Projects section', () => {
     createProject({ id, groupPath: 'foo' }),
   );
 
+  let dataMock;
   const createComponent = ({
     resolverMock = jest.fn().mockResolvedValue({
       data: {
@@ -143,6 +149,7 @@ describe('Projects section', () => {
     }),
   } = {}) => {
     apolloProvider = createMockApolloProvider(resolverMock);
+    dataMock = resolverMock;
 
     wrapper = mountExtended(ProjectsSection, {
       apolloProvider,
@@ -153,10 +160,18 @@ describe('Projects section', () => {
     });
   };
 
+  it('does not trigger load when created', async () => {
+    createComponent();
+    await waitForPromises();
+    await nextTick();
+    expect(dataMock).not.toHaveBeenCalled();
+  });
+
   describe('when loaded', () => {
     beforeEach(async () => {
       createComponent();
-      await nextTick();
+      await expandSection();
+      await waitForPromises();
     });
 
     it('renders title', () => {
@@ -305,6 +320,7 @@ describe('Projects section', () => {
 
       it('correctly handles indeterminate state of select all checkbox', async () => {
         createComponent();
+        await expandSection();
         await waitForPromises();
 
         await findCheckbox(1).setChecked(true);
@@ -319,6 +335,7 @@ describe('Projects section', () => {
 
       it('correctly selects all when some projects are already selected', async () => {
         createComponent();
+        await expandSection();
         await waitForPromises();
 
         await findCheckbox(1).setChecked(true);
@@ -336,6 +353,7 @@ describe('Projects section', () => {
 
       it('correctly handles toggling selection multiple times', async () => {
         createComponent();
+        await expandSection();
         await waitForPromises();
 
         await findCheckbox(1).setChecked(false);
@@ -379,6 +397,7 @@ describe('Projects section', () => {
         createComponent({
           resolverMock: jest.fn().mockResolvedValue(initialResponse),
         });
+        await expandSection();
         await waitForPromises();
         await nextTick();
 
@@ -468,6 +487,7 @@ describe('Projects section', () => {
               },
             }),
           });
+          await expandSection();
           await waitForPromises();
           await nextTick();
 
@@ -477,6 +497,7 @@ describe('Projects section', () => {
 
         it('returns false when projectList has items', async () => {
           createComponent();
+          await expandSection();
           await waitForPromises();
           await nextTick();
 
@@ -515,6 +536,7 @@ describe('Projects section', () => {
       describe('noProjectsText', () => {
         it('returns noProjectsSelected when selected only toggle is active', async () => {
           createComponent();
+          await expandSection();
           await waitForPromises();
           await findShowOnlySelectedToggle().vm.$emit('change', true);
           await nextTick();
@@ -572,6 +594,7 @@ describe('Projects section', () => {
       const findSelectedCount = () => wrapper.findByTestId('selected-count');
       beforeEach(async () => {
         createComponent();
+        await expandSection();
         await waitForPromises();
       });
 
@@ -639,6 +662,7 @@ describe('Projects section', () => {
       beforeEach(async () => {
         createComponent();
         await waitForPromises();
+        await expandSection();
       });
 
       it('renders the toggle with correct initial state', () => {
@@ -654,58 +678,14 @@ describe('Projects section', () => {
       });
 
       it('shows only selected projects when toggle is on', async () => {
-        await findCheckbox(0).setChecked(true);
-        await nextTick();
-
         await findShowOnlySelectedToggle().vm.$emit('change', true);
         await nextTick();
-
-        expect(findProjectRows()).toHaveLength(3);
-
-        const projectName = findTableRowData(0).at(1).text();
-        expect(projectName).toContain(mockProjects[0].name);
-      });
-
-      it('updates filtered projects when selection changes', async () => {
-        await findShowOnlySelectedToggle().vm.$emit('change', true);
-        await nextTick();
-
-        expect(findProjectRows()).toHaveLength(3);
-
-        await findCheckbox(2).setChecked(false);
-        await nextTick();
-
-        expect(findProjectRows()).toHaveLength(2);
-
-        const projectName = findTableRowData(1).at(1).text();
-        expect(projectName).toContain(mockProjects[1].name);
-      });
-
-      it('shows correct empty state message when no projects match filter', async () => {
-        wrapper.vm.togglePageProjects(false);
-        await findShowOnlySelectedToggle().vm.$emit('change', true);
-        await nextTick();
-
-        expect(wrapper.findByTestId('no-projects-text').exists()).toBe(true);
-
-        await findShowOnlySelectedToggle().vm.$emit('change', false);
-        await nextTick();
-
-        expect(wrapper.findByTestId('no-projects-text').exists()).toBe(false);
-      });
-
-      it('restores all projects when toggle is turned off', async () => {
-        await findCheckbox(0).setChecked(true);
-        await nextTick();
-        await findShowOnlySelectedToggle().vm.$emit('change', true);
-        await nextTick();
-
-        expect(findProjectRows()).toHaveLength(3);
-
-        await findShowOnlySelectedToggle().vm.$emit('change', false);
-        await nextTick();
-
-        expect(findProjectRows()).toHaveLength(5);
+        expect(queryMock).toHaveBeenCalledWith({
+          first: 20,
+          frameworks: ['gid://gitlab/ComplianceManagement::Framework/1'],
+          frameworksNot: [],
+          groupPath: 'gitlab-org',
+        });
       });
     });
   });
@@ -717,6 +697,7 @@ describe('Projects section', () => {
         resolverMock: jest.fn().mockRejectedValue(error),
       });
 
+      await expandSection();
       await waitForPromises();
       await nextTick();
 
@@ -738,25 +719,30 @@ describe('Projects section', () => {
         __typename: 'PageInfo',
       };
 
+      let mock;
+
       const lotsOfProjects = Array.from({ length: 51 }, (_, id) =>
         createProject({ id, groupPath: 'foo' }),
       );
 
       beforeEach(async () => {
-        createComponent({
-          resolverMock: jest.fn().mockResolvedValue({
-            data: {
-              group: {
-                id: 'gid://gitlab/Group/1',
-                projects: {
-                  nodes: lotsOfProjects,
-                  pageInfo: mockPageInfo,
-                },
+        mock = jest.fn().mockResolvedValue({
+          data: {
+            group: {
+              id: 'gid://gitlab/Group/1',
+              projects: {
+                nodes: lotsOfProjects,
+                pageInfo: mockPageInfo,
               },
             },
-          }),
+          },
         });
 
+        createComponent({
+          resolverMock: mock,
+        });
+
+        await expandSection();
         await waitForPromises();
         await nextTick();
       });
@@ -775,51 +761,32 @@ describe('Projects section', () => {
         expect(pagination.props('isLoading')).toBe(false);
       });
 
-      it('calls fetchMore with correct variables when navigating to next page', async () => {
-        const fetchMoreSpy = jest.spyOn(wrapper.vm.$apollo.queries.projectList, 'fetchMore');
-
+      it('calls query with correct variables when navigating to next page', async () => {
         await findPagination().vm.$emit('next', 'end123');
 
-        expect(fetchMoreSpy).toHaveBeenCalledWith({
-          variables: {
-            groupPath: 'gitlab-org',
-            first: 20,
-            after: 'end123',
-            last: null,
-            before: null,
-            frameworks: [],
-            frameworksNot: [],
-          },
-          updateQuery: expect.any(Function),
+        expect(mock).toHaveBeenCalledWith({
+          groupPath: 'gitlab-org',
+          first: 20,
+          after: 'end123',
+          last: null,
+          before: null,
+          frameworks: [],
+          frameworksNot: [],
         });
       });
 
-      it('calls fetchMore with correct variables when navigating to previous page', async () => {
-        const fetchMoreSpy = jest.spyOn(wrapper.vm.$apollo.queries.projectList, 'fetchMore');
-
+      it('calls query with correct variables when navigating to previous page', async () => {
         await findPagination().vm.$emit('prev', 'start123');
 
-        expect(fetchMoreSpy).toHaveBeenCalledWith({
-          variables: {
-            groupPath: 'gitlab-org',
-            first: null,
-            after: null,
-            last: 20,
-            before: 'start123',
-            frameworks: [],
-            frameworksNot: [],
-          },
-          updateQuery: expect.any(Function),
+        expect(mock).toHaveBeenCalledWith({
+          groupPath: 'gitlab-org',
+          first: null,
+          after: null,
+          last: 20,
+          before: 'start123',
+          frameworks: [],
+          frameworksNot: [],
         });
-      });
-
-      it('refetches data when page size changes', async () => {
-        const refetchSpy = jest.spyOn(wrapper.vm.$apollo.queries.projectList, 'refetch');
-
-        await findPagination().vm.$emit('page-size-change', 50);
-
-        expect(wrapper.vm.perPage).toBe(50);
-        expect(refetchSpy).toHaveBeenCalled();
       });
 
       it('shows loading state during pagination navigation', async () => {
@@ -842,17 +809,16 @@ describe('Projects section', () => {
             },
           }),
         });
+        await expandSection();
         await waitForPromises();
         await nextTick();
 
-        const fetchMoreSpy = jest.spyOn(wrapper.vm.$apollo.queries.projectList, 'fetchMore');
-        wrapper.vm.isLoading = true;
         await nextTick();
 
         await findPagination().vm.$emit('next', 'end123');
 
         expect(findPagination().props('isLoading')).toBe(true);
-        expect(fetchMoreSpy).toHaveBeenCalled();
+        expect(mock).toHaveBeenCalled();
       });
     });
 
@@ -918,6 +884,7 @@ describe('Projects section', () => {
 
     beforeEach(async () => {
       createComponent();
+      await expandSection();
       await waitForPromises();
     });
 
@@ -931,37 +898,6 @@ describe('Projects section', () => {
       expect(filters.props('groupPath')).toBe('gitlab-org');
       expect(filters.props('error')).toBeUndefined();
       expect(filters.props('showUpdatePopover')).toBe(false);
-    });
-
-    it('calls refetch when filters are changed', async () => {
-      const refetchSpy = jest.spyOn(wrapper.vm.$apollo.queries.projectList, 'refetch');
-      const onFiltersChangedSpy = jest.spyOn(wrapper.vm, 'onFiltersChanged');
-      const newFilters = [
-        {
-          type: 'project',
-          value: { data: 'test-project', operator: 'matches' },
-        },
-      ];
-
-      wrapper.vm.onFiltersChanged(newFilters);
-      await nextTick();
-
-      expect(onFiltersChangedSpy).toHaveBeenCalledWith(newFilters);
-      expect(wrapper.vm.filters).toEqual(newFilters);
-      expect(refetchSpy).toHaveBeenCalled();
-    });
-
-    it('does not call refetch when filters are unchanged', async () => {
-      const refetchSpy = jest.spyOn(wrapper.vm.$apollo.queries.projectList, 'refetch');
-      const onFiltersChangedSpy = jest.spyOn(wrapper.vm, 'onFiltersChanged');
-      const newFilters = [];
-
-      wrapper.vm.onFiltersChanged(newFilters);
-      await nextTick();
-
-      expect(onFiltersChangedSpy).toHaveBeenCalledWith(newFilters);
-      expect(wrapper.vm.filters).toEqual(newFilters);
-      expect(refetchSpy).not.toHaveBeenCalled();
     });
 
     it('updates query variables when filters change', async () => {
@@ -1010,7 +946,7 @@ describe('Projects section', () => {
     it('handles group filters correctly', async () => {
       const newFilters = [
         {
-          type: 'group',
+          type: 'groupPath',
           value: { data: 'test-group', operator: 'matches' },
         },
       ];
@@ -1041,7 +977,7 @@ describe('Projects section', () => {
           value: { data: 'excluded-framework', operator: '!=' },
         },
         {
-          type: 'group',
+          type: 'groupPath',
           value: { data: 'test-group', operator: 'matches' },
         },
       ];

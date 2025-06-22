@@ -1,7 +1,6 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { shallowMount } from '@vue/test-utils';
-import namespaceWorkItemTypesQueryResponse from 'test_fixtures/graphql/work_items/group_namespace_work_item_types.query.graphql.json';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import CreateWorkItem from '~/work_items/components/create_work_item.vue';
@@ -29,6 +28,7 @@ import {
   createWorkItemQueryResponse,
   customFieldsWidgetResponseFactory,
   namespaceWorkItemsWithoutEpicSupport,
+  namespaceWorkItemTypesQueryResponse,
 } from '../mock_data';
 
 Vue.use(VueApollo);
@@ -46,6 +46,7 @@ jest.mock('~/lib/utils/url_utility', () => ({
 }));
 
 describe('EE Create work item component', () => {
+  const originalFeatures = gon.features;
   let wrapper;
   let mockApollo;
 
@@ -84,6 +85,7 @@ describe('EE Create work item component', () => {
     namespaceHandler = namespaceWorkItemTypesHandler,
     preselectedWorkItemType = WORK_ITEM_TYPE_NAME_EPIC,
     workItemStatusFeatureFlag = false,
+    workItemPlanningViewEnabled = false,
   } = {}) => {
     mockApollo = createMockApollo(
       [
@@ -97,15 +99,17 @@ describe('EE Create work item component', () => {
     wrapper = shallowMount(CreateWorkItem, {
       apolloProvider: mockApollo,
       propsData: {
+        fullPath: 'full-path',
         preselectedWorkItemType,
         ...props,
       },
       provide: {
-        fullPath: 'full-path',
         groupPath: 'group-path',
         hasIssuableHealthStatusFeature: false,
         hasIterationsFeature: true,
         hasIssueWeightsFeature: true,
+        hasStatusFeature: true,
+        workItemPlanningViewEnabled,
         glFeatures: {
           workItemStatusFeatureFlag,
         },
@@ -125,6 +129,11 @@ describe('EE Create work item component', () => {
     gon.current_user_fullname = mockCurrentUser.name;
     gon.current_username = mockCurrentUser.username;
     gon.current_user_avatar_url = mockCurrentUser.avatar_url;
+    gon.features = {};
+  });
+
+  afterAll(() => {
+    gon.features = originalFeatures;
   });
 
   describe('Create work item widgets for Epic work item type', () => {
@@ -149,12 +158,7 @@ describe('EE Create work item component', () => {
       expect(findParentWidget().exists()).toBe(true);
     });
 
-    it('renders the work item custom field widget', async () => {
-      createComponent({
-        preselectedWorkItemType: WORK_ITEM_TYPE_NAME_EPIC,
-      });
-      await waitForPromises();
-
+    it('renders the work item custom field widget', () => {
       expect(findCustomFieldsWidget().exists()).toBe(true);
     });
   });
@@ -181,12 +185,17 @@ describe('EE Create work item component', () => {
       expect(findParentWidget().exists()).toBe(true);
     });
 
-    it('renders the work item custom field widget', async () => {
+    it('renders the work item status widget when flag is true', async () => {
       createComponent({
         preselectedWorkItemType: WORK_ITEM_TYPE_NAME_ISSUE,
+        workItemStatusFeatureFlag: true,
       });
       await waitForPromises();
 
+      expect(findStatusWidget().exists()).toBe(true);
+    });
+
+    it('renders the work item custom field widget', () => {
       expect(findCustomFieldsWidget().exists()).toBe(true);
     });
   });

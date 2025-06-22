@@ -6,12 +6,13 @@ module RemoteDevelopment
   class Workspace < ApplicationRecord
     include Sortable
     include RemoteDevelopment::WorkspaceOperations::States
+    include RemoteDevelopment::WorkspaceStateHelpers
+    include ::Gitlab::InternalEventsTracking
     include ::Gitlab::Utils::StrongMemoize
     include SafelyChangeColumnDefault
 
     columns_changing_default :desired_config_generator_version
-
-    ignore_column :devfile_ref, remove_with: "17.8", remove_after: "2025-01-08"
+    columns_changing_default :actual_state_updated_at
 
     belongs_to :user, inverse_of: :workspaces
     belongs_to :project, inverse_of: :workspaces
@@ -27,14 +28,15 @@ module RemoteDevelopment
       user_provided.with_variable_type_environment.order_id_desc
     }, class_name: "RemoteDevelopment::WorkspaceVariable", inverse_of: :workspace
     has_one :agentk_state, inverse_of: :workspace, class_name: 'RemoteDevelopment::WorkspaceAgentkState'
+    has_one :workspace_token, inverse_of: :workspace, class_name: 'RemoteDevelopment::WorkspaceToken'
 
     validates :user, presence: true
     validates :agent, presence: true
     validates :personal_access_token, presence: true
     validates :desired_config_generator_version, presence: true
-    validates :workspaces_agent_config_version, presence: true, if: -> {
+    validates :workspaces_agent_config_version, presence: true, if: -> do
       agent&.unversioned_latest_workspaces_agent_config
-    }
+    end
 
     # See https://gitlab.com/gitlab-org/remote-development/gitlab-remote-development-docs/blob/main/doc/architecture.md?plain=0#workspace-states
     # for state validation rules
@@ -91,13 +93,16 @@ module RemoteDevelopment
     before_validation :set_workspaces_agent_config_version,
       on: :create, if: -> { agent&.unversioned_latest_workspaces_agent_config }
 
-    before_save :touch_desired_state_updated_at, if: ->(workspace) do
-      workspace.new_record? || workspace.desired_state_changed?
+    before_save :touch_desired_state_updated_at, if: -> do
+      new_record? || desired_state_changed?
     end
 
-    # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-32287
-    before_save :touch_actual_state_updated_at, if: ->(workspace) do
-      workspace.new_record? || workspace.actual_state_changed?
+    before_save :touch_actual_state_updated_at, if: -> do
+      new_record? || actual_state_changed?
+    end
+
+    after_save :track_started_workspace, if: -> do
+      saved_change_to_desired_state? && desired_state_running?
     end
 
     # @return [RemoteDevelopment::WorkspacesAgentConfig]
@@ -142,19 +147,9 @@ module RemoteDevelopment
 
     # @return [Boolean]
     def desired_state_terminated_and_actual_state_not_terminated?
-      return true if desired_state == TERMINATED && actual_state != TERMINATED
+      return true if desired_state_terminated? && !actual_state_terminated?
 
       false
-    end
-
-    # @return [Boolean]
-    def desired_state_running?
-      desired_state == RUNNING
-    end
-
-    # @return [Boolean]
-    def desired_state_terminated?
-      desired_state == TERMINATED
     end
 
     # @return [String]
@@ -256,7 +251,7 @@ module RemoteDevelopment
 
     # @return [void]
     def enforce_permanent_termination
-      return unless persisted? && desired_state_changed? && desired_state_was == WorkspaceOperations::States::TERMINATED
+      return unless persisted? && desired_state_changed? && desired_state_was == TERMINATED
 
       errors.add(:desired_state, "is 'Terminated', and cannot be updated. Create a new workspace instead.")
 
@@ -316,6 +311,19 @@ module RemoteDevelopment
     def touch_actual_state_updated_at
       # noinspection RubyMismatchedArgumentType - RBS type for #utc is Time, but db field is 'timestamp with time zone'
       self.actual_state_updated_at = Time.current.utc
+    end
+
+    # @return [void]
+    def track_started_workspace
+      track_internal_event(
+        "track_started_workspaces",
+        user: user,
+        project: project,
+        additional_properties: {
+          label: previously_new_record? ? "new" : "existing"
+        }
+      )
+      nil
     end
   end
 end

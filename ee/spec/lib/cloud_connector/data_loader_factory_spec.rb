@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe CloudConnector::DataLoaderFactory, feature_category: :cloud_connector do
+RSpec.describe CloudConnector::DataLoaderFactory, feature_category: :plan_provisioning do
   describe '.create_loader' do
     let(:model_class) { Gitlab::CloudConnector::DataModel::UnitPrimitive }
 
@@ -51,6 +51,14 @@ RSpec.describe CloudConnector::DataLoaderFactory, feature_category: :cloud_conne
         stub_saas_features(cloud_connector_static_catalog: false)
         create_current_license(cloud_licensing_enabled: false, offline_cloud_licensing_enabled: false)
         stub_env('CLOUD_CONNECTOR_SELF_SIGN_TOKENS', 'false')
+      end
+
+      include_examples 'returns DatabaseDataLoader'
+    end
+
+    context 'when License.current is nil' do
+      before do
+        allow(License).to receive(:current).and_return(nil)
       end
 
       include_examples 'returns DatabaseDataLoader'

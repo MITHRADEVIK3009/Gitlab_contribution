@@ -7,10 +7,11 @@ title: GitLab Duo Agentic Chat in VS Code
 
 {{< details >}}
 
-- Tier: Premium with GitLab Duo Pro, Ultimate with GitLab Duo Pro or Enterprise
+- Tier: Premium, Ultimate
+- Add-on: GitLab Duo Core, Pro, or Enterprise
 - Offering: GitLab.com
 - Status: Experiment
-- LLMs: Anthropic [Claude 3.7 Sonnet](https://console.cloud.google.com/vertex-ai/publishers/anthropic/model-garden/claude-3-7-sonnet)
+- LLMs: Anthropic [Claude Sonnet 4](https://console.cloud.google.com/vertex-ai/publishers/anthropic/model-garden/claude-sonnet-4)
 
 {{< /details >}}
 
@@ -38,11 +39,15 @@ files for you.
 Agentic Chat is only available in the
 [GitLab Workflow extension for VS Code](../../editor_extensions/visual_studio_code/_index.md) version 6.15.1 or later.
 
+<i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
+For an overview, see [GitLab Duo Agentic Chat](https://youtu.be/uG9-QLAJrrg?si=c25SR7DoRAep7jvQ).
+<!-- Video published on 2025-06-02 -->
+
 ## Use Agentic Chat in VS Code
 
 Prerequisites:
 
-- A GitLab Duo Pro or Enterprise add-on.
+- A GitLab Duo Core, Pro, or Enterprise add-on.
 - A Premium or Ultimate subscription.
 - You have an assigned seat for or access to GitLab Duo Chat.
 - You have [installed and configured the GitLab Workflow extension for VS Code](../../editor_extensions/visual_studio_code/setup.md) version 6.15.1 or later.
@@ -110,14 +115,14 @@ You might find Agentic Chat particularly helpful when you:
 
 Agentic Chat works best with natural language questions. Here are some examples:
 
-- "Read the project structure and explain it to me", or "Explain the project".
-- "Find the API endpoints that handle user authentication in this codebase."
-- "Please explain the authorization flow for `<application name>`"
-- "How do I add a GraphQL mutation in this repository?"
-- "Show me how error handling is implemented across our application."
-- "Component `<component name>` has methods for `<x>` and `<y>`. Could you split it up into two components?"
-- "Could you add in-line documentation for all Java files in `<directory>`?
-- "Do merge request `<MR URL>` and merge request `<MR URL>` fully address this issue `<issue URL>`?"
+- `Read the project structure and explain it to me`, or `Explain the project`.
+- `Find the API endpoints that handle user authentication in this codebase`.
+- `Please explain the authorization flow for <application name>`.
+- `How do I add a GraphQL mutation in this repository?`
+- `Show me how error handling is implemented across our application`.
+- `Component <component name> has methods for <x> and <y>. Could you split it up into two components?`
+- `Could you add in-line documentation for all Java files in <directory>?`
+- `Do merge request <MR URL> and merge request <MR URL> fully address this issue <issue URL>?`
 
 ## Troubleshooting
 
@@ -153,3 +158,7 @@ used in the search.
 
 Because this is an experimental feature, your feedback is valuable in helping us improve it.
 Share your experiences, suggestions, or issues in [issue 542198](https://gitlab.com/gitlab-org/gitlab/-/issues/542198).
+
+## Related topics
+
+- [Blog: GitLab Duo Chat gets agentic AI makeover](https://about.gitlab.com/blog/2025/05/29/gitlab-duo-chat-gets-agentic-ai-makeover/)

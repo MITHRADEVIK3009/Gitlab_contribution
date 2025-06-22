@@ -11,13 +11,16 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
   let(:scan_execution_policy) { build(:scan_execution_policy, name: 'Scan execution policy') }
   let(:vulnerability_management_policy) { build(:vulnerability_management_policy, name: 'Vulnerability management') }
   let(:pipeline_execution_policy) { build(:pipeline_execution_policy, name: 'Pipeline execution policy') }
+  let(:args) { {} }
   let(:pipeline_execution_schedule_policy) do
     build(:pipeline_execution_schedule_policy, name: 'Pipeline schedule policy')
   end
 
   let(:policy_yaml) { build(:orchestration_policy_yaml, approval_policy: [approval_policy]) }
 
-  subject(:resolve_security_policies) { resolve(described_class, obj: project, ctx: { current_user: user }) }
+  subject(:resolve_security_policies) do
+    resolve(described_class, obj: project, args: args, ctx: { current_user: user })
+  end
 
   shared_examples_for 'resource protected by feature flag "security_policies_combined_list"' do
     before do
@@ -29,6 +32,19 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
         "`security_policies_combined_list` feature flag is disabled.") do
         resolve_security_policies
       end
+    end
+  end
+
+  shared_examples_for 'filterable by type' do |type|
+    before do
+      stub_licensed_features(security_orchestration_policies: true)
+      project.add_developer(user)
+    end
+
+    context 'with a matching type' do
+      let(:args) { { type: type } }
+
+      it { is_expected.to eq(expected_resolved) }
     end
   end
 
@@ -61,7 +77,16 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
         },
         type: "scan_execution_policy",
         updated_at: policy_configuration.policy_last_updated_at,
-        yaml: YAML.dump(scan_execution_policy.deep_stringify_keys)
+        csp: false,
+        yaml: YAML.dump({
+          name: scan_execution_policy[:name],
+          description: scan_execution_policy[:description],
+          enabled: scan_execution_policy[:enabled],
+          policy_scope: scan_execution_policy[:policy_scope],
+          actions: scan_execution_policy[:actions],
+          rules: scan_execution_policy[:rules],
+          metadata: scan_execution_policy[:metadata]
+        }.compact.deep_stringify_keys)
       }]
     end
 
@@ -73,6 +98,8 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
           content: scan_execution_policy.slice(*Security::Policy::POLICY_CONTENT_FIELDS[:scan_execution_policy]),
           security_orchestration_policy_configuration: policy_configuration)
       end
+
+      it_behaves_like 'filterable by type', 'scan_execution_policy'
     end
   end
 
@@ -108,7 +135,19 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
         },
         type: "approval_policy",
         updated_at: policy_configuration.policy_last_updated_at,
-        yaml: YAML.dump(approval_policy.deep_stringify_keys)
+        csp: false,
+        yaml: YAML.dump({
+          name: approval_policy[:name],
+          description: approval_policy[:description],
+          enabled: approval_policy[:enabled],
+          policy_scope: approval_policy[:policy_scope],
+          actions: approval_policy[:actions],
+          rules: approval_policy[:rules],
+          approval_settings: approval_policy[:approval_settings],
+          fallback_behavior: approval_policy[:fallback_behavior],
+          metadata: approval_policy[:metadata],
+          policy_tuning: approval_policy[:policy_tuning]
+        }.compact.deep_stringify_keys)
       }]
     end
 
@@ -120,6 +159,8 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
           content: approval_policy.slice(*Security::Policy::POLICY_CONTENT_FIELDS[:approval_policy]),
           security_orchestration_policy_configuration: policy_configuration)
       end
+
+      it_behaves_like 'filterable by type', 'approval_policy'
     end
   end
 
@@ -142,7 +183,7 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
             project: project
           },
           type: "pipeline_execution_policy",
-          warnings: ["The policy is associated with a non-existing Pipeline configuration file."]
+          warnings: ["The policy is associated with a non-existing pipeline configuration file."]
         },
         policy_scope: {
           compliance_frameworks: [],
@@ -153,7 +194,18 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
         },
         type: "pipeline_execution_policy",
         updated_at: policy_configuration.policy_last_updated_at,
-        yaml: YAML.dump(pipeline_execution_policy.deep_stringify_keys)
+        csp: false,
+        yaml: YAML.dump({
+          name: pipeline_execution_policy[:name],
+          description: pipeline_execution_policy[:description],
+          enabled: pipeline_execution_policy[:enabled],
+          policy_scope: pipeline_execution_policy[:policy_scope],
+          pipeline_config_strategy: pipeline_execution_policy[:pipeline_config_strategy],
+          content: pipeline_execution_policy[:content],
+          metadata: pipeline_execution_policy[:metadata],
+          suffix: pipeline_execution_policy[:suffix],
+          skip_ci: pipeline_execution_policy[:skip_ci]
+        }.deep_stringify_keys)
       }]
     end
 
@@ -166,6 +218,8 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
                      .slice(*Security::Policy::POLICY_CONTENT_FIELDS[:pipeline_execution_policy]),
           security_orchestration_policy_configuration: policy_configuration)
       end
+
+      it_behaves_like 'filterable by type', 'pipeline_execution_policy'
     end
   end
 
@@ -190,7 +244,7 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
             project: project
           },
           type: "pipeline_execution_schedule_policy",
-          warnings: ["The policy is associated with a non-existing Pipeline configuration file."]
+          warnings: ["The policy is associated with a non-existing pipeline configuration file."]
         },
         policy_scope: {
           compliance_frameworks: [],
@@ -201,7 +255,16 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
         },
         type: "pipeline_execution_schedule_policy",
         updated_at: policy_configuration.policy_last_updated_at,
-        yaml: YAML.dump(pipeline_execution_schedule_policy.deep_stringify_keys)
+        csp: false,
+        yaml: YAML.dump({
+          name: pipeline_execution_schedule_policy[:name],
+          description: pipeline_execution_schedule_policy[:description],
+          enabled: pipeline_execution_schedule_policy[:enabled],
+          policy_scope: {},
+          content: pipeline_execution_schedule_policy[:content],
+          schedules: pipeline_execution_schedule_policy[:schedules],
+          metadata: pipeline_execution_schedule_policy[:metadata]
+        }.compact.deep_stringify_keys)
       }]
     end
 
@@ -214,6 +277,8 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
                      .slice(*Security::Policy::POLICY_CONTENT_FIELDS[:pipeline_execution_schedule_policy]),
           security_orchestration_policy_configuration: policy_configuration)
       end
+
+      it_behaves_like 'filterable by type', 'pipeline_execution_schedule_policy'
     end
   end
 
@@ -247,7 +312,15 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
         },
         type: "vulnerability_management_policy",
         updated_at: policy_configuration.policy_last_updated_at,
-        yaml: YAML.dump(vulnerability_management_policy.deep_stringify_keys)
+        csp: false,
+        yaml: YAML.dump({
+          name: vulnerability_management_policy[:name],
+          description: vulnerability_management_policy[:description],
+          enabled: vulnerability_management_policy[:enabled],
+          policy_scope: vulnerability_management_policy[:policy_scope],
+          rules: vulnerability_management_policy[:rules],
+          actions: vulnerability_management_policy[:actions]
+        }.compact.deep_stringify_keys)
       }]
     end
 
@@ -260,6 +333,8 @@ RSpec.describe Resolvers::SecurityOrchestration::SecurityPolicyResolver, feature
                      .slice(*Security::Policy::POLICY_CONTENT_FIELDS[:vulnerability_management_policy]),
           security_orchestration_policy_configuration: policy_configuration)
       end
+
+      it_behaves_like 'filterable by type', 'vulnerability_management_policy'
     end
   end
 end

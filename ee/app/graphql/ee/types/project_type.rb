@@ -4,6 +4,7 @@ module EE
   module Types
     module ProjectType
       extend ActiveSupport::Concern
+      extend ::Gitlab::Utils::Override
 
       prepended do
         field :security_scanners, ::Types::SecurityScanners,
@@ -67,7 +68,11 @@ module EE
 
         field :compliance_frameworks, ::Types::ComplianceManagement::ComplianceFrameworkType.connection_type,
           description: 'Compliance frameworks associated with the project.',
-          null: true
+          null: true do
+            argument :sort, ::Types::ComplianceManagement::ComplianceFrameworkSortEnum,
+              required: false,
+              description: 'Sort compliance frameworks by the criteria.'
+          end
 
         field :merge_request_violations,
           ::Types::ComplianceManagement::MergeRequests::ComplianceViolationType.connection_type,
@@ -365,19 +370,19 @@ module EE
           description: 'Preview Billable User Changes',
           resolver: ::Resolvers::GitlabSubscriptions::PreviewBillableUserChangeResolver
 
-        field :customizable_dashboards, ::Types::ProductAnalytics::DashboardType.connection_type,
+        field :customizable_dashboards, ::Types::Analytics::Dashboards::DashboardType.connection_type,
           description: 'Customizable dashboards for the project.',
           null: true,
           calls_gitaly: true,
           experiment: { milestone: '15.6' },
-          resolver: ::Resolvers::ProductAnalytics::DashboardsResolver
+          resolver: ::Resolvers::Analytics::Dashboards::DashboardsResolver
 
-        field :customizable_dashboard_visualizations, ::Types::ProductAnalytics::VisualizationType.connection_type,
+        field :customizable_dashboard_visualizations, ::Types::Analytics::Dashboards::VisualizationType.connection_type,
           description: 'Visualizations of the project or associated configuration project.',
           null: true,
           calls_gitaly: true,
           experiment: { milestone: '16.1' },
-          resolver: ::Resolvers::ProductAnalytics::VisualizationsResolver
+          resolver: ::Resolvers::Analytics::Dashboards::VisualizationsResolver
 
         field :product_analytics_state, ::Types::ProductAnalytics::StateEnum,
           description: 'Current state of the product analytics stack for this project.' \
@@ -447,12 +452,19 @@ module EE
         field :pre_receive_secret_detection_enabled, GraphQL::Types::Boolean,
           null: true,
           description: 'Indicates whether Secret Push Protection is on or not for the project.',
+          method: :secret_push_protection_enabled,
           authorize: :read_secret_push_protection_info
 
         field :secret_push_protection_enabled, GraphQL::Types::Boolean,
           null: true,
           description: 'Indicates whether Secret Push Protection is on or not for the project.',
           authorize: :read_secret_push_protection_info
+
+        field :container_scanning_for_registry_enabled, GraphQL::Types::Boolean,
+          null: true,
+          description: 'Indicates whether Container Scanning for Registry is enabled or not for the project. ' \
+            'Returns `null` if unauthorized.',
+          authorize: :read_security_configuration
 
         field :prevent_merge_without_jira_issue_enabled, GraphQL::Types::Boolean,
           null: false,
@@ -574,7 +586,6 @@ module EE
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
-          experiment: { milestone: '17.3' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::MemberApprovalResolver,
           description: 'Pending member promotions of the project.'
 
@@ -669,9 +680,9 @@ module EE
         Rails.application.routes.url_helpers.project_security_dashboard_index_path(object)
       end
 
-      def compliance_frameworks
+      def compliance_frameworks(sort: nil)
         BatchLoader::GraphQL.for(object.id).batch(default_value: []) do |project_ids, loader|
-          results = ::ComplianceManagement::Framework.with_projects(project_ids)
+          results = ::ComplianceManagement::Framework.with_projects(project_ids).sort_by_attribute(sort)
 
           results.each do |framework|
             framework.project_ids.each do |project_id|
@@ -721,6 +732,15 @@ module EE
             loader.call(project, project.analyzer_statuses)
           end
         end
+      end
+
+      override :container_protection_tag_rules
+      def container_protection_tag_rules
+        return super if ::Feature.disabled?(:container_registry_immutable_tags, object)
+        return super unless object.licensed_feature_available?(:container_registry_immutable_tag_rules)
+
+        # mutable tag rules come first before immutable
+        super + object.container_registry_protection_tag_rules.immutable
       end
     end
   end

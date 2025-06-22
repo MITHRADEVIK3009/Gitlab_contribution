@@ -24,17 +24,16 @@ RSpec.describe SecretsManagement::SecretsManagerJwt, feature_category: :secrets_
     end
   end
 
-  describe '#payload' do
+  describe '#payload', :freeze_time do
     let(:payload) { jwt.payload }
     let(:now) { Time.now.to_i }
 
     before do
-      allow(Time).to receive(:now).and_return(now)
       allow(SecureRandom).to receive(:uuid).and_return('test-uuid')
       allow(Labkit::Correlation::CorrelationId).to receive(:current_id).and_return('test-correlation-id')
     end
 
-    it 'includes the standard JWT claims' do
+    it 'includes the standard JWT claims', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/547360' do
       expect(payload).to include(
         iss: Gitlab.config.gitlab.url,
         iat: now,

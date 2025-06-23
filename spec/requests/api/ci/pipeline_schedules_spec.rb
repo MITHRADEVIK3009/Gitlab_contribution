@@ -290,6 +290,22 @@ RSpec.describe API::Ci::PipelineSchedules, feature_category: :continuous_integra
       end
     end
 
+    context 'with sorting pipelines' do
+      let!(:pipeline1) { create(:ci_pipeline, project: project, pipeline_schedule: pipeline_schedule, source: :schedule, created_at: 2.days.ago) }
+      let!(:pipeline2) { create(:ci_pipeline, project: project, pipeline_schedule: pipeline_schedule, source: :schedule, created_at: 1.day.ago) }
+
+      before do
+        project.add_maintainer(user) # Ensure user has permission to access pipelines
+      end
+
+      it 'sorts pipelines by created_at in descending order' do
+        get api(url, user), params: { order_by: 'created_at', sort: 'desc' }
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response.first['id']).to eq(pipeline2.id)
+      end
+    end
+
     context 'with private project' do
       it_behaves_like 'request with schedule ownership'
       it_behaves_like 'request with project permissions'

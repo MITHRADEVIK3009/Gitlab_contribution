@@ -64,12 +64,21 @@ module API
           ]
           is_array true
         end
+        # rubocop: disable CodeReuse/ActiveRecord
         params do
           requires :pipeline_schedule_id, type: Integer, desc: 'The pipeline schedule ID', documentation: { example: 13 }
+          use :pagination
+          optional :order_by, type: String, values: %w[id created_at], default: 'id', desc: 'Order pipelines by id or created_at'
+          optional :sort, type: String, values: %w[asc desc], default: 'asc', desc: 'Sort pipelines in asc or desc order'
         end
         get ':id/pipeline_schedules/:pipeline_schedule_id/pipelines' do
-          present paginate(pipeline_schedule.pipelines), with: Entities::Ci::PipelineBasic
+          authorize! :read_pipeline, user_project
+
+          the_pipelines = pipeline_schedule.pipelines
+          the_pipelines = the_pipelines.order(Arel.sql("#{params[:order_by]} #{params[:sort]}"))
+          present paginate(the_pipelines), with: Entities::Ci::PipelineBasic
         end
+        # rubocop: enable CodeReuse/ActiveRecord
 
         desc 'Create a new pipeline schedule' do
           success code: 201, model: Entities::Ci::PipelineScheduleDetails

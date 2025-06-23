@@ -35,7 +35,7 @@ module Gitlab
           result = create_work_item
           work_item = result[:work_item]
 
-          # issue won't be present only on unrecoverable errors
+          # work_item won't be present only on unrecoverable errors
           raise InvalidWorkItemError, result.errors.join(', ') if result.error? && work_item.blank?
 
           verify_record!(

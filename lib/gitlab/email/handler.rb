@@ -14,6 +14,7 @@ module Gitlab
           CreateNoteOnIssuableHandler,
           UnsubscribeHandler,
           CreateMergeRequestHandler,
+          CreateWorkItemHandler,
           ServiceDeskHandler
         ]
       end

@@ -15,6 +15,7 @@ RSpec.shared_examples "expose all link paths fields for the namespace" do
       register
       reportAbuse
       signIn
+      newWorkItemEmailAddress
     ]
 
     if Gitlab.ee?

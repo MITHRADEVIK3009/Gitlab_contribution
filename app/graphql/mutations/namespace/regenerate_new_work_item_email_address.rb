@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Mutations
-  module Namespaces
+  module Namespace # rubocop:disable Gitlab/BoundedContexts -- The bounded context is Namespaces but the class is in the Namespace module, this should be refactored along with app/graphql/mutations/namespaces/package_settings/update.rb
     class RegenerateNewWorkItemEmailAddress < BaseMutation
       graphql_name 'NamespaceRegenerateNewWorkItemEmailAddress'
       include ResolvesNamespace
@@ -40,4 +40,4 @@ module Mutations
   end
 end
 
-Mutations::Namespaces::RegenerateNewWorkItemEmailAddress.prepend_mod
+Mutations::Namespace::RegenerateNewWorkItemEmailAddress.prepend_mod

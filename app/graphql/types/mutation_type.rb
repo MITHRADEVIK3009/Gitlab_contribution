@@ -215,8 +215,8 @@ module Types
       reason: 'Underlying feature was deprecated in 15.6 and will be removed in 18.0',
       milestone: '17.7'
     }
-    mount_mutation Mutations::Namespaces::PackageSettings::Update
-    mount_mutation Mutations::Namespaces::RegenerateNewWorkItemEmailAddress
+    mount_mutation Mutations::Namespace::PackageSettings::Update
+    mount_mutation Mutations::Namespace::RegenerateNewWorkItemEmailAddress
     mount_mutation Mutations::Groups::Update
     mount_mutation Mutations::UserCallouts::Create
     mount_mutation Mutations::UserPreferences::Update

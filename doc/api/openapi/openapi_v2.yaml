@@ -12243,6 +12243,40 @@ paths:
         format: int32
         required: true
         example: 13
+      - in: query
+        name: page
+        description: Current page number
+        type: integer
+        format: int32
+        default: 1
+        required: false
+        example: 1
+      - in: query
+        name: per_page
+        description: Number of items per page
+        type: integer
+        format: int32
+        default: 20
+        required: false
+        example: 20
+      - in: query
+        name: order_by
+        description: Order pipelines by id or created_at
+        type: string
+        default: id
+        enum:
+        - id
+        - created_at
+        required: false
+      - in: query
+        name: sort
+        description: Sort pipelines in asc or desc order
+        type: string
+        default: asc
+        enum:
+        - asc
+        - desc
+        required: false
       responses:
         '200':
           description: Get all pipelines triggered from a pipeline schedule
@@ -52463,12 +52497,12 @@ definitions:
           line_range:
             start:
               line_code: 1c497fbb3a46b78edf04cc2a2fa33f67e3ffbe2a_2_4
-              type:
+              type: 
               old_line: 2
               new_line: 4
             end:
               line_code: 1c497fbb3a46b78edf04cc2a2fa33f67e3ffbe2a_2_4
-              type:
+              type: 
               old_line: 2
               new_line: 4
     description: API_Entities_DraftNote model

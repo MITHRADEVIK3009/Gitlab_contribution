@@ -52,9 +52,12 @@ RSpec.describe DeployTokens::ExpiringWorker, type: :worker, feature_category: :s
       end
 
       it "doesn't update notification sent timestamps of deploy tokens" do
-        perform
-        expect(already_notified_deploy_token_1.reload.seven_days_notification_sent_at).not_to have_changed
-        expect(already_notified_deploy_token_2.reload.seven_days_notification_sent_at).not_to have_changed
+        expect { perform }.not_to change {
+          [
+            already_notified_deploy_token_1.reload.seven_days_notification_sent_at,
+            already_notified_deploy_token_2.reload.seven_days_notification_sent_at
+          ]
+        }
       end
     end
 
@@ -68,9 +71,12 @@ RSpec.describe DeployTokens::ExpiringWorker, type: :worker, feature_category: :s
       end
 
       it "doesn't update notification sent timestamps of deploy tokens" do
-        perform
-        expect(already_notified_deploy_token_1.reload.seven_days_notification_sent_at).not_to have_changed
-        expect(already_notified_deploy_token_2.reload.seven_days_notification_sent_at).not_to have_changed
+        expect { perform }.not_to change {
+          [
+            deploy_token_1.reload.seven_days_notification_sent_at,
+            deploy_token_2.reload.seven_days_notification_sent_at
+          ]
+        }
       end
     end
 
@@ -89,9 +95,12 @@ RSpec.describe DeployTokens::ExpiringWorker, type: :worker, feature_category: :s
       end
 
       it "doesn't update notification sent timestamps of deploy tokens" do
-        perform
-        expect(already_notified_deploy_token_1.reload.seven_days_notification_sent_at).not_to have_changed
-        expect(already_notified_deploy_token_2.reload.seven_days_notification_sent_at).not_to have_changed
+        expect { perform }.not_to change {
+          [
+            expired_deploy_token_1.reload.seven_days_notification_sent_at,
+            expired_deploy_token_2.reload.seven_days_notification_sent_at
+          ]
+        }
       end
     end
 

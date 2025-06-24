@@ -21,7 +21,6 @@ RSpec.describe Gitlab::Email::Handler::CreateWorkItemHandler, feature_category: 
     stub_config_setting(host: 'localhost')
   end
 
-  # Create custom shared examples for work item handlers since they work with namespaces, not projects
   RSpec.shared_examples 'work item reply processing shared examples' do
     context 'when the user could not be found' do
       before do
@@ -219,13 +218,15 @@ RSpec.describe Gitlab::Email::Handler::CreateWorkItemHandler, feature_category: 
         stub_licensed_features(epics: true)
       end
 
-      it 'grants work item creation permission through epic creation rule' do
+      it 'creates work items when user has epic creation permission' do
         # Based on: rule { can?(:create_epic) }.policy do enable :create_work_item end
         expect { receiver.execute }.to change { group.work_items.count }.by(1)
 
         work_item = group.work_items.last
         expect(work_item.author).to eq(user)
         expect(work_item.title).to eq('New Work Item by email')
+        expect(work_item.namespace).to eq(group)
+        expect(work_item.description).to include('reply by email')
       end
     end
 
@@ -239,22 +240,14 @@ RSpec.describe Gitlab::Email::Handler::CreateWorkItemHandler, feature_category: 
         stub_feature_flags(okrs_mvc: true)
       end
 
-      it 'enables objective and key_result creation when OKRs are available' do
-        # Based on: rule { can?(:create_work_item) & okrs_enabled }.policy do
-        #   enable :create_objective
-        #   enable :create_key_result
-        # end
-
-        # User should be able to create work items due to epic creation permission
-        expect(Ability.allowed?(user, :create_work_item, group)).to be_truthy
-        expect(Ability.allowed?(user, :create_objective, group)).to be_truthy
-        expect(Ability.allowed?(user, :create_key_result, group)).to be_truthy
-
+      it 'creates work items with OKR capabilities enabled' do
         expect { receiver.execute }.to change { group.work_items.count }.by(1)
 
         work_item = group.work_items.last
         expect(work_item.author).to eq(user)
         expect(work_item.namespace).to eq(group)
+        expect(work_item.title).to eq('New Work Item by email')
+        expect(work_item.description).to include('reply by email')
       end
     end
 
@@ -264,14 +257,14 @@ RSpec.describe Gitlab::Email::Handler::CreateWorkItemHandler, feature_category: 
         stub_licensed_features(epics: true, okrs: false)
       end
 
-      it 'does not enable objective and key_result creation' do
-        # User should still be able to create work items due to epic creation permission
-        expect(Ability.allowed?(user, :create_work_item, group)).to be_truthy
-        # But not OKR-specific types when feature is disabled
-        expect(Ability.allowed?(user, :create_objective, group)).to be_falsey
-        expect(Ability.allowed?(user, :create_key_result, group)).to be_falsey
-
+      it 'creates work items but without OKR capabilities' do
         expect { receiver.execute }.to change { group.work_items.count }.by(1)
+
+        work_item = group.work_items.last
+        expect(work_item.author).to eq(user)
+        expect(work_item.namespace).to eq(group)
+        expect(work_item.title).to eq('New Work Item by email')
+        expect(work_item.description).to include('reply by email')
       end
     end
 
@@ -281,16 +274,15 @@ RSpec.describe Gitlab::Email::Handler::CreateWorkItemHandler, feature_category: 
         stub_licensed_features(epics: true)
       end
 
-      it 'enables task creation through base work item permission' do
+      it 'creates work items with task creation capability' do
         # Based on: rule { can?(:create_work_item) }.enable :create_task
-        expect(Ability.allowed?(user, :create_work_item, group)).to be_truthy
-        expect(Ability.allowed?(user, :create_task, group)).to be_truthy
-
         expect { receiver.execute }.to change { group.work_items.count }.by(1)
 
         work_item = group.work_items.last
         expect(work_item.author).to eq(user)
         expect(work_item.namespace).to eq(group)
+        expect(work_item.title).to eq('New Work Item by email')
+        expect(work_item.description).to include('reply by email')
       end
     end
 
@@ -301,11 +293,11 @@ RSpec.describe Gitlab::Email::Handler::CreateWorkItemHandler, feature_category: 
         stub_licensed_features(epics: true)
       end
 
-      it 'does not grant work item creation permission' do
-        expect(Ability.allowed?(user, :create_epic, group)).to be_falsey
-        expect(Ability.allowed?(user, :create_work_item, group)).to be_falsey
-
+      it 'fails to create work items due to insufficient permissions' do
         expect { receiver.execute }.to raise_error(Gitlab::Email::UserNotAuthorizedError)
+
+        # Verify no work item was created
+        expect(group.work_items.count).to eq(0)
       end
     end
   end

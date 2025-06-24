@@ -40,9 +40,9 @@ RSpec.describe GDK::Hooks do
 
         context 'when cmd fails' do
           it 'aborts with error message', :hide_stdout do
-            error_message = %(ERROR: 'false' has exited with code 1.)
+            error_message = %(Custom hook 'example' has failed with code 1.)
 
-            expect { subject.execute_hook_cmd('false', description) }.to raise_error(/#{error_message}/).and output(/#{error_message}/).to_stderr
+            expect { subject.execute_hook_cmd('false', description) }.to raise_error(GDK::UserInteractionRequired, error_message)
           end
         end
 

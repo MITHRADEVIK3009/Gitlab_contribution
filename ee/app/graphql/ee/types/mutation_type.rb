@@ -94,6 +94,7 @@ module EE
         mount_mutation ::Mutations::Vulnerabilities::Archival::Archive, experiment: { milestone: '17.10' }
         mount_mutation ::Mutations::Vulnerabilities::Create
         mount_mutation ::Mutations::Vulnerabilities::BulkDismiss
+        mount_mutation ::Mutations::Vulnerabilities::BulkConfirm, experiment: { milestone: '18.2' }
         mount_mutation ::Mutations::Vulnerabilities::RemoveAllFromProject
         mount_mutation ::Mutations::Vulnerabilities::Dismiss
         mount_mutation ::Mutations::Vulnerabilities::Resolve

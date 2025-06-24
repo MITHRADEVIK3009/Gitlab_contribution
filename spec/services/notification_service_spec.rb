@@ -797,7 +797,7 @@ RSpec.describe NotificationService, :mailer, feature_category: :team_planning do
         project.add_owner(project_owner)
       end
 
-      subject(:notification_service) { notification.deploy_token_about_to_expire_email(project_owner, deploy_token.name, project) }
+      subject(:notification_service) { notification.deploy_token_about_to_expire(project_owner, deploy_token.name, project) }
 
       it 'sends email to the project owner' do
         expect { notification_service }.to have_enqueued_email(project_owner, deploy_token.name, project, {}, mail: "deploy_token_about_to_expire_email")

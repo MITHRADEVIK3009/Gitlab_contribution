@@ -182,13 +182,13 @@ RSpec.describe Emails::Profile, feature_category: :user_profile do
     let(:token_name) { 'my-token' }
 
     subject(:mail) do
-      Notify.deploy_token_about_to_expire_email(user, token_name, project)
+      Notify.deploy_token_about_to_expire_email(user, token_name, project, days_to_expire: 60)
     end
 
     it { is_expected.to deliver_to(user) }
 
     it 'has subject containing deploy token expiry notice' do
-      expect(mail.subject).to include("Your deploy token will expire in 7 days or less")
+      expect(mail.subject).to include("Your deploy token will expire in 60 days or less")
     end
 
     it { is_expected.to have_body_text(/#{project_settings_repository_path(project)}/) }
@@ -197,14 +197,14 @@ RSpec.describe Emails::Profile, feature_category: :user_profile do
 
     context 'when passed days_to_expire parameter' do
       subject do
-        Notify.deploy_token_about_to_expire_email(user, token_name, project, days_to_expire: 39)
+        Notify.deploy_token_about_to_expire_email(user, token_name, project, days_to_expire: 60)
       end
 
       it 'has subject containing deploy token expiry notice' do
-        expect(mail.subject).to include("Your deploy token will expire in 39 days or less")
+        expect(mail.subject).to include("#{project.name} | Your deploy token will expire in 60 days or less")
       end
 
-      it { is_expected.to have_body_text('42') }
+      it { is_expected.to have_body_text('60') }
     end
   end
 

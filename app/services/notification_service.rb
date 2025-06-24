@@ -124,7 +124,7 @@ class NotificationService
   end
 
   # Notify the owner of the deploy token, when it is about to expire
-  def deploy_token_about_to_expire_email(user, token_name, project, params = {})
+  def deploy_token_about_to_expire(user, token_name, project, params = {})
     return unless user.can?(:receive_notifications)
 
     log_info("Notifying user about expiring deploy tokens", user)

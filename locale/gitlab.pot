@@ -613,6 +613,9 @@ msgstr ""
 msgid "%{argument_name} must be formatted correctly. For example: 1h 30m."
 msgstr ""
 
+msgid "%{argument_name} must start with a number."
+msgstr ""
+
 msgid "%{attribute} already taken."
 msgstr ""
 
@@ -2395,13 +2398,19 @@ msgstr ""
 msgid "AIAgent|Your agent's system prompt will be applied to the chat input."
 msgstr ""
 
+msgid "AICatalog|AI Catalog"
+msgstr ""
+
+msgid "AICatalog|Agents"
+msgstr ""
+
+msgid "AICatalog|Edit agent"
+msgstr ""
+
 msgid "AISummary|Generates a summary of this issue"
 msgstr ""
 
 msgid "AISummary|View summary"
-msgstr ""
-
-msgid "AI|AI Catalog"
 msgstr ""
 
 msgid "AI|Accept & Insert"
@@ -5149,7 +5158,7 @@ msgstr ""
 msgid "AdminUsers|Could not load custom admin roles."
 msgstr ""
 
-msgid "AdminUsers|Could not load user group counts. Please refresh the page to try again."
+msgid "AdminUsers|Could not load user membership counts. Please refresh the page to try again."
 msgstr ""
 
 msgid "AdminUsers|Create"
@@ -6596,6 +6605,9 @@ msgstr ""
 msgid "Allow access to members of the following group"
 msgstr ""
 
+msgid "Allow access to pipelines and job details, including output logs and artifacts, based on your project's visibility settings."
+msgstr ""
+
 msgid "Allow access to the following IP addresses"
 msgstr ""
 
@@ -6642,9 +6654,6 @@ msgid "Allow projects and subgroups to override the group setting"
 msgstr ""
 
 msgid "Allow projects to enable secret push protection. This does not enable secret push protection."
-msgstr ""
-
-msgid "Allow public access to pipelines and job details, including output logs and artifacts."
 msgstr ""
 
 msgid "Allow secret push protection"
@@ -7065,9 +7074,6 @@ msgid "An error occurred when trying to display this GLQL view:"
 msgstr ""
 
 msgid "An error occurred when updating the title"
-msgstr ""
-
-msgid "An error occurred while acknowledging the notification. Refresh the page and try again."
 msgstr ""
 
 msgid "An error occurred while adding approvers"
@@ -10405,9 +10411,6 @@ msgstr ""
 msgid "Blocking"
 msgstr ""
 
-msgid "Blocking epics"
-msgstr ""
-
 msgid "Blocking issues"
 msgstr ""
 
@@ -11533,9 +11536,6 @@ msgstr ""
 msgid "BulkImport|More than six imports were attempted in one minute. Try again after a minute."
 msgstr ""
 
-msgid "BulkImport|New group"
-msgstr ""
-
 msgid "BulkImport|No additional information provided"
 msgstr ""
 
@@ -11609,6 +11609,9 @@ msgid "BulkImport|The import you started on %{start_date} from %{strong_open}%{h
 msgstr ""
 
 msgid "BulkImport|This %{importable} was imported from another instance."
+msgstr ""
+
+msgid "BulkImport|This item was imported from another instance."
 msgstr ""
 
 msgid "BulkImport|This name already exists."
@@ -12672,6 +12675,9 @@ msgstr ""
 msgid "Check feature availability on namespace plan"
 msgstr ""
 
+msgid "Check option: %{option}"
+msgstr ""
+
 msgid "Check out branch"
 msgstr ""
 
@@ -13143,6 +13149,9 @@ msgid "CiVariables|Input variable key"
 msgstr ""
 
 msgid "CiVariables|Input variable value"
+msgstr ""
+
+msgid "CiVariables|Insufficient permissions to view Group CI/CD variable."
 msgstr ""
 
 msgid "CiVariables|Key"
@@ -25145,16 +25154,10 @@ msgstr ""
 msgid "Epics|Something went wrong while fetching child epics."
 msgstr ""
 
-msgid "Epics|Something went wrong while fetching epics list."
-msgstr ""
-
 msgid "Epics|Something went wrong while moving item."
 msgstr ""
 
 msgid "Epics|Something went wrong while ordering item."
-msgstr ""
-
-msgid "Epics|Something went wrong while updating epics."
 msgstr ""
 
 msgid "Epics|This will also remove any descendents of %{bStart}%{targetEpicTitle}%{bEnd} from %{bStart}%{parentEpicTitle}%{bEnd}. Are you sure?"
@@ -31433,9 +31436,6 @@ msgstr ""
 msgid "Hostname used in private commit emails. %{learn_more}"
 msgstr ""
 
-msgid "Hotspot indicator"
-msgstr ""
-
 msgid "Hour"
 msgstr ""
 
@@ -31485,9 +31485,6 @@ msgid "How do I set up this service?"
 msgstr ""
 
 msgid "How do I use a web terminal?"
-msgstr ""
-
-msgid "How does it work?"
 msgstr ""
 
 msgid "How does pull mirroring work?"
@@ -42256,6 +42253,9 @@ msgstr ""
 msgid "Number of files touched"
 msgstr ""
 
+msgid "Number of merge requests not available"
+msgstr ""
+
 msgid "Number of namespaces per indexing rollout"
 msgstr ""
 
@@ -48197,6 +48197,9 @@ msgstr ""
 msgid "Project with ID %{project_id} not found"
 msgstr ""
 
+msgid "Project-based pipeline visibility"
+msgstr ""
+
 msgid "Project:Branches: %{source_project_path}:%{source_branch} to %{target_project_path}:%{target_branch}"
 msgstr ""
 
@@ -50397,9 +50400,6 @@ msgid "Public Access Help"
 msgstr ""
 
 msgid "Public deploy keys"
-msgstr ""
-
-msgid "Public pipelines"
 msgstr ""
 
 msgid "Public projects are an easy way to allow everyone to have read-only access."
@@ -54184,6 +54184,12 @@ msgstr ""
 msgid "ScanResultPolicy|%{listType} according to the %{buttonType}"
 msgstr ""
 
+msgid "ScanResultPolicy|Access Token"
+msgstr ""
+
+msgid "ScanResultPolicy|Access tokens"
+msgstr ""
+
 msgid "ScanResultPolicy|Add exception"
 msgstr ""
 
@@ -54226,6 +54232,9 @@ msgstr ""
 msgid "ScanResultPolicy|Allowlist or Denylist"
 msgstr ""
 
+msgid "ScanResultPolicy|Apply this approval rule to any branch or a specific protected branch."
+msgstr ""
+
 msgid "ScanResultPolicy|Attribute is:"
 msgstr ""
 
@@ -54244,10 +54253,16 @@ msgstr ""
 msgid "ScanResultPolicy|Choose criteria type"
 msgstr ""
 
+msgid "ScanResultPolicy|Choose which service accounts can bypass this policy."
+msgstr ""
+
 msgid "ScanResultPolicy|Clear all"
 msgstr ""
 
 msgid "ScanResultPolicy|Customized CI Variables"
+msgstr ""
+
+msgid "ScanResultPolicy|Define branch patterns that can bypass policy requirements using wildcards and regex patterns. Use * for simple wildcards or regex patterns for advanced matching."
 msgstr ""
 
 msgid "ScanResultPolicy|Define branch patterns that can bypass policy requirements using wildcards and regex patterns. Use * for simple wildcards or regex patterns for advanced matching. %{linkStart}Learn more%{linkEnd}."
@@ -54275,6 +54290,9 @@ msgid "ScanResultPolicy|Edit denylist"
 msgstr ""
 
 msgid "ScanResultPolicy|Enable automated systems and bots to bypass policies for approved workflows."
+msgstr ""
+
+msgid "ScanResultPolicy|Error occurred while fetching access tokens."
 msgstr ""
 
 msgid "ScanResultPolicy|Except"
@@ -54403,9 +54421,6 @@ msgstr ""
 msgid "ScanResultPolicy|Override project approval settings"
 msgstr ""
 
-msgid "ScanResultPolicy|Personal Access Token"
-msgstr ""
-
 msgid "ScanResultPolicy|Policy Exception settings"
 msgstr ""
 
@@ -54436,6 +54451,9 @@ msgstr ""
 msgid "ScanResultPolicy|Protected branch settings"
 msgstr ""
 
+msgid "ScanResultPolicy|Recently created"
+msgstr ""
+
 msgid "ScanResultPolicy|Recommended settings"
 msgstr ""
 
@@ -54460,10 +54478,19 @@ msgstr ""
 msgid "ScanResultPolicy|Save denylist"
 msgstr ""
 
+msgid "ScanResultPolicy|Security team project"
+msgstr ""
+
 msgid "ScanResultPolicy|Select a scan type before adding criteria"
 msgstr ""
 
 msgid "ScanResultPolicy|Select all"
+msgstr ""
+
+msgid "ScanResultPolicy|Select group exceptions. Choose which groups can bypass this policy."
+msgstr ""
+
+msgid "ScanResultPolicy|Select instance group or project level access tokens that can bypass this policy."
 msgstr ""
 
 msgid "ScanResultPolicy|Select license types"
@@ -54475,7 +54502,13 @@ msgstr ""
 msgid "ScanResultPolicy|Select list type"
 msgstr ""
 
-msgid "ScanResultPolicy|Service accounts/tokens"
+msgid "ScanResultPolicy|Select role exceptions. Choose which roles can bypass this policy."
+msgstr ""
+
+msgid "ScanResultPolicy|Select token exceptions"
+msgstr ""
+
+msgid "ScanResultPolicy|Select tokens"
 msgstr ""
 
 msgid "ScanResultPolicy|Severity is:"
@@ -54487,7 +54520,13 @@ msgstr ""
 msgid "ScanResultPolicy|Status is:"
 msgstr ""
 
+msgid "ScanResultPolicy|Target project documentation"
+msgstr ""
+
 msgid "ScanResultPolicy|The product %{verb} use the selected licenses"
+msgstr ""
+
+msgid "ScanResultPolicy|There are no access tokens created"
 msgstr ""
 
 msgid "ScanResultPolicy|Unknown"
@@ -54542,6 +54581,9 @@ msgid "ScanResultPolicy|You can specify either a license state (allowlist or den
 msgstr ""
 
 msgid "ScanResultPolicy|You have selected all protected branches in this policy's rules. To better protect your project, you should leave this setting enabled. %{linkStart}What are the risks of allowing pushing and force pushing?%{linkEnd}"
+msgstr ""
+
+msgid "ScanResultPolicy|access token"
 msgstr ""
 
 msgid "ScanResultPolicy|allowlist (%{licenseCount} %{licenses})"
@@ -56156,6 +56198,12 @@ msgstr ""
 msgid "SecurityOrchestration|Maximum security policy project schedule rule count exceeded"
 msgstr ""
 
+msgid "SecurityOrchestration|Merge Release Security"
+msgstr ""
+
+msgid "SecurityOrchestration|Merge Request Security"
+msgstr ""
+
 msgid "SecurityOrchestration|Merge request approval"
 msgstr ""
 
@@ -56371,6 +56419,15 @@ msgstr ""
 msgid "SecurityOrchestration|Run a %{scannerStart}%{scanner}%{scannerEnd} scan with the following options:"
 msgstr ""
 
+msgid "SecurityOrchestration|Runs comprehensive scans during release processes and when merging to main/production branches"
+msgstr ""
+
+msgid "SecurityOrchestration|Runs scans on a schedule for maintenance and continuous monitoring of protected branches"
+msgstr ""
+
+msgid "SecurityOrchestration|Runs scans on source branches targeting protected branches. Optimized for MR approval policy compatibility"
+msgstr ""
+
 msgid "SecurityOrchestration|Save allowlist"
 msgstr ""
 
@@ -56398,6 +56455,9 @@ msgstr ""
 msgid "SecurityOrchestration|Scan execution policy"
 msgstr ""
 
+msgid "SecurityOrchestration|Scan execution strategy"
+msgstr ""
+
 msgid "SecurityOrchestration|Scan will automatically choose a runner to run on because there are no tags exist on runners. You can %{linkStart}create a new tag in settings%{linkEnd}."
 msgstr ""
 
@@ -56408,6 +56468,9 @@ msgid "SecurityOrchestration|Schedule the following pipeline execution policy to
 msgstr ""
 
 msgid "SecurityOrchestration|Schedule to run for %{branchSelector}"
+msgstr ""
+
+msgid "SecurityOrchestration|Scheduled Scanning"
 msgstr ""
 
 msgid "SecurityOrchestration|Scheduled pipeline"
@@ -56918,6 +56981,9 @@ msgid "SecurityOrchestration|have no fix available"
 msgstr ""
 
 msgid "SecurityOrchestration|in timezone %{timezone}"
+msgstr ""
+
+msgid "SecurityOrchestration|instance policy"
 msgstr ""
 
 msgid "SecurityOrchestration|latest"
@@ -62346,6 +62412,9 @@ msgstr ""
 msgid "The number of direct members in the current group. Members in subgroups are not included. %{link_start}What is a direct member%{link_end}?"
 msgstr ""
 
+msgid "The number of merge requests is not available. Please refresh the page to try again."
+msgstr ""
+
 msgid "The number of merge requests merged by month."
 msgstr ""
 
@@ -63679,6 +63748,9 @@ msgstr ""
 msgid "This user is the author of this %{workItemType}."
 msgstr ""
 
+msgid "This user is the author of this page."
+msgstr ""
+
 msgid "This value is not valid."
 msgstr ""
 
@@ -63788,6 +63860,9 @@ msgid "Time spent can't be zero."
 msgstr ""
 
 msgid "Time spent must be formatted correctly. For example: 1h 30m."
+msgstr ""
+
+msgid "Time spent must start with a number."
 msgstr ""
 
 msgid "Time to Merge"
@@ -65338,9 +65413,6 @@ msgstr ""
 msgid "Troubleshoot failed CI/CD jobs with Root Cause Analysis."
 msgstr ""
 
-msgid "Troubleshoot failed jobs with Root Cause Analysis"
-msgstr ""
-
 msgid "True"
 msgstr ""
 
@@ -66580,9 +66652,6 @@ msgid "Use %{code_start}authorized_keys%{code_end} file to authenticate SSH keys
 msgstr ""
 
 msgid "Use .gitlab-ci.yml"
-msgstr ""
-
-msgid "Use AI to quickly identify the cause of job failures and get example fixes to get your pipeline running."
 msgstr ""
 
 msgid "Use Amazon Q to streamline development workflow and project upgrades"
@@ -68989,9 +69058,6 @@ msgstr ""
 msgid "Waiting for approvals"
 msgstr ""
 
-msgid "Waiting for assignee"
-msgstr ""
-
 msgid "Waiting for author or assignee"
 msgstr ""
 
@@ -70809,6 +70875,9 @@ msgstr ""
 msgid "WorkItem|This group has no active custom fields. Create a custom field to track data that matters to your team."
 msgstr ""
 
+msgid "WorkItem|This item is hidden because its author has been banned."
+msgstr ""
+
 msgid "WorkItem|This work item is not available. It either doesn't exist or you don't have permission to view it."
 msgstr ""
 
@@ -72054,9 +72123,6 @@ msgid "You're about to reduce the visibility of the project %{strong_start}%{pro
 msgstr ""
 
 msgid "You're about to reduce the visibility of the project %{strong_start}%{project_name}%{strong_end}."
-msgstr ""
-
-msgid "You're assigned to these merge requests, but they don't have reviewers yet."
 msgstr ""
 
 msgid "You're at the first commit"

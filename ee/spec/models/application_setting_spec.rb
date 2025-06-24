@@ -866,6 +866,14 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.not_to allow_value(0).for(:package_metadata_purl_types) }
     end
 
+    describe 'import_sources', feature_category: :importers do
+      before do
+        stub_licensed_features(custom_project_templates: true)
+      end
+
+      it { is_expected.to allow_value(['gitlab_custom_project_template']).for(:import_sources) }
+    end
+
     context "for unconfirmed user deletion", feature_category: :user_management do
       context 'when email confirmation is set to hard' do
         before do
@@ -1515,24 +1523,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         let(:scope) { excluded_project }
 
         it { is_expected.to eq(only_when_enabled_globally) }
-      end
-
-      context 'for array of projects (all in scope)' do
-        let(:scope) { [included_project] }
-
-        it { is_expected.to eq(indexing && searching) }
-      end
-
-      context 'for array of projects (all not in scope)' do
-        let(:scope) { [excluded_project] }
-
-        it { is_expected.to eq(only_when_enabled_globally) }
-      end
-
-      context 'for array of projects (some in scope)' do
-        let(:scope) { [included_project, excluded_project] }
-
-        it { is_expected.to eq(indexing && searching) }
       end
     end
   end

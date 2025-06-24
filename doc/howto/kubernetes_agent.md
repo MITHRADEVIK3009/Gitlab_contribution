@@ -363,4 +363,14 @@ See the [dedicated flux docs](flux.md).
 
 ## Troubleshooting
 
+### Bazel crashes
+
+Because of a [known issue](https://github.com/bazelbuild/bazel/issues/25728),
+Bazel can crash if your version of Xcode is too old. To resolve this:
+
+1. Update the version of [Xcode](https://apps.apple.com/us/app/xcode/id497799835) you run.
+1. Run `bazel clean --expunge` from the root of the `gitlab-k8s-agent` repository.
+
+### Bad CPU type in executable Target
+
 See [Bad CPU type in executable Target](../troubleshooting/apple_mx_machines.md#bad-cpu-type-in-executable-target).

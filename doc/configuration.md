@@ -99,7 +99,7 @@ Here are a few settings worth mentioning:
 | `gitlab_pages.host`              | `127.0.0.1.nip.io`    | Specify GitLab Pages hostname. See also the [Pages guide](howto/pages.md#hostname). |
 | `gitlab_pages.port`              | `3010`                | Specify on which port GitLab Pages should run. See also the [Pages guide](howto/pages.md#port). |
 | `relative_url_root`              | `/`                   | When you want to test GitLab being available on a different path than `/`. For example, `/gitlab`. |
-| `object_store.enabled`           | `false`               | Set this to `true` to enable Object Storage with MinIO.                                    |
+| `object_store.enabled`           | `false`               | Set this to `true` to enable [object storage](howto/object_storage.md) with MinIO. |
 | `object_store.consolidated_form` | `false`               | Set this to `true` to use the [consolidated object storage configuration](https://docs.gitlab.com/ee/administration/object_storage.html#consolidated-object-storage-configuration). Required for Microsoft Azure. |
 | `object_store.connection`        | See `gdk.example.yml` | Specify the [object storage connection settings](https://docs.gitlab.com/ee/administration/object_storage.html#connection-settings). |
 | `registry.enabled`               | `false`               | Set this to `true` to enable container registry.                                           |
@@ -118,117 +118,6 @@ And run the following command to apply the change:
 
 ```shell
 gdk reconfigure
-```
-
-##### Object storage configuration
-
-The following examples are a quick guide for configuring object storage
-for external S3 providers, Google Cloud Storage, or Microsoft Azure.
-See the [object storage settings](https://docs.gitlab.com/ee/administration/object_storage.html).
-You should set `consolidated_form` to `true`.
-
-In development, you may also use a single bucket for testing.
-
-###### External S3 providers
-
-```yaml
-object_store:
-  enabled: true
-  consolidated_form: true
-  connection:
-    provider: 'AWS'
-    aws_access_key_id: '<YOUR AWS ACCESS KEY ID>'
-    aws_secret_access_key: '<YOUR AWS SECRET ACCESS KEY>'
-  objects:
-    artifacts:
-      bucket: artifacts
-    backups:
-      bucket: backups
-    external_diffs:
-      bucket: external-diffs
-    lfs:
-      bucket: lfs-objects
-    uploads:
-      bucket: uploads
-    packages:
-      bucket: packages
-    dependency_proxy:
-      bucket: dependency_proxy
-    terraform_state:
-      bucket: terraform
-    pages:
-      bucket: pages
-    ci_secure_files:
-      bucket: ci-secure-files
-```
-
-###### Google Cloud Storage
-
-```yaml
-object_store:
-  enabled: true
-  consolidated_form: true
-  connection:
-    provider: 'Google'
-    google_project: '<YOUR GOOGLE PROJECT ID>'
-    google_json_key_location: '<YOUR PATH TO GCS CREDENTIALS>'
-  objects:
-    artifacts:
-      bucket: artifacts
-    backups:
-      bucket: backups
-    external_diffs:
-      bucket: external-diffs
-    lfs:
-      bucket: lfs-objects
-    uploads:
-      bucket: uploads
-    packages:
-      bucket: packages
-    dependency_proxy:
-      bucket: dependency_proxy
-    terraform_state:
-      bucket: terraform
-    pages:
-      bucket: pages
-    ci_secure_files:
-      bucket: ci-secure-files
-```
-
-###### Microsoft Azure Blob storage
-
-To make Microsoft Azure Blob storage work, `consolidated_form` must be
-set to `true`:
-
-```yaml
-object_store:
-  enabled: true
-  consolidated_form: true
-  connection:
-    provider: 'AzureRM'
-    azure_storage_account_name: '<YOUR AZURE STORAGE ACCOUNT>'
-    azure_storage_access_key: '<YOUR AZURE STORAGE ACCESS KEY>'
-  objects:
-    artifacts:
-      bucket: artifacts
-    backups:
-      bucket: backups
-    external_diffs:
-      bucket: external-diffs
-    lfs:
-      bucket: lfs-objects
-    uploads:
-      bucket: uploads
-    packages:
-      bucket: packages
-    dependency_proxy:
-      bucket: dependency_proxy
-    terraform_state:
-      bucket: terraform
-    pages:
-      bucket: pages
-    ci_secure_files:
-      bucket: ci-secure-files
 ```
 
 #### GDK settings

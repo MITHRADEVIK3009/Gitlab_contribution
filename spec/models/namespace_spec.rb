@@ -3054,4 +3054,69 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       it { is_expected.to be(false) }
     end
   end
+
+  describe '#new_work_item_email_address' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:user) { create(:user) }
+
+    context 'when work item creation via email is supported' do
+      before do
+        allow(Gitlab::Email::IncomingEmail).to receive(:supports_work_item_creation?).and_return(true)
+      end
+
+      context 'when user is provided' do
+        before do
+          user.ensure_incoming_email_token!
+        end
+
+        it 'returns the work item email address' do
+          expected_address = "incoming+#{namespace.full_path_slug}-#{namespace.id}-#{user.incoming_email_token}-work-item@localhost.com"
+          allow(Gitlab::Email::IncomingEmail).to receive(:reply_address).with("#{namespace.full_path_slug}-#{namespace.id}-#{user.incoming_email_token}-work-item").and_return(expected_address)
+
+          expect(namespace.new_work_item_email_address(user)).to eq(expected_address)
+        end
+
+        it 'ensures the user has an incoming email token' do
+          user.update!(incoming_email_token: nil)
+
+          expect(user).to receive(:ensure_incoming_email_token!)
+
+          namespace.new_work_item_email_address(user)
+        end
+      end
+
+      context 'when user is nil' do
+        it 'returns nil' do
+          expect(namespace.new_work_item_email_address(nil)).to be_nil
+        end
+      end
+    end
+
+    context 'when work item creation via email is not supported' do
+      before do
+        allow(Gitlab::Email::IncomingEmail).to receive(:supports_work_item_creation?).and_return(false)
+      end
+
+      it 'returns nil' do
+        expect(namespace.new_work_item_email_address(user)).to be_nil
+      end
+    end
+  end
+
+  describe '#full_path_slug' do
+    it 'returns the slugified full path' do
+      namespace = create(:group, path: 'My-Awesome-Group')
+
+      expect(namespace.full_path_slug).to eq('my-awesome-group')
+    end
+
+    context 'with nested namespace' do
+      it 'returns the slugified full path' do
+        parent = create(:group, path: 'Parent-Group')
+        child = create(:group, path: 'Child-Group', parent: parent)
+
+        expect(child.full_path_slug).to eq('parent-group-child-group')
+      end
+    end
+  end
 end

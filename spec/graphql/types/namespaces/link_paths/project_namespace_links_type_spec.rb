@@ -105,4 +105,65 @@ RSpec.describe Types::Namespaces::LinkPaths::ProjectNamespaceLinksType, feature_
       end
     end
   end
+
+  describe '#new_work_item_email_address' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:namespace) { project.project_namespace }
+
+    context 'when work item creation via email is supported' do
+      before do
+        allow(Gitlab::Email::IncomingEmail).to receive(:supports_work_item_creation?).and_return(true)
+      end
+
+      context 'when user has incoming email token' do
+        before do
+          user.ensure_incoming_email_token!
+        end
+
+        it 'returns the work item email address' do
+          expected_address = "incoming+#{namespace.full_path_slug}-#{namespace.id}-" \
+            "#{user.incoming_email_token}-work-item@localhost.com"
+          allow(Gitlab::Email::IncomingEmail).to receive(:reply_address)
+            .with("#{namespace.full_path_slug}-#{namespace.id}-#{user.incoming_email_token}-work-item")
+            .and_return(expected_address)
+
+          expect(resolve_field(:new_work_item_email_address, namespace, current_user: user)).to eq(expected_address)
+        end
+      end
+
+      context 'when user does not have incoming email token' do
+        before do
+          user.update!(incoming_email_token: nil)
+        end
+
+        it 'generates and returns the work item email address' do
+          expected_address = "incoming+#{namespace.full_path_slug}-#{namespace.id}-" \
+            "#{user.incoming_email_token}-work-item@localhost.com"
+          allow(Gitlab::Email::IncomingEmail).to receive(:reply_address)
+            .with("#{namespace.full_path_slug}-#{namespace.id}-#{user.incoming_email_token}-work-item")
+            .and_return(expected_address)
+
+          expect(resolve_field(:new_work_item_email_address, namespace, current_user: user)).to eq(expected_address)
+          expect(user.reload.incoming_email_token).to be_present
+        end
+      end
+    end
+
+    context 'when work item creation via email is not supported' do
+      before do
+        allow(Gitlab::Email::IncomingEmail).to receive(:supports_work_item_creation?).and_return(false)
+      end
+
+      it 'returns nil' do
+        expect(resolve_field(:new_work_item_email_address, namespace, current_user: user)).to be_nil
+      end
+    end
+
+    context 'when user is nil' do
+      it 'returns nil' do
+        expect(resolve_field(:new_work_item_email_address, namespace, current_user: nil)).to be_nil
+      end
+    end
+  end
 end

@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::Email::Handler::CreateWorkItemHandler, feature_category: :team_planning do
   include_context 'email shared context'
-  let!(:user) do
+  let_it_be(:user) do
     create(
       :user,
       email: 'jake@adventuretime.ooo',
@@ -205,6 +205,108 @@ RSpec.describe Gitlab::Email::Handler::CreateWorkItemHandler, feature_category: 
         receiver.execute
       end.to raise_error(RateLimitedService::RateLimitedError,
         _('This endpoint has been requested too many times. Try again later.'))
+    end
+  end
+
+  # Test cases based on EE::Namespaces::GroupProjectNamespaceSharedPolicy
+  context 'when EE policy permissions are enabled' do
+    let(:group) { create(:group, :private) }
+    let(:namespace) { group }
+
+    context 'when user has epic creation permission' do
+      before do
+        group.add_reporter(user)
+        stub_licensed_features(epics: true)
+      end
+
+      it 'grants work item creation permission through epic creation rule' do
+        # Based on: rule { can?(:create_epic) }.policy do enable :create_work_item end
+        expect { receiver.execute }.to change { group.work_items.count }.by(1)
+
+        work_item = group.work_items.last
+        expect(work_item.author).to eq(user)
+        expect(work_item.title).to eq('New Work Item by email')
+      end
+    end
+
+    context 'when OKRs feature is enabled' do
+      let!(:objective_type) { create(:work_item_type, :objective, namespace: group) }
+      let!(:key_result_type) { create(:work_item_type, :key_result, namespace: group) }
+
+      before do
+        group.add_reporter(user)
+        stub_licensed_features(epics: true, okrs: true)
+        stub_feature_flags(okrs_mvc: true)
+      end
+
+      it 'enables objective and key_result creation when OKRs are available' do
+        # Based on: rule { can?(:create_work_item) & okrs_enabled }.policy do
+        #   enable :create_objective
+        #   enable :create_key_result
+        # end
+
+        # User should be able to create work items due to epic creation permission
+        expect(Ability.allowed?(user, :create_work_item, group)).to be_truthy
+        expect(Ability.allowed?(user, :create_objective, group)).to be_truthy
+        expect(Ability.allowed?(user, :create_key_result, group)).to be_truthy
+
+        expect { receiver.execute }.to change { group.work_items.count }.by(1)
+
+        work_item = group.work_items.last
+        expect(work_item.author).to eq(user)
+        expect(work_item.namespace).to eq(group)
+      end
+    end
+
+    context 'when OKRs feature is disabled' do
+      before do
+        group.add_reporter(user)
+        stub_licensed_features(epics: true, okrs: false)
+      end
+
+      it 'does not enable objective and key_result creation' do
+        # User should still be able to create work items due to epic creation permission
+        expect(Ability.allowed?(user, :create_work_item, group)).to be_truthy
+        # But not OKR-specific types when feature is disabled
+        expect(Ability.allowed?(user, :create_objective, group)).to be_falsey
+        expect(Ability.allowed?(user, :create_key_result, group)).to be_falsey
+
+        expect { receiver.execute }.to change { group.work_items.count }.by(1)
+      end
+    end
+
+    context 'when user has work item creation permission' do
+      before do
+        group.add_reporter(user)
+        stub_licensed_features(epics: true)
+      end
+
+      it 'enables task creation through base work item permission' do
+        # Based on: rule { can?(:create_work_item) }.enable :create_task
+        expect(Ability.allowed?(user, :create_work_item, group)).to be_truthy
+        expect(Ability.allowed?(user, :create_task, group)).to be_truthy
+
+        expect { receiver.execute }.to change { group.work_items.count }.by(1)
+
+        work_item = group.work_items.last
+        expect(work_item.author).to eq(user)
+        expect(work_item.namespace).to eq(group)
+      end
+    end
+
+    context 'when user lacks epic creation permission' do
+      before do
+        # Guest role doesn't have epic creation permission
+        group.add_guest(user)
+        stub_licensed_features(epics: true)
+      end
+
+      it 'does not grant work item creation permission' do
+        expect(Ability.allowed?(user, :create_epic, group)).to be_falsey
+        expect(Ability.allowed?(user, :create_work_item, group)).to be_falsey
+
+        expect { receiver.execute }.to raise_error(Gitlab::Email::UserNotAuthorizedError)
+      end
     end
   end
 

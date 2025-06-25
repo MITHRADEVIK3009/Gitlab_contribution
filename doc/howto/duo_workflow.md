@@ -46,7 +46,7 @@ Follow these instructions if you are developing Duo Workflow in [Remote (CI Pipe
 
 To set up Remote Execution:
 
-1. Follow the steps to [create and register a local runner](https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/runner.md#create-and-register-a-local-runner) to your GDK. Follow the instructions to add a `docker` executor. For the image name, you can use an [Ubuntu image](https://hub.docker.com/_/ubuntu).
+1. Follow the steps to [create and register a local runner](https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/runner.md#create-and-register-a-local-runner) to your GDK. Follow the instructions to add a `docker` executor. For the image name, enter the name of an [Ubuntu image](https://hub.docker.com/_/ubuntu), for example `ubuntu:22.04`.
 1. Ensure the runner you created in step 1 is the one that will used for Remote Execution. You can manage runners by going to **Admin > CI/CD > Runners**.
 1. Optional. To view workflow execution logs in CI job logs, enable debug logging:
 
@@ -60,13 +60,16 @@ To set up Remote Execution:
 #### Option 1 - Start a Remote Execution Workflow via API Call
 
 1. Get an `api` scoped personal access token in your local GDK.
-1. Start a Remote Execution workflow with the API. Set the `project_id` to a valid project ID in your GDK:
+1. Start a Remote Execution workflow with the API.
+   Replace `<PROJECT_ID>` in the example below with the ID of a project in your GDK that passes all [the required Duo Workflow access checks](https://gitlab.com/gitlab-org/gitlab/-/blob/65f9a1f7b2a8d6a90189dc155e52ea4ae5661236/ee/lib/api/ai/duo_workflows/workflows.rb#L228) otherwise you will get a `403` response.
+   If you [ran the `rake gitlab:duo:setup` task](#set-up-duo-workflow), you will have a project with full path `gitlab-duo/test` that you can use, and can
+   replace `<PROJECT_ID>` with `gitlab-duo%2Ftest`:
 
    ```shell
-   curl -H "Private-Token: $GDK_PAT" -XPOST "http://$GDK_BASE_URL/api/v4/ai/duo_workflows/workflows?project_id=1000000&start_workflow=true&goal=Create+a+file+called+hello.sh+that+prints+hello."
+   curl -H "Private-Token: $GDK_PAT" -XPOST "http://$GDK_BASE_URL/api/v4/ai/duo_workflows/workflows?project_id=<PROJECT_ID>&start_workflow=true&goal=Create+a+file+called+hello.sh+that+prints+hello."
    ```
 
-1. Check that the job has started in your browser: Go to the project referenced in step 2, and select **Build > Jobs**. The workflow job should be running there.
+1. Check that the job has started in your browser: Go to the project referenced in step 2, and select **Build > Jobs**. The workflow job called `workload` should be running there.
 
 #### Option 2 - Migrate a JenkinsFile to GitLab CI/CD
 
@@ -85,7 +88,11 @@ To set up Remote Execution:
   1. Restart GDK rails background job using `gdk restart rails-background-jobs`.
   1. Restart runner application using `gitlab-runner restart`.
 
-- If you need to test out the OAuth token that Duo Workflow Executor is given, set the environment variable `DUO_WORKFLOW_SKIP_TOKEN_REVOCATION=true`. Executor will not revoke the token, allowing you to test it out
+- If you used the Docker executor, ensure that Docker is running.
+
+- If your `workflow` CI job (under **Build > Jobs**) for your project failed with `Failed to connect to gdk.test port 3000`, follow the steps to [create a loopback interface](local_network.md#create-loopback-interface).
+
+- If you need to test out the OAuth token that Duo Workflow Executor is given, set the environment variable `DUO_WORKFLOW_SKIP_TOKEN_REVOCATION=true`. Executor will not revoke the token, allowing you to test it out.
   - Note: This needs to be set in the environment that the Executor is run in. For Remote Execution, set environment variables for the Duo Workflow Executor in [start_workflow_service.rb](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/app/services/ai/duo_workflows/start_workflow_service.rb).
 
 ## Optional: Run a different branch of Duo Workflow Service

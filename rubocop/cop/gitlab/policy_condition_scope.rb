@@ -80,7 +80,7 @@ module RuboCop
         def extract_references(block_node)
           return [] unless block_node.body
 
-          ivars = block_node.body.each_descendant(:ivar).map { |n| n.children.first }
+          ivars = block_node.each_descendant(:ivar).map { |n| n.children.first }
           method_calls = block_node.body.each_descendant(:send)
           .select { |n| n.receiver.nil? }
           .map(&:method_name)

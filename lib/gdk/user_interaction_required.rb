@@ -11,14 +11,18 @@ module GDK
   # parameter, with a link to a GitLab documentation page. For example:
   #
   # UserInteractionRequired.new('Please configure Git authentication', docs: 'troubleshooting/git.md#configure-authentication')
+  #
+  # You can raise this error without a message but you must have printed
+  # a helpful (error) message before raising this.
   UserInteractionRequired = Class.new(StandardError) do
     def initialize(message, docs: nil)
+      message ||= ""
       super(message)
       @docs = docs
     end
 
     def print!
-      out.error(message, report_error: false)
+      out.error(message, report_error: false) unless message.empty?
 
       return unless @docs
 

@@ -102,19 +102,19 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
     it 'runs all diagnosis' do
       expect(failing_diagnostic).to receive(:success?).twice
 
-      expect(subject.run).to be(false)
+      expect { subject.run }.to raise_error(GDK::UserInteractionRequired)
     end
 
     it 'checks if failed diagnostics are correctable' do
       expect(failing_diagnostic).to receive(:correctable?).twice
 
-      expect(subject.run).to be(false)
+      expect { subject.run }.to raise_error(GDK::UserInteractionRequired)
     end
 
     it 'does not attempt to correct failed diagnostics' do
       expect(failing_diagnostic).not_to receive(:correct!)
 
-      expect(subject.run).to be(false)
+      expect { subject.run }.to raise_error(GDK::UserInteractionRequired)
     end
 
     it 'prints a warning' do
@@ -122,7 +122,7 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(GDK::Output).to receive(:warn).with('Your GDK may need attention.').ordered
       expect(GDK::Output).to receive(:puts).with('check failed').ordered.twice
 
-      expect(subject.run).to be(false)
+      expect { subject.run }.to raise_error(GDK::UserInteractionRequired)
     end
   end
 
@@ -133,25 +133,25 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(failing_diagnostic).to receive(:success?).twice
       expect(successful_diagnostic).to receive(:success?).once
 
-      expect(subject.run).to be(false)
+      expect { subject.run }.to raise_error(GDK::UserInteractionRequired)
     end
 
     it 'checks if failed diagnostics are correctable' do
       expect(failing_diagnostic).to receive(:correctable?).twice
 
-      expect(subject.run).to be(false)
+      expect { subject.run }.to raise_error(GDK::UserInteractionRequired)
     end
 
     it 'does not attempt to correct failed diagnostics' do
       expect(failing_diagnostic).not_to receive(:correct!)
 
-      expect(subject.run).to be(false)
+      expect { subject.run }.to raise_error(GDK::UserInteractionRequired)
     end
 
     it 'does not check if successful diagnostics are correctable' do
       expect(successful_diagnostic).not_to receive(:correctable?)
 
-      expect(subject.run).to be(false)
+      expect { subject.run }.to raise_error(GDK::UserInteractionRequired)
     end
 
     it 'prints a message from failed diagnostics' do
@@ -160,13 +160,13 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       expect(GDK::Output).to receive(:warn).with('Your GDK may need attention.').ordered
       expect(GDK::Output).to receive(:puts).with('check failed').ordered.twice
 
-      expect(subject.run).to be(false)
+      expect { subject.run }.to raise_error(GDK::UserInteractionRequired)
     end
 
     it 'does not print a message from successful diagnostics' do
       expect(successful_diagnostic).not_to receive(:message)
 
-      expect(subject.run).to be(false)
+      expect { subject.run }.to raise_error(GDK::UserInteractionRequired)
     end
   end
 
@@ -200,21 +200,21 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
       it 'runs all diagnosis' do
         expect(correctable_diagnostic).to receive(:success?).twice
 
-        expect(subject.run(args)).to be(false)
+        expect { subject.run(args) }.to raise_error(GDK::UserInteractionRequired)
       end
 
       it 'prints a message from failed diagnostics' do
         expect(correctable_diagnostic).to receive(:message).twice
         expect(GDK::Output).to receive(:puts).with("check failed").twice
 
-        expect(subject.run(args)).to be(false)
+        expect { subject.run(args) }.to raise_error(GDK::UserInteractionRequired)
       end
 
       it 'corrects the diagnostics' do
         expect(GDK::Output).to receive(:print).with("Performing correction for 'Correctable Diagnostic' ")
         expect(correctable_diagnostic).to receive(:correct!).twice
 
-        expect(subject.run(args)).to be(false)
+        expect { subject.run(args) }.to raise_error(GDK::UserInteractionRequired)
       end
 
       context 'that raise an error' do
@@ -241,19 +241,19 @@ RSpec.describe GDK::Command::Doctor, :hide_output do
         expect(uncorrectable_diagnostic).to receive(:success?).twice
         expect(uncorrectable_diagnostic).to receive(:correctable?).twice
 
-        expect(subject.run(args)).to be(false)
+        expect { subject.run(args) }.to raise_error(GDK::UserInteractionRequired)
       end
 
       it 'does not attempt to correct the diagnostics' do
         expect(uncorrectable_diagnostic).not_to receive(:correct!)
 
-        expect(subject.run(args)).to be(false)
+        expect { subject.run(args) }.to raise_error(GDK::UserInteractionRequired)
       end
 
       it 'warns of no problems to autocorrect' do
         expect(GDK::Output).to receive(:warn).with('No problems to autocorrect.')
 
-        expect(subject.run(args)).to be(false)
+        expect { subject.run(args) }.to raise_error(GDK::UserInteractionRequired)
       end
     end
   end

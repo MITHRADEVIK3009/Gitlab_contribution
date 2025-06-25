@@ -27,7 +27,10 @@ module GDK
         handle_correctable_results(correctable_results)
         return 2 if @unexpected_error
 
-        diagnostic_results.empty?
+        # We don't need a message, we've already printed info.
+        raise UserInteractionRequired, "" unless diagnostic_results.empty?
+
+        true
       end
 
       private

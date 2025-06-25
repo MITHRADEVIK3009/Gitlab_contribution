@@ -523,6 +523,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :cronjob
+- :name: cronjob:gitlab_subscriptions_add_on_purchases_self_managed_broadcast_message_cron
+  :worker_name: GitlabSubscriptions::AddOnPurchases::SelfManaged::BroadcastMessageCronWorker
+  :feature_category: :subscription_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :cronjob
 - :name: cronjob:gitlab_subscriptions_notify_seats_exceeded_batch
   :worker_name: GitlabSubscriptions::NotifySeatsExceededBatchWorker
   :feature_category: :subscription_management

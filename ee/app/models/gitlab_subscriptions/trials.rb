@@ -4,7 +4,8 @@ module GitlabSubscriptions
   module Trials
     FREE_TRIAL_TYPE = 'ultimate_with_gitlab_duo_enterprise'
     PREMIUM_TRIAL_TYPE = 'ultimate_on_premium_with_gitlab_duo_enterprise'
-    TRIAL_TYPES = [FREE_TRIAL_TYPE, PREMIUM_TRIAL_TYPE].freeze
+    DUO_WITH_AMAZON_Q = 'duo_with_amazon_q'
+    TRIAL_TYPES = [FREE_TRIAL_TYPE, PREMIUM_TRIAL_TYPE, DUO_WITH_AMAZON_Q].freeze
 
     def self.single_eligible_namespace?(eligible_namespaces)
       return false unless eligible_namespaces.any? # executes query and now relation is loaded

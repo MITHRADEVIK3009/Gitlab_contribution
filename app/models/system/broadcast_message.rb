@@ -32,6 +32,9 @@ module System
     has_many :broadcast_message_dismissals, class_name: 'Users::BroadcastMessageDismissal'
 
     scope :current_and_future_messages, -> { where('ends_at > :now', now: Time.current).order_id_asc }
+    scope :active, -> { where('ends_at > :now', now: Time.current) }
+    scope :with_broadcast_type_and_theme, ->(type, theme) { where(broadcast_type: type, theme: theme) }
+    scope :with_message, ->(message) { where(message: message) }
 
     CACHE_KEY = 'broadcast_message_current_json'
     BANNER_CACHE_KEY = 'broadcast_message_current_banner_json'

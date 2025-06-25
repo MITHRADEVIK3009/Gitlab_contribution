@@ -526,6 +526,7 @@ repository_storages: "/home/git/gdk/repository_storages"
 restrict_cpu_count: -1
 runner:
   bin: "/usr/local/bin/gitlab-runner"
+  clone_url: ''
   concurrent: 1
   config_file: "/home/git/gdk/gitlab-runner-config.toml"
   docker_host: ''
@@ -538,6 +539,7 @@ runner:
   network_mode_host: false
   pull_policy: if-not-present
   token: 'DEFAULT TOKEN: Register your runner to get a valid token'
+  url: http://127.0.0.1:3000
 siphon:
   auto_update: true
   enabled: false

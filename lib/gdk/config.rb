@@ -1036,6 +1036,8 @@ module GDK
       string(:docker_pull) { 'always' }
       string(:pull_policy) { "if-not-present" }
       string(:docker_host) { "" }
+      string(:url) { config.__uri }
+      string(:clone_url) { "" }
       path(:bin) { find_executable!('gitlab-runner') || '/usr/local/bin/gitlab-runner' }
       bool(:network_mode_host) { false }
       bool(:__network_mode_host) do

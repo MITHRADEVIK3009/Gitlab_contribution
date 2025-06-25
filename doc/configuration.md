@@ -392,6 +392,7 @@ Under the runner key you can define the following settings for the [GitLab Runne
 | Setting | Default | Description |
 | --- | ------ | ----- |
 | `bin` | `/usr/local/bin/gitlab-runner` | Path to local runner binary when using `install_mode: binary`. |
+| `clone_url` | `""` | If set, overwrites the URL for clone operations on the GDK instance by setting the `clone_url` attribute in the runner's `config.toml`. |
 | `config_file` | `$GDK_ROOT/gitlab-runner-config.toml` | Path to your runner's `config.toml`. Defaults to GDK-managed config file. |
 | `docker_host` | `""` | Set this to change the location of the Docker socket. |
 | `docker_pull` | `always` | Docker pull option when running the runner Docker image. For available options, see [`docker run`](https://docs.docker.com/engine/reference/commandline/run/#pull) documentation. |
@@ -403,6 +404,7 @@ Under the runner key you can define the following settings for the [GitLab Runne
 | `network_mode_host` | `false` | Set this to `true` to set `network_mode = "host"` for the `[runners.docker]` section (only on Linux). |
 | `pull_policy` | `if-not-present` | Docker pull policy for the job image. |
 | `token` | Empty | Runner token to add to the runner config. |
+| `url` | `""` | If set, replaces the GDK instance URL by setting `url` attribute in the runner's `config.toml`. If not set, the is GDK host URL used. |
 
 ## Vite settings
 

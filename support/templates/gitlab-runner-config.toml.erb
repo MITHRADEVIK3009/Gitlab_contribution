@@ -6,7 +6,10 @@ check_interval = 0
 
 [[runners]]
   name = "GDK local runner"
-  url = "<%= "#{config.__uri}" %>"
+  url = "<%= "#{config.runner.url}" %>"
+<%- if config.runner.clone_url.length > 0 -%>
+  clone_url = "<%= "#{config.runner.clone_url}" %>"
+<%- end -%>
   token = "<%= config.runner.token %>"
   executor = "<%= config.runner.executor %>"
 <%- if config.https? && !config.runner.__install_mode_docker -%>

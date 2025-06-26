@@ -16,12 +16,12 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::DesiredConfig::Sc
 
   subject(:updated_desired_config) do
     # Make a fake desired config with one existing fake element, to prove we are appending
-    desired_config = [
+    desired_config_array = [
       {}
     ]
 
     described_class.append(
-      desired_config: desired_config,
+      desired_config_array: desired_config_array,
       name: name,
       namespace: namespace,
       labels: labels,
@@ -30,10 +30,10 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::DesiredConfig::Sc
       devfile_events: devfile_events
     )
 
-    desired_config
+    desired_config_array
   end
 
-  it "appends ConfigMap to desired_config" do
+  it "appends ConfigMap to desired_config_array" do
     expect(updated_desired_config.length).to eq(2)
 
     updated_desired_config => [
@@ -71,7 +71,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::DesiredConfig::Sc
       )
     end
 
-    it "appends ConfigMap to desired_config" do
+    it "appends ConfigMap to desired_config_array" do
       expect(updated_desired_config.length).to eq(2)
 
       updated_desired_config => [

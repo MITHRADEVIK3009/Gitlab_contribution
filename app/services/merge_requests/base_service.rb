@@ -140,9 +140,7 @@ module MergeRequests
     def enqueue_jira_connect_messages_for(merge_request)
       return unless project.jira_subscription_exists?
 
-      if Atlassian::JiraIssueKeyExtractor.has_keys?(merge_request.title, merge_request.description)
-        JiraConnect::SyncMergeRequestWorker.perform_async(merge_request.id, Atlassian::JiraConnect::Client.generate_update_sequence_id)
-      end
+      JiraConnect::SyncMergeRequestWorker.perform_async(merge_request.id, Atlassian::JiraConnect::Client.generate_update_sequence_id)
     end
 
     def create(merge_request)

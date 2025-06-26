@@ -625,8 +625,8 @@ RSpec.describe Git::BranchHooksService, :clean_gitlab_redis_shared_state, featur
       context 'when the branch has no Jira keys in its name' do
         let(:extracted_keys) { nil }
 
-        it 'does not call JiraConnect' do
-          expect(Integrations::JiraConnect::RemoveBranchWorker).not_to receive(:perform_async)
+        it 'calls JiraConnect' do
+          expect(Integrations::JiraConnect::RemoveBranchWorker).to receive(:perform_async)
 
           service.execute
         end

@@ -48,8 +48,6 @@ module GitlabSubscriptions
         end
 
         def create_broadcast_message_if_not_exists(message:, theme:)
-          # Single optimized query using the existing composite index
-          # Order: ends_at, broadcast_type (matches existing index)
           existing_message = find_existing_message(message, theme)
 
           return existing_message if existing_message
@@ -72,9 +70,7 @@ module GitlabSubscriptions
           broadcast_message
         end
 
-        # Find an existing active broadcast message with the same content and theme
         def find_existing_message(message, theme)
-          # Use the relation directly from the model to avoid CodeReuse/ActiveRecord cop
           System::BroadcastMessage.active.with_broadcast_type_and_theme(:banner, theme).with_message(message).first
         end
       end

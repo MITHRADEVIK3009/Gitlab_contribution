@@ -46,7 +46,7 @@ Follow these instructions if you are developing Duo Workflow in [Remote (CI Pipe
 
 To set up Remote Execution:
 
-1. Follow the steps to [create and register a local runner](https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/runner.md#create-and-register-a-local-runner) to your GDK. Follow the instructions to add a `docker` executor. For the image name, enter the name of an [Ubuntu image](https://hub.docker.com/_/ubuntu), for example `ubuntu:22.04`.
+1. Follow the steps to [create and register a local runner](https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/runner.md#create-and-register-a-local-runner) to your GDK. Follow the instructions for [executing a runner from within `docker`](https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/runner.md#executing-a-runner-from-within-docker). For the image name, enter the name of an [Ubuntu image](https://hub.docker.com/_/ubuntu), for example `ubuntu:22.04`.
 1. Ensure the runner you created in step 1 is the one that will used for Remote Execution. You can manage runners by going to **Admin > CI/CD > Runners**.
 1. Optional. To view workflow execution logs in CI job logs, enable debug logging:
 
@@ -73,6 +73,8 @@ To set up Remote Execution:
 
 #### Option 2 - Migrate a JenkinsFile to GitLab CI/CD
 
+_Note: Currently, JenkinsFile to GitLab CI only works on the `main` branch. This is a [known issue](https://gitlab.com/gitlab-org/gitlab/-/issues/544824)._
+
 1. Have a `Jenkinsfile` in your project. For examples, see [migrating from Jenkins](https://docs.gitlab.com/ci/migration/jenkins/#configuration-file).
 1. Go to the `Jenkinsfile` in your browser, and select **Convert to GitLab CI/CD**. You should see a `Workflow started successfully` message.
 1. Go to **Build > Jobs** to view the jobs, or go to your merge requests to view the merge request created by GitLab Duo Workflow.
@@ -94,6 +96,7 @@ To set up Remote Execution:
 
 - If you need to test out the OAuth token that Duo Workflow Executor is given, set the environment variable `DUO_WORKFLOW_SKIP_TOKEN_REVOCATION=true`. Executor will not revoke the token, allowing you to test it out.
   - Note: This needs to be set in the environment that the Executor is run in. For Remote Execution, set environment variables for the Duo Workflow Executor in [start_workflow_service.rb](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/app/services/ai/duo_workflows/start_workflow_service.rb).
+- If you see a `server is unavailable` error associated with the `duo_workflow_executor` make sure that the `service_url` field is set to `<gdk-url>:50052` under `duo_workflow` in `<gdk-dir>/gitlab/config/gitlab.yml`.
 
 ## Optional: Run a different branch of Duo Workflow Service
 

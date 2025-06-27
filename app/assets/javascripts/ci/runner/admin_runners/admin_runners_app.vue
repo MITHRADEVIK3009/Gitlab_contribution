@@ -146,18 +146,6 @@ export default {
         this.search.filters.find((f) => f.type === PARAM_KEY_GROUP),
       );
       const notExclusive = !isFilteringByProject && !isFilteringByProject;
-      const groupTokenObject = {
-        ...groupTokenConfig,
-        fetchGroups: (search) => {
-          return this.$apollo
-            .query({
-              query: groupsAutocompleteQuery,
-              variables: { search },
-            })
-            .then(({ data }) => data.currentUser.groups.nodes);
-        },
-        defaultGroups: [],
-      };
 
       const tokens = [];
       // Add tokens one at a time, to allow for exclusive options
@@ -176,7 +164,16 @@ export default {
         preloadedUsers,
       });
       if (isFilteringByGroup || notExclusive) {
-        tokens.push(groupTokenObject);
+        tokens.push({
+          ...groupTokenConfig,
+          fetchGroups: (search = '') => {
+            return this.$apollo.query({
+              query: groupsAutocompleteQuery,
+              variables: { search },
+            });
+          },
+          defaultGroups: [],
+        });
       }
       tokens.push(pausedTokenConfig);
       if (isFilteringByProject || notExclusive) {

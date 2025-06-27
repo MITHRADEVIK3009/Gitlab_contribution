@@ -49,15 +49,28 @@ export default {
     },
     fetchGroupsBySearchTerm(search) {
       this.loading = true;
-      this.fetchGroups(search)
-        .then((response) => {
-          const parentGroup = pick(response, ['id', 'name', 'fullName', 'fullPath']) || {};
-          this.groups = [parentGroup, ...(response?.descendantGroups?.nodes || [])];
-        })
-        .catch(() => createAlert({ message: __('There was a problem fetching groups.') }))
-        .finally(() => {
-          this.loading = false;
-        });
+
+      if (this.config.fetchGroups) {
+        this.config
+          .fetchGroups(this, search)
+          .then((response) => {
+            this.groups = response.data.groups.nodes;
+          })
+          .catch(() => createAlert({ message: __('There was a problem fetching groups.') }))
+          .finally(() => {
+            this.loading = false;
+          });
+      } else {
+        this.fetchGroups(search)
+          .then((response) => {
+            const parentGroup = pick(response, ['id', 'name', 'fullName', 'fullPath']) || {};
+            this.groups = [parentGroup, ...(response?.descendantGroups?.nodes || [])];
+          })
+          .catch(() => createAlert({ message: __('There was a problem fetching groups.') }))
+          .finally(() => {
+            this.loading = false;
+          });
+      }
     },
     getActiveGroup(groups, data) {
       if (data && groups.length) {

@@ -402,7 +402,7 @@ module Auth
         params: { repository_path: repository_path }
       ).execute
 
-      return false if service_response.reason == :unauthorized
+      return false if service_response.error? && service_response.reason == :unauthorized
 
       raise ArgumentError, service_response.message if service_response.error?
 

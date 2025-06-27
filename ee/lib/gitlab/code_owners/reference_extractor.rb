@@ -20,15 +20,15 @@ module Gitlab
           (?<user>#{Gitlab::PathRegex::FULL_NAMESPACE_FORMAT_REGEX})
         }x
 
-      ROLES_MAP = {
-        'developer' => Gitlab::Access::DEVELOPER,
-        'maintainer' => Gitlab::Access::MAINTAINER,
-        'owner' => Gitlab::Access::OWNER
-      }.freeze
-
       ROLE_PREFIX = '@@'
 
-      ROLE_REGEXP = %r{(?<![\w@])#{ROLE_PREFIX}(?<role>(#{Regexp.union(ROLES_MAP.keys).source})s?)(?:\s|$)}i
+      POSSIBLE_ROLES = {
+        developer: Gitlab::Access::DEVELOPER,
+        maintainer: Gitlab::Access::MAINTAINER,
+        owner: Gitlab::Access::OWNER
+      }.freeze
+
+      ROLES_MAP = POSSIBLE_ROLES.to_h { |role, role_value| [role_value, "@@#{role}"] }.freeze
 
       def initialize(text)
         # EE passes an Array to `text` in a few places, so we want to support both
@@ -45,11 +45,11 @@ module Gitlab
       end
 
       def roles
-        matches[:roles].map { |role| ROLES_MAP[role.singularize.downcase] }.uniq
+        matches[:roles]
       end
 
       def raw_roles
-        matches[:roles].map { |role| "#{ROLE_PREFIX}#{role}" }
+        roles.map { |role_value| ROLES_MAP[role_value] }
       end
 
       def emails
@@ -61,13 +61,11 @@ module Gitlab
       def references
         return [] if @text.blank?
 
-        @references ||= names + roles + emails
+        @references ||= matches.values.flatten
       end
 
       def raw_references
-        return [] if @text.blank?
-
-        @raw_references ||= raw_names + raw_roles + raw_emails
+        raw_names + raw_roles + raw_emails
       end
 
       private
@@ -76,8 +74,20 @@ module Gitlab
         @matches ||= {
           emails: @text.scan(EMAIL_REGEXP).flatten.uniq,
           names: @text.scan(NAME_REGEXP).flatten.uniq,
-          roles: @text.scan(ROLE_REGEXP).flatten.uniq
+          roles: text_roles.uniq
         }
+      end
+
+      def text_roles
+        specified_roles = POSSIBLE_ROLES.select do |role, _|
+          role_str = ROLE_PREFIX + role.to_s
+
+          # Match @text for `role_str` with whitespace on either side
+          # or line start or line ending at the end
+          # and an optional single "s" for plurals, ignoring case
+          @text.match(/(?:^|\s)#{Regexp.quote(role_str)}s?(\s|$)/i)
+        end
+        specified_roles.values
       end
     end
   end

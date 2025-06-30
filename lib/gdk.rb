@@ -29,7 +29,6 @@ loader.setup
 # GitLab Development Kit
 module GDK
   StandardErrorWithMessage = Class.new(StandardError)
-  HookCommandError = Class.new(StandardError)
 
   # requires `gitlab-development-kit` gem to be at least this version
   REQUIRED_GEM_VERSION = '0.2.18'

@@ -25,10 +25,10 @@ module GDK
       sh = Shellout.new(cmd)
       sh.stream
 
-      raise HookCommandError, "'#{cmd}' has exited with code #{sh.exit_code}." unless sh.success?
+      raise UserInteractionRequired, "Custom hook '#{description}' has failed with code #{sh.exit_code}." unless sh.success?
 
       true
-    rescue HookCommandError, Shellout::StreamCommandFailedError => e
+    rescue Shellout::StreamCommandFailedError => e
       GDK::Output.abort(e.message, e)
     end
   end

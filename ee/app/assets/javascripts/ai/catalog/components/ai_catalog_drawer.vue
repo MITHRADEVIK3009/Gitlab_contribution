@@ -4,6 +4,7 @@ import { s__, __ } from '~/locale';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { DRAWER_Z_INDEX } from '~/lib/utils/constants';
 import { getContentWrapperHeight } from '~/lib/utils/dom_utils';
+import { getBaseURL } from '~/lib/utils/url_utility';
 import { AI_CATALOG_AGENTS_SHOW_ROUTE } from '../router/constants';
 
 export default {
@@ -38,7 +39,11 @@ export default {
     },
     agentPath() {
       const id = this.formatId(this.activeItem.id);
-      return `${window.location.origin}/explore/ai-catalog/agents/${id}`;
+      const route = this.$router.resolve({
+        name: this.$options.showRoute,
+        params: { id },
+      });
+      return `${getBaseURL()}${route.href}`;
     },
   },
   methods: {
@@ -89,7 +94,7 @@ export default {
           category="tertiary"
           icon="link"
           size="small"
-          :aria-label="$options.i18n.copyTooltipText"
+          :aria-label="copyTooltipText"
           :data-clipboard-text="agentPath"
           @click="handleCopyToClipboard"
         />
@@ -107,33 +112,31 @@ export default {
     <template #default>
       <div class="!gl-pt-0 xl:!gl-px-6">
         <section>
-          <section>
-            <div>
-              <div v-if="isLoading" class="gl-p-5 xl:gl-px-6">
-                <gl-skeleton-loader />
-              </div>
-              <div v-else>
-                <div class="gl-pt-5">
-                  <div class="gl-block gl-flex-row gl-items-start gl-gap-3 sm:!gl-flex">
-                    <div class="gl-relative gl-z-2 gl-mb-1 gl-flex gl-min-w-0 gl-grow-2">
-                      <div class="gl-mt-3 sm:!gl-hidden">
-                        <h2 class="gl-heading-1 !gl-m-0 gl-w-full gl-wrap-anywhere">
-                          <span>{{ activeItem.name || $options.i18n.loading }}</span>
-                        </h2>
-                      </div>
+          <div>
+            <div v-if="isLoading" class="gl-p-5 xl:gl-px-6">
+              <gl-skeleton-loader />
+            </div>
+            <div v-else>
+              <div class="gl-pt-5">
+                <div class="gl-block gl-flex-row gl-items-start gl-gap-3 sm:!gl-flex">
+                  <div class="gl-relative gl-z-2 gl-mb-1 gl-flex gl-min-w-0 gl-grow-2">
+                    <div class="gl-mt-3 sm:!gl-hidden">
+                      <h2 class="gl-heading-1 !gl-m-0 gl-w-full gl-wrap-anywhere">
+                        <span>{{ activeItem.name || $options.i18n.loading }}</span>
+                      </h2>
                     </div>
                   </div>
-                  <div>
-                    <h2
-                      class="gl-heading-1 !gl-m-0 gl-mt-3 gl-hidden gl-w-full gl-wrap-anywhere sm:!gl-block"
-                    >
-                      <span>{{ activeItem.name || $options.i18n.loading }}</span>
-                    </h2>
-                  </div>
+                </div>
+                <div>
+                  <h2
+                    class="gl-heading-1 !gl-m-0 gl-mt-3 gl-hidden gl-w-full gl-wrap-anywhere sm:!gl-block"
+                  >
+                    <span>{{ activeItem.name || $options.i18n.loading }}</span>
+                  </h2>
                 </div>
               </div>
             </div>
-          </section>
+          </div>
         </section>
       </div>
     </template>

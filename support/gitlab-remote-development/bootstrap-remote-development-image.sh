@@ -44,6 +44,7 @@ configure_gdk() {
   make bootstrap
 
   eval "$(~/.local/bin/mise activate bash --shims)"
+  mise settings add idiomatic_version_file_enable_tools "[]"
 
   configure_rails
   configure_go_projects

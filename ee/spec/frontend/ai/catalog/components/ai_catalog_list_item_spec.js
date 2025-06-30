@@ -1,4 +1,4 @@
-import { GlBadge, GlMarkdown, GlLink, GlAvatar } from '@gitlab/ui';
+import { GlBadge, GlMarkdown, GlButton, GlAvatar } from '@gitlab/ui';
 
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 
@@ -36,7 +36,7 @@ describe('AiCatalogListItem', () => {
   };
 
   const findAvatar = () => wrapper.findComponent(GlAvatar);
-  const findLink = () => wrapper.findComponent(GlLink);
+  const findLinkButton = () => wrapper.findComponent(GlButton);
   const findBadges = () => wrapper.findAllComponents(GlBadge);
   const findTypeBadge = () => findBadges().at(0);
   const findVersionBadge = () => findBadges().at(1);
@@ -69,7 +69,7 @@ describe('AiCatalogListItem', () => {
     });
 
     it('displays the agent name as a button', () => {
-      const link = findLink();
+      const link = findLinkButton();
 
       expect(link.exists()).toBe(true);
       expect(link.text()).toBe('Test AI Agent');

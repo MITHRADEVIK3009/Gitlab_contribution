@@ -1,6 +1,5 @@
 <script>
-import { GlIcon, GlBadge, GlMarkdown, GlLink, GlAvatar, GlTooltipDirective } from '@gitlab/ui';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { GlIcon, GlBadge, GlMarkdown, GlAvatar, GlTooltipDirective, GlButton } from '@gitlab/ui';
 import { sprintf, s__ } from '~/locale';
 import { formatDate } from '~/lib/utils/datetime/date_format_utility';
 import { AI_CATALOG_AGENTS_SHOW_ROUTE } from '../router/constants';
@@ -11,8 +10,8 @@ export default {
     GlIcon,
     GlBadge,
     GlMarkdown,
-    GlLink,
     GlAvatar,
+    GlButton,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -23,6 +22,7 @@ export default {
       required: true,
     },
   },
+  emits: ['select-agent'],
   computed: {
     fullDate() {
       if (!this.item.releasedAt) return undefined;
@@ -35,11 +35,6 @@ export default {
       return sprintf(s__('AICatalog|Released %{fullDate}'), {
         fullDate: this.fullDate,
       });
-    },
-  },
-  methods: {
-    formatId(id) {
-      return getIdFromGraphQLId(id);
     },
   },
   showRoute: AI_CATALOG_AGENTS_SHOW_ROUTE,
@@ -70,9 +65,9 @@ export default {
       </div>
 
       <div class="gl-mb-1 gl-flex gl-flex-wrap gl-items-center gl-gap-2">
-        <gl-link :to="{ name: $options.showRoute, params: { id: formatId(item.id) } }">
+        <gl-button variant="link" @click="$emit('select-agent')">
           {{ item.name }}
-        </gl-link>
+        </gl-button>
         <gl-badge variant="neutral" class="gl-self-center">{{ item.type }}</gl-badge>
         <gl-badge v-gl-tooltip="releasedTooltipTitle" variant="info" class="gl-self-center">
           {{ item.version }}

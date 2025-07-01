@@ -29,6 +29,7 @@ module GDK
       'telemetry' => -> { GDK::Command::Telemetry },
       'psql' => -> { GDK::Command::Psql },
       'psql-geo' => -> { GDK::Command::PsqlGeo },
+      'predictive:rspec' => -> { GDK::Command::Predictive::Rspec },
       'pristine' => -> { GDK::Command::Pristine },
       'rails' => -> { GDK::Command::Rails },
       'rake' => -> { GDK::Command::Rake },

@@ -41,4 +41,11 @@ module Utils
   def self.executable_exist?(name)
     !!find_executable(name)
   end
+
+  def self.format_duration(seconds)
+    return "#{(seconds * 1000).floor}ms" if seconds < 1
+    return "#{seconds.round}s" if seconds < 60
+
+    "#{(seconds / 60).floor}m #{seconds.round % 60}s"
+  end
 end

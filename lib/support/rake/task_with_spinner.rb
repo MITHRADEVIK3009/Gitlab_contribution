@@ -118,14 +118,7 @@ module Support
 
       def execution_duration_message
         duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - (@gdk_execute_start || 0)
-        "[#{format_duration(duration)}]"
-      end
-
-      def format_duration(seconds)
-        return "#{(seconds * 1000).floor}ms" if seconds < 1
-        return "#{seconds.round}s" if seconds < 60
-
-        "#{(seconds / 60).floor}m #{seconds.round % 60}s"
+        "[#{Utils.format_duration(duration)}]"
       end
     end
   end

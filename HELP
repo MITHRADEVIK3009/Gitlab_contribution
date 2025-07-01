@@ -59,6 +59,9 @@ Manage GDK:
   gdk version                                       # Print current GDK version
   gdk help                                          # Print this help text
 
+Troubleshoot GDK:
+  gdk report                                        # Generate a detailed support issue to get help with troubleshooting
+
 # Development admin account: root / 5iveL!fe
 
 For more information about GitLab development see

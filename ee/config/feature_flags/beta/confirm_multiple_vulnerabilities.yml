@@ -3,7 +3,8 @@ name: confirm_multiple_vulnerabilities
 description:
 feature_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/395677
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/195555
-milestone: '18.1'
-type: development
-group: group::threat insights
+rollout_issue_url:
+milestone: '18.2'
+group: group::security insights
+type: beta
 default_enabled: false

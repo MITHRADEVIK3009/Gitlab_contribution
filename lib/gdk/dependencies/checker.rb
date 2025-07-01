@@ -4,7 +4,7 @@ module GDK
   module Dependencies
     class Checker
       EXPECTED_YARN_VERSION = '1.22.5'
-      EXPECTED_NODEJS_VERSION = '20.12.2'
+      EXPECTED_NODEJS_VERSION = '22.12.0'
       EXPECTED_POSTGRESQL_VERSION = GDK::Postgresql.target_version.to_s
       EXPECTED_REDIS_VERSION = GDK::Redis.target_version.to_s
 
@@ -20,6 +20,9 @@ module GDK
       end
 
       def check_all
+        # We need to refresh PATH to check binaries in newly added directories.
+        GDK::Dependencies.refresh_env_path!
+
         check_mise_installed
         check_ruby_version
         check_nodejs_version

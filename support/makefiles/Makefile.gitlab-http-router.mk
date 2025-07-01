@@ -23,7 +23,7 @@ gitlab-http-router-npm-install: gitlab-http-router-asdf-install
 	@echo "${DIVIDER}"
 	@echo "Performing npm steps for ${gitlab_http_router_dir}"
 	@echo "${DIVIDER}"
-	$(Q)cd ${gitlab_http_router_dir} && npm install
+	$(Q)support/asdf-exec ${gitlab_http_router_dir} npm install
 
 .PHONY: gitlab-http-router-asdf-install
 gitlab-http-router-asdf-install:

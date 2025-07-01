@@ -13,10 +13,6 @@ asdf_update() {
   if ! asdf_install_update_plugins; then
     error "Failed to update some asdf plugins." >&2
   fi
-
-  if ! asdf_update_tools; then
-    error "Failed to update some asdf tools." >&2
-  fi
 }
 
 mise_update() {

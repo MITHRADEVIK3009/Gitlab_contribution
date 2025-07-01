@@ -34,7 +34,7 @@ RSpec.describe GDK::ToolVersionsUpdater do
       allow(updater).to receive(:install_tools)
       allow(updater).to receive(:cleanup)
 
-      allow(updater).to receive(:http_get).with(gitlab_url).and_return("nodejs 20.12.2\nruby 3.3.7 3.2.4\nrust 1.73.0")
+      allow(updater).to receive(:http_get).with(gitlab_url).and_return("nodejs 22.12.0\nruby 3.3.7 3.2.4\nrust 1.73.0")
       allow(updater).to receive(:http_get).with(gitlab_shell_url).and_return("ruby 3.3.0\ngolang 1.24.1")
       allow(updater).to receive(:http_get).with(gitaly_url).and_return("# Tool versions used by Gitaly\ngolang 1.23.6\nruby 3.3.7")
 
@@ -58,7 +58,7 @@ RSpec.describe GDK::ToolVersionsUpdater do
         expected_content = <<~CONTENT
           golang 1.23.6 1.24.1
           ruby 3.3.7 3.2.4 3.3.0
-          nodejs 20.12.2
+          nodejs 22.12.0
           rust 1.73.0
           markdownlint-cli2 0.17.1
           vale 3.9.3

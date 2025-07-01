@@ -4,6 +4,7 @@ module Mutations
   module Vulnerabilities
     class BulkConfirm < BaseMutation
       graphql_name 'VulnerabilitiesConfirm'
+      authorize :admin_vulnerability
 
       argument :vulnerability_ids,
         [::Types::GlobalIDType[::Vulnerability]],

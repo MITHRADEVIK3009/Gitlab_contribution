@@ -35,7 +35,7 @@ RSpec.describe Vulnerabilities::StateTransition, type: :model, feature_category:
     it { is_expected.to validate_length_of(:comment).is_at_most(50_000) }
 
     it "is expected to validate that :to_state differs from :from_state" do
-      subject.from_state = subject.to_state
+      subject.from_state = subject.to_state = :detected
 
       expect(subject).to be_invalid
       expect do
@@ -53,6 +53,14 @@ RSpec.describe Vulnerabilities::StateTransition, type: :model, feature_category:
       it 'does not fail the validation' do
         subject.from_state = subject.to_state = :dismissed
         subject.dismissal_reason = 'acceptable_risk'
+
+        expect(subject).to be_valid
+      end
+    end
+
+    context 'when transitioning from confirmed to confirmed' do
+      it 'is valid' do
+        subject.from_state = subject.to_state = :confirmed
 
         expect(subject).to be_valid
       end

@@ -25,6 +25,7 @@ module Vulnerabilities
 
     def to_state_and_from_state_differ
       return if to_state&.to_sym == :dismissed
+      return if to_state&.to_sym == :confirmed
 
       errors.add(:to_state, "must not be the same as from_state") if to_state == from_state
     end

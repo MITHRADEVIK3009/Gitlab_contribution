@@ -32,7 +32,7 @@ module Vulnerabilities
     end
 
     def vulnerabilities_to_update(ids)
-      Vulnerability.id_in(ids).with_projects
+      Vulnerability.id_in(ids)
     end
 
     def update_support_tables(vulnerabilities, db_attributes)
@@ -72,14 +72,13 @@ module Vulnerabilities
     end
 
     def transition_attributes_for(vulnerability_attrs)
-      vulnerability_attrs.map do |id, from_state, project_id, _namespace_id|
+      vulnerability_attrs.map do |id, state, _, _|
         {
           vulnerability_id: id,
-          from_state: from_state,
+          from_state: state,
           to_state: :confirmed,
           comment: comment,
           author_id: user.id,
-          project_id: project_id,
           created_at: now,
           updated_at: now
         }

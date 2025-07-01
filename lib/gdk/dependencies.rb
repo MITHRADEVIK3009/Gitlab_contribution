@@ -5,6 +5,24 @@ module GDK
   module Dependencies
     MissingDependency = Class.new(StandardError)
 
+    # Updates ENV["PATH"] with the current mise tool paths.
+    #
+    # This ensures the Ruby process can access newly installed tools
+    # without requiring a restart.
+    def self.refresh_env_path!
+      return unless mise_available?
+
+      sh = GDK::Shellout
+        .new('mise', 'exec', '--', 'printenv', 'PATH')
+        .execute(display_output: false)
+
+      raise "Command failed: #{sh.command}" unless sh.success?
+
+      ENV['PATH'] = sh.read_stdout
+
+      nil
+    end
+
     # Is Homebrew available?
     #
     # @return boolean

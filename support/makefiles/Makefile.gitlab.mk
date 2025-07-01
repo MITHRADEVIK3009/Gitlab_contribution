@@ -31,6 +31,8 @@ ifeq ($(asdf_opt_out),false)
 	@echo "${DIVIDER}"
 	@echo "Installing asdf tools from ${gitlab_dir}/.tool-versions"
 	@echo "${DIVIDER}"
+	# Install nodejs first to ensure it's available for tools which depend on it.
+	$(Q)cd ${gitlab_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_dir}/.tool-versions" $(ASDF_INSTALL) nodejs
 	$(Q)cd ${gitlab_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_dir}/.tool-versions" $(ASDF_INSTALL)
 else ifeq ($(mise_enabled),true)
 	@echo

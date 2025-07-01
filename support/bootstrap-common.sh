@@ -65,13 +65,6 @@ ensure_line_in_file() {
   grep -qxF "$1" "$2" || echo "$1" >> "$2"
 }
 
-asdf_update_tools() {
-  # Install all tools specified in .tool-versions
-  bash -c "MAKELEVEL=0 asdf install"
-
-  return $?
-}
-
 ensure_gdk_in_default_gems() {
   if ( ! asdf_enabled ) && ( ! mise_enabled ); then
     return 0

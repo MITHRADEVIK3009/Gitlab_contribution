@@ -14,7 +14,8 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
 
   before do
     sh = gdk_shellout_double(run: git_email)
-    allow_gdk_shellout_command(%w[git config --get user.email]).and_return(sh)
+    allow_gdk_shellout_command(%w[git config --get-all user.email]).and_return(sh)
+    allow_gdk_shellout_command(%w[git config --get-all user.email], chdir: GDK.config.gitlab.dir).and_return(sh)
     sh = gdk_shellout_double(read_stdout: profile_output)
     allow(sh).to receive(:execute).and_return(sh)
     allow_gdk_shellout_command(%w[profiles status -type enrollment]).and_return(sh)

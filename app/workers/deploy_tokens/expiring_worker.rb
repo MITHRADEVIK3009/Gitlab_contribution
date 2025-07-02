@@ -85,7 +85,7 @@ module DeployTokens
 
         users.each do |user|
           with_context(user: user) do
-            notification_service.deploy_token_about_to_expire_email(
+            notification_service.deploy_token_about_to_expire(
               user,
               deploy_token.name,
               project,

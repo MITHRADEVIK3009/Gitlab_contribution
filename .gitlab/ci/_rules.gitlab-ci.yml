@@ -52,6 +52,8 @@
   - "Vagrantfile"
   - "gitlab-openldap/**/*"
   - "vagrant/assets/**/*"
+  - "GITLAB_HTTP_ROUTER_VERSION"
+  - "GITLAB_TOPOLOGY_SERVICE_VERSION"
 
 .docs-changes: &docs-changes
   - "**/*.{md}"

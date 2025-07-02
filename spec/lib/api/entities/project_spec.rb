@@ -15,7 +15,7 @@ RSpec.describe ::API::Entities::Project do
   subject(:json) { entity.as_json }
 
   context 'without project feature' do
-    before_all do
+    before do
       project.project_feature.destroy!
       project.reload
     end
@@ -33,6 +33,7 @@ RSpec.describe ::API::Entities::Project do
 
     before do
       allow(::ServiceDesk).to receive(:enabled?).with(project).and_return(true)
+      stub_incoming_email_setting(enabled: true, address: "incoming+%{key}@example.com")
     end
 
     context 'when a user can admin issues' do

@@ -35,6 +35,21 @@ RSpec.describe "Mutation.vulnerabilitiesConfirm", feature_category: :vulnerabili
       project.add_maintainer(current_user)
     end
 
+    context "when confirm_multiple_vulnerabilities feature flag is disabled" do
+      before do
+        stub_licensed_features(security_dashboard: true)
+        stub_feature_flags(confirm_multiple_vulnerabilities: false)
+      end
+
+      it "returns early without confirming vulnerabilities" do
+        post_graphql_mutation(mutation, current_user: current_user)
+
+        expect(vulnerability_1.reload).not_to be_confirmed
+        expect(vulnerability_2.reload).not_to be_confirmed
+        expect(mutation_response).to be_nil
+      end
+    end
+
     context "when security_dashboard is disabled" do
       before do
         stub_licensed_features(security_dashboard: false)

@@ -23,6 +23,8 @@ module Mutations
         description: 'Vulnerabilities after state change.'
 
       def resolve(vulnerability_ids: [], comment: nil)
+        return if Feature.disabled?(:confirm_multiple_vulnerabilities, current_user)
+
         ids = vulnerability_ids.map(&:model_id).uniq
 
         response = ::Vulnerabilities::BulkConfirmService.new(

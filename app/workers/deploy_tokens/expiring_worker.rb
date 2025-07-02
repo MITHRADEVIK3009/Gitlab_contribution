@@ -23,6 +23,8 @@ module DeployTokens
     end
 
     def perform(*args)
+      return unless Feature.enabled?(:deploy_token_expiring_notifications, Feature.current_request)
+
       @runtime_limiter = Gitlab::Metrics::RuntimeLimiter.new(MAX_RUNTIME)
 
       notification_intervals.each do |interval|

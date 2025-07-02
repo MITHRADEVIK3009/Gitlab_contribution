@@ -395,15 +395,15 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :system_access do
         end
       end
 
-      context 'when iteration runs over time limit' do
-        before do
-          allow(worker).to receive(:over_time?).and_return(false, false, true)
-        end
+        context 'when iteration runs over time limit' do
+          before do
+            allow(worker).to receive(:over_time?).and_return(false, false, true)
+          end
 
-        it 'updates all tokens in accessible batches and requeues the job' do
-          expect(described_class).to receive(:perform_in).with(described_class::REQUEUE_DELAY)
+          it 'updates all tokens in accessible batches and requeues the job' do
+            expect(described_class).to receive(:perform_in).with(described_class::REQUEUE_DELAY)
 
-          worker.perform
+            worker.perform
 
           expiring_deploy_tokens.first(2).each do |token|
             token.reload

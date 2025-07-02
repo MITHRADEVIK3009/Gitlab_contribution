@@ -67,7 +67,7 @@ RSpec.describe PersonalAccessToken, feature_category: :system_access do
     let(:personal_access_token) { build(:personal_access_token, user: user) }
 
     context 'with max token lifetime configured' do
-      let(:instance_level_pat_expiration_policy) { 30 }
+      let(:instance_level_pat_expiration_policy) { ::PersonalAccessToken.max_expiration_lifetime_in_days - 30 }
       let(:instance_level_max_expiration_date) { Date.current + instance_level_pat_expiration_policy }
 
       before do
@@ -89,6 +89,22 @@ RSpec.describe PersonalAccessToken, feature_category: :system_access do
       context 'when the feature is licensed' do
         before do
           stub_licensed_features(personal_access_token_expiration_policy: true)
+        end
+
+        context 'when max_personal_access_token_lifetime application setting is greater than ' \
+          '::PersonalAccessToken.max_expiration_lifetime_in_days' do
+          let(:instance_level_pat_expiration_policy) { ::PersonalAccessToken.max_expiration_lifetime_in_days + 30 }
+          let(:instance_level_max_expiration_date) { Date.current + instance_level_pat_expiration_policy }
+
+          before do
+            stub_ee_application_setting(max_personal_access_token_lifetime: instance_level_pat_expiration_policy)
+          end
+
+          context 'when the user does not belong to a managed group' do
+            it_behaves_like 'PAT expiry rules are enforced' do
+              let(:max_expiration_date) { instance_level_max_expiration_date }
+            end
+          end
         end
 
         context 'when the user does not belong to a managed group' do

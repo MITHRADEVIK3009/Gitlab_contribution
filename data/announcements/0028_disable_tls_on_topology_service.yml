@@ -1,0 +1,6 @@
+---
+header: Disable TLS on Topology Service by default
+body: |
+  GDK has been updated to disable TLS on Topology Service by default.
+
+  If you run into any issues or have feedback, please share them here: <https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2789>.

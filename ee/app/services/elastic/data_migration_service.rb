@@ -92,7 +92,7 @@ module Elastic
 
         migrations_from_index_hash = load_migrations_from_index
         migrations(exclude_skipped: true).select do |migration|
-          !!migrations_from_index_hash[migration.version]&.dig('_source', 'completed')
+          !migrations_from_index_hash[migration.version]&.dig('completed')
         end
       end
 

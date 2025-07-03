@@ -31,7 +31,9 @@ This guide will help you set up a local copy of Duo Workflow, within the GDK env
 Follow these instructions if you are developing Duo Workflow in [Local (IDE) Execution](https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/duo_workflow/#with-local-ide-execution).
 
 1. Clone the Ultimate, Duo-enabled project in VS Code.
-   1. The project added by the `gitlab:duo:setup` script is located at `$GDK_BASE_URL/gitlab-duo/test`.
+   1. The project added by the `gitlab:duo:setup` Rake task is located at `$GDK_BASE_URL/gitlab-duo/test` or can be cloned manually. 
+   
+      **Important**: Run `git remote -v` to verify the remote origin uses `http` (not `https` or `ssh`). The Duo Workflow extension with GDK auth only works with `http`.
    1. Tip 1: to avoid issues related to switching between GitLab.com and GDK
       auth in VS Code, create a new [VS Code profile](https://code.visualstudio.com/docs/configure/profiles) and log into
       the GitLab Workflow extension at the GDK URL in the new profile.

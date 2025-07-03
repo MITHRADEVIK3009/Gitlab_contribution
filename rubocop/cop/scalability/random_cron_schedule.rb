@@ -21,14 +21,8 @@ module RuboCop
       #     cron: '0 * * * *'
       #   }
       #
-      #   class MyWorker
-      #     include ApplicationWorker
-      #     include Gitlab::Scheduling::ScheduleWithinWorker
-      #
-      #     def perform
-      #       # runtime jitter logic goes here
-      #     end
-      #   end
+      #   # See:
++     #   # https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/workers/gitlab/scheduling/schedule_within_worker.rb
       class RandomCronSchedule < RuboCop::Cop::Base
         MSG = "Avoid randomized cron expressions. This can lead to missed executions. " \
           "Use Gitlab::Scheduling::ScheduleWithinWorker if you want to add random jitter. " \

@@ -145,7 +145,7 @@ export default {
       const isFilteringByGroup = Boolean(
         this.search.filters.find((f) => f.type === PARAM_KEY_GROUP),
       );
-      const notExclusive = !isFilteringByProject && !isFilteringByProject;
+      const notExclusive = !isFilteringByProject && !isFilteringByGroup;
 
       const tokens = [];
       // Add tokens one at a time, to allow for exclusive options
@@ -173,6 +173,7 @@ export default {
             });
           },
           defaultGroups: [],
+          skipIdPrefix: true,
         });
       }
       tokens.push(pausedTokenConfig);

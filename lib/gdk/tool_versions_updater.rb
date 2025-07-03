@@ -19,6 +19,8 @@ module GDK
     def run
       return skip_message unless should_update?
 
+      update_mise! if GDK::Dependencies.mise_available?
+
       tool_versions = collect_tool_versions
       configure_env(tool_versions)
       write_combined_file(tool_versions)
@@ -35,6 +37,12 @@ module GDK
 
     def skip_message
       GDK::Output.info('Skipping tool versions update since neither mise nor asdf is enabled')
+    end
+
+    def update_mise!
+      sh = GDK::Shellout.new(%w[mise self-update -y]).execute(display_error: false)
+
+      GDK::Output.info('mise self-update failed but this is expected') if !sh.success? && sh.read_stderr.include?('installed via a package manager')
     end
 
     def collect_tool_versions

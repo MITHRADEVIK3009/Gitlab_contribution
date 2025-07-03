@@ -32,6 +32,7 @@ RSpec.describe GDK::ToolVersionsUpdater do
 
       allow(updater).to receive(:git_fetch_version_files)
       allow(updater).to receive(:install_tools)
+      allow(updater).to receive(:update_mise!)
       allow(updater).to receive(:cleanup)
 
       allow(updater).to receive(:http_get).with(gitlab_url).and_return("nodejs 22.12.0\nruby 3.3.7 3.2.4\nrust 1.73.0")

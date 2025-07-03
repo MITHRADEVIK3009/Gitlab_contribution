@@ -177,8 +177,8 @@ module GDK
     def self.team_member?
       return @team_member if defined?(@team_member)
 
-      @team_member = Shellout.new(%w[git config --get user.email])
-              .run.include?('@gitlab.com')
+      @team_member = git_emails.include?('@gitlab.com') ||
+        git_emails(dir: GDK.config.gitlab.dir).include?('@gitlab.com')
 
       return @team_member if @team_member
 
@@ -237,6 +237,13 @@ module GDK
       event_payload[:extras] = extras unless extras.empty?
 
       client.track("Custom #{metric}", event_payload)
+    end
+
+    def self.git_emails(dir: GDK.config.gdk_root)
+      return "" unless Dir.exist?(dir)
+
+      Shellout.new(%w[git config --get-all user.email], chdir: dir)
+              .run
     end
 
     # To reduce noise skip long backtraces for all system call errors like "connection refused".

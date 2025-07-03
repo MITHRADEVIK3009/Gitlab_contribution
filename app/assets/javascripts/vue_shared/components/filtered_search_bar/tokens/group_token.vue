@@ -49,10 +49,9 @@ export default {
     },
     fetchGroupsBySearchTerm(search) {
       this.loading = true;
-
-      if (this.config.fetchGroups) {
+      if (Object.hasOwn(this.config, 'fetchGroups')) {
         this.config
-          .fetchGroups(this, search)
+          .fetchGroups(search)
           .then((response) => {
             this.groups = response.data.groups.nodes;
           })
@@ -79,7 +78,7 @@ export default {
       return undefined;
     },
     getValue(group) {
-      return group.fullPath;
+      return group.name;
     },
     displayValue(group) {
       const prefix = this.config.skipIdPrefix
@@ -115,7 +114,7 @@ export default {
     <template #suggestions-list="{ suggestions }">
       <gl-filtered-search-suggestion
         v-for="group in suggestions"
-        :key="group.id"
+        :key="displayValue(group)"
         :value="getValue(group)"
       >
         {{ group.fullName }}

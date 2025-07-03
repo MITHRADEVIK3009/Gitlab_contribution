@@ -247,8 +247,7 @@ export const fromSearchToVariables = ({
   filterVariables.tagList = queryObj[PARAM_KEY_TAG];
   [filterVariables.versionPrefix] = queryObj[PARAM_KEY_VERSION] || [];
   [filterVariables.creator] = queryObj[PARAM_KEY_CREATOR] || [];
-  [filterVariables.group] = queryObj[PARAM_KEY_GROUP] || [];
-  [filterVariables.project] = queryObj[PARAM_KEY_PROJECT] || [];
+  [filterVariables.ownerFullPath] = queryObj[PARAM_KEY_GROUP] || queryObj[PARAM_KEY_PROJECT] || [];
 
   if (queryObj[PARAM_KEY_PAUSED]) {
     filterVariables.paused = parseBoolean(queryObj[PARAM_KEY_PAUSED]);

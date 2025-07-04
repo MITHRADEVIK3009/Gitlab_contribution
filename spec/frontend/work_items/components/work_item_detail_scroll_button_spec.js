@@ -43,7 +43,7 @@ describe('WorkItemDetailScrollButton', () => {
     expect(wrapper.vm.showButtons).toBe(true);
   });
 
-  it('buttons should hide after timeout if mouse not hovering on buttons', async () => {
+  it('buttons should hide after timeout if mouse not hovering on buttons', () => {
       jest.useFakeTimers();
     wrapper.vm.handleScroll();
     expect(setTimeout).toHaveBeenCalledTimes(1);

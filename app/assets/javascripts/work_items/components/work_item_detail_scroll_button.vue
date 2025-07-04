@@ -1,31 +1,3 @@
-<template>
-  <div v-if="showButtons" class="scrollContainer" ref="scrollButtonsContainer">
-    <gl-button
-      id="scrollToTopBtn"
-      @click="scrollToTop"
-      @mouseenter="handleMouseEnterTop"
-      @mouseleave="handleMouseLeaveTop"
-      aria-label="Scroll to top"
-
-    >
-      ↑
-    </gl-button>
-
-    <div class="scrollText">Scroll</div>
-
-    <gl-button
-      id="scrollToBottomBtn"
-      @click="scrollToBottom"
-      @mouseenter="handleMouseEnterBottom"
-      @mouseleave="handleMouseLeaveBottom"
-      aria-label="Scroll to bottom"
-
-    >
-      ↓
-    </gl-button>
-  </div>
-</template>
-
 <script>
 import { GlButton } from '@gitlab/ui';
 
@@ -36,12 +8,23 @@ export default {
   },
   data() {
     return {
-      isScrolling: false,
       isHoveringTop: false,
       isHoveringBottom: false,
       showButtons: false,
       scrollTimeout: null,
     };
+  },
+  mounted() {
+    const storedVisibility = localStorage.getItem('scrollButtonsVisible');
+    if (storedVisibility === 'true') {
+      this.showButtons = true;
+    }
+    window.addEventListener('scroll', this.handleScroll);
+    document.addEventListener('click', this.handleDocumentClick);
+  },
+  destroyed() {
+    window.removeEventListener('scroll', this.handleScroll);
+    document.removeEventListener('click', this.handleDocumentClick);
   },
   methods: {
     scrollToTop() {
@@ -87,26 +70,43 @@ export default {
       this.handleScroll();
     },
     handleDocumentClick(event) {
-      if (this.$refs.scrollButtonsContainer && !this.$refs.scrollButtonsContainer.contains(event.target)) {
+      if (
+        this.$refs.scrollButtonsContainer &&
+        !this.$refs.scrollButtonsContainer.contains(event.target)
+      ) {
         this.showButtons = false;
         localStorage.removeItem('scrollButtonsVisible');
       }
     },
   },
-  mounted() {
-    const storedVisibility = localStorage.getItem('scrollButtonsVisible');
-    if (storedVisibility === 'true') {
-      this.showButtons = true;
-    }
-    window.addEventListener('scroll', this.handleScroll);
-    document.addEventListener('click', this.handleDocumentClick);
-  },
-  destroyed() {
-    window.removeEventListener('scroll', this.handleScroll);
-    document.removeEventListener('click', this.handleDocumentClick);
-  },
 };
 </script>
+
+<template>
+  <div v-if="showButtons" ref="scrollButtonsContainer" class="scrollContainer">
+    <gl-button
+      id="scrollToTopBtn"
+      :aria-label="__(`Scroll to top`)"
+      @click="scrollToTop"
+      @mouseenter="handleMouseEnterTop"
+      @mouseleave="handleMouseLeaveTop"
+    >
+      ↑
+    </gl-button>
+
+    <div class="scrollText">{{ __("Scroll") }}</div>
+
+    <gl-button
+      id="scrollToBottomBtn"
+      :aria-label="__(`Scroll to bottom`)"
+      @click="scrollToBottom"
+      @mouseenter="handleMouseEnterBottom"
+      @mouseleave="handleMouseLeaveBottom"
+    >
+      ↓
+    </gl-button>
+  </div>
+</template>
 
 <style scoped>
 .scrollContainer {

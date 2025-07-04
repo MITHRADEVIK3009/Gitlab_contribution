@@ -36,6 +36,7 @@ WORKDIR $WORKSPACE_DIR_NAME
 
 USER ${WORKSPACE_USER}
 
+ARG GITLAB_ROOT_PASSWORD=5iveL!fe
 COPY --chown=${WORKSPACE_USER} bootstrap-remote-development-image.sh /tmp
 RUN bash /tmp/bootstrap-remote-development-image.sh
 

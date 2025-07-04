@@ -1125,6 +1125,42 @@ RSpec.shared_examples 'uploads a package file' do
           end
         end
       end
+
+      context 'with empty files' do
+        context 'with empty conaninfo.txt file' do
+          let(:file_name) { 'conaninfo.txt' }
+          let(:params) { { file: temp_file(file_name, content: '') } }
+
+          it 'adds newline to empty conaninfo.txt for S3 compatibility' do
+            expect { subject }
+              .to change { project.packages.count }.by(1)
+              .and change { Packages::PackageFile.count }.by(1)
+
+            expect(response).to have_gitlab_http_status(:ok)
+
+            package_file = project.packages.last.package_files.reload.last
+            expect(package_file.file_name).to eq('conaninfo.txt')
+            expect(package_file.file.read).to eq("\n")
+          end
+        end
+
+        context 'with empty non-conaninfo.txt file' do
+          let(:file_name) { 'conanmanifest.txt' }
+          let(:params) { { file: temp_file(file_name, content: '') } }
+
+          it 'does not add newline to empty non-conaninfo.txt files' do
+            expect { subject }
+              .to change { project.packages.count }.by(1)
+              .and change { Packages::PackageFile.count }.by(1)
+
+            expect(response).to have_gitlab_http_status(:ok)
+
+            package_file = project.packages.last.package_files.reload.last
+            expect(package_file.file_name).to eq('conanmanifest.txt')
+            expect(package_file.file.read).to eq('')
+          end
+        end
+      end
     end
   end
 

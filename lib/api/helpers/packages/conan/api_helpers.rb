@@ -236,6 +236,29 @@ module API
 
             current_package = find_or_create_package
 
+            # S3 cannot handle zero-byte conaninfo.txt files, so we add a newline to ensure the file can be uploaded
+            # This prevents Conan from treating the package as corrupted when downloading
+            if params[:file].empty_size? && params[:file].original_filename == 'conaninfo.txt'
+              Gitlab::AppLogger.info(
+                message: "Conan empty conaninfo.txt file detected, adding newline for S3 compatibility",
+                file_name: params[:file].original_filename,
+                project_id: project.id,
+                original_size: params[:file].size
+              )
+
+              temp_file = Tempfile.new('conan_empty_file')
+              temp_file.write("\n")
+              temp_file.rewind
+              params[:file] = UploadedFile.new(temp_file.path, filename: params[:file].original_filename)
+              temp_file.close
+
+              Gitlab::AppLogger.info(
+                message: "Conan empty conaninfo.txt file workaround applied",
+                file_name: params[:file].original_filename,
+                new_size: params[:file].size
+              )
+            end
+
             track_push_package_event unless params[:file].empty_size?
 
             service_response = create_package_file_with_type(file_type, current_package)

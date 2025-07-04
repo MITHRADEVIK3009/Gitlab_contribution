@@ -116,7 +116,13 @@ module GDK
 
       def gdk_doctor
         output = GDK::OutputBuffered.new
-        GDK::Command::Doctor.new(out: output).run
+
+        begin
+          GDK::Command::Doctor.new(out: output).run
+        rescue UserInteractionRequired
+          # Swallow exception to prevent early exit
+        end
+
         redact_home(output.dump.chomp)
       end
 

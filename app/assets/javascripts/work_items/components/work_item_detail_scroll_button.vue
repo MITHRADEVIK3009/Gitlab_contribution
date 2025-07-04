@@ -94,7 +94,7 @@ export default {
       ↑
     </gl-button>
 
-    <div class="scrollText">{{ __("Scroll") }}</div>
+    <div class="scrollText">{{ __('Scroll') }}</div>
 
     <gl-button
       id="scrollToBottomBtn"

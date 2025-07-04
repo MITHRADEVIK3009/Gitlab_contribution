@@ -54724,6 +54724,9 @@ msgstr ""
 msgid "Screenshot must be less than 1 MB."
 msgstr ""
 
+msgid "Scroll"
+msgstr ""
+
 msgid "Scroll down"
 msgstr ""
 

@@ -9,3 +9,5 @@ HELP @gitlab-org/maintainers/gitlab-development-kit @gitlab-org/maintainers/gitl
 README.md @gitlab-org/maintainers/gitlab-development-kit @gitlab-org/maintainers/gitlab-development-kit/documentation
 /support/gdk-in-a-box/ @leetickett-gitlab @gitlab-org/maintainers/gitlab-development-kit
 /.gitlab/analytics/ @leetickett-gitlab @gitlab-org/maintainers/gitlab-development-kit
+GITLAB_HTTP_ROUTER_VERSION @gitlab-com/gl-infra/tenant-scale/cells-infrastructure @gitlab-org/maintainers/gitlab-development-kit
+GITLAB_TOPOLOGY_SERVICE_VERSION @gitlab-com/gl-infra/tenant-scale/cells-infrastructure @gitlab-org/maintainers/gitlab-development-kit

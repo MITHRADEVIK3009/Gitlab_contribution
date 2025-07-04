@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import WorkItemDetailScrollButton from '~/work_items/components/work_item_detail_scroll_button.vue';
 
 describe('WorkItemDetailScrollButton', () => {
@@ -43,11 +44,13 @@ describe('WorkItemDetailScrollButton', () => {
   });
 
   it('buttons should hide after timeout if mouse not hovering on buttons', async () => {
+      jest.useFakeTimers();
     wrapper.vm.handleScroll();
     expect(setTimeout).toHaveBeenCalledTimes(1);
     expect(wrapper.vm.showButtons).toBe(true);
     jest.advanceTimersByTime(1300);
     expect(wrapper.vm.showButtons).toBe(false);
     expect(localStorage.getItem('scrollButtonsVisible')).toBeNull();
+       jest.useRealTimers();
   });
 });

@@ -180,12 +180,19 @@ export default {
       isGroup: isGroup(this.namespaceType),
     });
 
-    const yamlEditorValue = this.existingPolicy
-      ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
-      : newPolicyYaml;
+        let yamlEditorValue;
 
-    const { policy, parsingError } = createPolicyObject(yamlEditorValue);
+try {
+  yamlEditorValue = this.existingPolicy
+    ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
+    : newPolicyYaml;
+} catch (error) {
+  // Fallback YAML value
+  yamlEditorValue = `type: scan_execution_policy\nname: fallback-policy\nrules: []\nactions: []\n`;
 
+  // Logging
+  console.error('Failed to convert policy to YAML:', error);
+}
     return {
       errors: { action: [] },
       isExpanded: false,

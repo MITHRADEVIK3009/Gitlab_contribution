@@ -77,6 +77,8 @@ RSpec.describe CellManager do
                 ca_file: #{GDK.config.gitlab.cell.topology_service_client.ca_file}
                 private_key_file: #{GDK.config.gitlab.cell.topology_service_client.private_key_file}
                 certificate_file: #{GDK.config.gitlab.cell.topology_service_client.certificate_file}
+                tls:
+                  enabled: false
             rails:
               port: #{GDK.config.port}
               hostname: #{GDK.config.hostname}
@@ -106,6 +108,8 @@ RSpec.describe CellManager do
                 ca_file: other ca_file
                 private_key_file: #{GDK.config.gitlab.cell.topology_service_client.private_key_file}
                 certificate_file: #{GDK.config.gitlab.cell.topology_service_client.certificate_file}
+                tls:
+                  enabled: false
             rails:
               port: #{GDK.config.port}
               hostname: #{GDK.config.hostname}
@@ -135,6 +139,8 @@ RSpec.describe CellManager do
                 ca_file: #{GDK.config.gitlab.cell.topology_service_client.ca_file}
                 private_key_file: #{GDK.config.gitlab.cell.topology_service_client.private_key_file}
                 certificate_file: #{GDK.config.gitlab.cell.topology_service_client.certificate_file}
+                tls:
+                  enabled: false
             rails:
               hostname: #{GDK.config.hostname}
               port: #{GDK.config.port}

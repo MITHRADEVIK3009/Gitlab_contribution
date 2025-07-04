@@ -686,7 +686,10 @@ module GDK
                   'address' => topology_service_client.address,
                   'ca_file' => topology_service_client.ca_file.to_s,
                   'certificate_file' => topology_service_client.certificate_file.to_s,
-                  'private_key_file' => topology_service_client.private_key_file.to_s
+                  'private_key_file' => topology_service_client.private_key_file.to_s,
+                  'tls' => {
+                    'enabled' => topology_service_client.tls.enabled
+                  }
                 }
               },
               'rails' => {
@@ -1291,6 +1294,9 @@ module GDK
           path(:ca_file) { config.gdk_root.join('gitlab-topology-service/tmp/certs/ca-cert.pem') }
           path(:private_key_file) { config.gdk_root.join('gitlab-topology-service/tmp/certs/client-key.pem') }
           path(:certificate_file) { config.gdk_root.join('gitlab-topology-service/tmp/certs/client-cert.pem') }
+          settings :tls do
+            bool(:enabled) { false }
+          end
         end
       end
     end

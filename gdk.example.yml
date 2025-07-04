@@ -129,6 +129,8 @@ gitlab:
       certificate_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-cert.pem"
       enabled: true
       private_key_file: "/home/git/gdk/gitlab-topology-service/tmp/certs/client-key.pem"
+      tls:
+        enabled: false
   default_branch: master
   dir: "/home/git/gdk/gitlab"
   gitaly_disable_request_limits: false

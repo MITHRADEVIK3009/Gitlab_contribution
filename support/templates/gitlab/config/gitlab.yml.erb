@@ -858,6 +858,8 @@ production: &base
       ca_file: <%= config.gitlab.cell.topology_service_client.ca_file %>
       private_key_file: <%= config.gitlab.cell.topology_service_client.private_key_file %>
       certificate_file: <%= config.gitlab.cell.topology_service_client.certificate_file %>
+      tls:
+        enabled: <%= config.gitlab.cell.topology_service_client.tls.enabled %>
   <%- end -%>
 
   gitlab_kas:

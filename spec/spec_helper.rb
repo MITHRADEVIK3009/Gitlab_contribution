@@ -198,3 +198,9 @@ def create_dummy_executable(name)
 
   path
 end
+
+def stub_rake_tasks(*tasks, success:, **args)
+  rake_double = instance_double(GDK::Execute::Rake, success?: success)
+  allow(GDK::Execute::Rake).to receive(:new).with(*tasks).and_return(rake_double)
+  allow(rake_double).to receive(:execute_in_gitlab).with(**args).and_return(rake_double)
+end

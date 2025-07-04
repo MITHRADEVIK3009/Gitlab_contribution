@@ -3,11 +3,14 @@
 # frozen_string_literal: true
 
 require 'socket'
+require 'fileutils'
 require_relative '../../lib/gdk'
 
 class SetupWorkspace
   ROOT_DIR = '/projects/gitlab-development-kit'
-  GDK_SETUP_FLAG_FILE = "#{ROOT_DIR}/.cache/.gdk_setup_complete".freeze
+  WORKSPACE_DIR_NAME = ENV.fetch('WORKSPACE_DIR_NAME') { File.join(Dir.home, 'workspace') }.freeze
+  BOOTSTRAPPED_GDK_DIR = ENV.fetch('BOOTSTRAPPED_GDK_DIR') { File.join(WORKSPACE_DIR_NAME, 'gitlab-development-kit') }.freeze
+  GDK_SETUP_FLAG_FILE = File.join(ROOT_DIR, '.cache', '.gdk_setup_complete').freeze
   BOOTSTRAP_SHELL_SCRIPT = "support/gitlab-remote-development/remote-development-gdk-bootstrap.sh"
 
   def initialize
@@ -21,10 +24,11 @@ class SetupWorkspace
     return GDK::Output.info(%(Nothing to do as we're not a GitLab Workspace.\n\n)) unless gitlab_workspace_context?
 
     if bootstrap_needed?
+      FileUtils.cp(File.join(BOOTSTRAPPED_GDK_DIR, 'gdk.yml'), ROOT_DIR)
+      configure_telemetry
       success, duration = execute_bootstrap
       create_flag_file if success
-      configure_telemetry
-
+      configure_license
       send_telemetry(success, duration) if allow_sending_telemetry?
     else
       GDK::Output.info("#{GDK_SETUP_FLAG_FILE} exists, GDK has already been bootstrapped.\n\nRemove the #{GDK_SETUP_FLAG_FILE} to re-bootstrap.")
@@ -63,16 +67,12 @@ class SetupWorkspace
     workspace_defaults = {
       'listen_address' => @ip_address.to_s,
       'gitlab.rails.hostname' => @url.to_s,
-      'gitlab.rails.https.enabled' => true,
-      'gitlab.rails.port' => 443,
       'gitlab_shell.skip_setup' => true,
       'gitaly.skip_setup' => true,
       'vite.enabled' => true,
       'vite.hot_module_reloading' => false,
       'webpack.enabled' => false,
-      'telemetry.environment' => 'remote-development',
-      'mise.enabled' => true,
-      'asdf.opt_out' => true
+      'telemetry.environment' => 'remote-development'
     }
 
     GDK.config.bury_multiple!(workspace_defaults)
@@ -90,6 +90,16 @@ class SetupWorkspace
     end
 
     GDK.config.save_yaml!
+  end
+
+  def configure_license
+    return GDK::Output.info('If you need Premium / Ultimate Features, please consider adding your license manually.') unless ENV['GITLAB_ACTIVATION_CODE']
+
+    task = GDK::Execute::Rake.new("gitlab:license:load[verbose]")
+    # TODO: Once we have Workspace specific documentation, add a doc link.
+    raise GDK::UserInteractionRequired, 'Please add your Premium / Ultimate license manually' unless task.execute_in_gitlab(display_output: true).success?
+
+    GDK::Output.success('License Activation Code set up.')
   end
 
   def configure_telemetry

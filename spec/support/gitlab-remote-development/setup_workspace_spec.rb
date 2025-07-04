@@ -34,6 +34,7 @@ RSpec.describe SetupWorkspace do
 
     allow(GDK::Telemetry).to receive(:update_settings).and_call_original
     allow(GDK::Telemetry).to receive(:send_telemetry)
+    stub_copy_initial_config
   end
 
   describe '#run', :hide_output do
@@ -44,6 +45,7 @@ RSpec.describe SetupWorkspace do
         expect(GDK::Output).to receive(:info).with(%(Nothing to do as we're not a GitLab Workspace.\n\n))
         expect(Process).not_to receive(:spawn)
         expect(GDK.config).not_to receive(:save_yaml!)
+        expect(FileUtils).not_to receive(:cp)
         workspace.run
       end
     end
@@ -68,10 +70,31 @@ RSpec.describe SetupWorkspace do
           workspace.run
         end
 
+        it 'copies the default config from the image' do
+          expect(FileUtils).to receive(:cp).with(File.join(SetupWorkspace::BOOTSTRAPPED_GDK_DIR, 'gdk.yml'), SetupWorkspace::ROOT_DIR)
+          workspace.run
+        end
+
         it 'saves the new configuration and the telemetry configuration' do
           expect(GDK.config).to receive(:save_yaml!).twice
 
           workspace.run
+        end
+
+        context 'when GITLAB_ACTIVATION_CODE is present' do
+          it 'loads the license' do
+            stub_env('GITLAB_ACTIVATION_CODE', 'test')
+            stub_rake_tasks('gitlab:license:load[verbose]', success: true, display_output: true)
+            workspace.run
+
+            expect(GDK::Output).to have_received(:success).with('License Activation Code set up.')
+          end
+
+          it 'raises GDK::UserInteractionRequired if the license is invalid' do
+            stub_env('GITLAB_ACTIVATION_CODE', 'invalid_test')
+            stub_rake_tasks('gitlab:license:load[verbose]', success: false, display_output: true)
+            expect { workspace.run }.to raise_error(GDK::UserInteractionRequired, 'Please add your Premium / Ultimate license manually')
+          end
         end
 
         context 'when the bootstrap script fails' do
@@ -201,6 +224,11 @@ RSpec.describe SetupWorkspace do
 
           workspace.run
         end
+
+        it 'does not copy the initial config from the image' do
+          expect(FileUtils).not_to receive(:cp).with(File.join(SetupWorkspace::BOOTSTRAPPED_GDK_DIR, 'gdk.yml'), SetupWorkspace::ROOT_DIR)
+          workspace.run
+        end
       end
     end
   end
@@ -221,5 +249,12 @@ RSpec.describe SetupWorkspace do
 
   def stub_save_config
     allow(GDK.config).to receive(:save_yaml!)
+  end
+
+  def stub_copy_initial_config(raise: false)
+    cp_mock = allow(FileUtils).to receive(:cp).with(File.join(SetupWorkspace::BOOTSTRAPPED_GDK_DIR, 'gdk.yml'), SetupWorkspace::ROOT_DIR)
+    return unless raise
+
+    cp_mock.and_raise(StandardError)
   end
 end

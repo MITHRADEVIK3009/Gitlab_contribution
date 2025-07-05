@@ -128,3 +128,33 @@ packages-cleanup:
     - gem install gitlab --no-document --version 4.19.0
   script:
     - support/package-cleanup
+
+export-database:
+  extends:
+    - .rules:compile-binary
+  image: $VERIFY_IMAGE_MAIN
+  stage: build
+  needs: []
+  tags:
+    - saas-linux-large-amd64
+  variables:
+    TOOL_VERSION_MANAGER: mise
+    GIT_STRATEGY: none
+  script:
+    - cd /home/gdk/gdk
+    - git fetch
+    - git checkout $CI_COMMIT_REF_NAME
+    - git show HEAD
+    - gem install gitlab-sdk sentry-ruby zeitwerk tty-spinner
+    - gdk start postgresql
+    - sleep 5
+    - pg_isready -t 60 --host=$(pwd)/postgresql --port=5432
+    - pg_dumpall --host=$(pwd)/postgresql --port=5432 > postgres.sql
+    - tar czf gdk_preseeded_db.tar.gz postgres.sql repositories
+    - support/package-helper gdk_preseeded_db upload
+    - mv gdk_preseeded_db.tar.gz $CI_PROJECT_DIR
+  artifacts:
+    expire_in: 7 days
+    when: always
+    paths:
+      - gdk_preseeded_db.tar.gz

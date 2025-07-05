@@ -61,7 +61,7 @@ module GDK
     end
 
     def upload_package
-      create_package
+      create_package unless package_name == 'gdk_preseeded_db'
 
       base_uri = "#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}"
 
@@ -91,7 +91,7 @@ module GDK
         return
       end
 
-      return GDK::Output.success("No changes detected in #{project_path}, skipping package download and extraction.") if current_commit_sha == stored_commit_sha
+      return GDK::Output.success("No changes detected in #{project_path}, skipping package download and extraction.") if current_commit_sha == stored_commit_sha && package_name != 'gdk_preseeded_db'
 
       uri = URI.parse("#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}/#{package_version}/#{File.basename(package_path)}")
       GDK::Output.info("Downloading package from #{uri}")
@@ -111,6 +111,8 @@ module GDK
 
       File.write(package_path, response.body)
       GDK::Output.success("Package downloaded successfully to #{package_path}")
+
+      return package_path if package_name == 'gdk_preseeded_db'
 
       @download_paths.each { |path| extract_package(path) }
 

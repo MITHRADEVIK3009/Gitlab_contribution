@@ -1,19 +1,34 @@
 # frozen_string_literal: true
 
 require 'fileutils'
+require 'net/http'
 
 module GDK
   module Command
     # Handles `gdk reset-data` command execution
     class ResetData < BaseCommand
-      def run(_ = [])
+      def run(args = [])
+        fast = args.delete('--fast')
+        abort_wrong_default_branch if fast && config.gitlab.default_branch != 'master'
+
         return false unless continue?
         return false unless stop_and_backup!
+
+        return reset_data_fast! if fast
 
         reset_data!
       end
 
       private
+
+      def abort_wrong_default_branch
+        default_branch = out.wrap_in_color(config.gitlab.default_branch, out::COLOR_CODE_BLUE)
+        setting = out.wrap_in_color('gitlab.default_branch', out::COLOR_CODE_YELLOW)
+        master = out.wrap_in_color('master', out::COLOR_CODE_BLUE)
+        fast = out.wrap_in_color('--fast', out::COLOR_CODE_YELLOW)
+
+        raise UserInteractionRequired, "Your default GitLab branch is #{default_branch}. Please set #{setting} to #{master} to use #{fast}."
+      end
 
       def stop_and_backup!
         Runit.stop(quiet: true)
@@ -24,6 +39,40 @@ module GDK
         display_help_message
 
         false
+      end
+
+      def reset_data_fast!
+        GDK::Command::Stop.new.run
+        sleep 5
+        result = GDK.make('ensure-databases-setup')
+        unless result.success?
+          GDK::Output.error('Failed to reset data.', result.stderr_str)
+          display_help_message
+
+          return false
+        end
+
+        rake = GDK::Execute::Rake.new(%w[db:create])
+        unless rake.execute_in_gitlab(retry_attempts: 3).success?
+          GDK::Output.error('Failed to create databases.', rake.stderr_str)
+          display_help_message
+
+          return false
+        end
+
+        helper = GDK::PackageHelper.new(package: :gdk_preseeded_db)
+        package_path = helper.download_package
+
+        GDK::Shellout.new(%W[tar xf #{package_path}]).stream
+
+        cmd = GDK::Postgresql.new.psql_cmd([])
+        GDK::Shellout.new("cat postgres.sql | #{cmd.join(' ')}").stream
+        out.notice('Successfully reset with preeseeded database!')
+        out.info("Migrations may be pending. If GDK restart fails, try: #{out.wrap_in_color('gdk rails db:migrate', out::COLOR_CODE_YELLOW)}")
+        true
+      ensure
+        FileUtils.rm_f(package_path) if defined?(package_path) && package_path.is_a?(String)
+        FileUtils.rm_f(config.gdk_root.join('postgres.sql'))
       end
 
       def reset_data!

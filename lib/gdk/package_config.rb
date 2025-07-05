@@ -37,6 +37,13 @@ module GDK
         upload_path: 'bin',
         download_paths: ['openbao/bin'],
         platform_specific: true
+      },
+      gdk_preseeded_db: {
+        package_name: 'gdk_preseeded_db',
+        project_path: '.',
+        upload_path: '.', # we upload this separately
+        download_paths: ['.'],
+        platform_specific: false
       }
     }.freeze
 

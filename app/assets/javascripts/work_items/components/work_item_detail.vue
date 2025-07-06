@@ -89,6 +89,7 @@ import DesignUploadButton from './design_management/upload_button.vue';
 import WorkItemDevelopment from './work_item_development/work_item_development.vue';
 import WorkItemCreateBranchMergeRequestSplitButton from './work_item_development/work_item_create_branch_merge_request_split_button.vue';
 import WorkItemMetadataProvider from './work_item_metadata_provider.vue';
+import WorkItemDetailScrollButton from './work_item_detail_scroll_button.vue';
 
 const defaultWorkspacePermissions = {
   createDesign: false,
@@ -139,6 +140,7 @@ export default {
     WorkItemVulnerabilities: () =>
       import('ee_component/work_items/components/work_item_vulnerabilities.vue'),
     WorkItemMetadataProvider,
+    WorkItemDetailScrollButton,
   },
   mixins: [glFeatureFlagMixin(), trackingMixin],
   inject: ['groupPath', 'hasSubepicsFeature', 'hasLinkedItemsEpicsFeature'],
@@ -1305,6 +1307,7 @@ export default {
         :reported-from-url="reportedUrl"
         @close-modal="toggleReportAbuseModal(false)"
       />
+      <work-item-detail-scroll-button />
     </div>
   </work-item-metadata-provider>
 </template>

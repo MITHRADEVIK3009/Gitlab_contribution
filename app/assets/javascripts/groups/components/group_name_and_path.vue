@@ -259,8 +259,9 @@ export default {
       if (this.shouldSkipQuery) {
         this.shouldSkipQuery = false;
       }
-
-      this.$refs.search?.focusInput?.();
+    },
+    handleSearchInput(searchValue) {
+      this.search = searchValue;
     },
     handleDropdownItemClick(selectedItemValue) {
       const selectedGroup = this.currentUserGroups.find((group) => group.id === selectedItemValue);
@@ -335,6 +336,7 @@ export default {
               block
               @shown="handleDropdownShown"
               @select="handleDropdownItemClick"
+              @search="handleSearchInput"
             />
           </gl-button-group>
 

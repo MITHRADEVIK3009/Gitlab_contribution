@@ -34,12 +34,14 @@ module Ai
           current_user: workload_user,
           source: :duo_workflow,
           workload_definition: workload_definition,
-          create_branch: true
+          create_branch: true,
+          source_branch: @params.fetch(:source_branch, nil)
         )
         response = service.execute
 
         workload = response.payload
         if response.success?
+          @workflow.workflows_workloads.create(project_id: @project.id, workload_id: workload.id)
           ServiceResponse.success(payload: { workload_id: workload.id })
         else
           ServiceResponse.error(message: response.message, reason: :workload_failure)
@@ -50,7 +52,7 @@ module Ai
 
       def workload_definition
         ::Ci::Workloads::WorkloadDefinition.new do |d|
-          d.image = IMAGE
+          d.image = @workflow.image.presence || IMAGE
           d.variables = variables
           d.commands = commands
         end
@@ -95,7 +97,7 @@ module Ai
       end
 
       def add_service_account_to_project
-        ::Ai::DuoWorkflows::ServiceAccountMemberAddService.new(@project).execute
+        ::Ai::ServiceAccountMemberAddService.new(@project, duo_workflow_service_account).execute
       end
 
       def link_composite_identity

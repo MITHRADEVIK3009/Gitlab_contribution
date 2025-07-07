@@ -2,6 +2,7 @@
 
 module Analytics
   # Base backfill worker for all Ai::UsageEvent models
+  # deprecated in favor of Analytics::UsageEventsBackfillWorker
   # rubocop:disable Scalability/IdempotentWorker -- this is abstract worker.
   class BaseUsageBackfillWorker < ClickHouse::SyncStrategies::BaseSyncStrategy
     RESCHEDULING_DELAY = 1.minute

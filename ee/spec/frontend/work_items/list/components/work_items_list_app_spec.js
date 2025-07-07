@@ -18,8 +18,6 @@ import {
   OPERATORS_IS,
 } from 'ee/vue_shared/components/filtered_search_bar/constants';
 import { describeSkipVue3, SkipReason } from 'helpers/vue3_conditional';
-import getWorkItemsForEpicsFullQuery from 'ee/work_items/graphql/list/get_work_items_for_epics_full.query.graphql';
-import getWorkItemsForEpicsSlimQuery from 'ee/work_items/graphql/list/get_work_items_for_epics_slim.query.graphql';
 import namespaceCustomFieldsQuery from 'ee/vue_shared/components/filtered_search_bar/queries/custom_field_names.query.graphql';
 import { mockNamespaceCustomFieldsResponse } from 'ee_jest/vue_shared/components/filtered_search_bar/mock_data';
 
@@ -163,18 +161,6 @@ describeSkipVue3(skipReason, () => {
     });
   });
 
-  it('passes the eeEpicListFullQuery prop down to WorkItemsListApp', () => {
-    mountComponent();
-
-    expect(findWorkItemsListApp().props('eeEpicListFullQuery')).toBe(getWorkItemsForEpicsFullQuery);
-  });
-
-  it('passes the eeEpicListSlimQuery prop down to WorkItemsListApp', () => {
-    mountComponent();
-
-    expect(findWorkItemsListApp().props('eeEpicListSlimQuery')).toBe(getWorkItemsForEpicsSlimQuery);
-  });
-
   describe('custom field filter tokens', () => {
     const mockCustomFields = mockNamespaceCustomFieldsResponse.data.namespace.customFields.nodes;
     const allowedFields = mockCustomFields.filter(
@@ -194,7 +180,7 @@ describeSkipVue3(skipReason, () => {
       });
     });
 
-    it('passes custom field tokens to WorkItemsListApp', async () => {
+    it('passes custom field tokens to WorkItemsListApp and unique field is based on field type', async () => {
       mountComponent();
       await waitForPromises();
 
@@ -206,10 +192,12 @@ describeSkipVue3(skipReason, () => {
         fullPath: 'gitlab-org',
         token: expect.any(Function),
         operators: OPERATORS_IS,
+        unique: field.fieldType !== CUSTOM_FIELDS_TYPE_MULTI_SELECT,
       }));
 
-      expect(findWorkItemsListApp().props('eeSearchTokens').length).toBe(1);
+      expect(findWorkItemsListApp().props('eeSearchTokens').length).toBe(2);
       expect(findWorkItemsListApp().props('eeSearchTokens')[0]).toMatchObject(expectedTokens[0]);
+      expect(findWorkItemsListApp().props('eeSearchTokens')[1]).toMatchObject(expectedTokens[1]);
     });
   });
 });

@@ -5,18 +5,23 @@ require 'spec_helper'
 RSpec.describe Resolvers::Sbom::DependencyPathsResolver, feature_category: :vulnerability_management do
   include GraphqlHelpers
 
-  before do
-    stub_licensed_features(security_dashboard: true, dependency_scanning: true)
-  end
-
   let_it_be(:user) { create(:user) }
   let_it_be(:namespace) { create(:group, developers: user) }
   let_it_be(:project) { create(:project, namespace: namespace) }
 
-  let_it_be(:component) { create(:sbom_component, name: "activestorage") }
-  let_it_be(:occurrence) { create(:sbom_occurrence, component: component) }
+  let_it_be(:ancestor) { create(:sbom_occurrence, project: project) }
+  let_it_be(:descendant) do
+    create(:sbom_occurrence, ancestors: [{ name: ancestor.component_name, version: ancestor.version }, {}],
+      input_file_path: ancestor.input_file_path, project: project)
+  end
 
-  subject(:get_paths) { sync(resolve_dependency_paths(args: args)) }
+  subject(:dependency_paths) { sync(resolve_dependency_paths(args: args)) }
+
+  before do
+    stub_licensed_features(security_dashboard: true, dependency_scanning: true)
+
+    Sbom::BuildDependencyGraph.execute(project)
+  end
 
   context 'when given a project' do
     let(:project_or_namespace) { project }
@@ -28,77 +33,94 @@ RSpec.describe Resolvers::Sbom::DependencyPathsResolver, feature_category: :vuln
 
       let(:args) do
         {
-          occurrence: occurrence.to_gid
+          occurrence: descendant.to_gid
         }
       end
 
       it { is_expected.to be_nil }
-
-      it 'does not record metrics' do
-        expect(Gitlab::Metrics).not_to receive(:measure)
-      end
     end
 
     context 'when feature flag is ON' do
-      before do
-        stub_feature_flags(dependency_graph_graphql: true)
-      end
-
       let(:args) do
         {
-          occurrence: occurrence.to_gid
+          occurrence: descendant.to_gid
         }
       end
 
       let(:result) do
-        [Sbom::DependencyPath.new(
-          id: occurrence.id,
-          project_id: project.id,
-          dependency_name: component.name,
-          full_path: %w[ancestor_1 ancestor_2 dependency],
-          version: ['0.0.1', '0.0.2', '0.0.3'],
-          is_cyclic: false,
-          max_depth_reached: false
-        )]
+        {
+          paths: [
+            { path: [descendant], is_cyclic: false },
+            { path: [ancestor, descendant], is_cyclic: false }
+          ],
+          has_previous_page: false,
+          has_next_page: false
+        }
       end
 
-      it 'returns data from DependencyPathFinder' do
-        expect_next_instance_of(::Sbom::DependencyPathsFinder) do |finder|
-          expect(finder).to receive(:execute).and_return(result)
-        end
-        is_expected.to eq(result)
+      it 'returns dependency path data along with page info' do
+        is_expected.to eq result
       end
 
-      it 'records execution time' do
-        expect_next_instance_of(::Sbom::DependencyPathsFinder) do |finder|
-          expect(finder).to receive(:execute).and_return(result)
+      context 'with pagination params', :aggregate_failures do
+        context 'when fetching with after cursor' do
+          let(:args) do
+            {
+              occurrence: descendant.to_gid,
+              after: encode_cursor([descendant].map(&:id)),
+              limit: 1
+            }
+          end
+
+          it "calls dependency paths finder with after cursor parameter" do
+            expect(Sbom::PathFinder).to receive(:execute).with(
+              descendant,
+              after_graph_ids: [descendant.id],
+              before_graph_ids: nil,
+              limit: 1
+            ).and_call_original
+
+            dependency_paths
+          end
         end
-        expect(Gitlab::Metrics).to receive(:measure)
-          .with(:dependency_path_cte)
-          .and_call_original
 
-        get_paths
-      end
+        context 'when fetching with before cursor' do
+          let(:args) do
+            {
+              occurrence: descendant.to_gid,
+              before: encode_cursor([ancestor, descendant].map(&:id)),
+              limit: 1
+            }
+          end
 
-      it 'records metrics' do
-        expect_next_instance_of(::Sbom::DependencyPathsFinder) do |finder|
-          expect(finder).to receive(:execute).and_return(result)
+          it "calls dependency paths finder with after cursor parameter" do
+            expect(Sbom::PathFinder).to receive(:execute).with(
+              descendant,
+              before_graph_ids: [ancestor.id, descendant.id],
+              after_graph_ids: nil,
+              limit: 1
+            ).and_call_original
+
+            dependency_paths
+          end
         end
-        counter_double = instance_double(Prometheus::Client::Counter)
-        expect(Gitlab::Metrics).to receive(:counter)
-          .with(:dependency_path_cte_paths_found, 'Count of Dependency Paths found using the recursive CTE')
-          .and_return(counter_double)
 
-        expect(counter_double).to receive(:increment)
-          .with({ cyclic: false, max_depth_reached: false }, 1)
-        expect(counter_double).to receive(:increment)
-          .with({ cyclic: false, max_depth_reached: true }, 0)
-        expect(counter_double).to receive(:increment)
-          .with({ cyclic: true, max_depth_reached: false }, 0)
-        expect(counter_double).to receive(:increment)
-          .with({ cyclic: true, max_depth_reached: true }, 0)
+        context "with invalid cursor" do
+          let(:args) do
+            {
+              occurrence: descendant.to_gid,
+              before: Base64.encode64("invalid cursor").strip,
+              limit: 1
+            }
+          end
 
-        get_paths
+          it "returns a GraphQL::ExecutionError" do
+            result = dependency_paths
+
+            expect(result).to be_a(GraphQL::ExecutionError)
+            expect(result.message).to match(/Invalid cursor format/)
+          end
+        end
       end
     end
   end
@@ -112,5 +134,9 @@ RSpec.describe Resolvers::Sbom::DependencyPathsResolver, feature_category: :vuln
       args: args,
       ctx: { current_user: user }
     )
+  end
+
+  def encode_cursor(path_ids)
+    Base64.encode64(path_ids.to_json).strip
   end
 end

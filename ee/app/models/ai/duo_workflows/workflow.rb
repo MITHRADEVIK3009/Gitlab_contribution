@@ -5,6 +5,7 @@ module Ai
     class Workflow < ::ApplicationRecord
       include FromUnion
       include EachBatch
+      include Sortable
 
       self.table_name = :duo_workflows_workflows
 
@@ -18,25 +19,28 @@ module Ai
 
       validates :status, presence: true
       validates :goal, length: { maximum: 16_384 }
+      validates :image, length: { maximum: 2048 }, allow_blank: true
 
       validate :only_known_agent_priviliges
       validate :only_known_pre_approved_agent_privileges
       validate :pre_approved_privileges_included_in_agent_privileges, on: :create
 
+      enum :environment, { ide: 1, web: 2 }
+
       scope :for_user_with_id!, ->(user_id, id) { find_by!(user_id: user_id, id: id) }
       scope :for_user, ->(user_id) { where(user_id: user_id) }
       scope :for_project, ->(project) { where(project: project) }
-      scope :with_stale_running, ->(time) {
-        with_status(:running).where(updated_at: ...time).order(updated_at: :asc, id: :asc)
-      }
+      scope :stale_since, ->(time) { where(updated_at: ...time).order(updated_at: :asc, id: :asc) }
 
       scope :with_workflow_definition, ->(definition) { where(workflow_definition: definition) }
+      scope :with_environment, ->(environment) { where(environment: environment) }
       class AgentPrivileges
         READ_WRITE_FILES  = 1
         READ_ONLY_GITLAB  = 2
         READ_WRITE_GITLAB = 3
         RUN_COMMANDS      = 4
         USE_GIT           = 5
+        RUN_MCP_TOOLS     = 6
 
         ALL_PRIVILEGES = {
           READ_WRITE_FILES => {
@@ -58,6 +62,10 @@ module Ai
           USE_GIT => {
             name: "use_git",
             description: "Allow git commits, push and other git commands"
+          }.freeze,
+          RUN_MCP_TOOLS => {
+            name: "run_mcp_tools",
+            description: "Allow running MCP tools"
           }.freeze
         }.freeze
 

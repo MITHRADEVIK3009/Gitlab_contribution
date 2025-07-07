@@ -27,7 +27,8 @@ module EE
           null: true,
           extras: [:lookahead],
           description: 'Vulnerabilities reported on the project.',
-          resolver: ::Resolvers::VulnerabilitiesResolver
+          resolver: ::Resolvers::VulnerabilitiesResolver,
+          scopes: [:api, :read_api, :ai_workflows]
 
         field :vulnerability_scanners, ::Types::VulnerabilityScannerType.connection_type,
           null: true,
@@ -361,7 +362,7 @@ module EE
         field :duo_workflow_status_check, ::Types::Ai::DuoWorkflows::EnablementType,
           null: true,
           experiment: { milestone: '17.7' },
-          description: 'Indicates whether GitLab Duo Workflow is enabled for the project.'
+          description: 'Indicates whether Duo Agent Platform is enabled for the project.'
 
         field :gitlab_subscriptions_preview_billable_user_change,
           ::Types::GitlabSubscriptions::PreviewBillableUserChangeType,
@@ -370,19 +371,19 @@ module EE
           description: 'Preview Billable User Changes',
           resolver: ::Resolvers::GitlabSubscriptions::PreviewBillableUserChangeResolver
 
-        field :customizable_dashboards, ::Types::ProductAnalytics::DashboardType.connection_type,
+        field :customizable_dashboards, ::Types::Analytics::Dashboards::DashboardType.connection_type,
           description: 'Customizable dashboards for the project.',
           null: true,
           calls_gitaly: true,
           experiment: { milestone: '15.6' },
-          resolver: ::Resolvers::ProductAnalytics::DashboardsResolver
+          resolver: ::Resolvers::Analytics::Dashboards::DashboardsResolver
 
-        field :customizable_dashboard_visualizations, ::Types::ProductAnalytics::VisualizationType.connection_type,
+        field :customizable_dashboard_visualizations, ::Types::Analytics::Dashboards::VisualizationType.connection_type,
           description: 'Visualizations of the project or associated configuration project.',
           null: true,
           calls_gitaly: true,
           experiment: { milestone: '16.1' },
-          resolver: ::Resolvers::ProductAnalytics::VisualizationsResolver
+          resolver: ::Resolvers::Analytics::Dashboards::VisualizationsResolver
 
         field :product_analytics_state, ::Types::ProductAnalytics::StateEnum,
           description: 'Current state of the product analytics stack for this project.' \
@@ -416,7 +417,7 @@ module EE
           resolver: ::Resolvers::Sbom::DependenciesResolver
 
         field :dependency_paths,
-          [::Types::Sbom::DependencyPathType],
+          ::Types::Sbom::DependencyPathPage,
           null: true,
           authorize: :read_dependency,
           description: 'Ancestor dependency paths for a dependency used by the project. \
@@ -452,6 +453,7 @@ module EE
         field :pre_receive_secret_detection_enabled, GraphQL::Types::Boolean,
           null: true,
           description: 'Indicates whether Secret Push Protection is on or not for the project.',
+          method: :secret_push_protection_enabled,
           authorize: :read_secret_push_protection_info
 
         field :secret_push_protection_enabled, GraphQL::Types::Boolean,

@@ -1,13 +1,12 @@
-import { GlLoadingIcon } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import { BULK_ACTIONS } from 'ee/geo_replicable/constants';
+import { BULK_ACTIONS, GEO_TROUBLESHOOTING_LINK } from 'ee/geo_replicable/constants';
 import GeoFeedbackBanner from 'ee/geo_replicable/components/geo_feedback_banner.vue';
 import GeoReplicableApp from 'ee/geo_replicable/components/app.vue';
 import GeoReplicable from 'ee/geo_replicable/components/geo_replicable.vue';
-import GeoReplicableEmptyState from 'ee/geo_replicable/components/geo_replicable_empty_state.vue';
+import GeoList from 'ee/geo_shared/list/components/geo_list.vue';
 import GeoReplicableFilterBar from 'ee/geo_replicable/components/geo_replicable_filter_bar.vue';
 import GeoListTopBar from 'ee/geo_shared/list/components/geo_list_top_bar.vue';
 import initStore from 'ee/geo_replicable/store';
@@ -16,7 +15,6 @@ import { TEST_HOST } from 'spec/test_constants';
 import setWindowLocation from 'helpers/set_window_location_helper';
 import { setUrlParams, visitUrl } from '~/lib/utils/url_utility';
 import {
-  MOCK_GEO_REPLICATION_SVG_PATH,
   MOCK_BASIC_GRAPHQL_DATA,
   MOCK_REPLICABLE_TYPE,
   MOCK_GRAPHQL_REGISTRY,
@@ -27,6 +25,9 @@ import {
 const MOCK_FILTERS = { foo: 'bar' };
 const MOCK_PROCESSED_FILTERS = { query: MOCK_FILTERS, url: { href: 'mock-url/params' } };
 const MOCK_UPDATED_URL = 'mock-url/params?foo=bar';
+
+const MOCK_BASE_LOCATION = `${TEST_HOST}/admin/geo/sites/2/replication/${MOCK_REPLICABLE_TYPE_FILTER.value}`;
+const MOCK_LOCATION_WITH_FILTERS = `${MOCK_BASE_LOCATION}?${MOCK_REPLICATION_STATUS_FILTER.type}=${MOCK_REPLICATION_STATUS_FILTER.value.data}`;
 
 jest.mock('~/lib/utils/url_utility', () => ({
   ...jest.requireActual('~/lib/utils/url_utility'),
@@ -45,8 +46,17 @@ describe('GeoReplicableApp', () => {
   let wrapper;
   let store;
 
-  const propsData = {
-    geoReplicableEmptySvgPath: MOCK_GEO_REPLICATION_SVG_PATH,
+  const defaultProvide = {
+    itemTitle: 'Test Item',
+  };
+
+  const MOCK_EMPTY_STATE = {
+    title: `There are no ${defaultProvide.itemTitle} to show`,
+    description:
+      'No %{itemTitle} were found. If you believe this may be an error, please refer to the %{linkStart}Geo Troubleshooting%{linkEnd} documentation for more information.',
+    itemTitle: defaultProvide.itemTitle,
+    helpLink: GEO_TROUBLESHOOTING_LINK,
+    hasFilters: false,
   };
 
   const createStore = (options) => {
@@ -57,67 +67,80 @@ describe('GeoReplicableApp', () => {
   const createComponent = ({ featureFlags = {} } = {}) => {
     wrapper = shallowMount(GeoReplicableApp, {
       store,
-      propsData,
       provide: {
+        ...defaultProvide,
         glFeatures: { ...featureFlags },
       },
     });
   };
 
   const findGeoReplicableContainer = () => wrapper.find('.geo-replicable-container');
-  const findGlLoadingIcon = () => findGeoReplicableContainer().findComponent(GlLoadingIcon);
   const findGeoReplicable = () => findGeoReplicableContainer().findComponent(GeoReplicable);
-  const findGeoReplicableEmptyState = () =>
-    findGeoReplicableContainer().findComponent(GeoReplicableEmptyState);
+  const findGeoList = () => findGeoReplicableContainer().findComponent(GeoList);
   const findGeoReplicableFilterBar = () =>
     findGeoReplicableContainer().findComponent(GeoReplicableFilterBar);
   const findGeoListTopBar = () => findGeoReplicableContainer().findComponent(GeoListTopBar);
   const findGeoFeedbackBanner = () => wrapper.findComponent(GeoFeedbackBanner);
 
   describe.each`
-    isLoading | graphqlFieldName         | replicableItems            | showReplicableItems | showEmptyState | showLoader
-    ${false}  | ${null}                  | ${MOCK_BASIC_GRAPHQL_DATA} | ${true}             | ${false}       | ${false}
-    ${false}  | ${null}                  | ${[]}                      | ${false}            | ${true}        | ${false}
-    ${false}  | ${MOCK_GRAPHQL_REGISTRY} | ${MOCK_BASIC_GRAPHQL_DATA} | ${true}             | ${false}       | ${false}
-    ${false}  | ${MOCK_GRAPHQL_REGISTRY} | ${[]}                      | ${false}            | ${true}        | ${false}
-    ${true}   | ${null}                  | ${MOCK_BASIC_GRAPHQL_DATA} | ${false}            | ${false}       | ${true}
-    ${true}   | ${null}                  | ${[]}                      | ${false}            | ${false}       | ${true}
-    ${true}   | ${MOCK_GRAPHQL_REGISTRY} | ${MOCK_BASIC_GRAPHQL_DATA} | ${false}            | ${false}       | ${true}
-    ${true}   | ${MOCK_GRAPHQL_REGISTRY} | ${[]}                      | ${false}            | ${false}       | ${true}
-  `(
-    `template`,
-    ({
-      isLoading,
-      graphqlFieldName,
-      replicableItems,
-      showReplicableItems,
-      showEmptyState,
-      showLoader,
-    }) => {
+    isLoading | replicableItems
+    ${false}  | ${MOCK_BASIC_GRAPHQL_DATA}
+    ${false}  | ${[]}
+    ${true}   | ${MOCK_BASIC_GRAPHQL_DATA}
+    ${true}   | ${[]}
+  `(`template`, ({ isLoading, replicableItems }) => {
+    beforeEach(() => {
+      createStore({ graphqlFieldName: MOCK_GRAPHQL_REGISTRY });
+      createComponent();
+    });
+
+    describe(`when isLoading is ${isLoading} and ${replicableItems.length ? 'does' : 'does not'} have replicableItems`, () => {
       beforeEach(() => {
-        createStore({ graphqlFieldName });
-        createComponent();
+        store.state.isLoading = isLoading;
+        store.state.replicableItems = replicableItems;
       });
 
-      describe(`when isLoading is ${isLoading} and graphqlFieldName is ${graphqlFieldName}, ${
-        replicableItems.length ? 'with' : 'without'
-      } replicableItems`, () => {
-        beforeEach(() => {
-          store.state.isLoading = isLoading;
-          store.state.replicableItems = replicableItems;
-          store.state.paginationData.total = replicableItems.length;
+      it('renders GeoList with the correct params', () => {
+        expect(findGeoList().props()).toStrictEqual({
+          isLoading,
+          hasItems: Boolean(replicableItems.length),
+          emptyState: MOCK_EMPTY_STATE,
         });
+      });
 
-        it(`${showReplicableItems ? 'shows' : 'hides'} the replicable items`, () => {
-          expect(findGeoReplicable().exists()).toBe(showReplicableItems);
-        });
+      it('renders GeoReplicable in the default slot of GeoList always', () => {
+        expect(findGeoReplicable().exists()).toBe(true);
+      });
+    });
+  });
 
-        it(`${showEmptyState ? 'shows' : 'hides'} the empty state`, () => {
-          expect(findGeoReplicableEmptyState().exists()).toBe(showEmptyState);
-        });
+  describe.each`
+    geoReplicablesFilteredListView | hasFilters | mockLocation                  | statusFilter
+    ${false}                       | ${false}   | ${MOCK_BASE_LOCATION}         | ${null}
+    ${false}                       | ${true}    | ${MOCK_BASE_LOCATION}         | ${'test-filter'}
+    ${true}                        | ${false}   | ${MOCK_BASE_LOCATION}         | ${undefined}
+    ${true}                        | ${true}    | ${MOCK_LOCATION_WITH_FILTERS} | ${undefined}
+  `(
+    'empty state property',
+    ({ geoReplicablesFilteredListView, hasFilters, mockLocation, statusFilter }) => {
+      describe(`when feature geoReplicablesFilteredListView is set to ${geoReplicablesFilteredListView}`, () => {
+        describe(`when filters are ${hasFilters}`, () => {
+          beforeEach(() => {
+            setWindowLocation(mockLocation);
 
-        it(`${showLoader ? 'shows' : 'hides'} the loader`, () => {
-          expect(findGlLoadingIcon().exists()).toBe(showLoader);
+            createStore();
+            createComponent({ featureFlags: { geoReplicablesFilteredListView } });
+
+            store.state.statusFilter = statusFilter;
+            store.state.replicableItems = [];
+          });
+
+          it('renders GeoList with correct empty state prop', () => {
+            expect(findGeoList().props('emptyState')).toStrictEqual({
+              ...MOCK_EMPTY_STATE,
+              hasFilters,
+            });
+          });
         });
       });
     },
@@ -142,9 +165,7 @@ describe('GeoReplicableApp', () => {
     describe('when feature geoReplicablesFilteredListView is enabled', () => {
       describe('when no query is present', () => {
         beforeEach(() => {
-          setWindowLocation(
-            `${TEST_HOST}/admin/geo/sites/2/replication/${MOCK_REPLICABLE_TYPE_FILTER.value}`,
-          );
+          setWindowLocation(MOCK_BASE_LOCATION);
 
           createStore();
           createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
@@ -164,9 +185,7 @@ describe('GeoReplicableApp', () => {
 
       describe('when query is present', () => {
         beforeEach(() => {
-          setWindowLocation(
-            `${TEST_HOST}/admin/geo/sites/2/replication/${MOCK_REPLICABLE_TYPE_FILTER.value}?${MOCK_REPLICATION_STATUS_FILTER.type}=${MOCK_REPLICATION_STATUS_FILTER.value.data}`,
-          );
+          setWindowLocation(MOCK_LOCATION_WITH_FILTERS);
 
           createStore();
           createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
@@ -237,9 +256,7 @@ describe('GeoReplicableApp', () => {
 
   describe('handleListboxChange', () => {
     beforeEach(() => {
-      setWindowLocation(
-        `${TEST_HOST}/admin/geo/sites/2/replication/${MOCK_REPLICABLE_TYPE_FILTER.value}?${MOCK_REPLICATION_STATUS_FILTER.type}=${MOCK_REPLICATION_STATUS_FILTER.value.data}`,
-      );
+      setWindowLocation(MOCK_LOCATION_WITH_FILTERS);
 
       createStore();
       createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });

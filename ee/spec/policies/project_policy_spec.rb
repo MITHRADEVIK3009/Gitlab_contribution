@@ -42,6 +42,10 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       %i[push_code_to_protected_branches]
     end
 
+    let(:additional_owner_permissions) do
+      %i[create_container_registry_protection_immutable_tag_rule]
+    end
+
     let(:auditor_permissions) do
       %i[
         download_code download_wiki_code read_project read_project_metadata read_issue_board read_issue_board_list
@@ -1575,6 +1579,28 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         it_behaves_like 'ai permission to', :read_enterprise_ai_analytics
       end
+
+      context 'when Amazon Q is enabled' do
+        using RSpec::Parameterized::TableSyntax
+
+        where(:role, :amazon_q_enabled, :allow_policy) do
+          :guest    | true  | be_disallowed(:read_enterprise_ai_analytics)
+          :reporter | true  | be_allowed(:read_enterprise_ai_analytics)
+          :reporter | false | be_disallowed(:read_enterprise_ai_analytics)
+          :reporter | true  | be_allowed(:read_pro_ai_analytics)
+          :reporter | false | be_disallowed(:read_pro_ai_analytics)
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          before do
+            allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
+          end
+
+          it { is_expected.to allow_policy }
+        end
+      end
     end
 
     describe ':read_pro_ai_analytics' do
@@ -2908,6 +2934,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       context 'for a member role with read_vulnerability true' do
         let(:member_role_abilities) { { read_vulnerability: true } }
+        let(:licensed_features) { { security_dashboard: true } }
         let(:allowed_abilities) do
           [
             :access_security_and_compliance,
@@ -2936,6 +2963,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       context 'for a member role with admin_vulnerability true' do
         let(:member_role_abilities) { { read_vulnerability: true, admin_vulnerability: true } }
+        let(:licensed_features) { { security_dashboard: true } }
         let(:allowed_abilities) do
           [
             :admin_vulnerability,
@@ -3199,6 +3227,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             security_on_demand_scans: true,
             coverage_fuzzing: true,
             secret_push_protection: true,
+            secret_detection_validity_checks: true,
             container_scanning_for_registry: true,
             project_level_compliance_dashboard: true }
         end
@@ -3226,7 +3255,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             :download_code,
             :read_project_runners,
             :read_secret_push_protection_info,
-            :read_secret_detection_validity_checks_status
+            :update_secret_detection_validity_checks_status
           ]
         end
 
@@ -3646,36 +3675,36 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           create(:security_orchestration_policy_configuration, security_policy_management_project: project)
         end
 
-        it { is_expected.not_to be_allowed(:download_code_spp_repository) }
+        context 'and the project is private' do
+          let(:project) { private_project }
 
-        context 'and project allows spp_repository_pipeline_access' do
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is internal' do
+          let(:project) { internal_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is public' do
+          let(:project) { public_project }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the project is public in group' do
+          let(:project) { public_project_in_group }
+
+          it { is_expected.to be_allowed(:download_code_spp_repository) }
+        end
+
+        context 'and the spp_repository_pipeline_access setting is disabled' do
           before do
-            project.project_setting.update!(spp_repository_pipeline_access: true)
+            project.project_setting.update!(spp_repository_pipeline_access: false)
           end
 
-          context 'and the project is private' do
-            let(:project) { private_project }
-
-            it { is_expected.to be_allowed(:download_code_spp_repository) }
-          end
-
-          context 'and the project is internal' do
-            let(:project) { internal_project }
-
-            it { is_expected.to be_allowed(:download_code_spp_repository) }
-          end
-
-          context 'and the project is public' do
-            let(:project) { public_project }
-
-            it { is_expected.to be_allowed(:download_code_spp_repository) }
-          end
-
-          context 'and the project is public in group' do
-            let(:project) { public_project_in_group }
-
-            it { is_expected.to be_allowed(:download_code_spp_repository) }
-          end
+          it { is_expected.not_to be_allowed(:download_code_spp_repository) }
         end
 
         context 'and namespace allows spp_repository_pipeline_access' do
@@ -4541,22 +4570,82 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    describe 'configure_secret_detection_validity_checks' do
-      where(:current_user, :feature_available, :match_expected_result) do
-        ref(:owner)      | true  | be_allowed(:configure_secret_detection_validity_checks)
-        ref(:maintainer) | true  | be_allowed(:configure_secret_detection_validity_checks)
-        ref(:developer)  | true  | be_disallowed(:configure_secret_detection_validity_checks)
-        ref(:owner)      | false | be_disallowed(:configure_secret_detection_validity_checks)
-        ref(:maintainer) | false | be_disallowed(:configure_secret_detection_validity_checks)
-        ref(:developer)  | false | be_disallowed(:configure_secret_detection_validity_checks)
+    describe 'secret_detection_validity_checks' do
+      shared_examples 'disallows all users from using secret detection validity checks' do
+        where(permission: %i[
+          configure_secret_detection_validity_checks
+          update_secret_detection_validity_checks_status
+        ])
+
+        with_them do
+          %w[owner maintainer developer].each do |role|
+            context "with #{role}" do
+              let(:current_user) { send(role) }
+
+              it { is_expected.to be_disallowed(permission) }
+            end
+          end
+        end
       end
 
-      with_them do
-        before do
-          stub_feature_flags(validity_checks: feature_available)
+      before do
+        stub_feature_flags(validity_checks: true)
+        stub_feature_flags(secret_detection_validity_checks_refresh_token: true)
+        stub_licensed_features(secret_detection_validity_checks: true)
+      end
+
+      describe 'configure_secret_detection_validity_checks' do
+        where(:current_user, :match_expected_result) do
+          ref(:owner)      | be_allowed(:configure_secret_detection_validity_checks)
+          ref(:maintainer) | be_allowed(:configure_secret_detection_validity_checks)
+          ref(:developer)  | be_disallowed(:configure_secret_detection_validity_checks)
         end
 
-        it { is_expected.to match_expected_result }
+        with_them do
+          it { is_expected.to match_expected_result }
+        end
+      end
+
+      describe 'update_secret_detection_validity_checks_status' do
+        where(:current_user, :match_expected_result) do
+          ref(:owner)      | be_allowed(:update_secret_detection_validity_checks_status)
+          ref(:maintainer) | be_allowed(:update_secret_detection_validity_checks_status)
+          ref(:developer)  | be_allowed(:update_secret_detection_validity_checks_status)
+        end
+
+        with_them do
+          it { is_expected.to match_expected_result }
+        end
+      end
+
+      context 'when secret_detection_validity_checks licensed feature is not available' do
+        before do
+          stub_feature_flags(validity_checks: true)
+          stub_feature_flags(secret_detection_validity_checks_refresh_token: true)
+          stub_licensed_features(secret_detection_validity_checks: false)
+        end
+
+        it_behaves_like 'disallows all users from using secret detection validity checks'
+      end
+
+      context 'when validity_checks feature flag is disabled' do
+        before do
+          stub_feature_flags(validity_checks: false)
+          stub_feature_flags(secret_detection_validity_checks_refresh_token: true)
+          stub_licensed_features(secret_detection_validity_checks: true)
+        end
+
+        it_behaves_like 'disallows all users from using secret detection validity checks'
+      end
+
+      context 'when secret_detection_validity_checks_refresh_token feature flag is disabled' do
+        before do
+          stub_feature_flags(validity_checks: true)
+          stub_feature_flags(secret_detection_validity_checks_refresh_token: false)
+          stub_licensed_features(secret_detection_validity_checks: true)
+        end
+
+        it_behaves_like 'disallows all users from using secret detection validity checks'
       end
     end
 
@@ -5145,6 +5234,85 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         it { is_expected.to duo_agentic_chat_matcher }
       end
+    end
+  end
+
+  describe 'admin_ai_catalog_item' do
+    let(:current_user) { maintainer }
+    let(:duo_workflow) { true }
+
+    before do
+      allow(subject).to receive(:allowed?).and_call_original
+      allow(subject).to receive(:allowed?).with(:duo_workflow).and_return(duo_workflow)
+    end
+
+    context 'when maintainer, with global_ai_catalog feature flag enabled and can?(:duo_workflow)' do
+      it { is_expected.to be_allowed(:admin_ai_catalog_item) }
+    end
+
+    context 'when developer' do
+      let(:current_user) { developer }
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item) }
+    end
+
+    context 'when global_ai_catalog feature flag is disabled' do
+      before do
+        stub_feature_flags(global_ai_catalog: false)
+      end
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item) }
+    end
+
+    context 'when can?(:duo_workflow) false' do
+      let(:duo_workflow) { false }
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item) }
+    end
+  end
+
+  context 'deploy token access' do
+    subject { described_class.new(deploy_token, project) }
+
+    context 'private project' do
+      let(:project) { private_project }
+
+      context 'a deploy token with read_registry scope' do
+        let(:deploy_token) { create(:deploy_token, read_registry: true, write_registry: false, projects: [project]) }
+
+        context 'with registry disabled' do
+          include_context 'registry disabled via project features'
+
+          it { is_expected.to be_disallowed(:create_container_registry_protection_immutable_tag_rule) }
+        end
+      end
+    end
+  end
+
+  describe 'creating container registry protection immutable tag rules' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:user_role, :expected_result) do
+      :admin      | :be_allowed
+      :owner      | :be_allowed
+      :maintainer | :be_disallowed
+      :developer  | :be_disallowed
+      :reporter   | :be_disallowed
+      :planner    | :be_disallowed
+      :guest      | :be_disallowed
+      :anonymous  | :be_disallowed
+    end
+
+    with_them do
+      let(:current_user) do
+        public_send(user_role)
+      end
+
+      before do
+        enable_admin_mode!(current_user) if user_role == :admin
+      end
+
+      it { is_expected.to send(expected_result, :create_container_registry_protection_immutable_tag_rule) }
     end
   end
 end

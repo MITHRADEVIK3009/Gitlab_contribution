@@ -11,9 +11,17 @@
 #     state        - String with possible values of 'opened', 'closed', or 'all'
 #     group_id     - ActiveRecord Group instance
 #     project_id   - ActiveRecord Project instance
-#     label_name   - Array of strings
+#     label_name   - Array of strings, can also accept wildcard values of "NONE" or "ANY"
 #     sort         - Symbol with possible values of :created_desc or :created_asc
 #     confidential - Boolean
+#     author_username - String
+#     milestone_title:       - Array of strings (cannot be simultaneously used with milestone_wildcard_id)
+#     milestone_wildcard_id: - String with possible values of  'none', 'any'
+#                              (cannot be simultaneously used with milestone_title)
+#     assignee_usernames:    - Array of strings
+#     assignee_wildcard_id:  - String with possible values of  'none', 'any'
+#     not                    - Hash with keys that can be negated
+#     or                     - Hash with keys that can be combined using OR logic
 
 module EE
   module WorkItems
@@ -25,12 +33,15 @@ module EE
         CONTROL_KEYS = [:sort, :include_ancestors, :include_descendants, :exclude_projects].freeze
         ALLOWED_ES_FILTERS = [
           :label_name, :group_id, :project_id, :state, :confidential, :author_username,
-          :milestone_title, :milestone_wildcard_id, :not
+          :milestone_title, :milestone_wildcard_id, :assignee_usernames, :assignee_wildcard_id, :not, :or
         ].freeze
-        NOT_FILTERS = [:author_username, :milestone_title].freeze
+        NOT_FILTERS = [:author_username, :milestone_title, :assignee_usernames, :label_name].freeze
+        OR_FILTERS = [:assignee_usernames, :label_names].freeze
 
         FILTER_NONE = 'none'
         FILTER_ANY = 'any'
+
+        GLQL_SOURCE = 'glql'
 
         attr_reader :current_user, :context, :params
         attr_accessor :resource_parent
@@ -80,9 +91,14 @@ module EE
 
         def base_params
           {
+            source: GLQL_SOURCE,
             search: '*',
             per_page: 100,
-            label_name: params[:label_name],
+            label_names: label_names(params[:label_name]),
+            not_label_names: label_names(params.dig(:not, :label_name)),
+            or_label_names: label_names(params.dig(:or, :label_names)),
+            none_label_names: none_labels?(params[:label_name]),
+            any_label_names: any_labels?(params[:label_name]),
             sort: 'created_desc',
             state: params[:state],
             confidential: params[:confidential],
@@ -91,7 +107,12 @@ module EE
             milestone_title: params[:milestone_title],
             not_milestone_title: params.dig(:not, :milestone_title),
             none_milestones: none_milestones?,
-            any_milestones: any_milestones?
+            any_milestones: any_milestones?,
+            assignee_ids: assignee_ids(params[:assignee_usernames]),
+            not_assignee_ids: assignee_ids(params.dig(:not, :assignee_usernames)),
+            or_assignee_ids: assignee_ids(params.dig(:or, :assignee_usernames)),
+            none_assignees: none_assignees?,
+            any_assignees: any_assignees?
           }
         end
 
@@ -157,7 +178,7 @@ module EE
         end
 
         def elasticsearch_fields_supported?
-          allowed_main_filters? && allowed_not_filters?
+          allowed_main_filters? && allowed_not_filters? && allowed_or_filters?
         end
 
         def allowed_main_filters?
@@ -171,6 +192,42 @@ module EE
           return false unless params[:not].is_a?(Hash)
 
           (params[:not].keys - NOT_FILTERS).empty?
+        end
+
+        def allowed_or_filters?
+          return true unless params[:or].present?
+          return false unless params[:or].is_a?(Hash)
+
+          (params[:or].keys - OR_FILTERS).empty?
+        end
+
+        def none_assignees?
+          params[:assignee_wildcard_id].to_s.downcase == FILTER_NONE
+        end
+
+        def any_assignees?
+          params[:assignee_wildcard_id].to_s.downcase == FILTER_ANY
+        end
+
+        def assignee_ids(assignee_usernames)
+          return unless assignee_usernames.present?
+
+          ::User.by_username(assignee_usernames).pluck_primary_key
+        end
+
+        def any_labels?(names)
+          Array(names).any? { |label| label.to_s.downcase == FILTER_ANY }
+        end
+
+        def none_labels?(names)
+          Array(names).any? { |label| label.to_s.downcase == FILTER_NONE }
+        end
+
+        def label_names(names)
+          return unless names.present?
+          return if any_labels?(names) || none_labels?(names)
+
+          names
         end
       end
     end

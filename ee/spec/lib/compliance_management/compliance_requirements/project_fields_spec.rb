@@ -1373,35 +1373,56 @@ RSpec.describe ComplianceManagement::ComplianceRequirements::ProjectFields, feat
             'project_user_defined_variables_restricted_to_maintainers')).to be false
         end
 
-        it 'returns false when user defined variables are not restricted' do
+        it 'returns true when restrict_user_defined_variables? is true' do
+          allow(project).to receive(:restrict_user_defined_variables?).and_return(true)
+
+          expect(described_class.map_field(project,
+            'project_user_defined_variables_restricted_to_maintainers')).to be true
+        end
+
+        it 'returns false when restrict_user_defined_variables? is false' do
           allow(project).to receive(:restrict_user_defined_variables?).and_return(false)
+
           expect(described_class.map_field(project,
             'project_user_defined_variables_restricted_to_maintainers')).to be false
         end
 
-        it 'returns true when variables are restricted to maintainers or owners' do
-          allow(project).to receive_messages(
-            restrict_user_defined_variables?: true,
-            ci_pipeline_variables_minimum_override_role: 'maintainer'
-          )
-          expect(described_class.map_field(project,
-            'project_user_defined_variables_restricted_to_maintainers')).to be true
+        context 'when integrated with actual restrict_user_defined_variables? behavior' do
+          it 'returns false when restrict_user_defined_variables? returns false (role is developer)' do
+            allow(project).to receive_messages(
+              restrict_user_defined_variables?: false,
+              ci_pipeline_variables_minimum_override_role: 'developer'
+            )
+            expect(described_class.map_field(project,
+              'project_user_defined_variables_restricted_to_maintainers')).to be false
+          end
 
-          allow(project).to receive_messages(
-            restrict_user_defined_variables?: true,
-            ci_pipeline_variables_minimum_override_role: 'owner'
-          )
-          expect(described_class.map_field(project,
-            'project_user_defined_variables_restricted_to_maintainers')).to be true
-        end
+          it 'returns true when restrict_user_defined_variables? returns true (role is maintainer)' do
+            allow(project).to receive_messages(
+              restrict_user_defined_variables?: true,
+              ci_pipeline_variables_minimum_override_role: 'maintainer'
+            )
+            expect(described_class.map_field(project,
+              'project_user_defined_variables_restricted_to_maintainers')).to be true
+          end
 
-        it 'returns false when variables are restricted to developers' do
-          allow(project).to receive_messages(
-            restrict_user_defined_variables?: true,
-            ci_pipeline_variables_minimum_override_role: 'developer'
-          )
-          expect(described_class.map_field(project,
-            'project_user_defined_variables_restricted_to_maintainers')).to be false
+          it 'returns true when restrict_user_defined_variables? returns true (role is owner)' do
+            allow(project).to receive_messages(
+              restrict_user_defined_variables?: true,
+              ci_pipeline_variables_minimum_override_role: 'owner'
+            )
+            expect(described_class.map_field(project,
+              'project_user_defined_variables_restricted_to_maintainers')).to be true
+          end
+
+          it 'returns true when restrict_user_defined_variables? returns true (role is no_one_allowed)' do
+            allow(project).to receive_messages(
+              restrict_user_defined_variables?: true,
+              ci_pipeline_variables_minimum_override_role: 'no_one_allowed'
+            )
+            expect(described_class.map_field(project,
+              'project_user_defined_variables_restricted_to_maintainers')).to be true
+          end
         end
       end
 
@@ -1426,26 +1447,16 @@ RSpec.describe ComplianceManagement::ComplianceRequirements::ProjectFields, feat
       end
 
       describe 'project_marked_for_deletion' do
-        it 'returns true when project is marked for deletion with a date' do
+        it 'returns true when project is marked for deletion' do
           allow(project).to receive_messages(
-            marked_for_deletion?: true,
-            marked_for_deletion_at: Time.current
+            self_deletion_scheduled?: true
           )
           expect(described_class.map_field(project, 'project_marked_for_deletion')).to be true
         end
 
         it 'returns false when project is not marked for deletion' do
           allow(project).to receive_messages(
-            marked_for_deletion?: false,
-            marked_for_deletion_at: nil
-          )
-          expect(described_class.map_field(project, 'project_marked_for_deletion')).to be false
-        end
-
-        it 'returns false when marked_for_deletion? is true but marked_for_deletion_at is nil' do
-          allow(project).to receive_messages(
-            marked_for_deletion?: true,
-            marked_for_deletion_at: nil
+            self_deletion_scheduled?: false
           )
           expect(described_class.map_field(project, 'project_marked_for_deletion')).to be false
         end

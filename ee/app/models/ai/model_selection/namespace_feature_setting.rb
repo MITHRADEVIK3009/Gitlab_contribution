@@ -21,15 +21,18 @@ module Ai
         return unless namespace.present? && ::Feature.enabled?(:ai_model_switching, namespace)
         return unless namespace.root?
 
-        find_or_initialize_by(namespace_id: namespace.id, feature: feature)
+        feature_name = get_feature_name(feature)
+        find_or_initialize_by(namespace_id: namespace.id, feature: feature_name)
       end
 
       def self.any_non_default_for_duo_chat?(namespace_id)
         for_namespace(namespace_id).non_default.where(feature: DUO_CHAT_FEATURES).exists?
       end
 
-      def self.any_model_selected_for_completion?(namespace_ids)
-        for_namespace(namespace_ids).non_default.where(feature: :code_completions).exists?
+      def self.with_non_default_code_completions(namespace_ids)
+        for_namespace(namespace_ids)
+          .non_default
+          .where(feature: :code_completions)
       end
 
       def model_selection_scope

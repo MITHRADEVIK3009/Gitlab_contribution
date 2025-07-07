@@ -206,12 +206,6 @@ RSpec.describe 'getting a work item list for a group', feature_category: :team_p
 
         context 'when feature is licensed' do
           context 'with current statuses' do
-            let_it_be(:lifecycle) do
-              create(:work_item_custom_lifecycle, namespace: group)
-            end
-
-            let_it_be(:custom_status) { lifecycle.default_open_status }
-
             context 'with system-defined status' do
               it 'returns system-defined status data' do
                 create(:work_item_current_status, :system_defined, work_item: work_item_1)
@@ -235,99 +229,107 @@ RSpec.describe 'getting a work item list for a group', feature_category: :team_p
               end
             end
 
-            context 'with custom status' do
-              it 'returns custom status data' do
-                create(:work_item_type_custom_lifecycle, lifecycle: lifecycle, work_item_type: work_item_type,
-                  namespace: group)
+            context 'with custom lifecycle' do
+              let_it_be(:lifecycle) do
+                create(:work_item_custom_lifecycle, namespace: group)
+              end
 
-                current_status = create(:work_item_current_status, :custom, custom_status: custom_status,
-                  work_item: work_item_1)
+              let_it_be(:custom_status) { lifecycle.default_open_status }
 
-                post_graphql(query, current_user: current_user)
+              context 'with custom status' do
+                it 'returns custom status data' do
+                  create(:work_item_type_custom_lifecycle, lifecycle: lifecycle, work_item_type: work_item_type,
+                    namespace: group)
 
-                expect(work_items).to include(
-                  'widgets' => include(
+                  current_status = create(:work_item_current_status, :custom, custom_status: custom_status,
+                    work_item: work_item_1)
+
+                  post_graphql(query, current_user: current_user)
+
+                  expect(work_items).to include(
+                    'widgets' => include(
+                      hash_including(
+                        'type' => 'STATUS',
+                        'status' => {
+                          'id' => "gid://gitlab/WorkItems::Statuses::Custom::Status/#{current_status.custom_status_id}",
+                          'name' => custom_status.name,
+                          'iconName' => 'status-waiting',
+                          'color' => "#737278",
+                          'position' => 0
+                        }
+                      )
+                    )
+                  )
+                end
+              end
+
+              context 'with mixed statuses' do
+                it 'returns correct status data for each work item' do
+                  create(:work_item, :task, namespace: group)
+
+                  create(:work_item_current_status,
+                    work_item: work_item_1,
+                    system_defined_status_id:
+                      lifecycle.default_closed_status.converted_from_system_defined_status_identifier
+                  )
+
+                  create(:work_item_type_custom_lifecycle, lifecycle: lifecycle, work_item_type: work_item_type,
+                    namespace: group)
+
+                  current_status_2 = create(:work_item_current_status, :custom, custom_status: custom_status,
+                    work_item: work_item_2)
+
+                  post_graphql(query, current_user: current_user)
+
+                  status_widgets = work_items.filter_map { |item| item['widgets'].find { |w| w['type'] == 'STATUS' } }
+
+                  expect(status_widgets).to include(
                     hash_including(
                       'type' => 'STATUS',
-                      'status' => {
-                        'id' => "gid://gitlab/WorkItems::Statuses::Custom::Status/#{current_status.custom_status_id}",
-                        'name' => custom_status.name,
-                        'iconName' => 'status-waiting',
-                        'color' => "#737278",
-                        'position' => 0
-                      }
+                      'status' => hash_including(
+                        'id' => "gid://gitlab/WorkItems::Statuses::Custom::Status/#{lifecycle.default_closed_status_id}"
+                      )
+                    ),
+                    hash_including(
+                      'type' => 'STATUS',
+                      'status' => hash_including(
+                        'id' => "gid://gitlab/WorkItems::Statuses::Custom::Status/#{current_status_2.custom_status_id}"
+                      )
+                    ),
+                    hash_including(
+                      'type' => 'STATUS',
+                      'status' => hash_including(
+                        'id' => "gid://gitlab/WorkItems::Statuses::Custom::Status/#{lifecycle.default_open_status_id}"
+                      )
                     )
                   )
-                )
-              end
-            end
-
-            context 'with mixed statuses' do
-              it 'returns correct status data for each work item' do
-                create(:work_item, :task, namespace: group)
-
-                create(:work_item_current_status,
-                  work_item: work_item_1,
-                  system_defined_status_id:
-                    lifecycle.default_closed_status.converted_from_system_defined_status_identifier
-                )
-
-                create(:work_item_type_custom_lifecycle, lifecycle: lifecycle, work_item_type: work_item_type,
-                  namespace: group)
-
-                current_status_2 = create(:work_item_current_status, :custom, custom_status: custom_status,
-                  work_item: work_item_2)
-
-                post_graphql(query, current_user: current_user)
-
-                status_widgets = work_items.filter_map { |item| item['widgets'].find { |w| w['type'] == 'STATUS' } }
-
-                expect(status_widgets).to include(
-                  hash_including(
-                    'type' => 'STATUS',
-                    'status' => hash_including(
-                      'id' => "gid://gitlab/WorkItems::Statuses::Custom::Status/#{lifecycle.default_closed_status_id}"
-                    )
-                  ),
-                  hash_including(
-                    'type' => 'STATUS',
-                    'status' => hash_including(
-                      'id' => "gid://gitlab/WorkItems::Statuses::Custom::Status/#{current_status_2.custom_status_id}"
-                    )
-                  ),
-                  hash_including(
-                    'type' => 'STATUS',
-                    'status' => hash_including(
-                      'id' => "gid://gitlab/WorkItems::Statuses::Custom::Status/#{lifecycle.default_open_status_id}"
-                    )
-                  )
-                )
-              end
-
-              it 'avoids N+1 queries', :use_sql_query_cache do
-                create(:work_item_current_status, :system_defined, work_item: work_item_1)
-
-                create(:work_item_type_custom_lifecycle, lifecycle: lifecycle, work_item_type: work_item_type,
-                  namespace: group)
-
-                create(:work_item_current_status, :custom, custom_status: custom_status,
-                  work_item: work_item_2)
-
-                control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
-                  post_graphql(query, current_user: current_user)
                 end
 
-                additional_work_item_1 = create(:work_item, :task, project: project)
-                additional_work_item_2 = create(:work_item, :task, project: project)
+                it 'avoids N+1 queries', :use_sql_query_cache do
+                  create(:work_item_current_status, :system_defined, work_item: work_item_1)
 
-                create(:work_item_current_status, :custom, custom_status: custom_status,
-                  work_item: additional_work_item_1)
-                create(:work_item_current_status, :custom, custom_status: custom_status,
-                  work_item: additional_work_item_2)
+                  create(:work_item_type_custom_lifecycle, lifecycle: lifecycle, work_item_type: work_item_type,
+                    namespace: group)
 
-                expect do
-                  post_graphql(query, current_user: current_user)
-                end.not_to exceed_query_limit(control)
+                  create(:work_item_current_status, :custom, custom_status: custom_status,
+                    work_item: work_item_2)
+
+                  control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+                    post_graphql(query, current_user: current_user)
+                  end
+
+                  additional_work_item_1 = create(:work_item, :task, project: project)
+                  additional_work_item_2 = create(:work_item, :task, project: project)
+
+                  create(:work_item_current_status, :custom, custom_status: custom_status,
+                    work_item: additional_work_item_1)
+                  create(:work_item_current_status, :custom, custom_status: custom_status,
+                    work_item: additional_work_item_2)
+
+                  expect do
+                    post_graphql(query, current_user: current_user)
+                  end.not_to exceed_query_limit(control)
+                end
               end
             end
           end
@@ -618,7 +620,7 @@ RSpec.describe 'getting a work item list for a group', feature_category: :team_p
         stub_licensed_features(epics: true)
       end
 
-      it 'returns grou work items' do
+      it 'returns group work items' do
         post_graphql(query, current_user: current_user)
 
         work_items = graphql_data_at(:group, :workItems, :nodes)
@@ -767,7 +769,7 @@ RSpec.describe 'getting a work item list for a group', feature_category: :team_p
           it 'does not return disabled work item types' do
             data = execute['data'][container_name]['workItems']
 
-            expect(data['count']).to eq(20)
+            expect(data['count']).to eq(15)
             expect(data['edges'].count).to eq(15)
             expect(data['edges'].map { |node| node.dig('node', 'id') }).to match_array(
               issuables.flat_map(&:to_gid).map(&:to_s)
@@ -792,13 +794,46 @@ RSpec.describe 'getting a work item list for a group', feature_category: :team_p
         it 'does not return licensed work items' do
           data = execute['data'][container_name]['workItems']
 
-          expect(data['count']).to eq(10)
+          expect(data['count']).to eq(5)
           expect(data['edges'].count).to eq(5)
           expect(data['edges'].map { |node| node.dig('node', 'id') }).to match_array(
             project_issues.flat_map(&:to_gid).map(&:to_s)
           )
         end
       end
+    end
+  end
+
+  context 'when skipping authorization' do
+    shared_examples  'request with skipped abilities' do |abilities = []|
+      it 'authorizes objects as expected' do
+        expect_any_instance_of(Gitlab::Graphql::Authorize::ObjectAuthorization) do |authorization|
+          expect(authorization).to receive(:ok).with(
+            group.work_items.first,
+            current_user,
+            scope_validator: nil,
+            skip_abilities: abilities
+          )
+        end
+
+        post_graphql(query, current_user: current_user)
+      end
+    end
+
+    context 'when authorize_issue_types_in_finder feature flag is enabled' do
+      before do
+        stub_feature_flags(authorize_issue_types_in_finder: true)
+      end
+
+      it_behaves_like 'request with skipped abilities', [:read_work_item]
+    end
+
+    context 'when authorize_issue_types_in_finder feature flag is disabled' do
+      before do
+        stub_feature_flags(authorize_issue_types_in_finder: false)
+      end
+
+      it_behaves_like 'request with skipped abilities', []
     end
   end
 

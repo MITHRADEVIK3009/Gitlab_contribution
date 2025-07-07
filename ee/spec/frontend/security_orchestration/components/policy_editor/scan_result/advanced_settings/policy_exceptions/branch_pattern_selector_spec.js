@@ -2,6 +2,7 @@ import { GlLink, GlSprintf } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import BranchPatternSelector from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/branch_pattern_selector.vue';
 import BranchPatternItem from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/branch_pattern_item.vue';
+import { mockBranchPatterns } from 'ee_jest/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/mocks';
 
 describe('BranchPatternSelector', () => {
   let wrapper;
@@ -18,7 +19,7 @@ describe('BranchPatternSelector', () => {
     });
   };
 
-  const findAddPatternButton = () => wrapper.findByTestId('add-pattern');
+  const findAddPatternButton = () => wrapper.findByTestId('add-branch-pattern');
   const findBranchPatternItems = () => wrapper.findAllComponents(BranchPatternItem);
   const findHelpLink = () => wrapper.findComponent(GlLink);
   const findComponentHeader = () => wrapper.findByTestId('pattern-header');
@@ -60,19 +61,14 @@ describe('BranchPatternSelector', () => {
   });
 
   describe('with provided patterns', () => {
-    const mockPatterns = [
-      { id: 'pattern_1', source: 'main-*', target: 'target-1' },
-      { id: 'pattern_2', source: 'feature-.*', target: 'target-2' },
-    ];
-
     beforeEach(() => {
-      createComponent({ patterns: mockPatterns });
+      createComponent({ branches: mockBranchPatterns });
     });
 
     it('maps and renders all provided patterns', () => {
       expect(findBranchPatternItems()).toHaveLength(2);
-      expect(findBranchPatternItems().at(0).props('pattern')).toEqual(mockPatterns[0]);
-      expect(findBranchPatternItems().at(1).props('pattern')).toEqual(mockPatterns[1]);
+      expect(findBranchPatternItems().at(0).props('branch')).toEqual(mockBranchPatterns[0]);
+      expect(findBranchPatternItems().at(1).props('branch')).toEqual(mockBranchPatterns[1]);
     });
   });
 
@@ -92,6 +88,142 @@ describe('BranchPatternSelector', () => {
       await findBranchPatternItems().at(0).vm.$emit('remove');
 
       expect(findBranchPatternItems()).toHaveLength(1);
+    });
+
+    it('saves selected branch patterns', async () => {
+      await findBranchPatternItems().at(0).vm.$emit('set-branch', mockBranchPatterns[0]);
+
+      expect(wrapper.emitted('set-branches')).toEqual([
+        [[{ source: 'main-*', target: 'target-1' }]],
+      ]);
+    });
+
+    it('removes existing branch pattern', async () => {
+      createComponent({ branches: mockBranchPatterns });
+
+      await findBranchPatternItems().at(0).vm.$emit('remove');
+
+      expect(wrapper.emitted('set-branches')).toEqual([
+        [[{ source: 'feature-.*', target: 'target-2' }]],
+      ]);
+    });
+  });
+
+  describe('duplicate validation', () => {
+    const duplicateBranchPatterns = [
+      {
+        id: 'pattern_1',
+        source: { pattern: 'feature/*' },
+        target: { name: 'main' },
+      },
+      {
+        id: 'pattern_2',
+        source: { pattern: 'feature/*' },
+        target: { name: 'main' },
+      },
+      {
+        id: 'pattern_3',
+        source: { pattern: 'hotfix/*' },
+        target: { name: 'develop' },
+      },
+    ];
+
+    beforeEach(() => {
+      createComponent({ branches: duplicateBranchPatterns });
+    });
+
+    it('identifies duplicate branches with same source pattern and target name', () => {
+      const branchPatternItems = findBranchPatternItems();
+
+      // First two items should have validation errors (duplicates)
+      expect(branchPatternItems.at(0).props('hasValidationError')).toBe(true);
+      expect(branchPatternItems.at(1).props('hasValidationError')).toBe(true);
+
+      expect(branchPatternItems.at(2).props('hasValidationError')).toBe(false);
+    });
+
+    it('passes default error message to duplicate items', () => {
+      const branchPatternItems = findBranchPatternItems();
+
+      expect(branchPatternItems.at(0).props('errorMessage')).toBe('Please remove duplicates.');
+      expect(branchPatternItems.at(1).props('errorMessage')).toBe('Please remove duplicates.');
+    });
+
+    it('does not show validation error for unique branches', () => {
+      const uniqueBranchPatterns = [
+        {
+          id: 'pattern_1',
+          source: { pattern: 'feature/*' },
+          target: { name: 'main' },
+        },
+        {
+          id: 'pattern_2',
+          source: { pattern: 'hotfix/*' },
+          target: { name: 'develop' },
+        },
+      ];
+
+      createComponent({ branches: uniqueBranchPatterns });
+      const branchPatternItems = findBranchPatternItems();
+
+      expect(branchPatternItems.at(0).props('hasValidationError')).toBe(false);
+      expect(branchPatternItems.at(1).props('hasValidationError')).toBe(false);
+    });
+
+    it('handles partial duplicates correctly', () => {
+      const partialDuplicateBranches = [
+        {
+          id: 'pattern_1',
+          source: { pattern: 'feature/*' },
+          target: { name: 'main' },
+        },
+        {
+          id: 'pattern_2',
+          source: { pattern: 'feature/*' },
+          target: { name: 'develop' }, // Different target
+        },
+        {
+          id: 'pattern_3',
+          source: { pattern: 'hotfix/*' }, // Different source
+          target: { name: 'main' },
+        },
+      ];
+
+      createComponent({ branches: partialDuplicateBranches });
+      const branchPatternItems = findBranchPatternItems();
+
+      // None should have validation errors as they're all unique combinations
+      expect(branchPatternItems.at(0).props('hasValidationError')).toBe(false);
+      expect(branchPatternItems.at(1).props('hasValidationError')).toBe(false);
+      expect(branchPatternItems.at(2).props('hasValidationError')).toBe(false);
+    });
+
+    it('handles empty or undefined values in duplicate detection', () => {
+      const branchesWithEmptyValues = [
+        {
+          id: 'pattern_1',
+          source: { pattern: '' },
+          target: { name: '' },
+        },
+        {
+          id: 'pattern_2',
+          source: { pattern: '' },
+          target: { name: '' },
+        },
+        {
+          id: 'pattern_3',
+          source: {},
+          target: {},
+        },
+      ];
+
+      createComponent({ branches: branchesWithEmptyValues });
+      const branchPatternItems = findBranchPatternItems();
+
+      // Items with empty values should not be treated as duplicates
+      expect(branchPatternItems.at(0).props('hasValidationError')).toBe(false);
+      expect(branchPatternItems.at(1).props('hasValidationError')).toBe(false);
+      expect(branchPatternItems.at(2).props('hasValidationError')).toBe(false);
     });
   });
 });

@@ -39,6 +39,7 @@ module EE
         zoekt_indexing_parallelism: [:integer, { default: 1 }],
         zoekt_rollout_batch_size: [:integer, { default: 32 }],
         zoekt_indexing_timeout: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_INDEXING_TIMEOUT }],
+        zoekt_maximum_files: [:integer, { default: ::Search::Zoekt::Settings::DEFAULT_MAXIMUM_FILES }],
         zoekt_rollout_retry_interval: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL }],
         zoekt_lost_node_threshold: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD }]
 
@@ -82,7 +83,8 @@ module EE
         elasticsearch_analyzers_kuromoji_enabled: [:boolean, { default: false }],
         elasticsearch_indexed_field_length_limit: [:integer, { default: 0 }],
         elasticsearch_indexed_file_size_limit_kb: [:integer, { default: 1024 }],
-        elasticsearch_max_code_indexing_concurrency: [:integer, { default: 30 }]
+        elasticsearch_max_code_indexing_concurrency: [:integer, { default: 30 }],
+        elasticsearch_prefix: [:string, { default: 'gitlab' }]
 
       validates :search, json_schema: { filename: 'application_setting_ee_search' }
       validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
@@ -128,6 +130,12 @@ module EE
 
       validates :observability_settings, json_schema: { filename: "application_setting_observability_settings" }
 
+      jsonb_accessor :security_and_compliance_settings,
+        enforce_pipl_compliance: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }]
+
+      validates :security_and_compliance_settings,
+        json_schema: { filename: "security_and_compliance_settings", detail_errors: true }
+
       validates :mirror_capacity_threshold,
         :mirror_max_capacity,
         :elasticsearch_indexed_file_size_limit_kb,
@@ -153,6 +161,17 @@ module EE
 
       validates :elasticsearch_username, length: { maximum: 255 }
       validates :elasticsearch_password, length: { maximum: 255 }
+
+      validates :elasticsearch_prefix,
+        presence: true,
+        length: { minimum: 1, maximum: 100 },
+        format: {
+          with: /\A[a-z0-9]([a-z0-9_-]*[a-z0-9])?\z/,
+          message: 'must contain only lowercase alphanumeric characters, hyphens, ' \
+            'and underscores, and cannot start or end with a hyphen or underscore'
+        }
+
+      validate :elasticsearch_prefix_no_whitespace
 
       validate :check_elasticsearch_url_scheme, if: :elasticsearch_url_changed?
 
@@ -312,6 +331,7 @@ module EE
         with: ::Search::Zoekt::Settings::DURATION_INTERVAL_DISABLED_NOT_ALLOWED_REGEX,
         message: N_('Must be in the following format: `30m`, `2h`, or `1d`')
       }
+      validates :zoekt_maximum_files, numericality: { greater_than: 0 }
       validates :zoekt_rollout_retry_interval, format: {
         with: ::Search::Zoekt::Settings::DURATION_INTERVAL_REGEX,
         message: N_('Must be in the following format: `30m`, `2h`, or `1d`')
@@ -337,6 +357,12 @@ module EE
       override :defaults
       def defaults
         super.merge(
+          # As an exception, we need Elasticsearch default settings with jsonb accessor
+          # because they are needed for the E2E specs, contrary to the docs:
+          # https://docs.gitlab.com/development/application_settings/#default-values
+          # Please follow https://gitlab.com/gitlab-org/gitlab/-/issues/553575 for updates
+          jsonb_defaults_mapping_for_elasticsearch.transform_keys(&:to_sym)
+        ).merge(
           allow_group_owners_to_manage_ldap: true,
           automatic_purchased_storage_allocation: false,
           custom_project_templates_group_id: nil,
@@ -500,8 +526,6 @@ module EE
         elasticsearch_indexes_namespace?(scope)
       when Project
         elasticsearch_indexes_project?(scope)
-      when Array
-        scope.any? { |project| elasticsearch_indexes_project?(project) }
       else
         ::Gitlab::CurrentSettings.global_search_limited_indexing_enabled?
       end
@@ -718,6 +742,13 @@ module EE
       errors.add(:globally_allowed_ips, e.message)
     end
 
+    def elasticsearch_prefix_no_whitespace
+      return unless elasticsearch_prefix
+      return unless elasticsearch_prefix != elasticsearch_prefix.strip
+
+      errors.add(:elasticsearch_prefix, 'cannot contain leading or trailing whitespace')
+    end
+
     def check_elasticsearch_url_scheme
       # ElasticSearch only exposes a RESTful API, hence we need
       # to use the HTTP protocol on all URLs.
@@ -726,7 +757,8 @@ module EE
           schemes: %w[http https],
           allow_localhost: true,
           dns_rebind_protection: false,
-          deny_all_requests_except_allowed: deny_all_requests_except_allowed?)
+          deny_all_requests_except_allowed: deny_all_requests_except_allowed?,
+          outbound_local_requests_allowlist: outbound_local_requests_whitelist) # rubocop:disable Naming/InclusiveLanguage -- existing setting
       end
     rescue ::Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError
       errors.add(:elasticsearch_url, "only supports valid HTTP(S) URLs.")

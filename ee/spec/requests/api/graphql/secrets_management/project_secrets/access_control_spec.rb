@@ -38,30 +38,6 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
 
   let(:secrets_manager) { create(:project_secrets_manager, project: project) }
 
-  let!(:secret_1) do
-    create_project_secret(
-      user: current_user,
-      project: project,
-      name: 'MY_SECRET_1',
-      description: 'test description 1',
-      branch: 'dev-branch-*',
-      environment: 'review/*',
-      value: 'test value 1'
-    )
-  end
-
-  let!(:secret_2) do
-    create_project_secret(
-      user: current_user,
-      project: project,
-      name: 'MY_SECRET_2',
-      description: 'test description 2',
-      branch: 'master',
-      environment: 'production',
-      value: 'test value 2'
-    )
-  end
-
   context 'when current user is not part of the project' do
     before do
       post_graphql(list_query, current_user: current_user)
@@ -107,6 +83,30 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
       project.add_owner(current_user)
     end
 
+    let!(:secret_1) do
+      create_project_secret(
+        user: current_user,
+        project: project,
+        name: 'MY_SECRET_1',
+        description: 'test description 1',
+        branch: 'dev-branch-*',
+        environment: 'review/*',
+        value: 'test value 1'
+      )
+    end
+
+    let!(:secret_2) do
+      create_project_secret(
+        user: current_user,
+        project: project,
+        name: 'MY_SECRET_2',
+        description: 'test description 2',
+        branch: 'master',
+        environment: 'production',
+        value: 'test value 2'
+      )
+    end
+
     context 'and the project secrets manager is not active' do
       before do
         secrets_manager.disable!
@@ -146,14 +146,16 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
               name: secret_1.name,
               description: secret_1.description,
               branch: secret_1.branch,
-              environment: secret_1.environment
+              environment: secret_1.environment,
+              metadata_version: 1
             ),
             a_graphql_entity_for(
               project: a_graphql_entity_for(project),
               name: secret_2.name,
               description: secret_2.description,
               branch: secret_2.branch,
-              environment: secret_2.environment
+              environment: secret_2.environment,
+              metadata_version: 1
             )
           )
       end
@@ -171,7 +173,8 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
                 name: secret_1.name,
                 description: secret_1.description,
                 branch: secret_1.branch,
-                environment: secret_1.environment
+                environment: secret_1.environment,
+                metadata_version: 1
               )
             )
         end

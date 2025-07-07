@@ -13,7 +13,6 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
-    stub_feature_flags(search_uses_match_queries: false)
   end
 
   it_behaves_like 'EE search service shared examples', ::Gitlab::GroupSearchResults,
@@ -58,7 +57,8 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
   end
 
   describe 'group search', :elastic do
-    let(:results) { described_class.new(user, search_group, search: term).execute }
+    let(:source) { nil }
+    let(:results) { described_class.new(user, search_group, search: term, source: source).execute }
 
     context 'for projects scope' do
       let_it_be(:term) { "RandomName" }
@@ -131,6 +131,15 @@ RSpec.describe Search::GroupService, feature_category: :global_search do
         before do
           stub_feature_flags(search_work_item_queries_notes: false)
         end
+
+        it 'does not return the issue when searching with note text' do
+          expect(issues).to be_empty
+          expect(results.issues_count).to eq 0
+        end
+      end
+
+      context 'when query source is GLQL' do
+        let(:source) { 'glql' }
 
         it 'does not return the issue when searching with note text' do
           expect(issues).to be_empty

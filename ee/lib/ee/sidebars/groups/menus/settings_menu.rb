@@ -107,7 +107,7 @@ module EE
             ::Sidebars::MenuItem.new(
               title: _('SAML SSO'),
               link: group_saml_providers_path(context.group),
-              active_routes: { path: 'saml_providers#show' },
+              active_routes: { path: %w[saml_providers#show saml_providers#update] },
               item_id: :saml_sso
             )
           end
@@ -134,7 +134,7 @@ module EE
             ::Sidebars::MenuItem.new(
               title: _('Domain Verification'),
               link: group_settings_domain_verification_index_path(context.group),
-              active_routes: { path: 'domain_verification#index' },
+              active_routes: { controller: :domain_verification },
               item_id: :domain_verification
             )
           end

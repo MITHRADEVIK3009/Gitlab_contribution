@@ -14,7 +14,6 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
-    stub_feature_flags(search_uses_match_queries: false)
   end
 
   context 'when a single project provided' do
@@ -252,16 +251,6 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
         expect(service.use_zoekt?).to be(false)
         expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
-    end
-  end
-
-  context 'when a multiple projects provided' do
-    it_behaves_like 'EE search service shared examples', ::Gitlab::ProjectSearchResults,
-      ::Gitlab::Elastic::SearchResults do
-      let_it_be(:scope) { create_list(:project, 3, namespace: group) }
-
-      let(:user) { group.owner }
-      let(:service) { described_class.new(user, scope, params) }
     end
   end
 
@@ -624,10 +613,11 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
   end
 
   describe 'issues search', :elastic_delete_by_query do
+    let(:source) { nil }
     let_it_be(:issue) { create(:issue, project: project, title: 'Hello world, here I am!') }
     let_it_be(:note) { create(:note_on_issue, note: 'Goodbye moon', noteable: issue, project: issue.project) }
 
-    let(:service) { described_class.new(user, project, search: 'Goodbye').execute }
+    let(:service) { described_class.new(user, project, search: 'Goodbye', source: source).execute }
 
     before do
       Elastic::ProcessInitialBookkeepingService.track!(issue, note)
@@ -645,6 +635,15 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
       before do
         stub_feature_flags(search_work_item_queries_notes: false)
       end
+
+      it 'does not return the issue when searching with note text' do
+        expect(issues).to be_empty
+        expect(service.issues_count).to eq 0
+      end
+    end
+
+    context 'when query source is GLQL' do
+      let(:source) { 'glql' }
 
       it 'does not return the issue when searching with note text' do
         expect(issues).to be_empty

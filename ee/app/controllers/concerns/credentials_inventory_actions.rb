@@ -6,7 +6,6 @@ module CredentialsInventoryActions
 
   def index
     @credentials = filter_credentials.page(params[:page]).preload_users.without_count.load # rubocop:disable Gitlab/ModuleWithInstanceVariables
-
     respond_to do |format|
       format.html do
         render 'shared/credentials_inventory/index'
@@ -54,7 +53,13 @@ module CredentialsInventoryActions
 
   def filter_credentials
     if show_personal_access_tokens?
-      ::PersonalAccessTokensFinder.new(pat_params(users: users, owner_type: 'human')).execute
+      ::Authn::CredentialsInventoryPersonalAccessTokensFinder.new(
+        pat_params(
+          users: users,
+          owner_type: pat_owner_type,
+          group: revocable
+        )
+      ).execute
     elsif show_ssh_keys?
       ::KeysFinder.new({ users: users, key_type: 'ssh' }).execute
     elsif show_resource_access_tokens?
@@ -62,11 +67,15 @@ module CredentialsInventoryActions
     end
   end
 
+  def pat_owner_type
+    params[:owner_type]
+  end
+
   def pat_params(options)
     { **options,
       impersonation: false,
-      sort: 'expires_asc',
-      **params.permit(:state, :revoked, :created_before, :created_after, :expires_before, :expires_after, :last_used_before, :last_used_after, :search, :sort) }.with_indifferent_access
+      sort: default_sort_order,
+      **params.permit(*default_filters) }.with_indifferent_access
   end
 
   def notify_deleted_or_revoked_credential(credential)

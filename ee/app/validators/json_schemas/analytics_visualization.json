@@ -125,6 +125,20 @@
         },
         "includeLegendAvgMax": {
           "type": "boolean"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "component": {
+                "enum": [
+                  "AssigneeAvatars",
+                  "DiffLineChanges"
+                ]
+              }
+            }
+          }
         }
       },
       "title": "Options"

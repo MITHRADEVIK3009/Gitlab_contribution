@@ -12,9 +12,11 @@ module Types
       field :is_cyclic, GraphQL::Types::Boolean,
         null: false, description: 'Indicates if the path is cyclic.'
 
-      field :max_depth_reached, GraphQL::Types::Boolean,
-        null: false,
-        description: "Indicates if the path reached the maximum depth (#{::Sbom::DependencyPath::MAX_DEPTH})."
+      def path
+        object[:path].map do |occurrence|
+          { name: occurrence.component_name, version: occurrence.version }
+        end
+      end
     end
   end
 end

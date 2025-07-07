@@ -132,7 +132,7 @@ RSpec.describe Issues::ReopenService, feature_category: :team_planning do
       context 'when it has no legacy epic' do
         let_it_be_with_reload(:work_item) { create(:work_item, :closed, :epic, namespace: group) }
 
-        it 'closes the work item' do
+        it 'reopens the work item' do
           execute
 
           expect(work_item.reload.state).to eq('opened')
@@ -140,10 +140,64 @@ RSpec.describe Issues::ReopenService, feature_category: :team_planning do
       end
     end
 
+    context 'when reopening regular work items' do
+      let_it_be(:current_user) { create(:user) }
+      let_it_be(:group) { create(:group) }
+      let_it_be_with_reload(:task_work_item) { create(:work_item, :task, :closed, namespace: group) }
+
+      let(:service) { described_class.new(container: group, current_user: current_user) }
+
+      subject(:execute) { service.execute(task_work_item) }
+
+      before_all do
+        group.add_developer(current_user)
+      end
+
+      it 'publishes a work item reopened event for tasks' do
+        expect { execute }
+          .to publish_event(::WorkItems::WorkItemReopenedEvent)
+          .with({
+            id: task_work_item.id,
+            namespace_id: task_work_item.namespace.id
+          })
+      end
+
+      it 'reopens the task work item' do
+        expect { execute }.to change { task_work_item.reload.state }.from('closed').to('opened')
+      end
+
+      context 'with weight rollup scenarios' do
+        let_it_be(:project) { create(:project, :repository) }
+        let_it_be(:parent_issue) { create(:work_item, :issue, project: project) }
+        let_it_be(:child_task_1) { create(:work_item, :task, project: project, weight: 3) }
+        let_it_be(:child_task_2) { create(:work_item, :task, project: project, weight: 2) }
+
+        let_it_be(:parent_link_1) { create(:parent_link, work_item: child_task_1, work_item_parent: parent_issue) }
+        let_it_be(:parent_link_2) { create(:parent_link, work_item: child_task_2, work_item_parent: parent_issue) }
+
+        before do
+          project.add_developer(current_user)
+          # Close the child task so it can be reopened in the test
+          child_task_1.close!
+          # Initialize parent weights with all children closed
+          WorkItems::Weights::UpdateWeightsService.new([parent_issue]).execute
+        end
+
+        it 'triggers weight update for parent when child is reopened', :sidekiq_inline do
+          expect(WorkItems::Weights::UpdateWeightsWorker)
+            .to receive(:perform_async)
+            .with(array_including(parent_issue.id))
+
+          described_class.new(container: project, current_user: current_user).execute(child_task_1)
+        end
+      end
+    end
+
     context "when current_status" do
       let_it_be(:current_user) { create(:user) }
       let_it_be(:group) { create(:group) }
-      let_it_be_with_reload(:work_item) { create(:work_item, :task, :closed, namespace: group) }
+      let_it_be(:project) { create(:project, group: group) }
+      let_it_be_with_reload(:work_item) { create(:work_item, :task, :closed, project: project) }
 
       let(:status_update_service) { instance_double(::WorkItems::Widgets::Statuses::UpdateService) }
       let(:opened_status) { build(:work_item_system_defined_status, :to_do) }
@@ -157,16 +211,70 @@ RSpec.describe Issues::ReopenService, feature_category: :team_planning do
         group.add_maintainer(current_user)
       end
 
+      before do
+        stub_licensed_features(work_item_status: true)
+      end
+
       context "when argument status is nil" do
         let(:status) { nil }
 
-        it "calls the status update service with the default open status" do
-          expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
-            .with(work_item, current_user, opened_status)
-            .and_return(status_update_service)
-          expect(status_update_service).to receive(:execute)
+        it 'does not call the status update service' do
+          expect(::WorkItems::Widgets::Statuses::UpdateService).not_to receive(:new)
 
           execute
+        end
+
+        context 'when issue has an existing current status record' do
+          before do
+            create(
+              :work_item_current_status,
+              work_item_id: work_item.id,
+              system_defined_status_id: build(:work_item_system_defined_status, :done).id
+            )
+          end
+
+          it "calls the status update service with the default open status" do
+            expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+              .with(work_item, current_user, opened_status)
+              .and_return(status_update_service)
+            expect(status_update_service).to receive(:execute)
+
+            execute
+          end
+        end
+
+        context 'when namespace has a custom lifecycle' do
+          let(:custom_lifecycle) do
+            create(:work_item_custom_lifecycle, namespace: group).tap do |lifecycle|
+              create(:work_item_type_custom_lifecycle, lifecycle: lifecycle, work_item_type: work_item.work_item_type)
+            end
+          end
+
+          it "calls the status update service with the default open status" do
+            expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+              .with(work_item, current_user, custom_lifecycle.default_open_status)
+              .and_return(status_update_service)
+            expect(status_update_service).to receive(:execute)
+
+            execute
+          end
+
+          context 'when feature becomes unlicensed' do
+            before do
+              custom_lifecycle
+
+              stub_licensed_features(work_item_status: false)
+            end
+
+            it "calls the status update service with the default open status" do
+              expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+                .with(work_item, current_user, custom_lifecycle.default_open_status)
+                .and_return(status_update_service)
+              expect(status_update_service).to receive(:execute)
+
+              execute
+            end
+          end
         end
       end
 

@@ -38,8 +38,10 @@ module WorkItems
           apply_status_changes
 
           if @processed_statuses.present?
+            validate_status_removal_constraints
             update_lifecycle_status_positions!
             lifecycle.assign_attributes(default_statuses_for_lifecycle(@processed_statuses, params))
+            lifecycle.validate!
           end
 
           lifecycle.updated_by = current_user if lifecycle.changed?
@@ -54,8 +56,9 @@ module WorkItems
         ApplicationRecord.transaction do
           apply_status_changes
 
-          statuses = @processed_statuses
+          validate_status_removal_constraints
 
+          statuses = @processed_statuses
           default_statuses = default_statuses_for_lifecycle(statuses, params)
 
           ::WorkItems::Statuses::Custom::Lifecycle.create!(

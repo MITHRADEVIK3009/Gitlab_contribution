@@ -236,6 +236,19 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
     it { is_expected.to eq(expected_findings) }
   end
 
+  describe '.latest_scan' do
+    let(:scan_old) { create(:security_scan, :latest_successful, scan_type: :dast, latest: false) }
+    let(:finding_old) { create(:security_finding, :with_finding_data, scan: scan_old) }
+    let(:expected_findings) { [finding_1, finding_2] }
+
+    subject { described_class.latest_scan }
+
+    it do
+      expect(described_class.by_report_types(:dast)).to contain_exactly(finding_old, finding_2)
+      is_expected.to match_array(expected_findings)
+    end
+  end
+
   describe '.false_positives' do
     let_it_be(:finding_without_data) { create(:security_finding) }
     let_it_be(:finding_1) { create(:security_finding, :with_finding_data, false_positive: true) }
@@ -443,6 +456,42 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
       end
 
       with_them { it { is_expected.to eq(state.to_s) } }
+    end
+  end
+
+  describe '#severity' do
+    let_it_be_with_reload(:finding) { create(:security_finding, severity: :low) }
+
+    subject(:severity) { finding.severity }
+
+    it 'returns the finding severity' do
+      expect(severity).to eq('low')
+    end
+
+    context 'when there is an associated vulnerability' do
+      let_it_be(:vulnerability) do
+        vulnerability_finding = create(:vulnerabilities_finding, severity: :critical, uuid: finding.uuid)
+        create(:vulnerability, severity: :critical, findings: [vulnerability_finding])
+      end
+
+      it 'returns the severity from the security_finding record' do
+        expect(severity).to eq('low')
+      end
+
+      context 'when there is a severity override' do
+        let_it_be(:override) do
+          create(
+            :vulnerability_severity_override,
+            vulnerability: vulnerability,
+            original_severity: :low,
+            new_severity: :critical
+          )
+        end
+
+        it 'returns the vulnerability severity' do
+          expect(severity).to eq('critical')
+        end
+      end
     end
   end
 

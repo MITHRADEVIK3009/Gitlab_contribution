@@ -49,14 +49,12 @@ module EE
         ::Gitlab::Saas.feature_available?(:pipl_compliance) &&
           !user_dismissed?(PIPL_COMPLIANCE_ALERT) &&
           ::ComplianceManagement::Pipl.user_subject_to_pipl?(current_user) &&
-          ::Feature.enabled?(:enforce_pipl_compliance, current_user) &&
+          ::Gitlab::CurrentSettings.enforce_pipl_compliance? &&
           current_user.pipl_user.initial_email_sent_at.present?
       end
 
       def show_compromised_password_detection_alert?
         return false unless ::Gitlab::Saas.feature_available?(:notify_compromised_passwords)
-
-        return false unless ::Feature.enabled?(:notify_compromised_passwords, current_user)
 
         current_user&.compromised_password_detections&.unresolved&.exists?
       end

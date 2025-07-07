@@ -72,3 +72,37 @@ export const MOCK_STATUSES = [
     variant: 'success',
   },
 ];
+
+const MOCK_JUST_NOW = new Date().toISOString();
+
+export const MOCK_TIME_AGO = [
+  {
+    label: 'Time A',
+    dateString: MOCK_JUST_NOW,
+    defaultText: 'N/A',
+  },
+  {
+    label: 'Time B',
+    dateString: MOCK_JUST_NOW,
+    defaultText: 'N/A',
+  },
+];
+
+export const MOCK_EMPTY_STATE = {
+  title: 'There are not Test Items to show',
+  description: 'No %{itemTitle} were found. Click %{linkStart}this link%{linkEnd} to learn more.',
+  itemTitle: 'Test Items',
+  helpLink: '/help/link',
+  hasFilters: false,
+};
+
+export const MOCK_ERRORS = [
+  {
+    label: 'Error type A',
+    message: 'There was an error',
+  },
+  {
+    label: 'Error type B',
+    message: 'There was another error',
+  },
+];

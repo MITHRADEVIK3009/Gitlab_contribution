@@ -10,16 +10,15 @@ module Gitlab
           include Gitlab::InternalEventsTracking
 
           DRAFT_NOTES_COUNT_LIMIT = 50
-          PRIORITY_THRESHOLD = 3
+          LINE_MATCH_THRESHOLD = 3
           UNIT_PRIMITIVE = 'review_merge_request'
           CUSTOM_INSTRUCTIONS_FILE_PATH = '.gitlab/duo/mr-review-instructions.yaml'
           COMMENT_METRICS = %i[
             total_comments
-            p1_comments
-            p2_comments
-            p3_comments
             comments_with_valid_path
             comments_with_valid_line
+            comments_with_custom_instructions
+            comments_line_matched_by_content
             created_draft_notes
           ].freeze
 
@@ -121,7 +120,7 @@ module Gitlab
 
           def perform_review
             # Initialize ivar that will be populated as AI review diff hunks
-            @draft_notes_by_priority = []
+            @draft_notes = []
             @comment_metrics = COMMENT_METRICS.index_with(0)
 
             diff_files = merge_request.ai_reviewable_diff_files
@@ -138,7 +137,7 @@ module Gitlab
 
             process_files(diff_files, mr_diff_refs)
 
-            if @draft_notes_by_priority.empty?
+            if @draft_notes.empty?
               update_progress_note(review_summary, with_todo: true)
 
               log_duo_code_review_internal_event('find_no_issues_duo_code_review_after_review')
@@ -168,16 +167,11 @@ module Gitlab
               return
             end
 
-            # TODO: move the file to ::Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::ResponseBodyParser
-            parsed_body = ::Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest::ResponseBodyParser
-              .new(response.response_body)
+            parsed_body = ResponseBodyParser.new(response.response_body)
             comments = parsed_body.comments
             @review_description = parsed_body.review_description
 
             @comment_metrics[:total_comments] = comments.count
-            comments.each do |comment|
-              @comment_metrics[:"p#{comment.priority}_comments"] += 1 if comment.priority.in?(1..3)
-            end
 
             comments_by_file = comments.group_by(&:file)
             diff_files.each do |diff_file|
@@ -226,24 +220,80 @@ module Gitlab
 
           def process_comments(comments, diff_file, diff_refs)
             comments.each do |comment|
-              line = match_comment_to_diff_line(comment, diff_file.diff_lines)
+              diff_line = match_comment_to_diff_line(comment, diff_file.diff_lines)
 
-              next unless line.present?
+              next unless diff_line.present?
 
               @comment_metrics[:comments_with_valid_line] += 1
 
-              draft_note_params = build_draft_note_params(comment.content, diff_file, line, diff_refs)
+              if comment.content.match?(/^According to custom instructions in .+?:/)
+                @comment_metrics[:comments_with_custom_instructions] += 1
+              end
+
+              draft_note_params = build_draft_note_params(comment.content, diff_file, diff_line, diff_refs)
               next unless draft_note_params.present?
 
-              @draft_notes_by_priority << [comment.priority, draft_note_params]
+              @draft_notes << draft_note_params
             end
           end
 
           def match_comment_to_diff_line(comment, diff_lines)
+            diff_line = find_line_by_line_numbers(comment, diff_lines)
+            from_lines = comment.from&.lines(chomp: true)
+
+            # We only want to match if we have enough context
+            if from_lines.present? && from_lines.count >= LINE_MATCH_THRESHOLD
+              # We can skip the full search if the diff_line already matches the first context line
+              return diff_line if diff_line&.text(prefix: false) == from_lines.first
+
+              return find_line_by_content(from_lines, diff_lines) || diff_line
+            end
+
+            diff_line
+          end
+
+          def find_line_by_content(from_lines, diff_lines)
+            # We need to ignore removed lines as the match needs to be consecutive lines.
+            # Also, removed line cannot have code suggestions so we don't want to match it to removed lines.
+            actual_diff_lines = diff_lines.reject(&:removed?)
+            found_line = nil
+
+            # We look for the matching lines by iterating through diff_lines and comparing entire sequences of lines
+            # from <from> lines.
+            actual_diff_lines.each_with_index do |start_line, start_index|
+              # If we don't have enough lines left to match, we should skip the rest of the lines and exit early.
+              break if start_index + from_lines.count > actual_diff_lines.count
+              next unless start_line.text(prefix: false) == from_lines.first
+
+              # Try to match the entire sequence
+              sequence_matches = true
+
+              from_lines.each_with_index do |from_line, from_index|
+                actual_line = actual_diff_lines[start_index + from_index]
+
+                # If any line doesn't match, the sequence fails
+                unless actual_line.text(prefix: false) == from_line
+                  sequence_matches = false
+                  break
+                end
+              end
+
+              next unless sequence_matches
+
+              # If we found a matching sequence
+              @comment_metrics[:comments_line_matched_by_content] += 1
+              found_line = start_line
+              break
+            end
+
+            # Return the found line or nil if no match
+            found_line
+          end
+
+          def find_line_by_line_numbers(comment, diff_lines)
             # NOTE: LLM may return invalid line numbers sometimes so we should double check the existence of the line.
             #   Also, LLM sometimes sets old_line to the same value as new_line when it should be empty
             #   for some unknown reason. We should fallback to new_line to find a match as much as possible.
-            #
 
             # First try to match both old_line and new_line for precision
             exact_match = diff_lines.find do |line|
@@ -291,9 +341,21 @@ module Gitlab
             return [] if all_instructions.blank?
 
             # Select instructions whose glob patterns match any of the diff files
-            all_instructions.select do |instruction|
-              file_paths.any? { |path| File.fnmatch?(instruction[:glob_pattern], path) }
-            end.uniq
+            matching_instructions = all_instructions.select do |instruction|
+              file_paths.any? { |path| matches_pattern?(path, instruction) }
+            end
+
+            if duo_code_review_logging_enabled?
+              Gitlab::AppLogger.info(
+                message: "Custom instructions applied for Duo Code Review",
+                event: "duo_code_review_custom_instructions_applied",
+                unit_primitive: UNIT_PRIMITIVE,
+                merge_request_id: merge_request&.id,
+                matching_instructions_count: matching_instructions.count
+              )
+            end
+
+            matching_instructions
           end
 
           def load_project_custom_instructions
@@ -307,14 +369,15 @@ module Gitlab
             yaml_content = YAML.safe_load(blob.data)
             return [] unless yaml_content&.dig('instructions')
 
-            yaml_content['instructions'].flat_map do |group|
-              Array(group['fileFilters']).map do |pattern|
-                {
-                  name: group['name'],
-                  instructions: group['instructions'],
-                  glob_pattern: pattern
-                }.with_indifferent_access
-              end
+            yaml_content['instructions'].map do |group|
+              excludes, includes = Array(group['fileFilters']).partition { |p| p.start_with?('!') }
+
+              {
+                name: group['name'],
+                instructions: group['instructions'],
+                include_patterns: includes,
+                exclude_patterns: excludes.map { |p| p.delete_prefix('!') }
+              }.with_indifferent_access
             end
           rescue StandardError => e
             Gitlab::ErrorTracking.track_exception(e,
@@ -322,6 +385,19 @@ module Gitlab
               merge_request_id: merge_request.id
             )
             []
+          end
+
+          def matches_pattern?(path, instruction)
+            includes = instruction[:include_patterns]
+            excludes = instruction[:exclude_patterns]
+
+            # Matching logic:
+            # - With include patterns: Match ONLY files that match include patterns (minus exclusions)
+            # - Without include patterns: Match ALL files (minus exclusions)
+            matches_include = includes.empty? || includes.any? { |pattern| File.fnmatch?(pattern, path) }
+            matches_exclude = excludes.any? { |pattern| File.fnmatch?(pattern, path) }
+
+            matches_include && !matches_exclude
           end
 
           def review_response_for_prompt_inputs
@@ -359,17 +435,10 @@ module Gitlab
             return unless duo_code_review_logging_enabled?
 
             Gitlab::AppLogger.info(
-              message: "LLM response comments metrics",
-              event: "review_merge_request_llm_response_comments",
-              unit_primitive: UNIT_PRIMITIVE,
-              merge_request_id: merge_request&.id,
-              total_comments: @comment_metrics[:total_comments],
-              p1_comments: @comment_metrics[:p1_comments],
-              p2_comments: @comment_metrics[:p2_comments],
-              p3_comments: @comment_metrics[:p3_comments],
-              comments_with_valid_path: @comment_metrics[:comments_with_valid_path],
-              comments_with_valid_line: @comment_metrics[:comments_with_valid_line],
-              created_draft_notes: @comment_metrics[:created_draft_notes]
+              { message: "LLM response comments metrics",
+                event: "review_merge_request_llm_response_comments",
+                unit_primitive: UNIT_PRIMITIVE,
+                merge_request_id: merge_request&.id }.merge(@comment_metrics)
             )
           end
 
@@ -449,15 +518,7 @@ module Gitlab
 
           # rubocop: disable CodeReuse/ActiveRecord -- NOT a ActiveRecord object
           def trimmed_draft_note_params
-            notes = @draft_notes_by_priority
-
-            unless Feature.enabled?(:duo_code_review_show_all_comments, user)
-              # Filter out lower priority comments (< 3) and take only a limited
-              # number of reviews to minimize the review volume
-              notes = notes.select { |note| note.first >= PRIORITY_THRESHOLD }
-            end
-
-            notes.take(DRAFT_NOTES_COUNT_LIMIT).map(&:last)
+            @draft_notes.take(DRAFT_NOTES_COUNT_LIMIT)
           end
           # rubocop: enable CodeReuse/ActiveRecord
 
@@ -480,7 +541,7 @@ module Gitlab
               return
             end
 
-            DraftNote.bulk_insert!(draft_notes, batch_size: 20)
+            DraftNote.bulk_insert_and_keep_commits!(draft_notes, batch_size: 20)
 
             @comment_metrics[:created_draft_notes] = draft_notes.count
 

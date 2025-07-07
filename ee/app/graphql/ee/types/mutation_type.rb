@@ -10,6 +10,7 @@ module EE
           super + [:ai_features]
         end
 
+        mount_mutation ::Mutations::Ai::Catalog::Agent::Create, experiment: { milestone: '18.2' }
         mount_mutation ::Mutations::Ci::Catalog::VerifiedNamespace::Create
         mount_mutation ::Mutations::Ci::ProjectSubscriptions::Create
         mount_mutation ::Mutations::Ci::ProjectSubscriptions::Delete
@@ -89,6 +90,7 @@ module EE
         mount_mutation ::Mutations::Security::Finding::CreateMergeRequest
         mount_mutation ::Mutations::Security::Finding::CreateVulnerability, experiment: { milestone: '17.5' }
         mount_mutation ::Mutations::Security::Finding::Dismiss
+        mount_mutation ::Mutations::Security::Finding::RefreshFindingTokenStatus
         mount_mutation ::Mutations::Security::Finding::RevertToDetected
         mount_mutation ::Mutations::Security::Finding::SeverityOverride
         mount_mutation ::Mutations::Vulnerabilities::Archival::Archive, experiment: { milestone: '17.10' }
@@ -311,11 +313,17 @@ module EE
         mount_mutation ::Mutations::Ai::DuoSettings::Update, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Ai::DeleteConversationThread, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Ai::DuoWorkflows::DeleteWorkflow, experiment: { milestone: '18.1' }
+        mount_mutation ::Mutations::Ai::DuoWorkflows::Create, experiment: { milestone: '18.1' },
+          scopes: [:api, :ai_features]
         mount_mutation ::Mutations::Authz::LdapAdminRoleLinks::Create, experiment: { milestone: '17.11' }
         mount_mutation ::Mutations::Authz::LdapAdminRoleLinks::Destroy, experiment: { milestone: '18.0' }
         mount_mutation ::Mutations::Authz::AdminRoles::LdapSync, experiment: { milestone: '18.0' }
         mount_mutation ::Mutations::Ai::ModelSelection::Namespaces::Update, experiment: { milestone: '18.1' }
         mount_mutation ::Mutations::WorkItems::Lifecycles::Update, experiment: { milestone: '18.1' }
+        mount_mutation ::Mutations::VirtualRegistries::Packages::Maven::MavenUpstreamCreateMutation,
+          experiment: { milestone: '18.2' }
+        mount_mutation ::Mutations::ComplianceManagement::Projects::ComplianceViolations::Update,
+          experiment: { milestone: '18.2' }
 
         prepend(Types::DeprecatedMutations)
       end

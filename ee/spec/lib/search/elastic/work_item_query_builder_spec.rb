@@ -137,19 +137,6 @@ RSpec.describe ::Search::Elastic::WorkItemQueryBuilder, :elastic_helpers, featur
               work_item:multi_match_phrase:search_terms])
         end
       end
-
-      context 'when search_uses_match_queries is false' do
-        before do
-          stub_feature_flags(search_uses_match_queries: false)
-        end
-
-        it 'returns the expected query' do
-          assert_names_in_query(build,
-            with: %w[work_item:match:search_terms],
-            without: %w[work_item:multi_match:and:search_terms
-              work_item:multi_match_phrase:search_terms])
-        end
-      end
     end
   end
 
@@ -164,7 +151,10 @@ RSpec.describe ::Search::Elastic::WorkItemQueryBuilder, :elastic_helpers, featur
     let(:hybrid_similarity) { 0.5 }
     let(:hybrid_boost) { 0.5 }
     let(:query) { 'test with long query' }
-    let(:options) { base_options.merge(hybrid_similarity: hybrid_similarity, hybrid_boost: hybrid_boost) }
+    let(:source) { nil }
+    let(:options) do
+      base_options.merge(hybrid_similarity: hybrid_similarity, hybrid_boost: hybrid_boost, source: source)
+    end
 
     before do
       allow(user).to receive(:any_group_with_ai_available?).and_return(true)
@@ -202,6 +192,14 @@ RSpec.describe ::Search::Elastic::WorkItemQueryBuilder, :elastic_helpers, featur
         allow(helper).to receive(:vectors_supported?).with(:opensearch).and_return(true)
       end
 
+      context 'when query source is GLQL' do
+        let(:source) { 'glql' }
+
+        it 'does not add a knn query' do
+          expect(build).not_to have_key(:knn)
+        end
+      end
+
       it 'add knn query for opensearch using the textembedding-gecko@003 model' do
         model = 'textembedding-gecko@003'
         expect(Gitlab::Llm::VertexAi::Embeddings::Text).to receive(:new)
@@ -222,8 +220,7 @@ RSpec.describe ::Search::Elastic::WorkItemQueryBuilder, :elastic_helpers, featur
 
       context 'when embedding_1 field is backfilled' do
         before do
-          allow(::Elastic::DataMigrationService).to receive(:migration_has_finished?)
-            .with(:backfill_work_items_embeddings1).and_return(true)
+          set_elasticsearch_migration_to(:backfill_work_items_embeddings1, including: true)
         end
 
         it 'adds a knn query for opensearch on the embedding_1 field using the text-embedding-005 model' do
@@ -246,9 +243,8 @@ RSpec.describe ::Search::Elastic::WorkItemQueryBuilder, :elastic_helpers, featur
       end
 
       context 'when simple_query_string is used' do
-        before do
-          stub_feature_flags(search_uses_match_queries: false)
-        end
+        # advanced search syntax forces use of simple_query_string
+        let(:query) { 'test with long query and 1*' }
 
         it 'applies boost to the query' do
           query_hash = build
@@ -357,17 +353,6 @@ RSpec.describe ::Search::Elastic::WorkItemQueryBuilder, :elastic_helpers, featur
           without: %w[work_item:match:search_terms])
         assert_fields_in_query(build, with: %w[title])
       end
-
-      context 'when search_uses_match_queries is false' do
-        before do
-          stub_feature_flags(search_uses_match_queries: false)
-        end
-
-        it 'returns the expected query' do
-          assert_names_in_query(build, with: %w[work_item:match:search_terms])
-          assert_fields_in_query(build, with: %w[title], without: %w[iid description])
-        end
-      end
     end
   end
 
@@ -461,6 +446,197 @@ RSpec.describe ::Search::Elastic::WorkItemQueryBuilder, :elastic_helpers, featur
                 filters:any_milestones
               ])
           end
+        end
+      end
+    end
+
+    describe 'assignees' do
+      let_it_be(:assignee_user) { create(:user) }
+      let_it_be(:other_user) { create(:user) }
+
+      it 'does not apply assignee filters by default' do
+        assert_names_in_query(build,
+          without: %w[
+            filters:assignee_ids
+            filters:not_assignee_ids
+            filters:or_assignee_ids
+            filters:none_assignees
+            filters:any_assignees
+          ])
+      end
+
+      context 'when assignee_ids option is provided' do
+        let(:options) { base_options.merge(assignee_ids: [assignee_user.id, other_user.id]) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:assignee_ids])
+        end
+      end
+
+      context 'when not_assignee_ids option is provided' do
+        let(:options) { base_options.merge(not_assignee_ids: [assignee_user.id, other_user.id]) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:not_assignee_ids])
+        end
+      end
+
+      context 'when or_assignee_ids option is provided' do
+        let(:options) { base_options.merge(or_assignee_ids: [assignee_user.id, other_user.id]) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:or_assignee_ids])
+        end
+      end
+
+      context 'when none_assignees option is provided' do
+        let(:options) { base_options.merge(none_assignees: true) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:none_assignees])
+        end
+      end
+
+      context 'when any_assignees option is provided' do
+        let(:options) { base_options.merge(any_assignees: true) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:any_assignees])
+        end
+      end
+
+      context 'when multiple assignee options are provided' do
+        let(:options) do
+          base_options.merge(
+            assignee_ids: [assignee_user.id],
+            not_assignee_ids: [other_user.id],
+            or_assignee_ids: [assignee_user.id, other_user.id],
+            none_assignees: true,
+            any_assignees: true
+          )
+        end
+
+        it 'applies all provided assignee filters' do
+          assert_names_in_query(build, with: %w[
+            filters:assignee_ids
+            filters:not_assignee_ids
+            filters:or_assignee_ids
+            filters:none_assignees
+            filters:any_assignees
+          ])
+        end
+      end
+    end
+
+    describe 'label names' do
+      before do
+        set_elasticsearch_migration_to(:add_extra_fields_to_work_items, including: true)
+      end
+
+      it 'does not apply label filters by default' do
+        assert_names_in_query(build,
+          without: %w[
+            filters:label_names
+            filters:not_label_names
+            filters:or_label_names
+            filters:none_label_names
+            filters:any_label_names
+          ])
+      end
+
+      context 'when label_names option is provided' do
+        let(:options) { base_options.merge(label_names: ['workflow::*', 'backend']) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:label_names])
+        end
+      end
+
+      context 'when not_label_names option is provided' do
+        let(:options) { base_options.merge(not_label_names: ['workflow::in dev', 'group::*']) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:not_label_names])
+        end
+      end
+
+      context 'when or_label_names option is provided' do
+        let(:options) { base_options.merge(or_label_names: ['workflow::*', 'group::knowledge']) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:or_label_names])
+        end
+      end
+
+      context 'when none_label_names option is provided' do
+        let(:options) { base_options.merge(none_label_names: true) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:none_label_names])
+        end
+      end
+
+      context 'when any_label_names option is provided' do
+        let(:options) { base_options.merge(any_label_names: true) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:any_label_names])
+        end
+      end
+
+      context 'when multiple label options are provided' do
+        let(:options) do
+          base_options.merge(
+            label_names: ['workflow::complete'],
+            not_label_names: ['group::*'],
+            or_label_names: %w[backend frontend],
+            none_label_names: false,
+            any_label_names: false
+          )
+        end
+
+        it 'applies all provided label filters' do
+          assert_names_in_query(build, with: %w[
+            filters:label_names
+            filters:not_label_names
+            filters:or_label_names
+          ])
+        end
+      end
+
+      context 'when mixed ANY with nested filters' do
+        let(:options) do
+          base_options.merge(
+            any_label_names: true,
+            not_label_names: ['workflow::in dev'],
+            or_label_names: %w[frontend backend]
+          )
+        end
+
+        it 'applies all provided label filters' do
+          assert_names_in_query(build, with: %w[
+            filters:any_label_names
+            filters:not_label_names
+            filters:or_label_names
+          ])
+        end
+      end
+
+      context 'when mixed NONE with nested filters' do
+        let(:options) do
+          base_options.merge(
+            none_label_names: true,
+            not_label_names: ['group::*'],
+            or_label_names: %w[frontend backend]
+          )
+        end
+
+        it 'applies all provided label filters' do
+          assert_names_in_query(build, with: %w[
+            filters:none_label_names
+            filters:not_label_names
+            filters:or_label_names
+          ])
         end
       end
     end

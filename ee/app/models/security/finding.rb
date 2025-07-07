@@ -15,8 +15,6 @@ module Security
     include Presentable
     include PartitionedTable
 
-    ignore_column :project_fingerprint, remove_with: '18.0', remove_after: '2025-04-21'
-
     MAX_PARTITION_SIZE = 100.gigabytes
     ATTRIBUTES_DELEGATED_TO_FINDING_DATA = %i[name description solution location identifiers links false_positive?
       assets evidence details remediation_byte_offsets
@@ -131,6 +129,7 @@ module Security
       with_scan.where(arel_table[:partition_number].eq(Security::Scan.arel_table[:findings_partition_number]))
     end
     scope :deduplicated, -> { where(deduplicated: true) }
+    scope :latest_scan, -> { joins(:scan).where('security_scans.latest = true') }
     scope :grouped_by_scan_type, -> { joins(:scan).group('security_scans.scan_type') }
     scope :left_joins_vulnerability_finding, -> { left_joins(:vulnerability_finding) }
     scope :false_positives, -> do
@@ -217,6 +216,12 @@ module Security
       return vulnerability.state if vulnerability
 
       dismissal_feedback ? 'dismissed' : 'detected'
+    end
+
+    def severity
+      return vulnerability.severity if severity_overrides.present?
+
+      super
     end
 
     # Symbolizing the hash keys is important as Grape entity

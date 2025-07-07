@@ -100,8 +100,13 @@ module Resolvers
       required: false,
       description: 'Returns only the vulnerabilities which have remediations.'
 
+    argument :reachability, ::Types::Sbom::ReachabilityEnum,
+      required: false,
+      experiment: { milestone: '18.2' },
+      description: 'Filter vulnerabilities by reachability.'
+
     def resolve_with_lookahead(**args)
-      return Vulnerability.none unless vulnerable
+      return Vulnerability.none unless vulnerable&.feature_available?(:security_dashboard)
 
       validate_filters(args)
       set_data_source(args)
@@ -135,7 +140,9 @@ module Resolvers
         location: { findings: :latest_finding_pipeline },
         links: { findings: :finding_links },
         external_issue_links: :external_issue_links,
-        primary_identifier: { findings: :primary_identifier }
+        primary_identifier: { findings: :primary_identifier },
+        initial_detected_pipeline: { findings: :initial_finding_pipeline },
+        latest_detected_pipeline: { findings: :latest_finding_pipeline }
       }
 
       return base_associations if using_elasticsearch # With ES we directly return Vulnerability records
@@ -152,11 +159,11 @@ module Resolvers
     end
 
     def fetch_vulnerabilities(args)
-      finder_params = args.merge(before_severity: before_severity, after_severity: after_severity)
-
       if using_elasticsearch
-        vulnerabilities_from_es(finder_params)
+        vulnerabilities_from_es(args)
       else
+        finder_params = args.merge(before_severity: before_severity, after_severity: after_severity)
+
         vulnerabilities(finder_params)
       end
     end

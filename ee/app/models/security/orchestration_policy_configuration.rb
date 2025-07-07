@@ -26,7 +26,7 @@ module Security
     POLICY_SCHEMA_JSON = POLICY_SCHEMA.value.except('$id')
     AVAILABLE_POLICY_TYPES = %i[approval_policy scan_execution_policy pipeline_execution_policy pipeline_execution_schedule_policy vulnerability_management_policy].freeze
     JSON_SCHEMA_VALIDATION_TIMEOUT = 5.seconds
-    NAMESPACES_BATCH_SIZE = 1000
+    ALL_PROJECT_IDS_BATCH_SIZE = 1000
 
     belongs_to :project, inverse_of: :security_orchestration_policy_configuration, optional: true
     belongs_to :namespace, inverse_of: :security_orchestration_policy_configuration, optional: true
@@ -215,21 +215,11 @@ module Security
       [new_policies, deleted_policies, policies_changes, rearranged_policies]
     end
 
-    def all_project_ids
-      if namespace?
-        project_ids = []
-        cursor = { current_id: namespace_id, depth: [namespace_id] }
-        iterator = ::Gitlab::Database::NamespaceEachBatch.new(namespace_class: Namespace, cursor: cursor)
-
-        iterator.each_batch(of: NAMESPACES_BATCH_SIZE) do |ids|
-          namespace_ids = Namespaces::ProjectNamespace.where(id: ids)
-          # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- IDs will not be used in IN queries
-          project_ids.concat(Project.where(project_namespace_id: namespace_ids).pluck(:id))
-          # rubocop: enable Database/AvoidUsingPluckWithoutLimit
-        end
-        project_ids
+    def all_project_ids(&block)
+      if project?
+        yield Array.wrap(project_id)
       else
-        Array.wrap(project_id)
+        collect_all_project_ids_in_batches(&block)
       end
     end
 
@@ -317,8 +307,35 @@ module Security
     end
 
     def group_configurations_ids(group)
-      parent_group_ids = group.self_and_ancestor_ids
+      parent_group_ids = group.self_and_ancestor_ids_with_csp
       self.class.for_namespace(parent_group_ids).pluck_primary_key
+    end
+
+    def collect_all_project_ids_in_batches(&block)
+      if namespace.designated_as_csp?
+        collect_csp_project_ids_in_batches(&block)
+      else
+        collect_namespace_project_ids_in_batches(&block)
+      end
+    end
+
+    def collect_csp_project_ids_in_batches
+      namespace.all_project_ids_with_csp_in_batches(of: ALL_PROJECT_IDS_BATCH_SIZE) do |batch|
+        yield batch.pluck_primary_key
+      end
+    end
+
+    def collect_namespace_project_ids_in_batches
+      cursor = { current_id: namespace_id, depth: [namespace_id] }
+      iterator = ::Gitlab::Database::NamespaceEachBatch.new(namespace_class: Namespace, cursor: cursor)
+
+      iterator.each_batch(of: ALL_PROJECT_IDS_BATCH_SIZE) do |ids|
+        namespace_ids = Namespaces::ProjectNamespace.where(id: ids)
+        # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- IDs will not be used in IN queries
+        ids = Project.where(project_namespace_id: namespace_ids).pluck(:id)
+        yield ids if ids.present?
+        # rubocop: enable Database/AvoidUsingPluckWithoutLimit
+      end
     end
   end
 end

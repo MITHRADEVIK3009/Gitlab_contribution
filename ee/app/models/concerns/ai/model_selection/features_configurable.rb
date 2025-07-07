@@ -4,6 +4,7 @@ module Ai
   module ModelSelection
     module FeaturesConfigurable
       extend ActiveSupport::Concern
+      include Ai::FeatureConfigurable
 
       MODEL_PROVIDER = "gitlab"
 
@@ -31,8 +32,7 @@ module Ai
 
       FEATURES_UNDER_FLAGS = {
         summarize_review: :summarize_my_code_review,
-        summarize_new_merge_request: :add_ai_summary_for_new_mr,
-        review_merge_request: :prompt_migration_review_merge_request
+        summarize_new_merge_request: :add_ai_summary_for_new_mr
       }.freeze
       # Keys are :feature enum values
       # Values are the names of the Feature Flags used to enable the features
@@ -48,6 +48,24 @@ module Ai
         :duo_chat_explain_vulnerability,
         :duo_chat_summarize_comments
       ].freeze
+
+      DUO_CHAT_TOOLS = [
+        :duo_chat_build_reader,
+        :duo_chat_epic_reader,
+        :duo_chat_issue_reader,
+        :duo_chat_merge_request_reader,
+        :duo_chat_commit_reader,
+        :duo_chat_gitlab_documentation
+      ].freeze
+      # Duo chat tools need to be mapped to the base 'duo_chat' feature
+      # to ensure proper model selection when these tools are used.
+      # This prevents bugs when tool-specific features are passed to
+      # Gitlab::Llm::Chain::Requests::AiGateway#namespace_feature_setting
+      # See https://gitlab.com/gitlab-org/gitlab/-/issues/551318
+
+      def model_selection_scope
+        raise NotImplementedError, '#model_selection_scope method must be implemented for Model Selection logic'
+      end
 
       included do
         enum :feature, FEATURES, validate: true
@@ -77,18 +95,38 @@ module Ai
         end
         # rubocop: enable Gitlab/FeatureFlagKeyDynamic
 
-        def model_selection_scope
-          raise NotImplementedError, '#model_selection_scope method must be implemented for Model Selection logic'
+        def self.get_feature_name(feature_name)
+          return "duo_chat" if DUO_CHAT_TOOLS.include?(feature_name.to_sym)
+
+          feature_name
         end
 
-        def metadata
-          feature_metadata = Ai::FeatureSetting::FEATURE_METADATA[feature.to_s] || {}
+        def self_hosted?
+          false
+        end
 
-          Ai::FeatureSetting::FeatureMetadata.new(feature_metadata)
+        def disabled?
+          false
         end
 
         def provider
           MODEL_PROVIDER
+        end
+
+        def base_url
+          Gitlab::AiGateway.url
+        end
+
+        def model_metadata_params
+          {
+            provider: provider,
+            feature_setting: feature,
+            identifier: offered_model_ref
+          }
+        end
+
+        def model_request_params
+          model_metadata_params
         end
 
         private

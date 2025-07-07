@@ -16,8 +16,6 @@ module GitlabSubscriptions
 
         attr_reader :user, :eligible_namespaces, :params
 
-        delegate :page_title, to: :helpers
-
         def form_data
           ::Gitlab::Json.generate(
             {
@@ -45,7 +43,7 @@ module GitlabSubscriptions
         def submit_path
           trials_path(
             step: GitlabSubscriptions::Trials::UltimateCreateService::FULL,
-            **params.slice(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id)
+            **params.slice(*::Onboarding::StatusPresenter::GLM_PARAMS)
           )
         end
 

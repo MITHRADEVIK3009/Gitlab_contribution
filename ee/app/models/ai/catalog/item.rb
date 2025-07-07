@@ -1,0 +1,25 @@
+# frozen_string_literal: true
+
+module Ai
+  module Catalog
+    class Item < ApplicationRecord
+      self.table_name = "ai_catalog_items"
+
+      validates :organization, :item_type, :description, :name, presence: true
+
+      validates :name, length: { maximum: 255 }
+      validates :description, length: { maximum: 1_024 }
+
+      belongs_to :organization, class_name: 'Organizations::Organization', optional: false
+      belongs_to :project
+
+      has_many :versions, class_name: 'Ai::Catalog::ItemVersion', foreign_key: :ai_catalog_item_id, inverse_of: :item
+
+      AGENT_TYPE = :agent
+
+      enum :item_type, {
+        AGENT_TYPE => 1
+      }
+    end
+  end
+end

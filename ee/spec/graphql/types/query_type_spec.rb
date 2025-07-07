@@ -8,6 +8,8 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
   specify do
     expected_ee_fields = [
       :add_on_purchases,
+      :ai_catalog_item,
+      :ai_catalog_items,
       :ai_messages,
       :ai_conversation_threads,
       :ai_chat_context_presets,
@@ -66,7 +68,8 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :custom_field,
       :ldap_admin_role_links,
       :ai_model_selection_namespace_settings,
-      :dependency
+      :dependency,
+      :project_compliance_violation
     ]
 
     all_expected_fields = expected_foss_fields + expected_ee_fields
@@ -81,6 +84,23 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       is_expected.to have_graphql_arguments(:id, :epic_filters)
       is_expected.to have_graphql_type(Types::Boards::EpicListType)
       is_expected.to have_graphql_resolver(Resolvers::Boards::EpicListResolver)
+    end
+  end
+
+  describe '.authorization_scopes' do
+    it 'includes :ai_workflows' do
+      expect(described_class.authorization_scopes).to include(:ai_workflows)
+    end
+  end
+
+  describe 'field scopes' do
+    {
+      'vulnerabilities' => %i[api read_api ai_workflows],
+      'vulnerability' => %i[api read_api ai_workflows]
+    }.each do |field, scopes|
+      it "includes the correct scopes for #{field}" do
+        expect(described_class.fields[field].instance_variable_get(:@scopes)).to include(*scopes)
+      end
     end
   end
 end

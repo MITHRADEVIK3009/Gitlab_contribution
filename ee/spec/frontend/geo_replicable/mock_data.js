@@ -1,7 +1,5 @@
 import { TOKEN_TYPES } from 'ee/geo_replicable/constants';
 
-export const MOCK_GEO_REPLICATION_SVG_PATH = 'illustrations/empty-state/empty-geo-md.svg';
-
 export const MOCK_REPLICABLE_TYPES = [
   {
     titlePlural: 'Design Management Repositories',
@@ -34,15 +32,31 @@ export const MOCK_BASIC_GRAPHQL_DATA = [
     id: 'gid://gitlab/Geo::MockRegistry/1',
     modelRecordId: 1,
     state: 'PENDING',
+    verificationState: 'SUCCEEDED',
     lastSyncedAt: new Date().toString(),
     verifiedAt: new Date().toString(),
+    lastSyncFailure: null,
+    verificationFailure: null,
   },
   {
     id: 'gid://gitlab/Geo::MockRegistry/2',
     modelRecordId: 2,
     state: 'SYNCED',
+    verificationState: 'FAILED',
     lastSyncedAt: null,
     verifiedAt: null,
+    lastSyncFailure: null,
+    verificationFailure: null,
+  },
+  {
+    id: 'gid://gitlab/Geo::MockRegistry/3',
+    modelRecordId: 3,
+    state: 'FAILED',
+    verificationState: 'FAILED',
+    lastSyncedAt: new Date().toString(),
+    verifiedAt: new Date().toString(),
+    lastSyncFailure: 'There was a sync failure',
+    verificationFailure: 'There was a verification failure',
   },
 ];
 

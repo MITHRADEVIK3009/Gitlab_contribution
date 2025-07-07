@@ -16,6 +16,7 @@ module EE
     # so we cannot call `super` if we use it.
     def self.prepended(base)
       base.include(UsageStatistics)
+      base.include(::Boards::Lists::HasStatus)
       base.include(ActiveRecord::FixedItemsModel::HasOne)
 
       class << base
@@ -100,9 +101,30 @@ module EE
       when 'iteration'
         iteration.display_text
       when 'status'
-        system_defined_status&.name || custom_status&.name
+        status.name
       else
         super
+      end
+    end
+
+    def status
+      return custom_status if custom_status.present?
+
+      system_defined_status&.converted_status_in_namespace(
+        board.resource_parent.root_ancestor
+      )
+    end
+
+    def status=(new_status)
+      return unless status?
+
+      case new_status
+      when ::WorkItems::Statuses::SystemDefined::Status
+        self.system_defined_status = new_status
+        self.custom_status = nil
+      when ::WorkItems::Statuses::Custom::Status
+        self.custom_status = new_status
+        self.system_defined_status = nil
       end
     end
 

@@ -25,6 +25,7 @@ import {
 } from '../mock_data';
 
 describe('work items graphql cache utils', () => {
+  const originalFeatures = window.gon.features;
   const id = 'gid://gitlab/WorkItem/10';
   const mockCacheData = {
     workItem: {
@@ -47,6 +48,14 @@ describe('work items graphql cache utils', () => {
       ],
     },
   };
+
+  beforeEach(() => {
+    window.gon.features = {};
+  });
+
+  afterAll(() => {
+    window.gon.features = originalFeatures;
+  });
 
   describe('addHierarchyChild', () => {
     it('updates the work item with a new child', () => {
@@ -227,56 +236,40 @@ describe('work items graphql cache utils', () => {
     });
   });
 
-  describe('setNewWorkItemCache', () => {
-    let originalWindowLocation;
-    let mockWriteQuery;
+  describe.each`
+    workItemsAlpha
+    ${false}
+    ${true}
+  `(
+    'setNewWorkItemCache with feature-flag workItemsAlpha: $workItemsAlpha',
+    ({ workItemsAlpha }) => {
+      let originalWindowLocation;
+      let mockWriteQuery;
 
-    beforeEach(() => {
-      originalWindowLocation = window.location;
-      delete window.location;
-      window.location = new URL('https://gitlab.example.com');
-      window.gon.current_user_id = 1;
+      beforeEach(() => {
+        originalWindowLocation = window.location;
+        delete window.location;
+        window.location = new URL('https://gitlab.example.com');
+        window.gon.current_user_id = 1;
+        window.gon.features = {
+          workItemsAlpha,
+        };
 
-      mockWriteQuery = jest.fn();
-      apolloProvider.clients.defaultClient.cache.writeQuery = mockWriteQuery;
-      localStorage.setItem(
-        `autosave/new-gitlab-org-epic-draft`,
-        JSON.stringify(mockCreateWorkItemDraftData),
-      );
-    });
+        mockWriteQuery = jest.fn();
+        apolloProvider.clients.defaultClient.cache.writeQuery = mockWriteQuery;
 
-    afterEach(() => {
-      window.location = originalWindowLocation;
-    });
+        localStorage.setItem(
+          `autosave/new-gitlab-org-epic-draft`,
+          JSON.stringify(mockCreateWorkItemDraftData),
+        );
+      });
 
-    it('updates cache from localstorage to save cache data', async () => {
-      window.location.search = '';
-      await setNewWorkItemCache(mockNewWorkItemCache);
-      await waitForPromises();
+      afterEach(() => {
+        window.location = originalWindowLocation;
+      });
 
-      expect(mockWriteQuery).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            workspace: expect.objectContaining({
-              workItem: expect.objectContaining({
-                title: mockCreateWorkItemDraftData.workspace.workItem.title,
-                widgets: expect.arrayContaining(restoredDraftDataWidgets),
-              }),
-            }),
-          }),
-        }),
-      );
-    });
-
-    it.each`
-      description                         | locationSearchString          | expectedTitle                                           | expectedWidgets
-      ${'restores cache with empty form'} | ${'?vulnerability_id=1'}      | ${''}                                                   | ${restoredDraftDataWidgetsEmpty}
-      ${'restores cache with empty form'} | ${'?discussion_to_resolve=1'} | ${''}                                                   | ${restoredDraftDataWidgetsEmpty}
-      ${'restores cache with draft'}      | ${'?type=ISSUE'}              | ${mockCreateWorkItemDraftData.workspace.workItem.title} | ${restoredDraftDataWidgets}
-    `(
-      '$description when URL params include $locationSearchString',
-      async ({ locationSearchString, expectedTitle, expectedWidgets }) => {
-        window.location.search = locationSearchString;
+      it('updates cache from localstorage to save cache data', async () => {
+        window.location.search = '';
         await setNewWorkItemCache(mockNewWorkItemCache);
         await waitForPromises();
 
@@ -285,16 +278,43 @@ describe('work items graphql cache utils', () => {
             data: expect.objectContaining({
               workspace: expect.objectContaining({
                 workItem: expect.objectContaining({
-                  title: expectedTitle,
-                  widgets: expect.arrayContaining(expectedWidgets),
+                  title: mockCreateWorkItemDraftData.workspace.workItem.title,
+                  widgets: expect.arrayContaining(restoredDraftDataWidgets),
                 }),
               }),
             }),
           }),
         );
-      },
-    );
-  });
+      });
+
+      it.each`
+        description                         | locationSearchString          | expectedTitle                                           | expectedWidgets
+        ${'restores cache with empty form'} | ${'?vulnerability_id=1'}      | ${''}                                                   | ${restoredDraftDataWidgetsEmpty}
+        ${'restores cache with empty form'} | ${'?discussion_to_resolve=1'} | ${''}                                                   | ${restoredDraftDataWidgetsEmpty}
+        ${'restores cache with draft'}      | ${'?type=ISSUE'}              | ${mockCreateWorkItemDraftData.workspace.workItem.title} | ${restoredDraftDataWidgets}
+      `(
+        '$description when URL params include $locationSearchString',
+        async ({ locationSearchString, expectedTitle, expectedWidgets }) => {
+          window.location.search = locationSearchString;
+          await setNewWorkItemCache(mockNewWorkItemCache);
+          await waitForPromises();
+
+          expect(mockWriteQuery).toHaveBeenCalledWith(
+            expect.objectContaining({
+              data: expect.objectContaining({
+                workspace: expect.objectContaining({
+                  workItem: expect.objectContaining({
+                    title: expectedTitle,
+                    widgets: expect.arrayContaining(expectedWidgets),
+                  }),
+                }),
+              }),
+            }),
+          );
+        },
+      );
+    },
+  );
 
   describe('updateCacheAfterCreatingNote', () => {
     const findDiscussions = ({ workspace }) =>

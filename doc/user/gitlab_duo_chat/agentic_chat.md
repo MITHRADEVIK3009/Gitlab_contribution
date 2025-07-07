@@ -11,7 +11,7 @@ title: GitLab Duo Agentic Chat in VS Code
 - Add-on: GitLab Duo Core, Pro, or Enterprise
 - Offering: GitLab.com
 - Status: Experiment
-- LLMs: Anthropic [Claude 3.7 Sonnet](https://console.cloud.google.com/vertex-ai/publishers/anthropic/model-garden/claude-3-7-sonnet)
+- LLMs: Anthropic [Claude Sonnet 4](https://console.cloud.google.com/vertex-ai/publishers/anthropic/model-garden/claude-sonnet-4)
 
 {{< /details >}}
 
@@ -26,7 +26,7 @@ perform actions on your behalf to answer complex questions more comprehensively.
 
 While Chat answers questions based on a single context, Agentic Chat searches,
 retrieves, and combines information from multiple sources across your GitLab projects
-to provide more thorough and relevant answers. Agentic Chat can also create and edit 
+to provide more thorough and relevant answers. Agentic Chat can also create and edit
 files for you.
 
 "Agentic" means that Agentic Chat:
@@ -35,6 +35,9 @@ files for you.
 - Executes a sequence of operations to gather that information.
 - Formulates a response to your questions.
 - Can create and change local files.
+
+For larger problems, like understanding a codebase or generating an implementation
+plan, use the [GitLab Duo Agent Platform](../duo_agent_platform/_index.md).
 
 Agentic Chat is only available in the
 [GitLab Workflow extension for VS Code](../../editor_extensions/visual_studio_code/_index.md) version 6.15.1 or later.
@@ -60,15 +63,15 @@ You can only use Agentic Chat in a project:
 - That is part of a group that meets the prerequisites.
 
 To use Agentic Chat:
-
-1. In VS Code, go to **Settings > Extensions > GitLab Workflow**.
-1. Select **GitLab Duo Pro**.
-1. Under **GitLab > Duo Chat > Agentic: Enabled**, select the
-   **Enable Access to Agentic Duo Chat (Experimental)** checkbox.
+<!-- markdownlint-disable MD044 -->
+1. In VS Code, go to **Settings > Settings**.
+1. Search for `gitlab agentic`.
+1. Under **Gitlab › Duo Agentic Chat: Enabled**, select the
+   **Enable GitLab Duo Agentic Chat** checkbox.
 1. On the left sidebar, select **GitLab Duo Agentic Chat** ({{< icon name="duo-agentic-chat" >}}).
 1. Optional. Select **Refresh page**, if prompted.
 1. In the message box, enter your question and press **Enter** or select **Send**.
-
+<!-- markdownlint-enable MD044 -->
 Conversations in Agentic Chat do not expire and are stored permanently. You cannot delete these conversations.
 
 ## Agentic Chat capabilities
@@ -85,7 +88,8 @@ Agentic Chat extends Chat capabilities with the following features:
 - **Resource Retrieval**: Can automatically retrieve detailed information about
   issues, merge requests, and pipeline logs of your current project.
 - **Multi-source Analysis**: Can combine information from multiple sources to
-  provide more complete answers to complex questions.
+  provide more complete answers to complex questions. You can use [Model Context Protocol](../gitlab_duo/model_context_protocol/_index.md) to connect Agentic Chat to
+  external data sources and tools.
 
 ### Chat feature comparison
 
@@ -134,7 +138,7 @@ Because Agentic Chat requires network access to retrieve resources, network rest
 might impact its functionality.
 
 To help resolve Agentic Chat networking issues, see the
-[GitLab Duo Workflow network issue troubleshooting documentation](../duo_workflow/troubleshooting.md#network-issues).
+[GitLab Duo Agent Platform network issue troubleshooting documentation](../duo_agent_platform/troubleshooting.md#network-issues).
 
 ### Slow response times
 

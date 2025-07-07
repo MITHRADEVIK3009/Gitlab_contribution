@@ -6,6 +6,7 @@ module API
       module Maven
         class Upstreams < ::API::Base
           include ::API::Concerns::VirtualRegistries::Packages::Maven::SharedSetup
+          include ::API::Concerns::VirtualRegistries::Packages::Maven::SharedAuthentication
 
           helpers do
             include ::Gitlab::Utils::StrongMemoize
@@ -174,6 +175,26 @@ module API
                       upstream.destroy
                     end
                   end
+                end
+
+                desc 'Purge cache for a maven virtual registry upstream' do
+                  detail 'This feature was introduced in GitLab 18.2. \
+                        This feature is currently in experiment state. \
+                        This feature behind the `maven_virtual_registry` feature flag.'
+                  success code: 204
+                  failure [
+                    { code: 400, message: 'Bad Request' },
+                    { code: 401, message: 'Unauthorized' },
+                    { code: 403, message: 'Forbidden' },
+                    { code: 404, message: 'Not found' }
+                  ]
+                  tags %w[maven_virtual_registries]
+                  hidden true
+                end
+                delete :cache do
+                  authorize! :destroy_virtual_registry, upstream
+
+                  destroy_conditionally!(upstream) { upstream.purge_cache! }
                 end
               end
             end

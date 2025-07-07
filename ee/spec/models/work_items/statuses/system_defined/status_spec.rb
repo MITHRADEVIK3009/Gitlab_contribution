@@ -79,6 +79,29 @@ RSpec.describe WorkItems::Statuses::SystemDefined::Status, feature_category: :te
     end
   end
 
+  describe '#converted_status_in_namespace' do
+    let_it_be(:namespace, reload: true) { create(:group) }
+
+    let(:system_defined_open_status) { described_class.find(1) }
+
+    subject { system_defined_open_status.converted_status_in_namespace(namespace) }
+
+    context 'when the group has converted statuses' do
+      let_it_be(:open_status) { create(:work_item_custom_status, :open, namespace: namespace) }
+      let_it_be(:closed_status) { create(:work_item_custom_status, :closed, namespace: namespace) }
+
+      it 'returns the correct converted status' do
+        is_expected.to eq(open_status)
+      end
+    end
+
+    context 'when the group does not have converted statuses' do
+      it 'returns the system defined status' do
+        is_expected.to eq(system_defined_open_status)
+      end
+    end
+  end
+
   describe '#description' do
     it 'returns nil' do
       expect(status.description).to be_nil
@@ -99,6 +122,43 @@ RSpec.describe WorkItems::Statuses::SystemDefined::Status, feature_category: :te
 
     it 'returns false for non-matching name' do
       expect(status.matches_name?('in progress')).to be false
+    end
+  end
+
+  describe '#in_use_in_namespace?' do
+    let_it_be_with_reload(:group) { create(:group) }
+    let_it_be_with_reload(:project) { create(:project, group: group) }
+    let(:namespace) { group }
+
+    context 'when system-defined status is in use' do
+      context 'with group-level current status' do
+        let(:work_item) { create(:work_item, namespace: group) }
+        let!(:current_status) do
+          create(:work_item_current_status, system_defined_status: status, work_item: work_item, namespace: group)
+        end
+
+        it 'returns true' do
+          expect(status.in_use_in_namespace?(namespace)).to be_truthy
+        end
+      end
+
+      context 'with project-level current status' do
+        let(:work_item) { create(:work_item, project: project) }
+        let!(:current_status) do
+          create(:work_item_current_status, system_defined_status: status, work_item: work_item,
+            namespace: project.namespace)
+        end
+
+        it 'returns true' do
+          expect(status.in_use_in_namespace?(namespace)).to be_truthy
+        end
+      end
+    end
+
+    context 'when system-defined status is not in use' do
+      it 'returns false' do
+        expect(status.in_use_in_namespace?(namespace)).to be_falsy
+      end
     end
   end
 

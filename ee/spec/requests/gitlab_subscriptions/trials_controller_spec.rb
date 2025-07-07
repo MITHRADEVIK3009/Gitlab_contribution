@@ -138,8 +138,7 @@ RSpec.describe GitlabSubscriptions::TrialsController, :saas, feature_category: :
         last_name: '_last_name_',
         phone_number: '123',
         country: '_country_',
-        state: '_state_',
-        website_url: '_website_url_'
+        state: '_state_'
       }.with_indifferent_access
     end
 
@@ -579,7 +578,7 @@ RSpec.describe GitlabSubscriptions::TrialsController, :saas, feature_category: :
         def expect_create_with_premium_success(namespace)
           service_params = {
             step: step,
-            params: trial_params.merge(lead_params, glm_params),
+            params: trial_params.merge(lead_params, glm_params, organization_id: anything),
             user: user
           }
 
@@ -595,7 +594,7 @@ RSpec.describe GitlabSubscriptions::TrialsController, :saas, feature_category: :
         def expect_create_success(namespace)
           service_params = {
             step: step,
-            params: trial_params.merge(lead_params, glm_params),
+            params: trial_params.merge(lead_params, glm_params, organization_id: anything),
             user: user
           }
 

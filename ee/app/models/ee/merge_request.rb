@@ -9,14 +9,6 @@ module EE
     include ::Gitlab::Utils::StrongMemoize
     include FromUnion
 
-    USES_MERGE_BASE_PIPELINE_FOR_COMPARISON = {
-      ::Ci::CompareMetricsReportsService => ->(_project) { true },
-      ::Ci::CompareCodequalityReportsService => ->(_project) { true },
-      ::Ci::CompareSecurityReportsService => ->(_project) { true },
-      ::Ci::CompareLicenseScanningReportsCollapsedService => ->(_project) { true },
-      ::Ci::CompareLicenseScanningReportsService => ->(_project) { true }
-    }.freeze
-
     MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON = 10
 
     prepended do
@@ -223,10 +215,25 @@ module EE
         super.preload(
           :blocking_merge_requests, :scan_result_policy_reads_through_violations,
           :scan_result_policy_reads_through_approval_rules,
-          :approval_rules, :running_scan_result_policy_violations, :requested_changes,
+          :running_scan_result_policy_violations, :requested_changes,
+          :approvals, :approved_by_users, :scan_result_policy_violations,
+          applicable_post_merge_approval_rules: [
+            :approved_approvers, :group_users, :users, :approval_policy_rule,
+            { approval_project_rule: [:protected_branches, :group_users, :users] }
+          ],
+          approval_rules: [
+            :group_users, :users,
+            { approval_project_rule: [:group_users, :users] }
+          ],
           target_project: [
             :regular_or_any_approver_approval_rules,
+            {
+              regular_or_any_approver_approval_rules: [
+                :group_users, :users
+              ]
+            },
             :protected_branches,
+            { protected_branches: [:squash_option] },
             { group: :saml_provider }
           ]
         )
@@ -439,11 +446,6 @@ module EE
       compare_reports(::Ci::CompareSecurityReportsService, current_user, 'api_fuzzing')
     end
 
-    override :use_merge_base_pipeline_for_comparison?
-    def use_merge_base_pipeline_for_comparison?(service_class)
-      !!USES_MERGE_BASE_PIPELINE_FOR_COMPARISON[service_class]&.call(project)
-    end
-
     def synchronize_approval_rules_from_target_project
       return if merged?
 
@@ -479,6 +481,16 @@ module EE
         ::Security::UnenforceablePolicyRulesNotificationWorker.perform_async(id)
       end
     end
+
+    def security_policies_with_branch_exceptions
+      approval_rules
+        .includes(approval_policy_rule: :security_policy)
+        .select(&:branches_exempted_by_policy?)
+        .map(&:approval_policy_rule)
+        .map(&:security_policy)
+        .uniq
+    end
+    strong_memoize_attr :security_policies_with_branch_exceptions
 
     # TODO: Will be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/504296
     def sync_project_approval_rules_for_policy_configuration(configuration_id)
@@ -550,8 +562,8 @@ module EE
     end
 
     def latest_comparison_pipeline_with_sbom_reports
-      find_target_branch_pipeline_by_sha_in_order_of_preference([diff_head_pipeline&.target_sha, diff_base_sha],
-        :has_sbom_reports?)
+      target_shas = [diff_head_pipeline&.target_sha, diff_base_sha, diff_start_sha]
+      find_target_branch_pipeline_by_sha_in_order_of_preference(target_shas, :has_sbom_reports?)
     end
 
     def latest_scan_finding_comparison_pipeline
@@ -606,9 +618,9 @@ module EE
 
     override :comparison_base_pipeline
     def comparison_base_pipeline(service_class)
-      return super unless security_comparision?(service_class)
+      return super unless security_comparison?(service_class)
 
-      find_common_ancestor_pipeline_with_security_reports
+      latest_scan_finding_comparison_pipeline
     end
 
     def blocking_merge_requests_feature_available?
@@ -675,15 +687,16 @@ module EE
     end
     strong_memoize_attr :squash_option
 
-    private
-
-    def security_comparision?(service_class)
-      service_class == ::Ci::CompareSecurityReportsService
+    def policy_bot_comment
+      notes
+        .authored_by(::Users::Internal.security_bot)
+        .note_starting_with(Security::ScanResultPolicies::PolicyViolationComment::MESSAGE_HEADER).first
     end
 
-    def find_common_ancestor_pipeline_with_security_reports
-      find_target_branch_pipeline_by_sha_in_order_of_preference([diff_head_pipeline&.target_sha, diff_base_sha],
-        :has_security_reports?)
+    private
+
+    def security_comparison?(service_class)
+      service_class == ::Ci::CompareSecurityReportsService
     end
 
     def find_target_branch_pipeline_by_sha_in_order_of_preference(shas, predicate)

@@ -8,8 +8,8 @@ module WorkItems
         include ActiveModel::Attributes
         include ActiveRecord::FixedItemsModel::Model
         include GlobalID::Identification
-        include WorkItems::Statuses::SharedConstants
         include WorkItems::Statuses::Status
+        include ::WorkItems::ConfigurableStatus
 
         ITEMS = [
           {
@@ -34,13 +34,13 @@ module WorkItems
             id: 4,
             name: "Won't do",
             color: '#DD2B0E',
-            category: :cancelled
+            category: :canceled
           },
           {
             id: 5,
             name: 'Duplicate',
             color: '#DD2B0E',
-            category: :cancelled,
+            category: :canceled,
             position: 10
           }
         ].freeze
@@ -77,20 +77,27 @@ module WorkItems
           lifecycle.has_status_id?(id)
         end
 
-        def description
-          nil
+        def converted_status_in_namespace(namespace)
+          return self if namespace.converted_statuses.blank?
+
+          namespace.converted_statuses.find do |s|
+            s.converted_from_system_defined_status_identifier == id
+          end
         end
 
-        def icon_name
-          CATEGORY_ICONS[category]
+        def description
+          nil
         end
 
         def matches_name?(other_name)
           name.casecmp(other_name) == 0
         end
 
-        def state
-          CATEGORIES_STATE.find { |state, categories| state if categories.include?(category.to_sym) }&.first
+        def in_use_in_namespace?(namespace)
+          WorkItem.joins(:namespace)
+            .where(namespace_id: namespace.self_and_descendant_ids(skope: Namespace))
+            .with_system_defined_status(self)
+            .exists?
         end
       end
     end

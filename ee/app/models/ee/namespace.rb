@@ -85,6 +85,9 @@ module EE
         inverse_of: :root_namespace
       has_many :custom_lifecycles, class_name: 'WorkItems::Statuses::Custom::Lifecycle'
       has_many :custom_statuses, class_name: 'WorkItems::Statuses::Custom::Status'
+      has_many :converted_statuses, -> {
+        converted_from_system_defined
+      }, class_name: 'WorkItems::Statuses::Custom::Status', inverse_of: :namespace
 
       scope :include_gitlab_subscription, -> { includes(:gitlab_subscription) }
       scope :include_gitlab_subscription_with_hosted_plan, -> { includes(gitlab_subscription: :hosted_plan) }
@@ -609,17 +612,30 @@ module EE
     end
     strong_memoize_attr :designated_as_csp?
 
+    def all_projects_with_csp_in_batches(of: 1000, only_active: false, &block)
+      relation = designated_as_csp? ? ::Project.all : all_projects
+      relation = relation.not_aimed_for_deletion.non_archived if only_active
+      relation.find_in_batches(batch_size: of, &block)
+    end
+
+    def all_project_ids_with_csp_in_batches(of: 1000, &block)
+      relation = designated_as_csp? ? ::Project.select(:id) : all_project_ids
+      relation.each_batch(of: of, &block)
+    end
+
     def self_and_ancestor_ids_with_csp
       return self_and_ancestor_ids unless csp_enabled?(self)
 
-      [::Security::PolicySetting.instance.csp_namespace_id, *self_and_ancestor_ids].compact.uniq
+      # The most top-level group is last
+      [*self_and_ancestor_ids, ::Security::PolicySetting.instance.csp_namespace_id].compact.uniq
     end
     strong_memoize_attr :self_and_ancestor_ids_with_csp
 
     def ancestor_ids_with_csp
       return ancestor_ids unless csp_enabled?(self)
 
-      [::Security::PolicySetting.instance.csp_namespace_id, *ancestor_ids].compact.uniq
+      # The most top-level group is last
+      [*ancestor_ids, ::Security::PolicySetting.instance.csp_namespace_id].compact.uniq
     end
     strong_memoize_attr :ancestor_ids_with_csp
 

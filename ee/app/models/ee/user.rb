@@ -167,6 +167,8 @@ module EE
 
       has_many :compromised_password_detections, class_name: 'Users::CompromisedPasswordDetection', inverse_of: :user
 
+      has_many :arkose_sessions, class_name: 'Users::ArkoseSession', inverse_of: :user
+
       scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
 
@@ -186,6 +188,11 @@ module EE
         joins(:user_highest_role).joins(:elevated_members)
           .where(user_highest_role: { highest_access_level: ::Gitlab::Access::GUEST })
           .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
+      end
+
+      scope :with_admin_role, ->(admin_role_id) do
+        joins(:user_member_role)
+          .where(user_member_role: { member_role_id: admin_role_id })
       end
 
       scope :subscribed_for_admin_email, -> { where(admin_email_unsubscribed_at: nil) }
@@ -250,22 +257,6 @@ module EE
       def find_by_smartcard_identity(certificate_subject, certificate_issuer)
         joins(:smartcard_identities)
           .find_by(smartcard_identities: { subject: certificate_subject, issuer: certificate_issuer })
-      end
-
-      # Limits the users to those who have an identity that belongs to
-      # the given SAML Provider
-      def limit_to_saml_provider(saml_provider_id)
-        if saml_provider_id
-          group_id = SamlProvider.select(:group_id).find(saml_provider_id).group_id
-          saml_users = joins(:identities).where(identities: { saml_provider_id: saml_provider_id })
-          service_accounts =
-            service_account.joins(:user_detail).where(user_detail: { provisioned_by_group_id: group_id })
-
-          union = ::Gitlab::SQL::Union.new([saml_users, service_accounts]).to_sql
-          ::User.from("(#{union}) #{::User.table_name}")
-        else
-          all
-        end
       end
 
       def billable

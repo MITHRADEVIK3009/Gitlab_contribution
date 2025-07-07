@@ -1,18 +1,27 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
+import { injectVueAppBreadcrumbs } from '~/lib/utils/breadcrumbs';
+import DuoAgentsPlatformBreadcrumbs from './router/duo_agents_platform_breadcrumbs.vue';
 
-import AgentsPlatformApp from './agents_platform_app.vue';
+import DuoAgentsPlatformApp from './duo_agents_platform_app.vue';
 import { createRouter } from './router';
 
-export const initAgentsPlatformPage = (selector = '#js-duo-agents-platform-page') => {
+export const initDuoAgentsPlatformPage = (selector = '#js-duo-agents-platform-page') => {
   const el = document.querySelector(selector);
   if (!el) {
     return null;
   }
 
   const { dataset } = el;
-  const { agentsPlatformBaseRoute, projectPath, emptyStateIllustrationPath } = dataset;
+  const {
+    agentsPlatformBaseRoute,
+    duoAgentsInvokePath,
+    projectId,
+    projectPath,
+    emptyStateIllustrationPath,
+  } = dataset;
+  const router = createRouter(agentsPlatformBaseRoute);
 
   Vue.use(VueApollo);
 
@@ -20,17 +29,21 @@ export const initAgentsPlatformPage = (selector = '#js-duo-agents-platform-page'
     defaultClient: createDefaultClient(),
   });
 
+  injectVueAppBreadcrumbs(router, DuoAgentsPlatformBreadcrumbs);
+
   return new Vue({
     el,
-    name: 'AgentsPlatformApp',
-    router: createRouter(agentsPlatformBaseRoute),
+    name: 'DuoAgentsPlatformApp',
+    router,
     apolloProvider,
     provide: {
+      duoAgentsInvokePath,
       emptyStateIllustrationPath,
       projectPath,
+      projectId,
     },
     render(h) {
-      return h(AgentsPlatformApp);
+      return h(DuoAgentsPlatformApp);
     },
   });
 };

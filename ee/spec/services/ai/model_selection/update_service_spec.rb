@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe ::Ai::ModelSelection::UpdateService, feature_category: :"self-hosted_models" do
   let_it_be(:user) { create(:user) }
-  let(:feature_setting) { build(:ai_namespace_feature_setting, feature: :code_generations) }
+  let_it_be(:group) { create(:group) }
   let(:offered_model_ref) { 'openai_chatgpt_4o' }
   let(:params) { { offered_model_ref: offered_model_ref } }
   let(:model_definitions) do
@@ -25,7 +25,31 @@ RSpec.describe ::Ai::ModelSelection::UpdateService, feature_category: :"self-hos
     }
   end
 
+  let(:feature_setting) do
+    build(:ai_namespace_feature_setting, feature: :code_generations, namespace: group)
+  end
+
   let(:model_definitions_response) { model_definitions.to_json }
+
+  let(:audit_event) do
+    feature = feature_setting.feature
+    selection_scope = feature_setting.model_selection_scope
+    scope_type = 'Group'
+    scope_id = selection_scope.id
+
+    {
+      name: 'model_selection_feature_changed',
+      author: user,
+      scope: selection_scope,
+      target: selection_scope,
+      message:
+      "The LLM #{offered_model_ref} has been selected for the feature #{feature} of #{scope_type} with ID #{scope_id}",
+      additional_details: {
+        model_ref: offered_model_ref,
+        feature: feature
+      }
+    }
+  end
 
   include_context 'with the model selections fetch definition service as side-effect'
 
@@ -106,6 +130,29 @@ RSpec.describe ::Ai::ModelSelection::UpdateService, feature_category: :"self-hos
             expect(feature_setting.offered_model_name).to be_empty
           end
         end
+
+        context 'with recorded events' do
+          it 'tracks event' do
+            expect { service.execute }
+              .to trigger_internal_events('update_model_selection_feature')
+                    .with(
+                      user: user,
+                      category: described_class.name,
+                      additional_properties: {
+                        label: offered_model_ref,
+                        property: feature_setting.feature,
+                        selection_scope_gid: group.to_global_id.to_s
+                      }
+                    )
+                    .and increment_usage_metrics('counts.count_total_update_model_selection_feature_weekly')
+          end
+
+          it 'records an audit event' do
+            expect(Gitlab::Audit::Auditor).to receive(:audit).with(audit_event).and_call_original
+
+            service.execute
+          end
+        end
       end
 
       context 'when feature setting update fails' do
@@ -118,6 +165,18 @@ RSpec.describe ::Ai::ModelSelection::UpdateService, feature_category: :"self-hos
           expect(response).to be_error
           expect(response.payload).to eq(feature_setting)
           expect(response.message).to include(error_message)
+        end
+
+        context 'with recorded events' do
+          it 'does not record an audit event' do
+            expect(Gitlab::Audit::Auditor).not_to receive(:audit)
+
+            service.execute
+          end
+
+          it 'does not track the event internally' do
+            expect { service.execute }.not_to trigger_internal_events('update_model_selection_feature')
+          end
         end
       end
     end

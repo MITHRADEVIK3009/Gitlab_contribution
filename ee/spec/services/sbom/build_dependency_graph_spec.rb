@@ -25,19 +25,20 @@ RSpec.describe Sbom::BuildDependencyGraph, feature_category: :dependency_managem
       {}], input_file_path: grandgrandchild.input_file_path, project: project)
   end
 
-  subject(:service) { described_class.execute(project) }
+  subject(:service) { described_class.new(project) }
 
   it "builds a dependency tree", :aggregate_failures do
-    expect { service }.to change { Sbom::GraphPath.by_projects(project).count }.from(0)
+    expect { service.execute }.to change { Sbom::GraphPath.by_projects(project).count }.from(0).to(6)
   end
 
-  context "when a dependency tree already exists" do
-    before do
-      create(:sbom_graph_path, project: project)
-    end
+  it "sets the created_at timestamp of all new records to the same timestamp", :freeze_time do
+    service.execute
+    now = service.timestamp
+    expect(Sbom::GraphPath.by_projects(project).pluck(:created_at)).to match_array([now, now, now, now, now, now])
+  end
 
-    it "clears existing paths" do
-      expect { service }.to change { Sbom::GraphPath.count }.from(1).to(6)
-    end
+  it "invokes the remove job after building the tree" do
+    expect(Sbom::RemoveOldDependencyGraphsWorker).to receive(:perform_async).with(project.id)
+    service.execute
   end
 end

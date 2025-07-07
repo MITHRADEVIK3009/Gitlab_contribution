@@ -8,6 +8,8 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
       instance = described_class.instance
 
       expect(instance.subscriptions.keys).to match_array([
+        Ai::ActiveContext::Code::ProcessPendingEnabledNamespaceEvent,
+        Ai::ActiveContext::Code::SaasInitialIndexingEvent,
         ::Ci::JobArtifactsDeletedEvent,
         ::Ci::PipelineCreatedEvent,
         ::Repositories::KeepAroundRefsCreatedEvent,

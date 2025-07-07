@@ -286,6 +286,14 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
 
         it_behaves_like 'reset all approvals'
       end
+
+      it_behaves_like 'audits security policy branch bypass' do
+        before do
+          merge_request.update!(target_branch: 'master')
+        end
+
+        let(:execute) { update_merge_request(target_branch: 'main') }
+      end
     end
 
     context 'updating blocking merge requests' do
@@ -425,7 +433,7 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       it 'updates the tracking when user ids are valid' do
         expect(Gitlab::UsageDataCounters::MergeRequestActivityUniqueCounter)
           .to receive(:track_users_review_requested)
-          .with(users: [user, user2])
+          .with(users: match_array([user, user2]))
 
         update_merge_request(reviewer_ids: [user.id, user2.id])
       end
@@ -658,11 +666,12 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       let(:has_jira_key) { true }
       let(:auto_merge_enabled) { true }
       let(:title_regex) { nil }
+      let(:description) { title_regex }
 
       before do
         allow(merge_request).to receive(:has_jira_issue_keys?).and_return(has_jira_key)
         merge_request.update!(auto_merge_enabled: true, merge_user: user) if auto_merge_enabled
-        project.update!(merge_request_title_regex: title_regex)
+        project.update!(merge_request_title_regex_description: description, merge_request_title_regex: title_regex)
       end
 
       context 'when the description changes' do

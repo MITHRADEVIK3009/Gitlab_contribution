@@ -47,12 +47,6 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
       expect(result).to be_nil
     end
 
-    context 'when there is not valid token' do
-      let(:instance_token) { nil }
-
-      it_behaves_like 'error response', "Cloud Connector access token is missing"
-    end
-
     context 'when request raises an error' do
       before do
         stub_request(:post, /#{Gitlab::AiGateway.url}/).to_raise(StandardError.new('an error'))
@@ -137,7 +131,7 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
         "your AI Gateway URL is configured correctly."
     end
 
-    include_examples 'with tests requests', :self_hosted_models
+    include_examples 'with tests requests', :code_suggestions
   end
 
   describe '#direct_access_token', :with_cloud_connector do
@@ -181,36 +175,20 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
 
     it { is_expected.to match({ status: :success, token: expected_token, expires_at: expires_at }) }
 
-    context 'when instance token is missing' do
-      before do
-        allow(client).to receive(:access_token).and_return(nil)
-      end
-
-      it { is_expected.to match(a_hash_including(status: :error)) }
-
-      it 'logs the error' do
-        expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
-          satisfy { |exception|
-            exception.is_a?(described_class::AiGatewayError) &&
-              exception.message == 'Missing instance token'
-          }
-        )
-
-        result
-      end
-    end
-
     context 'when direct access token creation request fails' do
-      let(:http_status) { 500 }
+      let(:http_status) { 401 }
+      let(:error_message) { 'No authorization header presented' }
+      let(:response_body) { { detail: error_message }.to_json }
 
       it { is_expected.to match(a_hash_including(status: :error)) }
 
       it 'logs the error' do
         expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
-          satisfy { |exception|
+          satisfy { |exception, _extra|
             exception.is_a?(described_class::AiGatewayError) &&
               exception.message == 'Token creation failed'
-          }
+          },
+          { ai_gateway_response_code: 401, ai_gateway_error_detail: error_message }
         )
 
         result
@@ -227,7 +205,8 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
           satisfy { |exception|
             exception.is_a?(described_class::AiGatewayError) &&
               exception.message == 'Token is missing in response'
-          }
+          },
+          { ai_gateway_response_code: 200 }
         )
 
         result

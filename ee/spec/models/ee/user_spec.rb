@@ -111,6 +111,7 @@ RSpec.describe User, feature_category: :system_access do
     it { is_expected.to have_many(:user_group_member_roles).class_name('Authz::UserGroupMemberRole') }
     it { is_expected.to have_many(:subscription_seat_assignments).class_name('GitlabSubscriptions::SeatAssignment') }
     it { is_expected.to have_many(:compromised_password_detections).class_name('Users::CompromisedPasswordDetection').inverse_of(:user) }
+    it { is_expected.to have_many(:arkose_sessions).class_name('Users::ArkoseSession').inverse_of(:user) }
   end
 
   describe 'nested attributes' do
@@ -560,6 +561,19 @@ RSpec.describe User, feature_category: :system_access do
       subject { described_class.security_policy_bots_for_projects(projects) }
 
       it { is_expected.to contain_exactly(security_policy_bot_1, security_policy_bot_2) }
+    end
+
+    describe '.with_admin_role' do
+      let_it_be(:user_1) { create(:user) }
+      let_it_be(:user_2) { create(:user) }
+      let_it_be(:user_3) { create(:user) }
+
+      let_it_be(:user_role_1) { create(:user_member_role, user: user_1) }
+      let_it_be(:user_role_2) { create(:user_member_role, user: user_2) }
+
+      it 'returns the users with specific admin role' do
+        expect(described_class.with_admin_role(user_role_1.member_role.id)).to eq([user_1])
+      end
     end
   end
 
@@ -1334,43 +1348,6 @@ RSpec.describe User, feature_category: :system_access do
         it 'does not trigger additional database queries' do
           expect { subject.group_sso?(group) }.not_to exceed_query_limit(0)
         end
-      end
-    end
-  end
-
-  describe '.limit_to_saml_provider' do
-    let_it_be(:user1) { create(:user) }
-    let_it_be(:user2) { create(:user) }
-    let_it_be(:service_account) { create(:service_account) }
-    let_it_be(:group) { create(:group) }
-    let_it_be(:saml_provider) { create(:saml_provider, group: group) }
-
-    it 'returns all users when SAML provider is nil' do
-      rel = described_class.limit_to_saml_provider(nil)
-
-      expect(rel).to include(user1, user2, service_account)
-    end
-
-    context 'when users have an identity belonging to the given SAML provider' do
-      before_all do
-        create(:user)
-        create(:identity, saml_provider: saml_provider, user: user1)
-        create(:identity, saml_provider: saml_provider, user: user2)
-        create(:identity, user: create(:user))
-      end
-
-      it 'does not return service accounts not provisioned by the group' do
-        rel = described_class.limit_to_saml_provider(saml_provider.id)
-
-        expect(rel).to contain_exactly(user1, user2)
-      end
-
-      it 'returns only the users who have an identity that belongs to the given SAML provider and service accounts' do
-        service_account.update!(provisioned_by_group: group)
-
-        rel = described_class.limit_to_saml_provider(saml_provider.id)
-
-        expect(rel).to contain_exactly(user1, user2, service_account)
       end
     end
   end

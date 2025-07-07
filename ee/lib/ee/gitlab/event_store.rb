@@ -76,6 +76,7 @@ module EE
           subscribe_to_external_issue_links_events(store)
           subscribe_to_work_item_events(store)
           subscribe_to_milestone_events(store)
+          subscribe_to_active_context_code_events(store)
           subscribe_to_zoekt_events(store)
           subscribe_to_members_added_event(store)
           subscribe_to_users_activity_events(store)
@@ -163,6 +164,32 @@ module EE
             if: ->(event) {
               ::WorkItems::RolledupDates::BulkUpdateHandler.can_handle?(event)
             }
+
+          store.subscribe ::WorkItems::Weights::UpdateRolledUpWeightsEventHandler,
+            to: ::WorkItems::WorkItemCreatedEvent,
+            if: ->(event) {
+              ::WorkItems::Weights::UpdateRolledUpWeightsEventHandler.can_handle?(event)
+            }
+          store.subscribe ::WorkItems::Weights::UpdateRolledUpWeightsEventHandler,
+            to: ::WorkItems::WorkItemDeletedEvent,
+            if: ->(event) {
+              ::WorkItems::Weights::UpdateRolledUpWeightsEventHandler.can_handle?(event)
+            }
+          store.subscribe ::WorkItems::Weights::UpdateRolledUpWeightsEventHandler,
+            to: ::WorkItems::WorkItemUpdatedEvent,
+            if: ->(event) {
+              ::WorkItems::Weights::UpdateRolledUpWeightsEventHandler.can_handle?(event)
+            }
+          store.subscribe ::WorkItems::Weights::UpdateRolledUpWeightsEventHandler,
+            to: ::WorkItems::WorkItemClosedEvent,
+            if: ->(event) {
+              ::WorkItems::Weights::UpdateRolledUpWeightsEventHandler.can_handle?(event)
+            }
+          store.subscribe ::WorkItems::Weights::UpdateRolledUpWeightsEventHandler,
+            to: ::WorkItems::WorkItemReopenedEvent,
+            if: ->(event) {
+              ::WorkItems::Weights::UpdateRolledUpWeightsEventHandler.can_handle?(event)
+            }
         end
 
         def subscribe_to_milestone_events(store)
@@ -171,6 +198,14 @@ module EE
             if: ->(event) {
               ::WorkItems::RolledupDates::UpdateMilestoneRelatedWorkItemDatesEventHandler.can_handle?(event)
             }
+        end
+
+        def subscribe_to_active_context_code_events(store)
+          store.subscribe ::Ai::ActiveContext::Code::ProcessPendingEnabledNamespaceEventWorker,
+            to: ::Ai::ActiveContext::Code::ProcessPendingEnabledNamespaceEvent
+
+          store.subscribe ::Ai::ActiveContext::Code::SaasInitialIndexingEventWorker,
+            to: ::Ai::ActiveContext::Code::SaasInitialIndexingEvent
         end
 
         def subscribe_to_zoekt_events(store)
@@ -278,6 +313,10 @@ module EE
             if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
 
           store.subscribe ::Analytics::CodeSuggestionsEventsBackfillWorker,
+            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
+            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
+
+          store.subscribe ::Analytics::AiUsageEventsBackfillWorker,
             to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
             if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
         end

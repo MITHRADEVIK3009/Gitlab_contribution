@@ -16,6 +16,18 @@ RSpec.describe WorkItems::Statuses::Custom::Status, feature_category: :team_plan
   end
 
   describe 'scopes' do
+    describe '.in_namespace' do
+      let_it_be(:open_status) { create(:work_item_custom_status, :open, namespace: group) }
+      let_it_be(:closed_status) { create(:work_item_custom_status, :closed, namespace: group) }
+
+      let_it_be(:other_group) { create(:group) }
+      let_it_be(:other_open_status) { create(:work_item_custom_status, :open, namespace: other_group) }
+
+      it 'returns statuses for a specific namespace' do
+        expect(described_class.in_namespace(group)).to contain_exactly(open_status, closed_status)
+      end
+    end
+
     describe '.ordered_for_lifecycle' do
       let_it_be(:open_status) { create(:work_item_custom_status, :open, namespace: group) }
       let_it_be(:closed_status) { create(:work_item_custom_status, :closed, namespace: group) }
@@ -53,7 +65,21 @@ RSpec.describe WorkItems::Statuses::Custom::Status, feature_category: :team_plan
           duplicate_status.name
         ])
 
-        expect(ordered_statuses.map(&:category)).to eq(%w[to_do in_progress in_progress done cancelled])
+        expect(ordered_statuses.map(&:category)).to eq(%w[to_do in_progress in_progress done canceled])
+      end
+    end
+
+    describe '.converted_from_system_defined' do
+      let_it_be(:converted_status) do
+        create(:work_item_custom_status, namespace: group, converted_from_system_defined_status_identifier: 1)
+      end
+
+      let_it_be(:non_converted_status) do
+        create(:work_item_custom_status, namespace: group, converted_from_system_defined_status_identifier: nil)
+      end
+
+      it 'returns statuses that were converted from a system defined status' do
+        expect(described_class.converted_from_system_defined).to contain_exactly(converted_status)
       end
     end
   end
@@ -62,10 +88,11 @@ RSpec.describe WorkItems::Statuses::Custom::Status, feature_category: :team_plan
     it { is_expected.to be_valid }
     it { is_expected.to validate_presence_of(:namespace) }
     it { is_expected.to validate_presence_of(:name) }
-    it { is_expected.to validate_length_of(:name).is_at_most(255) }
+    it { is_expected.to validate_length_of(:name).is_at_most(32) }
     it { is_expected.to validate_presence_of(:color) }
     it { is_expected.to validate_length_of(:color).is_at_most(7) }
     it { is_expected.to validate_presence_of(:category) }
+    it { is_expected.to validate_length_of(:description).is_at_most(128).allow_blank }
 
     context 'with name uniqueness' do
       it 'validates uniqueness with a custom validator' do
@@ -122,18 +149,18 @@ RSpec.describe WorkItems::Statuses::Custom::Status, feature_category: :team_plan
   end
 
   describe '.find_by_namespace_and_name' do
-    context 'when custom status exists' do
-      let!(:custom_status) { create(:work_item_custom_status, name: 'In progress', namespace: group) }
+    let_it_be(:custom_status) { create(:work_item_custom_status, name: 'In progress', namespace: group) }
 
-      it 'finds a custom status by namespace and name' do
-        expect(described_class.find_by_namespace_and_name(group.id, 'In progress')).to eq(custom_status)
-      end
+    it 'finds a custom status by namespace and name' do
+      expect(described_class.find_by_namespace_and_name(group, 'In progress')).to eq(custom_status)
     end
 
-    context 'when custom status does not exist' do
-      it 'returns nil' do
-        expect(described_class.find_by_namespace_and_name(group.id, "In progress")).to be_nil
-      end
+    it 'ignores leading and trailing whitespace and matches case insensitively' do
+      expect(described_class.find_by_namespace_and_name(group, ' in Progress ')).to eq(custom_status)
+    end
+
+    it 'returns nil when name does not match' do
+      expect(described_class.find_by_namespace_and_name(group, 'other status')).to be_nil
     end
   end
 
@@ -146,6 +173,27 @@ RSpec.describe WorkItems::Statuses::Custom::Status, feature_category: :team_plan
   describe '#position' do
     it 'returns 0 as the default position' do
       expect(custom_status.position).to eq(0)
+    end
+  end
+
+  describe '#in_use?' do
+    let(:custom_status) { create(:work_item_custom_status, namespace: group) }
+
+    context 'when custom status is in use' do
+      let(:work_item) { create(:work_item, namespace: group) }
+      let!(:current_status) do
+        create(:work_item_current_status, custom_status: custom_status, work_item: work_item, namespace: group)
+      end
+
+      it 'returns true' do
+        expect(custom_status.in_use?).to be_truthy
+      end
+    end
+
+    context 'when custom status is not in use' do
+      it 'returns false' do
+        expect(custom_status.in_use?).to be_falsy
+      end
     end
   end
 end

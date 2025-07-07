@@ -46,6 +46,7 @@ jest.mock('~/lib/utils/url_utility', () => ({
 }));
 
 describe('EE Create work item component', () => {
+  const originalFeatures = gon.features;
   let wrapper;
   let mockApollo;
 
@@ -128,6 +129,11 @@ describe('EE Create work item component', () => {
     gon.current_user_fullname = mockCurrentUser.name;
     gon.current_username = mockCurrentUser.username;
     gon.current_user_avatar_url = mockCurrentUser.avatar_url;
+    gon.features = {};
+  });
+
+  afterAll(() => {
+    gon.features = originalFeatures;
   });
 
   describe('Create work item widgets for Epic work item type', () => {
@@ -177,6 +183,13 @@ describe('EE Create work item component', () => {
 
     it('renders the work item parent widget', () => {
       expect(findParentWidget().exists()).toBe(true);
+      expect(findParentWidget().props('allowedParentTypesForNewWorkItem')).toEqual([
+        {
+          id: 'gid://gitlab/WorkItems::Type/8',
+          name: 'Epic',
+          __typename: 'WorkItemType',
+        },
+      ]);
     });
 
     it('renders the work item status widget when flag is true', async () => {
@@ -210,6 +223,11 @@ describe('EE Create work item component', () => {
 
     it('renders the work item parent widget', () => {
       expect(findParentWidget().exists()).toBe(true);
+      expect(findParentWidget().props('allowedParentTypesForNewWorkItem')).toEqual([
+        { __typename: 'WorkItemType', id: 'gid://gitlab/WorkItems::Type/2', name: 'Incident' },
+        { __typename: 'WorkItemType', id: 'gid://gitlab/WorkItems::Type/1', name: 'Issue' },
+        { __typename: 'WorkItemType', id: 'gid://gitlab/WorkItems::Type/9', name: 'Ticket' },
+      ]);
     });
 
     it('does not render the work item status widget when flag is false', async () => {

@@ -14,6 +14,7 @@ module API
           expose :workflow_definition
           expose :status_name, as: :status
           expose :allow_agent_to_request_user
+          expose :image
 
           def agent_privileges_names
             object.agent_privileges.map do |privilege|
@@ -33,6 +34,10 @@ module API
 
           expose :mcp_enabled do |workflow|
             workflow.project.root_ancestor.duo_workflow_mcp_enabled
+          end
+
+          expose :gitlab_url do |_|
+            Gitlab.config.gitlab.url
           end
         end
       end

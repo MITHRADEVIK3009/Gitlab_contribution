@@ -109,9 +109,21 @@ module Features
       select form_data.dig(:state, :name), from: 'state'
     end
 
+    def fill_in_company_information_single_step
+      fill_in 'company_name', with: form_data[:company_name]
+      fill_in 'phone_number', with: form_data[:phone_number]
+      select_from_listbox form_data.dig(:country, :name), from: 'Select a country or region'
+      select_from_listbox form_data.dig(:state, :name), from: 'Select state or province'
+    end
+
     def fill_in_company_information_with_last_name(last_name)
       fill_in 'last_name', with: last_name
       fill_in_company_information
+    end
+
+    def fill_in_company_information_single_step_with_last_name(last_name)
+      fill_in 'last_name', with: last_name
+      fill_in_company_information_single_step
     end
 
     def resubmit_full_request(
@@ -166,6 +178,26 @@ module Features
       expect_next_instance_of(GitlabSubscriptions::CreateLeadService) do |service|
         expect(service).to receive(:execute).with({ trial_user: trial_user_params }).and_return(lead_result)
       end
+    end
+
+    def submit_new_group_trial_form(
+      lead_result: ServiceResponse.success,
+      trial_result: ServiceResponse.success,
+      glm: {},
+      extra_params: {}
+    )
+      # lead
+      expect_lead_submission(lead_result, glm: glm)
+
+      # trial
+      if lead_result.success?
+        stub_apply_trial(result: trial_result, extra_params: extra_params.merge(glm))
+        stub_duo_landing_page_data
+      end
+
+      click_button 'Activate my trial'
+
+      wait_for_requests
     end
 
     def submit_company_information_form(

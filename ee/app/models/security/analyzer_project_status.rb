@@ -2,12 +2,14 @@
 
 module Security
   class AnalyzerProjectStatus < ::SecApplicationRecord
+    include ::Namespaces::Traversal::Traversable
+
     self.table_name = 'analyzer_project_statuses'
 
     belongs_to :project
     belongs_to :build, class_name: 'Ci::Build', optional: true
 
-    enum :analyzer_type, Enums::Security.analyzer_types
+    enum :analyzer_type, Enums::Security.extended_analyzer_types
     enum :status, {
       not_configured: 0,
       success: 1,

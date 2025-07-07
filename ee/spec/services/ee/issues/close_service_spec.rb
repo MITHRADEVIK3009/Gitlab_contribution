@@ -143,10 +143,60 @@ RSpec.describe Issues::CloseService, feature_category: :team_planning do
       end
     end
 
+    context 'when closing regular work items' do
+      let_it_be(:current_user) { create(:user) }
+      let_it_be(:group) { create(:group) }
+      let_it_be_with_reload(:task_work_item) { create(:work_item, :task, namespace: group) }
+
+      let(:service) { described_class.new(container: group, current_user: current_user) }
+
+      subject(:execute) { service.execute(task_work_item) }
+
+      before_all do
+        group.add_developer(current_user)
+      end
+
+      it 'publishes a work item closed event for tasks' do
+        expect { execute }
+          .to publish_event(::WorkItems::WorkItemClosedEvent)
+          .with({
+            id: task_work_item.id,
+            namespace_id: task_work_item.namespace.id
+          })
+      end
+
+      it 'closes the task work item' do
+        expect { execute }.to change { task_work_item.reload.state }.from('opened').to('closed')
+      end
+
+      context 'with weight rollup scenarios' do
+        let_it_be(:project) { create(:project, :repository) }
+        let_it_be(:parent_issue) { create(:work_item, :issue, project: project) }
+        let_it_be(:child_task_1) { create(:work_item, :task, project: project, weight: 3) }
+        let_it_be(:child_task_2) { create(:work_item, :task, project: project, weight: 2) }
+
+        let_it_be(:parent_link_1) { create(:parent_link, work_item: child_task_1, work_item_parent: parent_issue) }
+        let_it_be(:parent_link_2) { create(:parent_link, work_item: child_task_2, work_item_parent: parent_issue) }
+
+        before do
+          project.add_developer(current_user)
+        end
+
+        it 'triggers weight update for parent when child is closed', :sidekiq_inline do
+          expect(WorkItems::Weights::UpdateWeightsWorker)
+            .to receive(:perform_async)
+            .with(array_including(parent_issue.id))
+
+          described_class.new(container: project, current_user: current_user).execute(child_task_1)
+        end
+      end
+    end
+
     context "for current_status" do
       let_it_be(:current_user) { create(:user) }
       let_it_be(:group) { create(:group) }
-      let_it_be_with_reload(:work_item) { create(:work_item, :task, namespace: group) }
+      let_it_be(:project) { create(:project, group: group) }
+      let_it_be_with_reload(:work_item) { create(:work_item, :task, project: project) }
 
       let(:closed_status) { build(:work_item_system_defined_status, :done) }
       let(:duplicated_status) { build(:work_item_system_defined_status, :duplicate) }
@@ -158,6 +208,10 @@ RSpec.describe Issues::CloseService, feature_category: :team_planning do
 
       before_all do
         group.add_developer(current_user)
+      end
+
+      before do
+        stub_licensed_features(work_item_status: true)
       end
 
       context "when status is present" do
@@ -176,31 +230,81 @@ RSpec.describe Issues::CloseService, feature_category: :team_planning do
       context "when the status is nil" do
         let(:status) { nil }
 
-        context "when the issues is not duplicated" do
-          it "calls the status update service" do
-            expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
-              .with(work_item, current_user, closed_status)
-              .and_return(status_update_service)
-            expect(status_update_service).to receive(:execute)
+        it 'does not call the status update service' do
+          expect(::WorkItems::Widgets::Statuses::UpdateService).not_to receive(:new)
 
-            execute
+          execute
+        end
+
+        context 'when issue has an existing current status record' do
+          before do
+            create(
+              :work_item_current_status,
+              work_item_id: work_item.id,
+              system_defined_status_id: build(:work_item_system_defined_status, :to_do).id
+            )
+          end
+
+          context "when the issues is not duplicated" do
+            it "calls the status update service" do
+              expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+                .with(work_item, current_user, closed_status)
+                .and_return(status_update_service)
+              expect(status_update_service).to receive(:execute)
+
+              execute
+            end
+          end
+
+          context "when the issue is duplicated" do
+            let(:duplicated_work_item) { create(:work_item, :task, namespace: group) }
+
+            before do
+              work_item.update!(duplicated_to_id: duplicated_work_item.id)
+            end
+
+            it "calls the status update service" do
+              expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+                .with(work_item, current_user, duplicated_status)
+                .and_return(status_update_service)
+              expect(status_update_service).to receive(:execute)
+
+              execute
+            end
           end
         end
 
-        context "when the issue is duplicated" do
-          let(:duplicated_work_item) { create(:work_item, :task, namespace: group) }
-
-          before do
-            work_item.update!(duplicated_to_id: duplicated_work_item.id)
+        context 'when namespace has a custom lifecycle' do
+          let(:custom_lifecycle) do
+            create(:work_item_custom_lifecycle, namespace: group).tap do |lifecycle|
+              create(:work_item_type_custom_lifecycle, lifecycle: lifecycle, work_item_type: work_item.work_item_type)
+            end
           end
 
           it "calls the status update service" do
             expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
-              .with(work_item, current_user, duplicated_status)
+              .with(work_item, current_user, custom_lifecycle.default_closed_status)
               .and_return(status_update_service)
             expect(status_update_service).to receive(:execute)
 
             execute
+          end
+
+          context 'when feature becomes unlicensed' do
+            before do
+              custom_lifecycle
+
+              stub_licensed_features(work_item_status: false)
+            end
+
+            it "calls the status update service with the default open status" do
+              expect(::WorkItems::Widgets::Statuses::UpdateService).to receive(:new)
+                .with(work_item, current_user, custom_lifecycle.default_closed_status)
+                .and_return(status_update_service)
+              expect(status_update_service).to receive(:execute)
+
+              execute
+            end
           end
         end
       end

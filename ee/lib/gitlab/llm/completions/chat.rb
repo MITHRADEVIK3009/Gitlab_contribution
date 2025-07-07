@@ -15,7 +15,8 @@ module Gitlab
           ::Gitlab::Llm::Chain::Tools::GitlabDocumentation,
           ::Gitlab::Llm::Chain::Tools::EpicReader,
           ::Gitlab::Llm::Chain::Tools::MergeRequestReader,
-          ::Gitlab::Llm::Chain::Tools::CommitReader
+          ::Gitlab::Llm::Chain::Tools::CommitReader,
+          ::Gitlab::Llm::Chain::Tools::WorkItemReader
         ].freeze
 
         COMMAND_TOOLS = TOOLS + [
@@ -153,7 +154,7 @@ module Gitlab
         end
 
         def has_codebase_additional_context?
-          context.additional_context.any? { |ctx| ctx[:category] == 'repository' }
+          context.additional_context.any? { |ctx| ctx[:category] == 'repository' || ctx[:category] == 'directory' }
         end
 
         def execute_with_slash_command_tool(stream_response_handler)

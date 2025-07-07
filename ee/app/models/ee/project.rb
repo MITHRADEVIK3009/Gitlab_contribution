@@ -128,7 +128,6 @@ module EE
 
       has_many :protected_environments
       has_many :software_license_policies, inverse_of: :project, class_name: 'SoftwareLicensePolicy'
-      has_many :software_licenses, through: :software_license_policies
       has_many :custom_software_licenses, through: :software_license_policies
       accepts_nested_attributes_for :software_license_policies, allow_destroy: true
       # We should consider avoiding direct use of this relation and instead rely on MergeTrains::Train
@@ -324,6 +323,7 @@ module EE
       scope :with_compliance_management_frameworks, -> { preload(:compliance_management_frameworks) }
       scope :has_vulnerabilities, -> { joins(:project_setting).merge(::ProjectSetting.has_vulnerabilities) }
       scope :with_vulnerability_statistics, -> { includes(:vulnerability_statistic) }
+      scope :with_analyzer_statuses, -> { preload(:analyzer_statuses) }
 
       scope :with_group_saml_provider, -> { preload(group: :saml_provider) }
       scope :with_invited_groups, -> { preload(:invited_groups) }
@@ -484,6 +484,8 @@ module EE
       delegate(*::Geo::VerificationState::VERIFICATION_METHODS, to: :project_state)
 
       delegate :security_policy_management_project, to: :security_orchestration_policy_configuration, allow_nil: true
+
+      delegate :secret_push_protection_enabled, to: :security_setting, allow_nil: true
 
       validates :repository_size_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0, allow_nil: true }
@@ -1128,11 +1130,6 @@ module EE
 
     def elastic_namespace_ancestry
       namespace.elastic_namespace_ancestry + "p#{id}-"
-    end
-
-    override :import?
-    def import?
-      super || gitlab_custom_project_template_import?
     end
 
     def notify_project_import_complete?

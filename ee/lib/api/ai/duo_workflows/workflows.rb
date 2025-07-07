@@ -56,7 +56,8 @@ module API
               workflow_id: workflow_id,
               workflow_oauth_token: oauth_token.plaintext_token,
               workflow_service_token: duo_workflow_token[:token],
-              use_service_account: params[:use_service_account]
+              use_service_account: params[:use_service_account],
+              source_branch: params[:source_branch]
             }
           end
 
@@ -95,7 +96,7 @@ module API
           end
 
           def create_workflow_params
-            declared_params(include_missing: false).except(:start_workflow, :use_service_account)
+            declared_params(include_missing: false).except(:start_workflow, :use_service_account, :source_branch)
           end
 
           params :workflow_params do
@@ -122,6 +123,15 @@ module API
             optional :use_service_account, type: Boolean,
               desc: 'Optional parameter to start the workflow CI pipeline using a service account.',
               documentation: { example: true }
+            optional :image, type: String, desc: 'Container image to use for running the workflow in CI pipeline.',
+              documentation: { example: 'registry.gitlab.com/gitlab-org/duo-workflow/custom-image:latest' }
+            optional :source_branch, type: String,
+              desc: 'Source branch for the CI pipeline. Uses default branch when not specified.',
+              documentation: { example: 'main' }
+            optional :environment, type: String,
+              values: ::Ai::DuoWorkflows::Workflow.environments.keys.map(&:to_s),
+              desc: 'Environment for the workflow.',
+              documentation: { example: 'web' }
           end
         end
 
@@ -180,6 +190,31 @@ module API
 
                 present access, with: Grape::Presenters::Presenter
               end
+            end
+
+            get :ws do
+              forbidden! if Feature.disabled?(:duo_workflow_workhorse, current_user)
+
+              authorize_feature_flag!
+
+              require_gitlab_workhorse!
+
+              status :ok
+              content_type Gitlab::Workhorse::INTERNAL_API_CONTENT_TYPE
+
+              push_feature_flags
+
+              headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
+                'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token
+              )
+
+              {
+                DuoWorkflow: {
+                  Headers: headers,
+                  ServiceURI: Gitlab::DuoWorkflow::Client.url,
+                  Secure: Gitlab::DuoWorkflow::Client.secure?
+                }
+              }
             end
 
             namespace :workflows do

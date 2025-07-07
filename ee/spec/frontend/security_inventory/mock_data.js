@@ -43,6 +43,38 @@ export const subgroupsAndProjects = {
                 analyzerType: 'SAST_IAC',
                 updatedAt: '2025-01-01T10:29:48Z',
               },
+              {
+                __typename: 'AnalyzerGroupStatusType',
+                success: 1,
+                failure: 0,
+                notConfigured: 6,
+                analyzerType: 'CONTAINER_SCANNING',
+                updatedAt: '2025-06-25T07:05:06Z',
+              },
+              {
+                __typename: 'AnalyzerGroupStatusType',
+                success: 1,
+                failure: 0,
+                notConfigured: 6,
+                analyzerType: 'CONTAINER_SCANNING_FOR_REGISTRY',
+                updatedAt: '2025-06-25T07:05:06Z',
+              },
+              {
+                __typename: 'AnalyzerGroupStatusType',
+                success: 4,
+                failure: 0,
+                notConfigured: 3,
+                analyzerType: 'SECRET_DETECTION_SECRET_PUSH_PROTECTION',
+                updatedAt: '2025-06-25T07:07:51Z',
+              },
+              {
+                __typename: 'AnalyzerGroupStatusType',
+                success: 4,
+                failure: 0,
+                notConfigured: 3,
+                analyzerType: 'SECRET_DETECTION',
+                updatedAt: '2025-06-25T07:07:51Z',
+              },
             ],
             vulnerabilityNamespaceStatistic: {
               critical: 10,
@@ -71,6 +103,8 @@ export const subgroupsAndProjects = {
             avatarUrl: null,
             webUrl: 'http://gdk.test:3000/flightjs/security-reports-example',
             updatedAt: '2025-01-01T09:55:10Z',
+            secretPushProtectionEnabled: false,
+            containerScanningForRegistryEnabled: false,
             vulnerabilityStatistic: {
               critical: 10,
               high: 5,
@@ -99,6 +133,8 @@ export const subgroupsAndProjects = {
             avatarUrl: null,
             webUrl: 'http://gdk.test:3000/flightjs/Flight',
             updatedAt: '2025-01-01T09:55:10Z',
+            secretPushProtectionEnabled: false,
+            containerScanningForRegistryEnabled: false,
             vulnerabilityStatistic: {
               critical: 10,
               high: 0,
@@ -209,5 +245,13 @@ export const groupWithoutSubgroups = {
         },
       },
     },
+  },
+};
+
+export const mockGroupAvatarAndParent = {
+  name: 'group',
+  avatarUrl: 'path/to/avatar',
+  parent: {
+    fullPath: 'path/to',
   },
 };

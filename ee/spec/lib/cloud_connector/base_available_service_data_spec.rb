@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe CloudConnector::BaseAvailableServiceData, feature_category: :cloud_connector do
+RSpec.describe CloudConnector::BaseAvailableServiceData, feature_category: :plan_provisioning do
   let(:namespace) { active_gitlab_purchase.namespace }
   let(:service_name) { :my_service }
   let_it_be(:cut_off_date) { 1.day.ago }
@@ -32,24 +32,6 @@ RSpec.describe CloudConnector::BaseAvailableServiceData, feature_category: :clou
       let_it_be(:cut_off_date) { 1.day.from_now }
 
       it { is_expected.to be true }
-    end
-  end
-
-  describe '#purchased?' do
-    subject(:purchased) { service_data.purchased?(namespace) }
-
-    context 'when the service has been purchased for the namespace' do
-      before do
-        allow(GitlabSubscriptions::AddOnPurchase).to(
-          receive(:for_active_add_ons).and_return([active_gitlab_purchase])
-        )
-      end
-
-      it { is_expected.to be true }
-    end
-
-    context 'when the service has not been purchased for the namespace' do
-      it { is_expected.to be false }
     end
   end
 

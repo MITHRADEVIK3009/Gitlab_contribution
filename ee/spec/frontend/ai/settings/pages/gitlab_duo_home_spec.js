@@ -13,7 +13,8 @@ describe('GitLab Duo Home', () => {
   const defaultSlotProps = {
     totalValue: 100,
     usageValue: 50,
-    duoTier: DUO_PRO,
+    activeDuoTier: DUO_PRO,
+    addOnPurchases: [{ name: DUO_PRO }],
   };
 
   let wrapper;
@@ -76,7 +77,7 @@ describe('GitLab Duo Home', () => {
       expect(findCodeSuggestionsUsage().props()).toMatchObject({
         title: 'GitLab Duo',
         subtitle:
-          'Monitor, manage, and customize AI features to ensure efficient utilization and alignment.',
+          'Monitor, manage, and customize AI-powered features to ensure efficient utilization and alignment.',
         forceHideTitle: false,
       });
     });
@@ -130,19 +131,19 @@ describe('GitLab Duo Home', () => {
 
     describe('template rendering', () => {
       it('renders the correct cards for Duo Pro', () => {
-        createComponent({ customSlotProps: { duoTier: DUO_PRO } });
+        createComponent({ customSlotProps: { activeDuoTier: DUO_PRO } });
         expect(findDuoCoreUpgradeCard().exists()).toBe(false);
         expect(findDuoSeatUtilizationInfoCard().exists()).toBe(true);
       });
 
       it('renders the correct cards for Duo Enterprise', () => {
-        createComponent({ customSlotProps: { duoTier: DUO_ENTERPRISE } });
+        createComponent({ customSlotProps: { activeDuoTier: DUO_ENTERPRISE } });
         expect(findDuoCoreUpgradeCard().exists()).toBe(false);
         expect(findDuoSeatUtilizationInfoCard().exists()).toBe(true);
       });
 
       it('renders the correct cards for Duo Core', () => {
-        createComponent({ customSlotProps: { duoTier: DUO_CORE } });
+        createComponent({ customSlotProps: { activeDuoTier: DUO_CORE } });
         expect(findDuoCoreUpgradeCard().exists()).toBe(true);
         expect(findDuoSeatUtilizationInfoCard().exists()).toBe(false);
       });
@@ -163,7 +164,7 @@ describe('GitLab Duo Home', () => {
       it('passes the correct props to DuoWorkflowSettings', () => {
         expect(findDuoWorkflowSettings().props('title')).toBe('GitLab Duo');
         expect(findDuoWorkflowSettings().props('subtitle')).toBe(
-          'Monitor, manage, and customize AI features to ensure efficient utilization and alignment.',
+          'Monitor, manage, and customize AI-powered features to ensure efficient utilization and alignment.',
         );
       });
     });

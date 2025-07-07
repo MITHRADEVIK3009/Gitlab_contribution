@@ -46,36 +46,12 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
       context 'when type is epic' do
         let_it_be_with_refind(:work_item_type) { create(:work_item_type, :epic) }
 
-        context 'when work_items_beta is enabled' do
-          it 'returns Assignees widget' do
-            expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Assignees)
-          end
+        it 'returns Assignees widget' do
+          expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Assignees)
         end
 
-        context 'when work_items_beta is disabled' do
-          before do
-            stub_feature_flags(work_items_beta: false)
-          end
-
-          it 'does not return Assignees widget' do
-            expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::Assignees)
-          end
-        end
-
-        context 'when work_item_epic_milestones is enabled' do
-          it 'returns Milestone widget' do
-            expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Milestone)
-          end
-        end
-
-        context 'when work_item_epic_milestones is disabled' do
-          before do
-            stub_feature_flags(work_item_epic_milestones: false)
-          end
-
-          it 'does not return Milestone widget' do
-            expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::Milestone)
-          end
+        it 'returns Milestone widget' do
+          expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Milestone)
         end
       end
 
@@ -464,20 +440,6 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
 
       it 'returns the lifecycle' do
         expect(custom_lifecycle_result).to eq(lifecycle)
-      end
-
-      context 'with RequestStore enabled', :request_store do
-        it 'returns the cached lifecycle' do
-          work_item_type.custom_lifecycle_for(namespace.id)
-
-          result = nil
-          queries = ActiveRecord::QueryRecorder.new do
-            result = work_item_type.custom_lifecycle_for(namespace.id)
-          end
-
-          expect(queries.count).to eq(0)
-          expect(result).to eq(lifecycle)
-        end
       end
     end
 

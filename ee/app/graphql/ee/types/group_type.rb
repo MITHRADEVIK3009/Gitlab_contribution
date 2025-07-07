@@ -241,17 +241,17 @@ module EE
           experiment: { milestone: '16.4' }
 
         field :customizable_dashboards,
-          ::Types::ProductAnalytics::DashboardType.connection_type,
+          ::Types::Analytics::Dashboards::DashboardType.connection_type,
           description: 'Customizable dashboards for the group.',
           null: true,
           calls_gitaly: true,
-          resolver: ::Resolvers::ProductAnalytics::DashboardsResolver
+          resolver: ::Resolvers::Analytics::Dashboards::DashboardsResolver
 
-        field :customizable_dashboard_visualizations, ::Types::ProductAnalytics::VisualizationType.connection_type,
+        field :customizable_dashboard_visualizations, ::Types::Analytics::Dashboards::VisualizationType.connection_type,
           description: 'Visualizations of the group or associated configuration project.',
           null: true,
           calls_gitaly: true,
-          resolver: ::Resolvers::ProductAnalytics::VisualizationsResolver
+          resolver: ::Resolvers::Analytics::Dashboards::VisualizationsResolver
 
         field :amazon_s3_configurations,
           ::Types::AuditEvents::AmazonS3ConfigurationType.connection_type,
@@ -378,6 +378,7 @@ module EE
         field :analyzer_statuses, [::Types::Security::AnalyzerGroupStatusType],
           null: true,
           description: 'Status for all analyzers in the group.',
+          resolver: ::Resolvers::Security::AnalyzerGroupStatusResolver,
           experiment: { milestone: '18.0' }
 
         field :compliance_requirement_control_coverage,
@@ -410,6 +411,22 @@ module EE
           resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::FrameworkCoverageSummaryResolver,
           authorize: :read_compliance_dashboard,
           experiment: { milestone: '18.1' }
+
+        field :project_compliance_violations,
+          ::Types::ComplianceManagement::Projects::ComplianceViolationType.connection_type,
+          null: true,
+          description: 'Compliance violations for the projects in a group and its subgroups.',
+          resolver: ::Resolvers::ComplianceManagement::Projects::GroupViolationsResolver,
+          authorize: :read_compliance_violations_report,
+          experiment: { milestone: '18.1' }
+
+        field :compliance_requirement_coverage,
+          ::Types::ComplianceManagement::ComplianceFramework::RequirementCoverageType,
+          null: true,
+          description: 'Compliance requirement coverage statistics for the group.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::RequirementCoverageResolver,
+          authorize: :read_compliance_dashboard,
+          experiment: { milestone: '18.2' }
 
         def epics_enabled
           object.licensed_feature_available?(:epics)
@@ -451,7 +468,7 @@ module EE
 
         def maven_virtual_registries
           ::VirtualRegistries::Packages::Maven::Registry.for_group(object) if ::Feature.enabled?(
-            :maven_virtual_registry, current_user)
+            :maven_virtual_registry, object)
         end
       end
     end

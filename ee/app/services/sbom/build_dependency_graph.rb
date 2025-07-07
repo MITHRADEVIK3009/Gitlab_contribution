@@ -4,7 +4,7 @@ module Sbom
   class BuildDependencyGraph
     include Gitlab::Utils::StrongMemoize
 
-    BATCH_SIZE = 1000
+    BATCH_SIZE = 250
 
     def self.execute(project)
       new(project).execute
@@ -22,20 +22,21 @@ module Sbom
     def execute
       new_graph = build_dependency_graph
       Sbom::GraphPath.transaction do
-        remove_existing_dependency_graph
+        # This can raise ActiveRecord::RecordInvalid because another Ci::Pipeline can start removing Sbom::Occurrence
+        # rows which will prevent this job from finishing successfully.
+        #
+        # This actually works in our favour since it's a clear indication we can leave the graph processing to the
+        # newest job.
         bulk_insert_paths(new_graph)
       end
+
+      # Schedule removal, this job is idempotent and deduplicated so we can schedule it many times
+      Sbom::RemoveOldDependencyGraphsWorker.perform_async(project.id)
     end
 
     private
 
     attr_reader :project
-
-    def remove_existing_dependency_graph
-      Sbom::GraphPath.by_projects(project.id).each_batch(of: BATCH_SIZE) do |batch|
-        batch.delete_all
-      end
-    end
 
     def build_dependency_graph
       direct_dependencies = sbom_occurrences.select(&:top_level?)

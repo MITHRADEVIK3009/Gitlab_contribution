@@ -17,8 +17,6 @@ module Gitlab
         end
 
         def test_completion
-          return 'Cloud Connector access token is missing' unless access_token
-
           response = call_endpoint task.endpoint, task.body
 
           return "AI Gateway returned code #{response.code}: #{response.body}" unless response.code == 200
@@ -31,7 +29,6 @@ module Gitlab
         end
 
         def test_model_connection(self_hosted_model)
-          return 'Cloud Connector access token is missing' unless access_token
           return 'No self-hosted model was provided' unless self_hosted_model
 
           test_task = generate_test_task(self_hosted_model)
@@ -75,8 +72,6 @@ module Gitlab
         end
 
         def direct_access_token
-          raise AiGatewayError, 'Missing instance token' unless access_token
-
           log_info(message: 'Creating user access token',
             event_name: 'user_token_created',
             ai_component: 'code_suggestion'
@@ -96,7 +91,13 @@ module Gitlab
 
           success(token: response['token'], expires_at: response['expires_at'])
         rescue AiGatewayError => err
-          Gitlab::ErrorTracking.track_exception(err)
+          error_context = {}.tap do |h|
+            next if response.nil?
+
+            h[:ai_gateway_response_code] = response.code
+            h[:ai_gateway_error_detail] = response.parsed_response["detail"] if response.parsed_response&.dig("detail")
+          end
+          Gitlab::ErrorTracking.track_exception(err, error_context)
           error(err.message)
         end
 
@@ -117,14 +118,8 @@ module Gitlab
         end
 
         def service
-          service_name = ::Ai::Setting.self_hosted? ? :self_hosted_models : :code_suggestions
-          ::CloudConnector::AvailableServices.find_by_name(service_name)
+          ::CloudConnector::AvailableServices.find_by_name(:code_suggestions)
         end
-
-        def access_token
-          service.access_token(user)
-        end
-        strong_memoize_attr :access_token
 
         def choice?(response)
           response['choices']&.first&.dig('text').present?

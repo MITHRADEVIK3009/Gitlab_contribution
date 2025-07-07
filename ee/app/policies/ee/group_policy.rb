@@ -232,7 +232,7 @@ module EE
 
       MemberRole.all_customizable_group_permissions.each do |ability|
         desc "Custom role on group that enables #{ability.to_s.tr('_', ' ')}"
-        condition("custom_role_enables_#{ability}".to_sym) do
+        condition(:"custom_role_enables_#{ability}") do
           custom_role_ability(@user, @subject).allowed?(ability)
         end
       end
@@ -424,8 +424,12 @@ module EE
         @user.assigned_to_duo_pro?(@subject)
       end
 
-      rule { can?(:read_product_analytics) & assigned_to_duo_pro }.enable :read_pro_ai_analytics
-      rule { can?(:read_product_analytics) & assigned_to_duo_enterprise }.enable :read_enterprise_ai_analytics
+      condition(:amazon_q_enabled) do
+        ::Ai::AmazonQ.enabled?
+      end
+
+      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_pro) }.enable :read_pro_ai_analytics
+      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_enterprise) }.enable :read_enterprise_ai_analytics
 
       rule { reporter & group_repository_analytics_available }
         .enable :read_group_repository_analytics
@@ -512,10 +516,7 @@ module EE
       end
 
       rule { can?(:read_work_item) & work_item_statuses_available }.policy do
-        enable :read_lifecycle
-      end
-
-      rule { can?(:read_work_item) & work_item_statuses_available }.policy do
+        enable :read_work_item_lifecycle
         enable :read_work_item_status
       end
 
@@ -623,6 +624,12 @@ module EE
       rule { security_dashboard_enabled & can?(:maintainer_access) }.policy do
         enable :admin_vulnerability
       end
+
+      rule { can?(:maintainer_access) }.policy do
+        enable :admin_security_labels
+      end
+
+      rule { custom_role_enables_admin_security_labels }.enable(:admin_security_labels)
 
       rule { ~security_inventory_available }.prevent :read_security_inventory
 
@@ -1037,6 +1044,7 @@ module EE
       with_scope :subject
       condition(:group_model_selection_enabled) do
         next false unless subject.root?
+        next false if ::Ai::Setting.self_hosted?
         next false unless ::Feature.enabled?(:ai_model_switching, subject)
 
         subject.namespace_settings&.duo_features_enabled?

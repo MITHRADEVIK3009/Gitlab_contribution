@@ -197,6 +197,115 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
         expect { service.execute }.not_to publish_event(MergeRequests::ViolationsUpdatedEvent)
       end
     end
+
+    describe 'policy_violations_detected audit event' do
+      shared_examples 'not enqueuing the PolicyViolationsDetectedAuditEventWorker' do
+        it 'does not enqueue MergeRequests::PolicyViolationsDetectedAuditEventWorker' do
+          expect(::MergeRequests::PolicyViolationsDetectedAuditEventWorker).not_to receive(:perform_async)
+
+          service.execute
+        end
+      end
+
+      context 'when there are policy violations' do
+        before do
+          service.add([policy_a], [])
+          service.execute
+        end
+
+        it 'enqueues MergeRequests::PolicyViolationsDetectedAuditEventWorker' do
+          expect(::MergeRequests::PolicyViolationsDetectedAuditEventWorker).to receive(:perform_async).with(
+            merge_request.id
+          )
+
+          service.execute
+        end
+      end
+
+      context "when there are running violations" do
+        let_it_be(:running_violation) do
+          create(:scan_result_policy_violation, :running, scan_result_policy_read: policy_a,
+            merge_request: merge_request)
+        end
+
+        let_it_be(:failed_violation) do
+          create(:scan_result_policy_violation, :failed, scan_result_policy_read: policy_b,
+            merge_request: merge_request)
+        end
+
+        it_behaves_like 'not enqueuing the PolicyViolationsDetectedAuditEventWorker'
+      end
+
+      context "when there are no violations" do
+        it_behaves_like 'not enqueuing the PolicyViolationsDetectedAuditEventWorker'
+      end
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(collect_security_policy_violations_detected_audit_events: false)
+        end
+
+        it_behaves_like 'not enqueuing the PolicyViolationsDetectedAuditEventWorker'
+      end
+    end
+
+    describe 'policy_violations_resolved audit event' do
+      shared_examples 'not enqueuing the PolicyViolationsResolvedAuditEventWorker' do
+        it 'does not enqueue MergeRequests::PolicyViolationsResolvedAuditEventWorker' do
+          expect(::MergeRequests::PolicyViolationsResolvedAuditEventWorker).not_to receive(:perform_async)
+
+          service.execute
+        end
+      end
+
+      context 'when violations with data are removed' do
+        let_it_be(:existing_violation) do
+          create(:scan_result_policy_violation, :failed, merge_request: merge_request, project: project,
+            scan_result_policy_read: policy_a, violation_data: { any_merge_request: { commits: true } })
+        end
+
+        before do
+          service.remove_violation(policy_a)
+        end
+
+        context 'when there are no other existing violations' do
+          it 'enqueues MergeRequests::PolicyViolationsResolvedAuditEventWorker' do
+            expect(::MergeRequests::PolicyViolationsResolvedAuditEventWorker).to receive(:perform_async).with(
+              merge_request.id
+            )
+
+            service.execute
+          end
+        end
+
+        context 'when there are other existing violations' do
+          before do
+            service.add([policy_b], [])
+          end
+
+          it_behaves_like 'not enqueuing the PolicyViolationsResolvedAuditEventWorker'
+        end
+
+        context 'when the feature flag is disabled' do
+          before do
+            stub_feature_flags(collect_security_policy_violations_resolved_audit_events: false)
+          end
+
+          it_behaves_like 'not enqueuing the PolicyViolationsResolvedAuditEventWorker'
+        end
+      end
+
+      context 'when violations without data are removed' do
+        before do
+          create(:scan_result_policy_violation, :running, merge_request: merge_request, project: project,
+            scan_result_policy_read: policy_a, violation_data: nil)
+
+          service.remove_violation(policy_a)
+        end
+
+        it_behaves_like 'not enqueuing the PolicyViolationsResolvedAuditEventWorker'
+      end
+    end
   end
 
   describe '#add_violation' do

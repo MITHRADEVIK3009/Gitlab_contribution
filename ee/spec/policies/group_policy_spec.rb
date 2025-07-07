@@ -227,20 +227,20 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     context 'when user is a guest' do
       let(:current_user) { guest }
 
-      it { is_expected.to be_allowed(:read_lifecycle, :read_work_item_status) }
+      it { is_expected.to be_allowed(:read_work_item_lifecycle, :read_work_item_status) }
       it { is_expected.to be_disallowed(:admin_work_item_lifecycle) }
     end
 
     context 'when user is a maintainer' do
       let(:current_user) { maintainer }
 
-      it { is_expected.to be_allowed(:read_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
+      it { is_expected.to be_allowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
     end
 
     context 'when user is logged out' do
       let(:current_user) { nil }
 
-      it { is_expected.to be_disallowed(:read_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
+      it { is_expected.to be_disallowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
     end
   end
 
@@ -251,7 +251,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       stub_licensed_features(work_item_status: false)
     end
 
-    it { is_expected.to be_disallowed(:read_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
+    it { is_expected.to be_disallowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
   end
 
   context 'when cluster deployments is available' do
@@ -573,6 +573,28 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
 
       it_behaves_like 'ai permission to', :read_enterprise_ai_analytics
+    end
+
+    context 'when Amazon Q is enabled' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:role, :amazon_q_enabled, :allow_policy) do
+        :guest    | true  | be_disallowed(:read_enterprise_ai_analytics)
+        :reporter | true  | be_allowed(:read_enterprise_ai_analytics)
+        :reporter | false | be_disallowed(:read_enterprise_ai_analytics)
+        :reporter | true  | be_allowed(:read_pro_ai_analytics)
+        :reporter | false | be_disallowed(:read_pro_ai_analytics)
+      end
+
+      with_them do
+        let(:current_user) { public_send(role) }
+
+        before do
+          allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
+        end
+
+        it { is_expected.to allow_policy }
+      end
     end
   end
 
@@ -4341,6 +4363,13 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       it_behaves_like 'custom roles abilities'
     end
+
+    context 'for a member role with admin_security_labels true' do
+      let(:member_role_abilities) { { admin_security_labels: true } }
+      let(:allowed_abilities) { [:admin_security_labels] }
+
+      it_behaves_like 'custom roles abilities'
+    end
   end
 
   describe ':destroy_group policy' do
@@ -4784,9 +4813,11 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   describe 'admin_group_model_selection' do
     let(:feature_flags_enabled) { true }
     let(:namespace_duo_enabled) { true }
+    let(:with_self_hosted) { false }
 
     before do
       stub_feature_flags(ai_model_switching: feature_flags_enabled)
+      allow(::Ai::Setting).to receive(:self_hosted?).and_return(with_self_hosted)
 
       group.namespace_settings.update!(duo_features_enabled: namespace_duo_enabled)
     end
@@ -4808,11 +4839,14 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     context 'when user can admin the group' do
       let(:current_user) { owner }
 
-      where(:feature_flags_enabled, :namespace_duo_enabled, :enabled_for_user) do
-        false  | false | be_disallowed(:admin_group_model_selection)
-        true   | false | be_disallowed(:admin_group_model_selection)
-        false  | true  | be_disallowed(:admin_group_model_selection)
-        true   | true  | be_allowed(:admin_group_model_selection)
+      where(:feature_flags_enabled, :namespace_duo_enabled, :with_self_hosted, :enabled_for_user) do
+        false | false | false | be_disallowed(:admin_group_model_selection)
+        false | false | true | be_disallowed(:admin_group_model_selection)
+        true | false | false | be_disallowed(:admin_group_model_selection)
+        true | false | true | be_disallowed(:admin_group_model_selection)
+        false  | true  | false | be_disallowed(:admin_group_model_selection)
+        true   | true  | false | be_allowed(:admin_group_model_selection)
+        true | true | true | be_disallowed(:admin_group_model_selection)
       end
 
       with_them do
@@ -4936,6 +4970,26 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         let(:current_user) { developer }
 
         it { is_expected.to be_disallowed(:read_security_inventory) }
+      end
+    end
+  end
+
+  describe 'security labels' do
+    context 'when security labels are available' do
+      before do
+        stub_licensed_features(security_labels: true)
+      end
+
+      context 'when user is maintainer' do
+        let(:current_user) { maintainer }
+
+        it { is_expected.to be_allowed(:admin_security_labels) }
+      end
+
+      context 'when user is developer' do
+        let(:current_user) { developer }
+
+        it { is_expected.to be_disallowed(:admin_security_labels) }
       end
     end
   end

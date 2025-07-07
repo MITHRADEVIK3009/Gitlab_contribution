@@ -6,12 +6,75 @@ RSpec.describe Projects::PipelinesController do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:pipeline) { create(:ci_pipeline, project: project, ref: 'master', sha: project.commit.id) }
-  let_it_be(:mit) { create(:software_license, :mit) }
+  let_it_be(:mit_spdx_identifier) { 'MIT' }
 
   before do
     project.add_developer(user)
 
     sign_in(user)
+  end
+
+  describe 'frontend abilities', feature_category: :vulnerability_management do
+    context 'when accessing show action' do
+      subject(:request) do
+        get :show, params: { namespace_id: project.namespace, project_id: project, id: pipeline }
+      end
+
+      it 'pushes the resolve_vulnerability_with_ai ability to the frontend' do
+        expect(controller).to receive(:push_frontend_ability).with(
+          ability: :resolve_vulnerability_with_ai,
+          resource: project,
+          user: user
+        )
+
+        request
+      end
+
+      context 'when pipeline_security_ai_vr feature flag is disabled' do
+        before do
+          stub_feature_flags(pipeline_security_ai_vr: false)
+        end
+
+        it 'does not push the resolve_vulnerability_with_ai ability to the frontend' do
+          expect(controller).not_to receive(:push_frontend_ability)
+
+          request
+        end
+      end
+    end
+
+    context 'when accessing security action' do
+      subject(:request) do
+        get :security, params: { namespace_id: project.namespace, project_id: project, id: pipeline }
+      end
+
+      before do
+        create(:ee_ci_build, :sast, pipeline: pipeline)
+        stub_licensed_features(sast: true, security_dashboard: true)
+      end
+
+      it 'pushes the resolve_vulnerability_with_ai ability to the frontend' do
+        expect(controller).to receive(:push_frontend_ability).with(
+          ability: :resolve_vulnerability_with_ai,
+          resource: project,
+          user: user
+        )
+
+        request
+      end
+
+      context 'when pipeline_security_ai_vr feature flag is disabled' do
+        before do
+          stub_feature_flags(pipeline_security_ai_vr: false)
+        end
+
+        it 'does not push the resolve_vulnerability_with_ai ability to the frontend' do
+          expect(controller).not_to receive(:push_frontend_ability)
+
+          request
+        end
+      end
+    end
   end
 
   describe 'GET security', feature_category: :vulnerability_management do
@@ -87,7 +150,7 @@ RSpec.describe Projects::PipelinesController do
   describe 'GET licenses', feature_category: :software_composition_analysis do
     let(:licenses_with_html) { get :licenses, format: :html, params: { namespace_id: project.namespace, project_id: project, id: pipeline } }
     let(:licenses_with_json) { get :licenses, format: :json, params: { namespace_id: project.namespace, project_id: project, id: pipeline } }
-    let!(:software_license_policy) { create(:software_license_policy, software_license: mit, project: project, software_license_spdx_identifier: mit.spdx_identifier) }
+    let!(:software_license_policy) { create(:software_license_policy, :with_mit_license, project: project) }
 
     let(:payload) { Gitlab::Json.parse(licenses_with_json.body) }
 
@@ -215,7 +278,7 @@ RSpec.describe Projects::PipelinesController do
 
   describe 'GET license_count', :use_clean_rails_memory_store_caching, feature_category: :software_composition_analysis do
     let(:license_count_request) { get :license_count, format: :json, params: { namespace_id: project.namespace, project_id: project, id: pipeline } }
-    let!(:software_license_policy) { create(:software_license_policy, software_license: mit, project: project) }
+    let!(:software_license_policy) { create(:software_license_policy, :with_mit_license, project: project) }
     let(:cache_key) { ['license_count', project.cache_key_with_version, pipeline.cache_key_with_version] }
 
     context 'with a cyclonedx report' do

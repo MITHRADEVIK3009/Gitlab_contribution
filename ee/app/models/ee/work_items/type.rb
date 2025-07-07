@@ -58,14 +58,6 @@ module EE
           namespace = resource_parent.respond_to?(:namespace) ? resource_parent.namespace : resource_parent
           unavailable_widgets += EXCLUDED_USER_NAMESPACE_LICENSED_WIDGETS if namespace.user_namespace?
 
-          if epic? && !resource_parent.try(:work_items_beta_feature_flag_enabled?)
-            unavailable_widgets << ::WorkItems::Widgets::Assignees
-          end
-
-          if epic? && !resource_parent.try(:work_item_epic_milestones_feature_flag_enabled?)
-            unavailable_widgets << ::WorkItems::Widgets::Milestone
-          end
-
           unless resource_parent.root_ancestor.try(:work_item_status_feature_available?)
             unavailable_widgets << ::WorkItems::Widgets::Status
           end
@@ -90,15 +82,13 @@ module EE
       def custom_lifecycle_for(namespace_id)
         return unless namespace_id
 
-        ::Gitlab::SafeRequestStore.fetch(['WorkItemTypeCustomLifecycle', id, namespace_id]) do
-          ::WorkItems::Statuses::Custom::Lifecycle
-            .includes(:statuses)
-            .joins(:type_custom_lifecycles)
-            .find_by(
-              namespace_id: namespace_id,
-              type_custom_lifecycles: { work_item_type_id: id, namespace_id: namespace_id }
-            )
-        end
+        ::WorkItems::Statuses::Custom::Lifecycle
+          .includes(:statuses)
+          .joins(:type_custom_lifecycles)
+          .find_by(
+            namespace_id: namespace_id,
+            type_custom_lifecycles: { work_item_type_id: id, namespace_id: namespace_id }
+          )
       end
 
       def system_defined_lifecycle

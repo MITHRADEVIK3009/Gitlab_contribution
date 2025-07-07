@@ -1738,32 +1738,6 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
               "property '/approval_policy/0/rules/0' is missing required keys: branches")
           end
         end
-
-        context "with branch_exceptions" do
-          before do
-            rule[:branch_exceptions] = [
-              { 'source' => { 'pattern' => 'feat*' }, 'target' => { 'pattern' => 'ma*' } }
-            ]
-          end
-
-          specify { expect(errors).to be_empty }
-
-          context "with invalid branch_exceptions" do
-            before do
-              rule[:branch_exceptions] = [
-                { 'source' => 'feature', 'target' => 'main' }
-              ]
-            end
-
-            specify do
-              expect(errors).to contain_exactly(
-                "property '/approval_policy/0/rules/0/branch_exceptions/0' is not of type: string",
-                "property '/approval_policy/0/rules/0/branch_exceptions/0/source' is not of type: object",
-                "property '/approval_policy/0/rules/0/branch_exceptions/0/target' is not of type: object"
-              )
-            end
-          end
-        end
       end
 
       context "with scan_finding type" do
@@ -4017,7 +3991,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     let_it_be(:project) { create(:project) }
 
     context 'when configuration is at namespace-level' do
-      let_it_be(:configuration) do
+      let_it_be_with_refind(:configuration) do
         create(:security_orchestration_policy_configuration, namespace: namespace, project: nil)
       end
 
@@ -4025,17 +3999,53 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       let_it_be(:project2) { create(:project, namespace: namespace) }
       let_it_be(:project3) { create(:project, namespace: namespace) }
 
-      it 'returns all project IDs under the namespace' do
-        expect(configuration.all_project_ids).to match_array([project1.id, project2.id, project3.id])
-      end
-
-      it 'uses batch processing' do
+      it 'returns all project IDs under the namespace using batch processing' do
         expect(Gitlab::Database::NamespaceEachBatch)
           .to receive(:new)
-          .with(namespace_class: Namespace, cursor: { current_id: namespace.id, depth: [namespace.id] })
-          .and_call_original
+                .with(namespace_class: Namespace, cursor: { current_id: namespace.id, depth: [namespace.id] })
+                .and_call_original
 
-        configuration.all_project_ids
+        expect { |block| configuration.all_project_ids(&block) }
+          .to yield_successive_args([project1.id, project2.id, project3.id])
+      end
+
+      it 'yields in batches of size ALL_PROJECT_IDS_BATCH_SIZE' do
+        stub_const("#{described_class}::ALL_PROJECT_IDS_BATCH_SIZE", 1)
+
+        expect { |block| configuration.all_project_ids(&block) }
+          .to yield_successive_args([project1.id], [project2.id], [project3.id])
+      end
+
+      context 'when group is a CSP' do
+        include Security::PolicyCspHelpers
+
+        let_it_be(:other_project) { create(:project) }
+
+        before do
+          stub_csp_group(namespace)
+        end
+
+        it 'returns all project IDs in the instance' do
+          expect { |block| configuration.all_project_ids(&block) }.to yield_successive_args(Project.pluck_primary_key)
+        end
+
+        it 'yields in batches of size ALL_PROJECT_IDS_BATCH_SIZE' do
+          stub_const("#{described_class}::ALL_PROJECT_IDS_BATCH_SIZE", 1)
+
+          expect { |block| configuration.all_project_ids(&block) }
+            .to yield_successive_args(*Project.pluck_primary_key.map { |id| Array.wrap(id) })
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'returns all project IDs under the namespace' do
+            expect { |block| configuration.all_project_ids(&block) }
+              .to yield_successive_args([project1.id, project2.id, project3.id])
+          end
+        end
       end
     end
 
@@ -4045,7 +4055,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       end
 
       it 'returns single project id' do
-        expect(configuration.all_project_ids).to contain_exactly(project.id)
+        expect { |block| configuration.all_project_ids(&block) }.to yield_successive_args([project.id])
       end
     end
   end
@@ -4058,22 +4068,22 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
     let_it_be(:nested_subgroup) { create(:group, parent: direct_subgroup) }
     let_it_be(:direct_subgroup_project) { create(:project, group: direct_subgroup) }
 
-    let_it_be(:configuration_top_level_group) do
+    let_it_be_with_refind(:configuration_top_level_group) do
       create(:security_orchestration_policy_configuration, :namespace, namespace: top_level_group,
         security_policy_management_project: security_policy_management_project)
     end
 
-    let_it_be(:configuration_direct_subgroup) do
+    let_it_be_with_refind(:configuration_direct_subgroup) do
       create(:security_orchestration_policy_configuration, :namespace, namespace: direct_subgroup,
         security_policy_management_project: security_policy_management_project)
     end
 
-    let_it_be(:configuration_nested_subgroup) do
+    let_it_be_with_refind(:configuration_nested_subgroup) do
       create(:security_orchestration_policy_configuration, :namespace, namespace: nested_subgroup,
         security_policy_management_project: security_policy_management_project)
     end
 
-    let_it_be(:configuration_project) do
+    let_it_be_with_refind(:configuration_project) do
       create(:security_orchestration_policy_configuration, project: direct_subgroup_project,
         security_policy_management_project: security_policy_management_project)
     end
@@ -4084,6 +4094,28 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       it 'returns project and ancestor configuration ids and excludes nested_subgroup configuration' do
         expect(self_and_ancestor_configuration_ids)
           .to contain_exactly(configuration_project.id, configuration_direct_subgroup.id, configuration_top_level_group.id)
+      end
+
+      context 'with a CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns project and ancestor configurations including the CSP configuration' do
+          expect(self_and_ancestor_configuration_ids)
+            .to contain_exactly(configuration_project.id, configuration_direct_subgroup.id,
+              configuration_top_level_group.id, csp_security_orchestration_policy_configuration.id)
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'returns original set of configurations' do
+            expect(self_and_ancestor_configuration_ids)
+              .to contain_exactly(configuration_project.id, configuration_direct_subgroup.id,
+                configuration_top_level_group.id)
+          end
+        end
       end
     end
 
@@ -4104,6 +4136,27 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
         expect(self_and_ancestor_configuration_ids)
           .to contain_exactly(configuration_direct_subgroup.id, configuration_top_level_group.id)
       end
+
+      context 'with a CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns direct_subgroup and top-level group configuration ids' do
+          expect(self_and_ancestor_configuration_ids)
+            .to contain_exactly(configuration_direct_subgroup.id, configuration_top_level_group.id,
+              csp_security_orchestration_policy_configuration.id)
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'returns original set of configurations' do
+            expect(self_and_ancestor_configuration_ids)
+              .to contain_exactly(configuration_direct_subgroup.id, configuration_top_level_group.id)
+          end
+        end
+      end
     end
 
     context 'with top-level group configuration' do
@@ -4111,6 +4164,25 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
 
       it 'returns top-level group configuration id' do
         expect(self_and_ancestor_configuration_ids).to contain_exactly(configuration_top_level_group.id)
+      end
+
+      context 'with a CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns top-level group configuration id including the CSP configuration' do
+          expect(self_and_ancestor_configuration_ids).to contain_exactly(configuration_top_level_group.id,
+            csp_security_orchestration_policy_configuration.id)
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'returns original set of configurations' do
+            expect(self_and_ancestor_configuration_ids).to contain_exactly(configuration_top_level_group.id)
+          end
+        end
       end
     end
   end

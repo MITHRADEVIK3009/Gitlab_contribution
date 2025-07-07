@@ -14,7 +14,6 @@ import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_i
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
-import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
 import { findStatusWidget, newWorkItemId, newWorkItemFullPath } from '~/work_items/utils';
 import WorkItemStatusBadge from './shared/work_item_status_badge.vue';
 
@@ -74,15 +73,6 @@ export default {
     },
     hasStatus() {
       return Boolean(this.localStatus?.id);
-    },
-    name() {
-      return this.localStatus?.name;
-    },
-    color() {
-      return this.localStatus?.color;
-    },
-    iconName() {
-      return this.localStatus?.iconName;
     },
     noStatusDefaultText() {
       return this.canUpdate ? this.$options.i18n.statusPlaceholder : this.$options.i18n.none;
@@ -185,23 +175,16 @@ export default {
 
       try {
         if (this.createFlow) {
-          this.updateInProgress = true;
-          this.$apollo.mutate({
-            mutation: updateNewWorkItemMutation,
-            variables: {
-              input: {
-                workItemType: this.workItemType,
-                fullPath: this.fullPath,
-                status: this.localStatus
-                  ? {
-                      ...this.localStatus,
-                    }
-                  : null,
-              },
-            },
+          this.$emit('updateWidgetDraft', {
+            workItemType: this.workItemType,
+            fullPath: this.fullPath,
+            status: this.localStatus
+              ? {
+                  ...this.localStatus,
+                }
+              : null,
           });
-
-          this.updateInProgress = false;
+          this.updateInProgress = true;
           return;
         }
 
@@ -269,7 +252,7 @@ export default {
       </div>
     </template>
     <template #readonly>
-      <work-item-status-badge v-if="hasStatus" :name="name" :icon-name="iconName" :color="color" />
+      <work-item-status-badge v-if="hasStatus" :item="localStatus" />
     </template>
   </work-item-sidebar-dropdown-widget>
 </template>

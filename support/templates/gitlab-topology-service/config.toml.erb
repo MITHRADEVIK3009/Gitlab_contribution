@@ -5,7 +5,6 @@ env = "development"
 id = <%= config.gitlab.cell.id %>
 address = "<%= config.nginx? ? config.nginx.__listen_address : config.workhorse.__listen_address %>"
 session_prefix = "<%= config.gitlab.rails.session_store.session_cookie_token_prefix %>"
-sequence_range = [1, <%= config.gitlab.cell.__legacy_cell_sequence_maxval %>]
 [[cells.sequence_ranges]]
 minval = 1
 maxval = <%= config.gitlab.cell.__legacy_cell_sequence_maxval %>
@@ -18,7 +17,6 @@ maxval = <%= config.gitlab.cell.__legacy_cell_sequence_maxval %>
 id = <%= instance.id %>
 address = "<%= cell_config.nginx? ? cell_config.nginx.__listen_address : cell_config.workhorse.__listen_address %>"
 session_prefix = "<%= cell_config.gitlab.rails.session_store.session_cookie_token_prefix %>"
-sequence_range = [<%= instance.__sequence_range[0] %>, <%= instance.__sequence_range[1] %>]
 [[cells.sequence_ranges]]
 minval = <%= instance.__sequence_range[0] %>
 maxval = <%= instance.__sequence_range[1] %>

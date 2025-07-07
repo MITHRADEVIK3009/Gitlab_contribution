@@ -2554,7 +2554,7 @@ class Project < ApplicationRecord
   end
 
   def set_pages_use_unique_domain(value)
-    update_columns(pages_use_unique_domain: value)
+    project_setting.update!(pages_unique_domain_enabled: value)
   end
 
   def after_import

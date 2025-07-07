@@ -68,19 +68,17 @@ To check if your GDK repo is using the correct AI Gateway, go to `http://<your-g
 
 ### Set up Google Cloud Platform in AI Gateway
 
-If you do not set up Google Cloud Platform (GCP) correctly, you might not be able to boot AI Gateway because AI Gateway checks the GCP credentials and access at boot time.
+If you do not set up Google Cloud Platform (GCP) correctly, you might not be able to boot AI Gateway because AI Gateway
+checks the GCP credentials and access at boot time.
 
 Prerequisites:
 
-To proceed, the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) must be installed.
-
-- If you're using [`mise`](mise.md) for runtime version management:
-gcloud should already be downloaded automatically.
-
-- If you're using `asdf`:
-You'll need to install gcloud manually using the [asdf-gcloud plugin](https://github.com/jthegedus/asdf-gcloud).
-
-You can find the required version of gcloud in the [.tool-versions file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions#L3).  
+- If you haven't signed up for GCP before using your GitLab account, follow [these instructions](https://handbook.gitlab.com/handbook/company/infrastructure-standards/realms/sandbox/#individual-aws-account-or-gcp-project).
+- The [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) must be installed. If you're using:
+  - [`mise`](mise.md) for runtime version management, `gcloud`  should already be downloaded automatically.
+  - `asdf`: Install `gcloud` manually using the [asdf-gcloud plugin](https://github.com/jthegedus/asdf-gcloud). You can find the required version of `gcloud`
+    in the [.tool-versions file](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.tool-versions#L3).
+- Run `gcloud auth application-default login --disable-quota-project`.
 
 To set up GCP, you can do either of the following:
 
@@ -97,9 +95,15 @@ You should use this project:
 - If you are a GitLab team member. Members from the Engineering and Product divisions
   should already have access to this project.
 
-To check if you have access to this existing project, go to the [Google Cloud console](https://console.cloud.google.com).
+Even though you will have your own GCP project when you sign up on GCP, for AI features, you can use the existing shared
+project `ai-enablement-dev-69497ba7`. To check if you have access to this existing project:
 
-If you do not have access, complete the [GCP access request template](https://gitlab.com/gitlab-com/it/infra/issue-tracker/-/issues/new?issuable_template=gcp_group_account_iam_update_request).
+1. Go to the [Google Cloud console](https://console.cloud.google.com).
+1. Toward the left of the top navigation bar, select the project picker and then select **ALL**. If you have access to
+   the existing project, you should see `ai-enablement-dev-69497ba7` in the list.
+
+If you do not have access, complete the
+[GCP access request template](https://gitlab.com/gitlab-com/it/infra/issue-tracker/-/issues/new?issuable_template=gcp_group_account_iam_update_request).
 
 #### Create a sandbox Google Cloud project
 
